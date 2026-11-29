@@ -8,6 +8,7 @@
 
 ### bald v0.61.0
 
+- `ef8ca7ca` chore(release): changelog 纳入 nacos watcher 修复并刷新发布提交内容
 - `41f4cc0c` fix(registry/nacos): watcher 健康过滤改客户端侧，保住订阅缓存读语义
 - `4dc622c1` chore(release): 发布 bald v0.61.0 与 bconf v0.33.1
 - `8392b226` fix(config,docs): 接线审计裁决批——动态层空文档 fail-fast（F15 从严）
