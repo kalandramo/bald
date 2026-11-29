@@ -251,7 +251,7 @@ func (b *rabbitBroker) Subscribe(routingKey string, handler broker.Handler, bind
 		handler = broker.ChainSubscriberMiddleware(handler, b.options.SubscriberMiddlewares)
 	}
 
-	var requeueOnError = false
+	requeueOnError := DefaultRequeueOnError
 	if val, ok := options.Context.Value(requeueOnErrorKey{}).(bool); ok {
 		requeueOnError = val
 	}

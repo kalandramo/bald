@@ -1,8 +1,7 @@
 package nacos
 
 const (
-	DefaultGroup  = "DEFAULT_GROUP"
-	DefaultDataID = "bootstrap.yaml"
+	DefaultGroup = "DEFAULT_GROUP"
 )
 
 // Option 是 nacos 配置源选项。

@@ -116,12 +116,15 @@ const (
 )
 
 // DiagnosticLevel 是计划诊断的级别。
+//
+// 只登记真实存在的级别：计划诊断是「逃逸舱可见化」（覆盖/白名单/接管），引擎
+// 一律以 warn 报出——不产 info（没有信息量），也不产 error（启动失败由错误
+// 本身承载，不需要一条诊断行）。加级别之前先确认有产出方，否则契约就在承诺
+// 它不提供的东西（判据 J8）。
 type DiagnosticLevel string
 
 const (
-	DiagInfo  DiagnosticLevel = "info"
-	DiagWarn  DiagnosticLevel = "warn"
-	DiagError DiagnosticLevel = "error"
+	DiagWarn DiagnosticLevel = "warn"
 )
 
 // Diagnostic 是一条计划诊断（覆盖/白名单/接管等逃逸舱的可见化）。
