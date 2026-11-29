@@ -1,4 +1,4 @@
-# Bald 熔断设计：契约只留三态与成对上报，四种算法各自独立 module
+# Bald 熔断设计：契约只留三态与成对上报，算法各自成包（现役只有 sentinel）
 
 > Author(s): bald 团队
 >
@@ -10,7 +10,7 @@
 
 `circuitbreaker` 是 bald 的熔断契约包。它定义一件事：**这次请求该不该发出去**。为此它留了一个三态枚举（`StateClosed`/`StateOpen`/`StateHalfOpen`）、一个哨兵（`ErrCircuitOpen`），以及一个六方法接口：`Allow()`（闸门）、`MarkSuccess()`/`MarkFailure()`（成对上报）、`Execute(ctx, fn)`（便捷包装）、`State()`（观测）、`Close()`（释放）。
 
-四个算法各自住在独立 module 里，通过同一接口挂上去：
+算法各自住在自己的包里，通过同一接口挂上去。现值一个后端（`circuitbreaker/sentinel`）；曾并列的 `sres`/`vegas`/`hystrix` 已随 2026-11 精简退役：
 
 | 实现 | 定位 | 依赖 | 测试 |
 |---|---|---|---|
@@ -20,7 +20,7 @@
 
 我们做了三个承诺：
 
-1. **契约极薄**。`circuitbreaker` 根 module 的 `go.mod` 只有 `module` 与 `go` 两行，与 `health`、`retry`、`ratelimit`、`registry` 同级——它是零件，不是框架。
+1. **契约极薄**。`circuitbreaker` 根包**零三方依赖**（S2 扁平化前它有自己的 `go.mod`，只有 `module` 与 `go` 两行），与 `health`、`retry`、`ratelimit`、`registry` 同级——它是零件，不是框架。
 2. **算法可插拔且互不感知**。`sres` 不知道 `vegas` 存在，`vegas` 也不 import 任何熔断库；换算法只改构造那一行。
 3. **「放行即欠一次上报」是契约写明的义务**。`Allow()` 成功返回后，调用方**必须**恰好调用一次 `MarkSuccess` 或 `MarkFailure`——这条义务是四个实现共同的正确性前提，也是它们共同的失效点（见「兼容性」）。入口链把它落在中间件的 `defer` 里（含 panic 路径），见「接线」。
 

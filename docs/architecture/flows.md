@@ -108,14 +108,8 @@
 | 面 | 挂在哪 | 证据 |
 |---|---|---|
 | span | **中间件层，不是 transport 层**：gin `tracer.Start`（`pkg/middleware/gin/observability.go:154`，`otel.Tracer("bald/gin")` `:28`，SpanKindServer）；gRPC `UnaryObservability`/`StreamObservability`（`pkg/middleware/grpc/observability.go:108,120`） | 无全局 TracerProvider 时 otel 为 no-op（安全默认，`pkg/appkit/observability.go:23`） |
-| metrics | 契约 `metrics.Metrics`（`metrics/metrics.go:15-19`）；**请求路径上的发射点在 Audit 中间件里**（`pkg/middleware/audit.go:128,204` `emitMetricsSafely`，recorder 由 `bundle.Metrics` 注入） | 后端：`metrics/prometheus`（含 `promhttp.Handler()`）、`metrics/otel`（OTLP grpc/http）、`metrics/datadog`（statsd） |
+| metrics | 契约 `metrics.Metrics`（`metrics/metrics.go:15-19`）；**请求路径上的发射点在 Audit 中间件里**（`pkg/middleware/audit.go:128,204` `emitMetricsSafely`，recorder 由 `bundle.Metrics` 注入） | 后端：`metrics/prometheus`（含 `promhttp.Handler()`）、`metrics/otel`（OTLP grpc/http）、`metrics/datadog` 已随 2026-11 精简退役，statsd 面走 otel 的 exporter |
 | 暴露 | 独立端口 `:9091`（`pkg/metricshttp/metricshttp.go:36-53`），由 contrib provider 的 Build 启动（`contrib/observability-otlp/contract/contract.go:73-85,91-111`），以 `appkit.MetricsExposure` 返回（`pkg/appkit/observability.go:44-55`） | 停机顺序「先停暴露 → 再 flush」由引擎保证（`metricshttp.go:55-56` 注释、`pkg/appkit/observability.go:19-20`） |
-
----
-
-## ⑦ WebRTC：不是请求/响应，是会话/推送
-
-**后端已整体退役（2026-11 精简，见 README）**：webrtc 的会话/推送双通道流程随之删除，`transport/webrtc` 不再存在于仓内；其信令/DTLS 数据面的历史流程证据见 git 历史（退役前该包 15 个非测试文件与共享会话表一直由 CI race 全量清单覆盖，`risk-review.md` §1.1）。
 
 ---
 
@@ -124,6 +118,6 @@
 | 项 | 原因 |
 |---|---|
 | `transport/mcp` + `cobramcp` 的工具调用回合 | 本次只确认其依赖形态（包装 `mark3labs/mcp-go`，`transport/mcp/server.go:62,106,186`），未追完整调用流 |
-| `workflow/argo`、`oss/*`、`transport/graphql` | 仓内**零消费者**（见 `risk-review.md` §2），无真实流程可追 |
+| `workflow/argo`、`oss/s3` | 仓内**零消费者**（见 `risk-review.md` §2），无真实流程可追。`transport/graphql`、`transport/{http3,tcp,webrtc}`、`transport/redis`、`oss/minio`、`metrics/datadog` 已随 2026-11 精简整体退役，仓内不再有这些包（原 webrtc 会话/推送流程的追证见 git 历史，退役前由 CI race 全量清单覆盖，`risk-review.md` §1.1） |
 | 变体（Variant）effects 在 plan 期的合并细节 | 属装配语义而非运行流，见 `docs/devel/zh-CN/Bald 声明式装配设计.md` §5/§8.3 |
 | bald-admin 端到端业务流 | 在另一仓库，本次范围外 |

@@ -5,6 +5,7 @@
 > 读者：需要在 bald 上做改动的人（框架接手者、消费方服务作者）。
 > 范围：**当前状态**，不含目标态。所有节点/边可回溯到仓库内文件；未证实的推断单独标注置信度。
 > 核对方式：文中 `路径:行号` 由脚本抽出后逐条打开源文件比对；`.dot` 与 `.dsl` 均已真实渲染/解析校验（graphviz 16.1.0 + 官方 `structurizr-dsl` 6.2.4 解析器，命令见 `README.md`）。
+> 现状复核（2026-11-29）：数量口径按实跑刷新——`scripts/list-modules.sh` = 4、`find . -name go.mod` = 5（含 `_example/bald`）、根模块 `go list ./...` = 145 个包、`find . -type d -name contract` = 28。§4 那张 require/`replace` 对照表保留作迁移证据，已显式标注为 2026-11-03 一次性快照。
 
 配套文件：
 - `bald-c4.dsl` — C4 结构源（landscape / 服务视角 / 模块视角），供 Structurizr/DSL 预览打开
@@ -16,24 +17,24 @@
 
 ## 1. 一句话架构
 
-bald 是一个 **SPI + 适配器 + 声明式装配** 的 Go 多模块框架：契约层只定义接口（`transport.Server`、`broker.Broker`、`cache.Cache`、`registry.Registrar`/`Discovery`…），每种协议/后端各占一个独立 module 实现契约，`bconf` 用 protobuf 把「服务该怎么装配」固化成强类型配置，`bootstrap` 做分层合并，`pkg/appkit` 的 **v2 Provider** 把声明解析成执行计划（Plan）再逐个构建（Build），最终由 `appkit.Run` 统一启动与停机。
+bald 是一个 **SPI + 适配器 + 声明式装配** 的 Go 框架：契约层只定义接口（`transport.Server`、`broker.Broker`、`cache.Cache`、`registry.Registrar`/`Discovery`…），每种协议/后端各占一个**包**实现契约（S2 扁平化后库包同属根 module，独立 module 只剩 `bconf`/`cli`/`cobramcp`），`bconf` 用 protobuf 把「服务该怎么装配」固化成强类型配置，`bootstrap` 做分层合并，`pkg/appkit` 的 **v2 Provider** 把声明解析成执行计划（Plan）再逐个构建（Build），最终由 `appkit.Run` 统一启动与停机。
 
-仓库有 **96 个 `go.mod`**（`find . -name go.mod`，含 `_example/bald`），派生出 **95 个发布/验证单元**（`scripts/list-modules.sh`，排除 `_example*`），无提交的 `go.work`；模块间靠每个子 module 的相对 `replace` 组成可编译闭包，CI 与本地 Taskfile 共用同一条模块派生（`scripts/list-modules.sh`，内部是 `find`）。唯一没有目录 `replace` 的同仓消费者是 `cli`——它按 tag 消费 `bconf`，这是它存在的理由（风险评审 §3.4）。本机联合开发可以临时建 `go.work`，但它已进 `.gitignore`，且 Taskfile 顶层与 CI 都把 `GOWORK` 置 `off`：`verify-modules` 开头有一条 `[ "$(go env GOWORK)" = "off" ]` 自检，一旦 workspace 生效就地让任务失败，避免逐模块判据从「发布形态」静默退化成「本机形态」。
+仓库有 **5 个 `go.mod`**（`find . -name go.mod`，含 `_example/bald`），派生出 **4 个发布/验证单元**（`scripts/list-modules.sh`，排除 `_example*`）：`.` / `bconf` / `cli` / `cobramcp`。S2 扁平化（2026-11-28；95-unit 的旧形态随 `archive/pre-flatten` tag 线冻结）把其余库包全部收回根模块，跨 module 的 require 边只剩四条：根 → `bconf`（按 tag `v0.33.0`）、`cli` → `bconf`、`cli` → `cobramcp`、`cobramcp` → 根（按 tag `v0.59.0`）。同仓本地 `replace` 现值 4 条：根 1（`go.mod:322`）、`cobramcp` 2、`bconf` 1 条自指——**`cli` 仍是 0 条**，它只能按 tag 消费，这是它区别于仓库根的唯一理由（风险评审 §3.4）。库包之间的边界不再靠 module 划分，改由仓根 `.arch.json` 六层契约 + `internal/archgate` 原生门禁守住。无提交的 `go.work`；CI 与本地 Taskfile 共用同一条模块派生（`scripts/list-modules.sh`，内部是 `find`）。本机联合开发可以临时建 `go.work`，但它已进 `.gitignore`，且 Taskfile 顶层与 CI 都把 `GOWORK` 置 `off`：`verify-modules` 开头有一条 `[ "$(go env GOWORK)" = "off" ]` 自检，一旦 workspace 生效就地让任务失败，避免逐模块判据从「发布形态」静默退化成「本机形态」。
 
 ## 2. 分层与模块清单
 
 | 层 | 模块 | 角色 | 证据 |
 |---|---|---|---|
 | 库模块 | `github.com/kalandramo/bald`（根） | **v0.57.0 起单一库面**：原 `pkg/` 全体（appkit、store、audit、authn、authz、middleware、contextx、id、crudbridge、validation、testkit、metricshttp）连同 transport/cache/registry/contrib 等已并入根模块，独立子模块只剩 bconf/cli/cobramcp | `go.mod:1` |
-| 聚合根 | `github.com/kalandramo/bald` | 只剩文档与架构制品的机器闸门 `internal/docscheck`（`go list ./...` 实测 1 个包）、19 条本地 `replace`、**0 条 require**；**已无任何模块 require 它** | `go.mod:1`、`go list ./...` |
+| 本仓工具包 | `internal/{docscheck,archgate}`（根模块内） | 文档与架构制品的机器闸门 + 分层方向门禁。「根只剩 docscheck、0 条 require」是 2026-11-03～11-28 之间的形态；扁平化把库包收回后现值：145 个包、311 条 require 行（`go mod edit -json`，含 indirect）、1 条本地 `replace` | `go list ./...`、`go.mod:322` |
 | 配置契约 | `bconf` | protobuf 生成的强类型配置契约（`bootstrapv1.BootstrapConfig`、`appspec/v1`） | `bconf/proto/`、`bconf/gen/`、Taskfile `proto-contract`（`Taskfile.yml:63-67`） |
-| 配置源 | `bconfig` | 配置「从哪里读」：Reader/Watcher/Decoder + file/env/etcd/consul/nacos/vault/apollo | `bconfig/bconfig.go:3-16` |
+| 配置源 | `bconfig` | 配置「从哪里读」：Reader/Watcher/Decoder + 10 个源包（`bconfig/{file,fs,env,http,etcd,consul,nacos,kubernetes,vault,apollo}`） | `bconfig/bconfig.go:3-16` |
 | 装配桥 | `bootstrap` | 分层合并内核（viper 已退役）+ 契约 `config` 段源工厂 + `logger` 段映射 + 远程配置驱动；`server` 段工厂已归位各族 contract（S3，N-1） | `bootstrap/config/config.go:1-17`、`bootstrap/log.go`、`transport/http/contract/contract.go:55`、`transport/grpc/contract/contract.go:91` |
-| 组合层 | `pkg/appkit`（`pkg` module 内） | v2 Provider `Plan`/`Build`/`Segments`、`Run`/`stopAll` 生命周期、`std` 标准装配、`mech`/`appcli`/`Domain` | `pkg/appkit/provider.go:1-24`、`pkg/appkit/appkit.go:561-703` |
+| 组合层 | `pkg/appkit`（根模块内的包树；S2 前才是 `bald/pkg` module） | v2 Provider `Plan`/`Build`/`Segments`、`Run`/`stopAll` 生命周期、`std` 标准装配、`mech`/`appcli`/`Domain` | `pkg/appkit/provider.go:1-24`、`pkg/appkit/appkit.go:561-703` |
 | 横切层 | `pkg/middleware`（统一契约 + 三桥 + `{bundle,gin,grpc}`） | 统一 `Handler`/`Middleware` 契约经三桥（GinHandler/Unary/StreamServerInterceptor）服务双协议，内置件一份实现（含 Observability）；gin/grpc 子包委托统一件，`bundle.Gin()`/`GRPCInterceptors()` 为 deprecated 兼容门面（方案 S） | `pkg/middleware/handler.go:13-16`、`pkg/middleware/bundle/bundle.go` |
 | SPI | `transport` `broker` `cache` `metrics` `registry` `ratelimit` `circuitbreaker` `retry` `encoding` `log` `health` `berrors` | 只有接口与少量通用工具 | `transport/server.go:14-22`、`broker/broker.go:9-33`、`cache/cache.go:28-69`、`registry/registry.go:62-75` |
-| 适配器 | `transport/*`(19) `broker/*`(4) `cache/*`(3) `registry/*`(4) `log/*`(5) `metrics/*`(3) `encoding/*`(12) `ratelimit/*`(3) `circuitbreaker/*`(4) `oss/{minio,s3}` `workflow/argo` `cobramcp` | 每个后端一个 module | 各 `*/go.mod` |
-| 接入子包 | `*/contract`（`find . -type d -name contract` 可复跑；2026-11 精简后数量见实跑输出） | 把适配器注册成 appkit v2 Provider —— **这是适配器与装配层唯一的接缝** | `transport/gateway/contract/provider.go:32`、`registry/etcd/contract/provider.go:16` |
+| 适配器 | `transport/*`(14) `broker/*`(2) `cache/*`(3) `registry/*`(4) `log/*`(5) `metrics/*`(2) `encoding/*`(3) `ratelimit/*`(2) `circuitbreaker/*`(1) `oss/s3`(1) `workflow/argo`(1) | 每个后端一个**包**——S2 扁平化后同属根模块，不再有各自 `go.mod`；`cobramcp` 是唯一仍是独立 module 的适配器。退役的后端（原「`transport/*` 19 个 module、`encoding/*` 12 个格式」那种口径）以根 `README.md`「未接线能力（reference-only）」一节为准 | `ls transport`、`scripts/list-modules.sh` |
+| 接入子包 | `*/contract`（实测 **28** 个，判据 `find . -type d -name contract`） | 把适配器注册成 appkit v2 Provider —— **这是适配器与装配层唯一的接缝** | `transport/gateway/contract/provider.go:32`、`registry/etcd/contract/provider.go:16` |
 | 扩展 | `contrib/*`（9 个包，S2 起并入聚合根，不再是独立 module） | store-gorm/mongo、audit-*、authn-jwt、authz-casbin、config-nacos、observability-otlp、validation-protovalidate；`contrib/database` 只是目录（无 `.go` 也无 `go.mod`） | `contrib/store-gorm/conn.go` |
 | 代码生成 + 发布工具 | `github.com/kalandramo/bald/cli`（`cli/cmd/bald` + `cli/internal/{codegen,release}`） | `gen app/domain/proto/store` 从 `appspec.json` 产出 owned/seeded 文件树；`release plan/sync/changelog/tag` 驱动 4 单元的 tag 发布。该 module 的 `go.mod` **零 `replace`**、按 tag 消费 `bconf`——这是它区别于仓库根的唯一目的（风险评审 §3.4） | `cli/go.mod`、`cli/internal/codegen/appspec_tmpl_*.go` |
 | 样例 | `_example/bald` | 已迁入生成树的真实消费方 | `_example/bald/internal/bootstrap/assemble.gen.go:1-7,42-47` |
@@ -83,12 +84,12 @@ appspec.json / bconf 契约
 - 变体（Q7）：`AppSpec.Variant.when` 用 `go/build/constraint` 表达式，命中后 effects 并入真实装配；`variantImpls`/`WithVariantImpl` 与声明在 plan 期对账（I12）。
 - 自定义接线（Q9）：`customOptions(role)` / `customVariantOpts(name)` / `customSubcommands()` 三个 seeded 钩子承载声明表达不了的接线，`assemble.gen.go` 把 `customOptions` 放最后 → last-wins。
 
-## 4. 拓扑事实：`pkg` module 是「枢纽」（单向扇入，无环）
+## 4. 拓扑事实：`pkg` 包树是「枢纽」（单向扇入，无环）
 
-**这是本架构最需要理解的一点。** 装配层与能力包现在自成一个 module `github.com/kalandramo/bald/pkg`，23 个适配器 module 把它当普通库引用；聚合根 `github.com/kalandramo/bald` 退成只装本仓工具的 module，实测已无任何模块 require 它。
+**这是本架构最需要理解的一点。** 装配层与能力包住在根模块的 `pkg/` 包树里：`pkg` 不认识任何适配器包，适配器只经各自的 `*/contract` 单向 import `pkg/appkit`——这条**方向**就是「枢纽」的全部内容。S2 扁平化改变的只是它「是不是一个 module」：2026-11-03～11-28 之间 `pkg` 是独立 module `github.com/kalandramo/bald/pkg`，由 23 个适配器 module 引用，聚合根退成只装本仓工具的 module；现在两者合回同一个 module，扇入关系不变，变的是「跨 module 打 tag 才炸」在仓内退化成了编译期可见。
 
 ```
-pkg module 侧（require 13 个兄弟 module）
+pkg 包树侧（扁平化前 require 13 个兄弟 module；现为根模块内 import）
   bconf / berrors / bootstrap / health / log / ratelimit(+tokenbucket) /
   registry / transport / transport{/,/grpc,/http,/web}
   pkg/appkit/provider.go          ──▶ bootstrap 契约 + bconf/gen
@@ -115,16 +116,16 @@ pkg module 侧（require 13 个兄弟 module）
 
 CLI 拆分（风险评审 §3.4 走 B）在这张表之上又动了一次，2026-11-03 实测：`go.mod` 总数 94 → **95**、派生 module 93 → **94**（新增 `cli`）；根 module 内的包 4 → **1**（只剩 `internal/docscheck`）；根自己 require 的同仓 module 1（`bconf`）→ **0**（`bconf`/cobra/protobuf/yaml 四条 require 随 CLI 迁进 `cli/go.mod`）；全仓 `replace` **仍是 423**——根那 19 条一条没动，`cli` 新增的是 0 条。唯一变的是消费姿势：`cli` 是本仓第一个**没有目录 `replace` 兜底**的同仓消费者，它按 tag 拉 `bconf`。`cli/v0.1.0` 已于同日随根 `v0.37.1`、`pkg/v0.2.1` 一起发出（`d4396185`），零 `replace` 夹具里 `go install github.com/kalandramo/bald/cli/cmd/bald@v0.1.0` 实测装得上且生成的骨架能起进程——§3.4 那条缺陷到此闭环。
 
-require `bald/pkg` 的模块（**33 个非示例模块** + `_example/bald`，可复跑判据：`for g in $(find . -name go.mod -not -path './.git/*' -not -path './_example*'); do grep -q 'kalandramo/bald/pkg ' "$g" && echo "$g"; done`）：
-`transport/*`(9)（除 `http`/`grpc`/`web`/`subscribe` 之外的全部适配器——`{sse,asynq,gateway,cron,websocket,mcp,kafka,rabbitmq,redis}`，2026-11 精简移除了 tcp/http3/graphql/webrtc；各 `*/contract` 工厂包把 `appkit` 带进来）、`registry/*`(2：etcd/nacos)、`contrib/*`(7)、`metrics/*`(2：prometheus/otel)、`oss/s3`、`cache/redis`。
-**只有** `transport`（根 SPI 模块）与 `transport/{http,grpc,web,subscribe}` 不依赖 `pkg`，即只依赖 `transport`/`encoding`/`broker`/`berrors`/`log` 这些叶子契约模块。上面那张表是 2026-11-03 那次 pkg 拆分的一次性快照，「现」列不含此后各批 `*/contract` 工厂的 require 增长——要当前数取本节判据，不要读那张表。
+import `pkg/appkit` 的接缝消费者（可复跑判据：`find . -type d -name contract | wc -l` = **28**）：`transport/*`(11，含 `client/contract` 这个出站面)、`broker/*`(2)、`cache/{local,redis}`(2)、`registry/{etcd,nacos}`(2)、`metrics/{otel,prometheus}`(2)、`log/{aliyun,loki,tencent}`(3)、`oss/s3`、`workflow/argo`、`contrib/*`(4)。除这些 `contract` 包之外，`pkg/appkit` 的消费者只剩同包内组件（`pkg/appkit/{std,mech,segment,appcli}`）与生成物（`_example/bald/internal/bootstrap`、`cli` 模板发射的接线）。
+扁平化前那张「23 个适配器 module require `bald/pkg`」的清单已随模块消失；当前口径是包级：`transport/{sse,asynq,gateway,cron,websocket,mcp,kafka,rabbitmq,http,grpc}` 十面各有 `contract` 包把 `appkit` 带进来（2026-11 精简移除了 tcp/http3/graphql/webrtc/redis）。
+`transport`（根 SPI 包）与 `transport/{web,subscribe}` 不需要 `pkg`——它们只依赖 `transport`/`encoding`/`broker`/`berrors`/`log` 这些叶子契约包。上面那张表是 2026-11-03 那次 pkg 拆分的一次性快照，「现」列不含此后各批 `*/contract` 工厂的 require 增长——要当前数取本节判据，不要读那张表。
 
 扇入的代价换了对象，没有消掉：
 
-- `pkg` 的 API 变更对 23 个消费者在**编辑期不可见**，只在打 tag 时炸；发版顺序仍是人工约束（对应提交 `ca981b1` "tag 分批推送，避免触发流水线漏跑"、`ec4223f` "归位 bconf 的消费者 require"）。
-- 真正消掉的是另一条：`cmd/bald` 与 `internal/{codegen,release}` 只有本仓工具在用，它们改动不再产出适配器必须追的 tag；根也不再靠 13 条兄弟 require 撑着。§3.4 走 B 之后这两包迁到 `cli` module，根连 `bconf` 这条 require 也不留了——根现在只剩 `internal/docscheck`，0 条 require。
-- **不降反升的一条**：全仓 `replace` 从 410 涨到 423——pkg（当时 module）自身清单新增 13 条，适配器侧是 1:1 平移。评审当时把「`replace` 数量下降」记作收益，实测不成立，见 `risk-review.md` §3.1 收口。
-- 下游若在同一个 build 里既 require 根 `v0.34.1`（最后一个含 `pkg/*` 的 tag）又 require `bald/pkg`，会 `ambiguous import`。迁移动作是**替换**而非新增依赖。
+- 扇入的代价换了形态没有消掉：`pkg` 的 API 变更对**仓内** 28 个 `contract` 包现在编译期就炸（同一个 module，`go build ./...` 直接判红），对**仓外**按 tag 消费的消费者仍是只在打 tag 时暴露；发版顺序仍是人工约束（对应提交 `ca981b1` "tag 分批推送，避免触发流水线漏跑"、`ec4223f` "归位 bconf 的消费者 require"）。
+- 真正消掉的是另一条：`cmd/bald` 与 `internal/{codegen,release}` 只有本仓工具在用，它们改动不再产出适配器必须追的 tag；根也不再靠 13 条兄弟 require 撑着。§3.4 走 B 之后这两包迁到 `cli` module；S2 扁平化把库包收回根模块后，根清单重新按 tag require `bconf`（`go.mod:322` 那条 `replace` 只为本机联调）——「根只剩 docscheck、0 条 require」是 2026-11-03～11-28 之间的形态，不是现在。
+- **不降反升的一条**：全仓 `replace` 从 410 涨到 423——pkg（当时 module）自身清单新增 13 条，适配器侧是 1:1 平移。评审当时把「`replace` 数量下降」记作收益，实测不成立，见 `risk-review.md` §3.1 收口。S2 扁平化把 module 数量收掉后，全仓同仓 `replace` 只剩 4 条（根 1、`cobramcp` 2、`bconf` 1 条自指）。
+- （**扁平化前的一次性迁移约束**）下游若在同一个 build 里既 require 根 `v0.34.1`（最后一个含 `pkg/*` 的 tag）又 require `bald/pkg`，会 `ambiguous import`。迁移动作是**替换**而非新增依赖。
 - 根清单与 bootstrap（当时 module）清单仍保留指向 `transport/gateway` 的本地 `replace`（已无对应 require，属遗留；2026-11 扁平化随各模块吸收一并消解）。
 
 严重度评估见 `risk-review.md` §3.1。
@@ -133,15 +134,15 @@ require `bald/pkg` 的模块（**33 个非示例模块** + `_example/bald`，可
 
 | SPI | 位置 | 方法 | 实现数 |
 |---|---|---|---|
-| `transport.Server` | `transport/server.go:14-22` | `Start(ctx)` `Stop(ctx)` `Endpoint()` | `transport/*` 的 19 个模块（`mcp` 同样实现：`transport/mcp/server.go:106,186,233`） |
+| `transport.Server` | `transport/server.go:14-22` | `Start(ctx)` `Stop(ctx)` `Endpoint()` | 10 个 server 面：`transport/{http,grpc,sse,cron,asynq,mcp,gateway,websocket,kafka,rabbitmq}`（与 Gate2 白名单同源；`mcp` 同样实现 `transport/mcp/server.go:106,186,233`，`transport/{web,client,subscribe}` 不是 server 包） |
 | `transport.Endpoint` 解析 | `transport/endpoint.go:26` `Extract` | 支持 `:0` 动态端口 | 由 `appkit.waitForEndpoints` 消费（`appkit.go:816-848`） |
-| `broker.Broker` | `broker/broker.go:9-33` | `Name/Options/Address/Init/Connect/Disconnect/Publish/Subscribe` + 泛型 `Subscribe[T]`(:36) | kafka/rabbitmq/redis |
+| `broker.Broker` | `broker/broker.go:9-33` | `Name/Options/Address/Init/Connect/Disconnect/Publish/Subscribe` + 泛型 `Subscribe[T]`(:36) | kafka/rabbitmq（`broker/redis` 已随 2026-11 精简退役） |
 | `cache.Cache` | `cache/cache.go:28-69` | `Get/Set/SetNX/GetMulti/Delete…` | local/redis（loadable 是**读穿组合器**，不是后端） |
-| `registry.Registrar` + `registry.Discovery` | `registry/registry.go:62`、`:70` | `Registrar`: `Register`/`Deregister`；`Discovery`: `GetService`/`Watch`（返回 `Watcher`，:78）。根包**没有一个叫 `Registry` 的类型**（后端实现侧有：`registry/{etcd,consul,nacos,kubernetes}` 各自的 `Registry` 结构体）——两面分开，注册端不必实现发现 | etcd/consul/nacos/kubernetes |
-| `bconfig.Reader/Watcher/Decoder` | `bconfig/bconfig.go:3-16` | 配置源抽象 | file/env/etcd/consul/nacos/vault/apollo |
-| `metrics.Metrics` | `metrics/metrics.go:15-19` | `Counter`/`Histogram` | otel/prometheus/datadog |
-| `encoding.Codec` | `encoding/` + 12 个格式 module | 编解码注册表，`broker.Marshal` 缺 codec 时 fail-fast（`broker/encoding.go:34`） | 12 |
-| `appkit.Provider` (v2) | `pkg/appkit/provider.go:1-24` | `Option`+`Segments`+`Plan`+`Build` | `std` + 43 个 `*/contract` + 业务自定义 |
+| `registry.Registrar` + `registry.Discovery` | `registry/registry.go:62`、`:70` | `Registrar`: `Register`/`Deregister`；`Discovery`: `GetService`/`Watch`（返回 `Watcher`，:78）。根包**没有一个叫 `Registry` 的类型**（后端实现侧有：`registry/{etcd,consul,nacos,kubernetes}` 各自的 `Registry` 结构体）——两面分开，注册端不必实现发现 | etcd/nacos（`{consul,kubernetes}` 已退役；`registry/inmemory` 是测试替身、`registry/cache` 是给 `Discovery` 套的读缓存） |
+| `bconfig.Reader/Watcher/Decoder` | `bconfig/bconfig.go:3-16` | 配置源抽象 | 10 个源包（逐名见 §2 `bconfig` 行） |
+| `metrics.Metrics` | `metrics/metrics.go:15-19` | `Counter`/`Histogram` | otel/prometheus（`metrics/datadog` 已退役） |
+| `encoding.Codec` | `encoding/` + 3 个格式包（json/proto/yaml，其余 9 个 2026-11 退役） | 编解码注册表，`broker.Marshal` 缺 codec 时 fail-fast（`broker/encoding.go:34`） | 3 |
+| `appkit.Provider` (v2) | `pkg/appkit/provider.go:1-24` | `Option`+`Segments`+`Plan`+`Build` | `std` + 28 个 `*/contract` 包 + 业务自定义 |
 
 ## 6. 未接线面（reference-only：存在但仓内无人调用）
 
@@ -155,7 +156,7 @@ find . -name '*.go' ! -name '*_test.go' -not -path './.git/*' -not -path './<pkg
   | xargs grep -l 'kalandramo/bald/<pkg>' | grep -v '^./<pkg>/'
 ```
 
-- `workflow/argo`、`oss/{s3,minio}` —— 有 `*/contract` Provider，仓内零消费者、零示例。（2026-11 注：`circuitbreaker/{vegas,sres,hystrix}` 已随后端精简退役，`sentinel` 升格为入口链唯一底层，不再列 reference-only。）
+- `workflow/argo`、`oss/s3` —— 有 `*/contract` Provider，仓内零消费者、零示例。（2026-11 注：`circuitbreaker/{vegas,sres,hystrix}` 已随后端精简退役，`sentinel` 升格为入口链唯一底层，不再列 reference-only。）
 - 三个 broker 型 transport 后端（`transport/{kafka,rabbitmq,redis}`）**仍是「仓内零消费者」，但缺席的原因已换**：装配面（服务器面的 `contract` 工厂）已随 §7.28 方向②第三批补齐（2026-11-06，见本节末去向条），所以业务侧现在「一行 `AppProvider` + 一段 YAML」就能起这台服务器，剩下的只是本仓没有这样的业务进程。`transport/{graphql,webrtc,mcp}`、`transport/{tcp,websocket,http3}` 同在此列（第二、第一批）。**生成接线也已通**（评审 N-7，2026-11-29）：`server.kafka`/`server.rabbitmq`/`server.sse`/`server.websocket` 四面在 AppSpec 各有开关（`bconf/proto/bald/appspec/v1/appspec.proto:248`），`bald gen app` 直接发射对应 `AppProvider()` 并按角色投影该段——声明即装配，业务侧不再需要手写这条接缝（kafka/rabbitmq 因需要真 broker 不起在离线示例里，接线由 codegen fixture 判据覆盖）。
 - 中间件依赖未注入即整层省略：`bundle.New()` 不给 `Authn` 时链中静默无认证层（风险 §6.1）。现已要求显式表态——`bundle.Public()` 声明有意公开，否则 `Bundle.Verify()` 报错、出链时告警（`pkg/middleware/bundle/bundle.go` 的 `Verify`）；生成脚手架默认写出 `bundle.Public()` 并留 TODO。
 - 中间件链上仍未接线的只有 **stream 面的形状**：`GRPCStreamInterceptors()` 出的链是 `Error → RateLimit`——超时按口径不默认挂（unary 的 `default_timeout_ms` 套在流上会静默变成「流的最大存活时长」），认证/授权/审计只有 unary 形态。`server.grpc.middleware` 的 `recovery`/`logging`/`tracing`/`validate` 四段是空 message，`FromGRPCMiddleware` **不翻译**它们（写了不改变任何行为，别当配置面）。契约侧也没有 `authn` 段：认证姿态是业务代码里的一行显式声明（`bundle.Public()` 或 `bundle.Authn(...)`），见 §6.1 与《Bald 中间件设计》。
@@ -177,13 +178,13 @@ find . -name '*.go' ! -name '*_test.go' -not -path './.git/*' -not -path './<pkg
 2. 想加一个新后端 → 读 §2 的 `*/contract` 说明 + `pkg/appkit/provider.go`；
 3. 想改配置语义 → 读 `bconf/proto` → `bootstrap/config/config.go` → `pkg/appkit` 的 Resolve；
 4. 想知道请求怎么流 → `flows.md`；
-5. 想动 `pkg` module 的 API → 先读 §4 与 `risk-review.md` §3.1。
+5. 想动 `pkg` 包树的对外 API → 先读 §4 与 `risk-review.md` §3.1。
 
 ## 8. 假设与缺口
 
 | 项 | 置信度 | 说明 |
 |---|---|---|
 | 「服务间调用不使用 Discovery，走配置地址直连」 | **已被推翻**（2026-11-02） | 评审当时的依据：gateway 用契约 `Grpc.addr` 拨号（`transport/gateway/gateway_server.go:170`，地址由 `transport/gateway/contract/contract.go` 从契约 `server.gateway.backend_grpc_addr` 传入，缺省回退 `server.grpc.addr`）。现在该地址可写 `discovery:///<服务名>` 并经装配作用域解析（§6 末「已接线的原未接线面」）；直连仍是默认。外部消费方（bald-admin）实际采用面未在本文核验 |
-| 「95 个 `go.mod` 的真实可运行面远小于发布面」 | high | 见 §6 与 `risk-review.md` §2 |
+| 「库面的真实可运行面远小于发布面」（根模块实测 145 个包，发布单元只有 4 个） | high | 见 §1、§6 与 `risk-review.md` §2 |
 | Windows 周界 | unknown | `.github/workflows/windows.yml` 每周一/手动 dispatch；该面本轮未验证 |
 | 运行时拓扑（进程实际部署形态、副本、网络边界） | unknown | 仓内无 IaC/清单，本次未做 `deployment-topology-analyzer` |

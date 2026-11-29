@@ -89,6 +89,11 @@
 - **顺带修复 #57 的第二形态**【落地】：本批次 R1 暴露 `bald release` 的消费者形态自锁——宿主模块（cli）不进批次时 sync 仍会写出它指向批内未发版本的 require 行（悬空引用）。`cli/internal/release/plan.go` 增 `Plan.HostDeferred`（PlanVersion 4），`consumerUpdates` 返回 (consumers, hostDeferred)，该行移出 Consumers 并由 `PrintPlan` 打处置指引（tag 后单独 `go get` + tidy 归位）；判据 `TestBuildPlan_DefersToolHostConsumerRequires` 覆盖延期态与 replace 窗口放行态。R1 实战两种形态各验一次：cli 以入批延期出批、admin 侧以消费归位单独 chore 提交。
 - **参照系 `../bald-admin`**：未声明新面，零改动。后续若把手写 `internal/bootstrap/sse.go` 迁到生成接线，须**先删**手写的 `ssecontract` Provider 声明——同面双注册在引擎里是**合法覆盖**（末者胜、只建一台，计划里留一条 `override` 诊断），所以迁移不必摘掉手写的带装饰 Provider——口径已成文在《Provider 接入》§3.1，并有一次性副本实测（`server.sse` 节点数 1、`servers` 不增、装饰 after-build 被跑到）。
 - **闸门与发版**：cli `go test -count=1 ./internal/{codegen,release}/` 全绿、`_example/bald` 全量 `go test ./...`（含 `-tags grpcgw` 计划腿）全绿、bconf 全量测试与产物字节判据绿、`gen verify` clean；发布两批——`bconf/v0.33.0`（P1，tag 95755a40）与 `bald/v0.58.0` + `cli/v0.20.0`（P2/P3，tag b711914f，CI 全绿）。发布物端到端实证：从公共代理 `go install github.com/kalandramo/bald/cli/cmd/bald@v0.20.0` 装出的二进制对本示例声明重跑 `gen app`，产物出 `ssecontract`/`wscontract` 接线与两段契约——零 replace 独立 module 的承诺兑现。ADR-6 的 http3/graphql/tcp/redis_server/webrtc 五面残留下线仍留大版本窗口，不随本条重开。
+- **收尾批（2026-11-29）**：`bald/v0.59.0` + `cli/v0.21.0`（tag `db01b89d`）带出三件 N-7 的
+  后续——override 诊断标出声明下标并挂 `see:` 锚点、CHANGELOG 的版本配套表改取 `go.mod` 现值、
+  服务面装饰配方成文（《Provider 接入》§3.1）；蒸馏卡现值 **25 张 / 207 条**（13 条带机器判据）。
+  同一日另跑了一轮无效代码与文档清理（3 条真无效删除、markdown 74→57 篇），账记在
+  `risk-review.md` §8「8 收尾」，本轮未发版——含两处导出符号删除，需下一版才对消费者可见。
 
 ## 登记核销与状态回填
 

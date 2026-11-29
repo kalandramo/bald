@@ -4,6 +4,7 @@
 > 证据日期：2026-11-01，`main` @ `ca981b1`，工作树干净。
 > 核对方式：文中每条结论要么由我本人读源码/执行 grep 得到，要么由脚本从制品中抽出 `路径:行号` 后逐条打开源文件比对。凡未做到这一点的，明确标 ⚠ 并写清依据。
 > **本评审登记时不改动任何代码**。状态列标 **已修** 的条目由后续修复轮次落地，每条带「修法 / 验活 / 未修」三段；行号会随这些改动漂移，引用以符号名为准复核。
+> **退役注记（2026-11-29）**：登记册按定义保留**登记当时**的证据——正文出现的后端路径只描述该条登记时的仓内事实，不作现役介绍（2026-11 精简与 S2 扁平化之后，部分路径已不在仓内）。现役口径以根 `README.md` 的「未接线能力」与 `current-architecture.md` §2 为准；这条纪律由 `internal/docscheck` 的 `TestDocsRetiredSurfacesAreMarked` 机器判据兜住。
 
 ## 严重度概览
 
@@ -1824,6 +1825,56 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
   - 同类残留：这条闸门管的是**形状**，管不了「`dir` 写对了但目录不存在」（那种是响的），也管不了 workflow 文件里的 `working-directory`（GitHub Actions 认它，且已由 `task ci-workflow-lint`/`actionlint` 覆盖）。
 - 补上的一类（§3.4 的教训）：**文档给的命令装不装得上**现在能自动失效——`TestDocsInstallsAreReplaceFree` 把围栏里的 `go install <path>@<ver>` 与目标 module 的 `go.mod` 对上（Go 判据 `len(f.Replace) > 0`）。它测的不是描述而是承诺，成本一条断言；四次变异验活见 §3.4。同类缺口还有「围栏里的 `curl`/`bald gen` 参数是否还存在」，那要跑真命令，未做。
 - §3.4 落地时顺带查出的一条（**已修**，2026-11-03）：`_example/bald` 的两份生成清单里，只有 `gen app` 的那份跟着声明走。实测证据——`_example/bald/appspec.json` 在 `2d094ca` 改过，`appspec.manifest.json` 的 `spec` 摘要当场归位，而 `domains.manifest.json` 此后 13 个提交一直是旧摘要，直到本轮真的跑了一次 `gen domain` 才补上（差异只有 `"spec"` 那一行，五个域生成物的字节没动）。机制：`checkTree` 逐字节比对清单本身，所以 `gen domain --check` 一定能抓到这行漂移——但**没有任何闸门对 `_example/bald` 跑它**：`TestGen_*`/`TestCheckTree_*`/`TestTree_*`（CI 与 `task acceptance` 都覆盖）用的是临时目录里的合成声明，`task acceptance` 打进真实示例树的只有 `_example/bald` 侧的 `TestPlan_ReferenceProject`，而《Bald 声明式装配设计》里那两条 `--check` 是人工步骤。修法本来看着很便宜（CI 加一步 `gen app --check` 与 `gen domain --check`），代价是这条承诺要先把 `cli` 的 `go run` 接进作业。**实际落地分了两层——域那半边在干净检出里跑不动（2026-11-03 实测）**：两条 `--check` 一起提交后 CI 当场红在域那条，`bindings import proto Go package "github.com/kalandramo/bald/example/bald/api/gen", but its generated Go files are missing; run buf generate … or pass --no-bind`（app 那条同期是 `clean: 21 files`）。原因是 bind 文件的前置是 proto 的 Go 产物，而 `_example/bald/api/gen` 已 gitignore，只有本地跑过 `task proto-example`（要 buf）才存在。`--no-bind` 不是替代：它改期望文件集合，已入库的 bind 与路由文件反被判 `stale`（实测 `out-of-date: domains.manifest.json` + `stale: internal/apiserver/handler/gin/greet.bind.gen.go` + `stale: internal/apiserver/routes/greet.gen.go`，exit 1）。所以域面拆两处——**CI 跑比对**：`cli/internal/codegen/example_manifest_test.go` 的 `TestExampleManifestsMatchSpecAndDisk` 随 `go test ./...` 跑，逐条比对两份清单的 `spec` 摘要与当前 `appspec.json` 的摘要、以及每个 owned 条目的清单摘要与磁盘字节，不吃 proto 产物，抓的正是上面那行潜伏 13 个提交的摘要漂移；**重算级校验本地跑**：`task acceptance-example-domain-check`（dep `proto-example`，需要 buf）。`ci.yml` 的 `test` 作业那步只留 `gen app --check`，`task acceptance` 的腿与 CI 同内容。验活是两轮「只动一侧」的变异：只改声明（`appspec.json` 首个 `desc` 加一个字符）→ 两份清单一起报「清单的 spec 摘要 … 与当前 appspec.json 的 … 不符」；只改生成物字节（`internal/apiserver/authz/alias.gen.go` 尾部加一行）→ 单报「生成物 … 的磁盘摘要 … 与清单记录 … 不符」。复原后 `clean: 21 files` / `clean: 5 files`、测试转绿。`--check` 全程不写文件（变异跑完 `git status` 只有被改的那份），seeded 条目按存在性判定、不比字节——种子之后的内容本就归人改。顺带一条口径陷阱（**2026-11-04 已闭合**）：`task acceptance-example-domain-check` 先跑 `proto-example`，而入库的 `api/buf.lock` 当时还是 v1 形态、`buf.yaml` 已是 v2，本地 buf 会把它改写成 v2——那是工具版本差异，跑完要复原。现在锁文件已按 v2 提交（并因此暴露出 `buf generate` 在 v1 锁 + v2 `buf.yaml` 下**直接拒绝**，旧版靠 `task proto-example` 里的 `buf dep update || true` 盖住），实测重跑 `task proto-example` 对 `api/buf.lock` **零 diff**，这条「跑完要复原」的口头约束随之消失；细节见 §7.1「补：示例的去仓库外依赖」。
+
+**8 收尾（2026-11-29 无效代码与文档清理轮，逐条实测）**：
+
+- 死代码口径：扫 4 个发布单元的 4,654 个导出符号（生产代码 + 仓外 3 个消费者 + 文档/模板/proto
+  计数），零引用候选 9 条，逐条回读后**只有 3 条真无效**——`broker/rabbitmq` 的
+  `DefaultRequeueOnError`（写死 `false` 的假开关，同族三个变量都被读；已接回，值不变、行为零变化）、
+  `bconfig/nacos` 的 `DefaultDataID`（`New`/`NewWithClient` 已要求 dataID 必填，常量无处生效；已删）、
+  `pkg/appkit` 的 `DiagInfo`/`DiagError`（8 个产出点全是 `DiagWarn`，属 J8「契约不超承诺」；已删，
+  `Diagnostic.Level` 字段与 JSON 形状不动）。余 6 条是误报：SDK 接口实现、`broker/kafka` 的
+  `With*` 在 `broker/kafka/kafka.go` 有消费、`sse.ErrUnauthorized` 是 `AuthorizeFunc` 的契约值、
+  `PriorityWorkflow` 属时序阶梯。**按 J1，零调用本身不是删除依据**——本轮只删「表达不出任何
+  消费者路径的形状」，没有按调用数删 API；`deadcode` 这类静态工具对库面给出的清单同理只能作候选。
+- 文档面：markdown 74 篇 / 21,412 行 → **57 篇 / 16,583 行**（删 11 篇使用手册 3,287 行 + 6 篇
+  一次性过程稿 1,636 行 + 2 个 `en-US/.keep`；两端数字分别在 `0a50622d^` 与 `969095b4` 用
+  `find docs -name '*.md' -print0 | xargs -0 wc -l` 实测复现）。留档判据只有一条：**描述当前契约，或仍挂未闭事项**。
+  被删手册的要点并回对应设计文档，蒸馏卡的 `sources:` 随批挪到仍存在的母文档（`task convention` 判）。
+- 三条**不能删**的硬约束（删了文档就指空）：运行时报错的 `see:` 锚点必须留在原地——
+  `bootstrap/config/config.go` 指《Bald 配置系统》§7.1、`pkg/appkit/plan_diagnostics.go` 指
+  《Provider 接入》§3.1、`cli/internal/codegen/docs_hints.go` 指《用 bald CLI 起步新服务》§3.1 与 §4.1
+  （四小节标题本轮逐一回读确认存在）；`internal/archgate` 与 `transport/http/contract` 引的
+  `architecture-review-20261128.md` 是 N 系列现记录；`developer-experience-review.md` 是 DX-1…17
+  未勾销的待办账。
+- 同类失真还有两类，一并修：包级 `README.md` 的**能力清单**（`encoding/README.md` 原宣称 12 格式、
+  给出 9 个已删子包的用法，且「每格式独立 module」早已不成立 → 165 行重写为 94 行；`oss/s3`
+  删掉与已退役 `oss/minio` 的对比表；sse/asynq 去掉 MsgPack 宣称）；`current-architecture.md` 的
+  **拓扑数字**（S2 扁平化后仍写「96 个 `go.mod` / 95 个发布单元 / `pkg` 是独立 module」，§2 适配器行
+  仍是精简前的后端计数 → 已按实跑刷新为 5 / 4 / 包树，现值判据直接写进句子）。根因就是本节开头
+  那句：闸门测得出断链，测不出「文字在描述已删除的 API」——数字只能靠**每个数都注明取数命令**来压。
+
+- **收尾的收尾（同轮二次复核，2026-11-29）**：上面那句根因补成机器判据
+  `internal/docscheck/retiredsurfaces_test.go` 的 `TestDocsRetiredSurfacesAreMarked`——一级能力目录
+  **从仓树派生**（现 24 个：非 `.`/`_` 开头、含 `go.mod` 或递归含 `.go`，跳过 `docs`）；只判代码体里的
+  **二级路径**；存在性双根（本仓 + 生成树 `_example/bald`，否则 `internal/bootstrap` 这类消费者路径全成误报）；
+  豁免要求「同一行带退役措辞」或「篇首前 10 行有一条以 `>` 开栏的口径注记」（裸出现「扁平化」字样不豁免）；
+  判据**不硬编码退役清单**，将来再下线后端自动生效。变异验证：往 `devel/README` 塞一条 `oss/nonexistentz`
+  即判红。首跑 122 处——`risk-review.md` 与 `onexai-gap-review.md` 是登记册/外部对照材料，各补一条篇首口径
+  注记（占 109 处）；其余是真漂移，逐条改现役：`校验设计` 的 `pkg/web`→`transport/web`（3 处）与
+  `pkg/berrors`→`berrors`、`Bald 审计设计` 的 `pkg/log`→`log`、`Bald 错误模型设计` 的 `pkg/berrors`
+  补历史口径、《多模块发布》的 `circuitbreaker/hystrix` 补退役口径（`4c105822` 退役，现仅 sentinel）、
+  `docs/architecture/README` 的 `tools/dsl-validate`→`docs/architecture/tools/dsl-validate`（jar 缓存的
+  真实位置：13M、被 `.gitignore` 挡住未入库）、`developer-experience-review` DX-13 的举例换成现役
+  `broker/kafka`、`路由注册与绑定设计` 标明 `internal/handler` 是消费者工程路径、`devel/README` 索引
+  9 行按现值校准（传输层 14 目录/10 面、编解码 3 包、日志 3 远端、限流 2 实现、消息代理 2 后端、
+  注册中心后端为包、质量门禁「4 个发布单元」）。
+- **一条假「已落地」当场销账（同轮）**：《测试工具设计》兼容性段写「原各处的内联 `freeAddr` 改为转发调用」、
+  实现现状表第 2 步写「各 e2e 改 import `testkit.FreeAddr`」，实测**全仓没有一个 Go 文件 import
+  `pkg/testkit`**，而 `_example/bald/internal/bootstrap/e2e_helpers_test.go` 还留着一份同逻辑的
+  `freeAddr`——重复税与假账同处。本轮把第 2 步真正落地：5 个 e2e 文件 8 处调用点改 `testkit.FreeAddr`、
+  删本地副本（`_example/bald` 已 require 聚合根 `v0.59.0`，`go.mod` 零改动）；
+  `GOWORK=off go test ./internal/bootstrap/ -short -count=1` 10.2s 绿。文档的实现现状从此与代码同形。
 
 ---
 

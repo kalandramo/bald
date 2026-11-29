@@ -1,6 +1,6 @@
 # Bald 审计设计：旁路审计契约、四类埋点来源与三个后端
 
-> Title: 审计域统一设计——pkg/audit 契约 + contrib/audit-{store,stream} 桥接 + 契约/协调器双轨装配
+> Title: 审计域统一设计——pkg/audit 契约 + contrib/audit-{gorm,stream} 桥接 + 契约/协调器双轨装配
 >
 > Author(s): bald 团队
 >
@@ -196,7 +196,7 @@ func (p myAuditProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appki
 
 ## 理由与取舍
 
-**决策①：为什么核心零后端耦合？** 与 `pkg/log` 同纪律：任何纯 HTTP/CLI/测试场景 import `pkg/audit` 都不该背上 gorm/go-redis 依赖。落库/消息总线由 contrib 桥接子模块按需接入，依赖图全程可见（contract 单独成包的原因相同）。
+**决策①：为什么核心零后端耦合？** 与 `log`（根模块日志契约）同纪律：任何纯 HTTP/CLI/测试场景 import `pkg/audit` 都不该背上 gorm/go-redis 依赖。落库/消息总线由 contrib 桥接子模块按需接入，依赖图全程可见（contract 单独成包的原因相同）。
 
 **决策②：为什么审计器不走全局句柄？** 全局写入让「谁在写、何时恢复」不可见，热切换与多实例场景还会互相干扰。显式注入（中间件/拦截器/bundle 接收 `Auditor`）让依赖关系留在编译期，缺省 `NopAuditor()` 保证零配置可跑。契约产物落资源面供应用取用，appkit 自身事件有固定解析顺序兜底——不需要进程级单例。
 

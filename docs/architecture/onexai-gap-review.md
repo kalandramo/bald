@@ -1,4 +1,5 @@
 # OneX Harness AI Coding 依赖清单 × bald 差距评审
+> **外部项目口径（2026-11-29）**：§1–§3 出现的 `pkg/app`、`internal/pkg/kafka` 等路径是**外部项目**（onexai 课程仓与其示例服务）的结构，不是本仓路径，不按本仓包树核对；bald 侧的现役能力面以根 `README.md` 与 `current-architecture.md` §2 为准。
 > **档案说明（2026-11-29）**：本文原先引用的两份逐字证据存档 `onex-ai.md`（onexai 工具输出原文补抄）与 `onexai-harness-walkthrough.md`（实战走查原文）已随文档收敛删除——它们是**对照材料**而非 bald 的契约，结论都已写进本文 §2/§5/§6/§7。需要原文时用 `git log --diff-filter=D -- docs/architecture/onex-ai.md` 取回。
 
 

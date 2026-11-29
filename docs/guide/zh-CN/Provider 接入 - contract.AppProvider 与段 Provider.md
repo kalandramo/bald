@@ -29,24 +29,32 @@ type Provider interface {
 
 ### 2.1 标准能力：直接用 contract.AppProvider()
 
-标准能力包已导出现成 Provider（段路径逐个对过 `Segments()`）：
+标准能力包已导出现成 Provider（**下表是现役全量**，判据 `find . -type d -name contract`；
+`server.*` 十面与 CLI 的 Gate2 白名单、`bald gen app` 的接线面是同源三张名单，评审 N-7 已钉死）：
 
 | 能力 | 构造 | 消费段 |
 | --- | --- | --- |
-| cache/redis | `rediscontract.AppProvider()` | cache.redis |
-| broker/redis | `rediscontract.AppProvider()` | broker.redis |
-| registry/nacos、registry/etcd | `contract.AppProvider()` | registry.nacos / registry.etcd |
-| contrib/store-gorm | `storegorm.AppProvider(opts ...Option)` | database.sql（Option 透传） |
-| contrib/observability-otlp | `otlpcontract.AppProviders(serviceName)` | tracer / metrics |
-| contrib/config-nacos | `confignacos.AppProvider()` | config（nacos 源） |
-| transport/{sse,cron,asynq} | `contract.AppProvider(opts ...Option)` | server.sse / server.cron / server.asynq |
-| transport/{tcp,websocket,http3} | `contract.AppProvider(opts ...Option)` | server.tcp / server.websocket / server.http3 |
-| transport/{graphql,webrtc,mcp} | `contract.AppProvider(opts ...Option)` | server.graphql / server.webrtc / server.mcp |
-| transport/{kafka,rabbitmq,redis} | `contract.AppProvider(opts ...Option)` | server.kafka / server.rabbitmq / server.redis_server |
-| transport/gateway | `contract.AppProvider(register RegisterFunc)` | server.gateway |
-| transport/{http,grpc} | `contract.Provider(opts ...Option)`（std 内置接线；S3 起工厂在此，bootstrap 不再内置） | server.http / server.grpc |
-| oss/{s3,minio} | `contract.AppProvider()` | storage.s3 / storage.minio |
-| metrics/{prometheus,otel,datadog} | `<后端>contract.AppProvider()` | instrumentation.prometheus / instrumentation.otlp / instrumentation.datadog |
+| `transport/{http,grpc}` | `contract.Provider(opts ...Option)`（std 内置接线；S3/N-1 起工厂在此，`bootstrap` 不再内置 server 工厂） | `server.http` / `server.grpc` |
+| `transport/{sse,websocket,cron,asynq,mcp}` | `contract.AppProvider(opts ...Option)` | `server.<同名面>` |
+| `transport/{kafka,rabbitmq}` | `contract.AppProvider(opts ...Option)`（broker 型，见本节末） | `server.kafka` / `server.rabbitmq` |
+| `transport/gateway` | `contract.AppProvider(register RegisterFunc, opts ...gateway.Option)` | `server.gateway` |
+| `transport/client`（出站面） | `contract.AppProvider(opts ...Option)` | `client.<name>` |
+| `cache/redis` | `rediscontract.AppProvider(opts ...Option)` | `cache.redis` |
+| `registry/{etcd,nacos}` | `contract.AppProvider()` | `registry.etcd` / `registry.nacos` |
+| `broker/{kafka,rabbitmq}` | `contract.AppProvider()` | `broker.kafka` / `broker.rabbitmq` |
+| `metrics/{prometheus,otel}` | `<后端>contract.AppProvider()` | `instrumentation.{prometheus,otlp}` |
+| `oss/s3` | `contract.AppProvider()` | `oss.s3` |
+| `contrib/store-gorm` | `storegorm.AppProvider(opts ...Option)` | `database.sql`（Option 透传） |
+| `contrib/observability-otlp` | `otlpcontract.AppProviders(serviceName)` | `tracer` / `metrics` |
+| `contrib/config-nacos` | `confignacos.AppProvider()` | `config`（nacos 源） |
+| `cache/local`、`contrib/database/gorm`、`workflow/argo`、`log/{loki,aliyun,tencent}`、`contrib/audit-{gorm,stream}` | 只有 `Provider(ctx, *段)` 段映射函数，**没有 `AppProvider`**——要接进装配得自己包一层 Option（`log` / `audit` 两组由 std 按后端列表代劳） | `cache.local` / `database.sql` / `workflow.argo` / `logger.backends[]` / `audit.backends[]` |
+
+> **退役面别再照抄**（2026-11 精简）：`broker/redis`、`transport/{tcp,http3,graphql,webrtc,redis}`、
+> `oss/minio`、`metrics/datadog`、`registry/{consul,kubernetes}` 都不在仓内。坑在这里：除
+> `server.rocketmq` 已 `reserved`，**退役面的段字段仍留在 `bootstrap/v1` 的 proto 里**——proto
+> 裁剪属 breaking，随大版本做（`docs/architecture/architecture-debt-remediation.md` ADR-6）。
+> 所以 YAML 写 `server.tcp:` 不会报「未知字段」，而是**声明期被 Gate2 拒**：
+> `server face(s) declared but not implemented in this repo`。
 
 接入三步（以 redis 缓存为例，与 [Bald 缓存设计](../../devel/zh-CN/Bald%20%E7%BC%93%E5%AD%98%E8%AE%BE%E8%AE%A1.md) 同构）：引依赖 → MustServe 变参接一行 → yaml 声明段：
 
@@ -71,9 +79,9 @@ cache:
 ```go
 appkit.MustServe(ctx,
     std.Standard(),
-    tcpcontract.AppProvider(
-        tcpcontract.WithAfterBuild(func(_ context.Context, s *tcp.Server) error {
-            s.RegisterMessageHandler(MsgTypePing, handlePing, nil) // nil Creator ⇒ handler 收到原始 []byte
+    ssecontract.AppProvider(
+        ssecontract.WithAfterBuild(func(_ context.Context, s *sse.Server) error {
+            s.HandleFunc("/events", streamEvents) // 构造后、Start 前是唯一能改路由的时点
             return nil
         }),
     ),
@@ -82,42 +90,29 @@ appkit.MustServe(ctx,
 
 ```yaml
 server:
-  tcp:
-    addr: "0.0.0.0:9000"
+  sse:
+    addr: "127.0.0.1:0"
+    path: /events
 ```
 
-三段各自的口径差异（都是实现现状，不是设计选择）：
+手写不是常态：`bald gen app` 会按角色投影直接发射 `ssecontract.AppProvider()`（零 Option，
+见《用 bald CLI 起步新服务》§4.2）。要在生成物上加装饰，走本文 §3.1 的 custom 末者胜覆盖，
+不要改 owned 文件。
 
-- `server.tcp` / `server.http3`：`addr` 必给，业务侧 `tcp.WithAddress` / `http3.WithAddress` 在契约 Option 之后追加，因此**业务覆盖契约**。`server.http3` 的 `addr` 留空不会报错，而是被本仓 `transport/http3` 自己 `(*Server).init` 里写死的 `":443"` 接住（同一处也是无 `tlsConf` 时的自签来源），所以工厂在构造期就 fail-fast，文案里点名 `:443`。
+非 broker 型面的口径差异（都是实现现状，不是设计选择）：
+
 - `server.websocket`：`addr` 是 `websocket.NewServer` 的**位置参数**，`WithServerOptions` 里没有覆盖通道 ⇒ 契约段是地址的唯一来源；`path` 留空时工厂**不追加** `WithPath`（恒传空串会把默认 `/ws` 顶成空路径），非空才追加。
-- `tls` 三面同构（`file` 轴给证书路径、`config` 轴给内联 PEM、`ca` 轴开双向认证），且**空 `tls: {}` 段恒为报错**——「写了 tls 却没证书」不能退化成明文监听。唯一例外是 `server.http3` 完全省略 `tls`：QUIC 没有明文选项，实现自带一次性自签证书（生产必须显式给 `tls`）。
-
-第二批（`transport/{graphql,webrtc,mcp}/contract`，2026-11-06）各自的口径差异：
-
-- `server.graphql`：只有 `addr`（必填，`NewServer` 位置参数直进 `net.Listen`，空串会绑到全部网卡的随机端口）与 `tls` 两个字段；schema 路由经 `WithAfterBuild(func(ctx, *graphql.Server) error)` 追加 `Handle`/`HandleFunc`（注册表在 `NewServer` 时冻结，构造前挂不了，构造后、`Start` 前正是这个钩子的时点）。
-- `server.webrtc`：`addr` 必填；`path` 默认 `/signal`。两个取用方必须知道的形状：① `Endpoint()` 返回的 URL **已把 path 嵌进去**（`http://<host>:<port>/signal`），再拼一次就 404；② `Start` 阻塞在 `Serve`，ctx 取消不解除阻塞，停机靠 `Stop`——`AppProvider` 返回的清理闭包已经代劳，直接用手搓 `Provider()` 的调用方要自己接。`codec` 写的是编码注册表的**键名**：该 codec 必须已被业务进程注册过，否则构造期报错。注册是显式的（`encoding.MustRegister(jsoncodec.New())`，在 `init` 或 `main` 早年段跑掉都行）——`encoding/json` 包**不会**因 import 而自注册，所以「YAML 写了 `codec: json`、代码里没人注册」是最常见的第一次失败。
 - `server.mcp`：字段是 `address`（必填）、`name`、`version`。契约**没有 type 字段，工厂强制 HTTP（streamable）**——实现默认 STDIO 不绑任何端口，`address` 会被整个忽略；要 STDIO 就别开这个段（或经 `WithServerOptions(mcp.WithMCPServeType(mcp.ServerTypeStdio))` 显式改回，那时 address 不再决定落点，属业务自担）。`name`/`version` 留空回落实现默认（"MCP Server"/"1.0.0"）而不是置空——MCP 的 `initialize` 响应里 serverInfo.name 是客户端展示必填。工具注册走 `WithAfterBuild` + `RegisterHandlerWithJsonString`，客户端在 `POST <address>/mcp`。契约没有 `tls` 字段（底层 HTTP 层也没有证书通道，两边一致，不是缺口）。
+- `tls` 三面同构（`file` 轴给证书路径、`config` 轴给内联 PEM、`ca` 轴开双向认证），且**空 `tls: {}` 段恒为报错**——「写了 tls 却没证书」不能退化成明文监听。
 
-```yaml
-server:
-  graphql:
-    addr: "127.0.0.1:0"
-  webrtc:
-    addr: "127.0.0.1:0"
-    path: /signal
-  mcp:
-    address: "127.0.0.1:0"
-    name: my-mcp
-```
-
-第三批（`transport/{kafka,rabbitmq,redis}/contract`，2026-11-06；rocketmq 面随模块下线移除）是三个 broker 型服务器面，与前两批同模板、不同接线形状：**工厂不代劳订阅**，`Start` 消费的是订阅/消费者注册表，所以业务侧的 handler 只能在 `WithAfterBuild` 里登记（`Build` 只构造 `*Server`，引擎随后直接 `Start`）：
+两族 broker 型服务器面（`server.{kafka,rabbitmq}`，2026-11-06 落地）与其余面同模板、不同接线形状：**工厂不代劳订阅**，`Start` 消费的是订阅/消费者注册表，所以业务侧的 handler 只能在 `WithAfterBuild` 里登记（`Build` 只构造 `*Server`，引擎随后直接 `Start`）：
 
 ```go
 appkit.MustServe(ctx,
     std.Standard(),
     kafkacontract.AppProvider(
         kafkacontract.WithAfterBuild(func(ctx context.Context, s *kafka.Server) error {
-            // 签名四族各不相同：kafka 带 groupName 与 disableAutoAck
+            // 签名两族各不相同：kafka 带 groupName 与 disableAutoAck
             return s.RegisterSubscriber(ctx, "orders", "g1", false, handle, func() any { return &Order{} })
         }),
     ),
@@ -130,28 +125,25 @@ server:
     addrs: ["127.0.0.1:9092"]
   rabbitmq:
     addrs: ["amqp://127.0.0.1:5672"]
-  redis_server:
-    addr: "redis://127.0.0.1:6379"
 ```
 
-三族各自的口径差异（实现现状，不是设计选择；`redis_server` 是段名，别写成 `redis`——`broker.redis` 是另一段，那是客户端/资源面）：
+两族各自的口径差异：
 
-- 三族共同：地址**必填 fail-fast**（配了段却不给地址，落点就不由配置决定）；`codec` 三态——留空＝沿用 broker 默认 `json`，写了未注册的名字＝构造期报错（底层 `WithCodec` 对未注册名静默置 nil，第一包才炸，那个失败点离配置太远）；`WithServerOptions` 追加在契约 Option 之后，因此**业务覆盖契约**；`Endpoint()` 三态（构造 `""` → `Start` 后描述性 → `Stop` 后回 `""`），引擎的就绪闸门读的就是这个面，含凭证的 URL 会先脱敏（redis/rabbitmq）。
+- 共同：地址**必填 fail-fast**（配了段却不给地址，落点就不由配置决定）；`codec` 两态——留空＝沿用 broker 默认 `json`，写了未注册的名字＝构造期报错（底层 `WithCodec` 对未注册名静默置 nil，第一包才炸，那个失败点离配置太远）；`WithServerOptions` 追加在契约 Option 之后，因此**业务覆盖契约**；`Endpoint()` 三态（构造 `""` → `Start` 后描述性 → `Stop` 后回 `""`），引擎的就绪闸门读的就是这个面，含凭证的 URL 会先脱敏。
 - `server.kafka`：`addrs` 是列表且逐元素非空。kafka 的 `Connect` 只翻标志位，所以**没有集群时 `Start` 也绿**（订阅 flush 是懒成功，生产者协程后台重试）——「绿」在这里不代表连上了，取用方要等 `Endpoint()` 而不是等 `Start` 返回值。
-- `server.redis_server`：`addr` 是单个字符串（`redis://host:port`，也接受带 `user:pass` 的 URL——密码不会出现在端点面上）。pubsub 的 `Connect` 是**真拨号 + PING 探针**，所以后端不在时 `Start` 就红，这一族没有「绿但没连上」的形状。
 - `server.rabbitmq`：`addrs` 必填且**逐元素非空**——broker 的 `Init` 会丢掉空元素，全空时整体换成内置的 `amqp://guest:guest@127.0.0.1:5672`，那是「写了配置却没落」的最坏形状。裸 `host:port` 可以（`Init` 补 `amqp://`）。另有一条实现事实：`Connect` **只拨 `addrs[0]`**，列表其余元素在这个后端是惰的（不像 kafka 那样多节点容错）。AMQP 的 `Connect` 是完整握手，不能像 kafka 那样在没有 broker 时绿。
 
 ### 2.2 非服务器后端：工厂在函数里，注册要显式
 
-`std.Standard()` 与 §2.1 的 `*contract.AppProvider` 覆盖 **server 面**，以及日志/指标/追踪/注册中心/对象存储这些标准装配。下面 12 个 `contract` 包**不在默认集里**：它们导出的是「段 → 构造」的映射函数，必须由你的 app 在声明里包一层 Provider 才会生效。不注册不会崩（段没有消费者时按「无消费者」处理），所以**漏接的表现通常是「配置写了但后端不存在」**。
+`std.Standard()` 与 §2.1 的 `*contract.AppProvider` 覆盖 **server 面**，以及日志/指标/追踪/注册中心/对象存储这些标准装配。现值 **10 个 `contract` 包只导出段映射**（判据：`find . -type d -name contract` 里不含 `^func AppProvider` 的那些）：它们**不在默认集里**，导出的是「段 → 构造」的映射函数，必须由你的 app 在声明里包一层 Provider 才会生效。其中 `transport/{http,grpc}/contract` 是 std 内置的 server 工厂（见 §2.1），下表列其余的。不注册不会崩（段没有消费者时按「无消费者」处理），所以**漏接的表现通常是「配置写了但后端不存在」**。
 
 | 契约段 | 包 | 导出 | 形状 |
 |---|---|---|---|
 | `cache.local` | `cache/local/contract` | `Provider` | `func(ctx, *bootstrapv1.Cache) (any, func(), error)` |
-| `database.mongodb` | `contrib/database/mongodb/contract` | `Provider` | `func(ctx, *bootstrapv1.Database) (any, func(), error)` |
+| `database.sql` | `contrib/database/gorm/contract` | `Provider` | `func(ctx, *bootstrapv1.Database) (any, func(), error)`（`contrib/store-mongo` 与 `database.mongodb` 段已随 2026-11 精简退役） |
 | `workflow.argo` | `workflow/argo/contract` | `Provider` | `func(ctx, *bootstrapv1.Workflow) (any, func(), error)` |
 | `broker.kafka` / `broker.rabbitmq` | `broker/{kafka,rabbitmq}/contract` | `Provider` | `func(ctx, *bootstrapv1.Broker) (any, func(), error)` |
-| `logger.backends[i]`（五个远端后端） | `log/{aliyun,charm,loki,sentry,tencent}/contract` | `Provider` | `func(ctx, *bootstrapv1.Logger_Backend) (log.Logger, func(), error)` |
+| `logger.backends[i]`（三个远端后端；`charm`/`sentry` 已退役） | `log/{aliyun,loki,tencent}/contract` | `Provider` | `func(ctx, *bootstrapv1.Logger_Backend) (log.Logger, func(), error)` |
 | `audit.store` | `contrib/audit-gorm/contract` | `NewStoreProvider` | `func(*gorm.DB) appkit.AuditProvider` |
 | `audit.stream` | `contrib/audit-stream/contract` | `NewStreamProvider` | `func(redis.UniversalClient) appkit.AuditProvider` |
 
@@ -176,7 +168,7 @@ func (p kafkaProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.
 
 审计两行的姿势见 `bald-admin` 的 `cmd/bald-admin/app/audit_wiring.go`：`audit.NamedBackend` 的 `New` 闭包里调用 provider——`NewStreamProvider(rdb)` 的入参取自资源面（`storegorm.SQL.Resource(app)` / Redis 契约客户端），返回的 `appkit.AuditProvider` 再用 `p(ctx, acfg, app)` 构造后端。
 
-**同族子段漏接现在会报错**：`pkg/appkit` 的 `familySubSegmentProblems` 把「同族只点亮一个子段、其余子段静默」的判据从 `server` 推广到了全部非 server 族（`broker`/`cache`/`database`/`workflow`/`audit`/`config`/`log` 等）。例如只注册 `broker.redis` 却写了 `broker.kafka:`，计划期就会点名 `broker.kafka is configured but has no implementation`。确实尚未实现的子段，用 `appkit.WithUnimplementedSegments("broker.nats", …)` 显式声明豁免，别靠「反正会被忽略」活着。
+**同族子段漏接现在会报错**：`pkg/appkit` 的 `familySubSegmentProblems` 把「同族只点亮一个子段、其余子段静默」的判据从 `server` 推广到了全部非 server 族（`broker`/`cache`/`database`/`workflow`/`audit`/`config`/`log` 等）。例如只接了 `broker.kafka` 却写了 `broker.rabbitmq:`，计划期就会点名 `broker.rabbitmq is configured but has no implementation`；写了 `broker.nats:` 同理（契约有段、仓内无实现——`broker.redis`/`broker.rocketmq` 那两段已连字段一起 `reserved`，写上去是 Gate3 未知键，不是这条判据）。确实尚未实现的子段，用 `appkit.WithUnimplementedSegments("broker.nats", …)` 显式声明豁免，别靠「反正会被忽略」活着。
 
 ### 2.3 整段自持：自己实现 Provider
 

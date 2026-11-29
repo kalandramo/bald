@@ -1,4 +1,4 @@
-# Bald 重试设计：三组策略正交组合，零依赖独立 module
+# Bald 重试设计：三组策略正交组合、零依赖独立成包
 
 > Author(s): bald 团队
 >
@@ -258,7 +258,7 @@ err := r.Do(ctx, func(ctx context.Context) error {
 
 传入 0 会回落到默认 3（`TestWithMaxAttempts_LessThanOne` 固化了这个行为）。如果你以为 0 是「不重试」，实际会重试 3 次——要「不重试」请用 `WithMaxAttempts(1)` 或 `WithClassifier(RetryNever)`。
 
-这是刻意保留的惯例：`circuitbreaker/vegas` 的 `WithAlpha(-1)` 同样忽略无效输入。仓内一致优先于「参数非法即报错」。
+这是刻意保留的惯例：退役前的 `circuitbreaker/vegas`（2026-11 精简下线）对 `WithAlpha(-1)` 同样忽略无效输入。仓内一致优先于「参数非法即报错」。
 
 ### 2. nil 策略被忽略，不 panic
 

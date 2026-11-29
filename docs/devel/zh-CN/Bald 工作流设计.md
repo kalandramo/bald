@@ -163,5 +163,5 @@ go test ./workflow/argo/...
 | 文档 | 关系 |
 |------|------|
 | [框架契约总览](./框架契约总览.md) | 本域在契约总览中的登记 |
-| [Bald 对象存储设计](./Bald%20对象存储设计.md) | 同为「独立 module + `contract/` 子包 + 段驱动 Provider」模式 |
+| [Bald 对象存储设计](./Bald%20对象存储设计.md) | 同为「后端包 + `contract/` 子包 + 段驱动 Provider」模式 |
 | [Bald 消息代理设计](./Bald%20消息代理设计.md) | 同为「契约段 → Provider 装配」，broker 是 13 段声明 / 4 段实现的更大规模 |

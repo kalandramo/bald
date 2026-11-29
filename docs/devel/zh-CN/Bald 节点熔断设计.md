@@ -112,7 +112,7 @@ sentinel 的 `State()` 在 Open 过睡窗后由探针 Entry 驱动 `Open→HalfO
 
 ## 实现与验证
 
-`selector/circuitbreaker/` 独立 module（require selector + circuitbreaker + circuitbreaker/sentinel，三条本地 replace 跟踪同仓兄弟，与 selector/balancer 同款）。测试 13 个：
+`selector/circuitbreaker/` 现是根模块内的包（依赖 `selector` + `circuitbreaker` + `circuitbreaker/sentinel`，与 `selector/balancer` 同款；S2 扁平化前它是独立 module，靠三条本地 `replace` 跟踪同仓兄弟）。测试 13 个：
 
 - 确定性 fake 熔断器：nil 工厂 panic、Healthy 未知即健康且不空建、Get 懒构造单例、**硬排除 100%**（round_robin 内层跑 100 次不选坏节点——区别于 p2c 降权的宽界断言）、全 Open 回 ErrCircuitOpen、空候选回 ErrCircuitOpen、done 反馈计数、State 查询驱动恢复、Prune 释放陈旧、稳态剪枝不误删、Close 释放所有。
 - 真 sentinel 集成（错误计数规则、轮询等待恢复）：done→MarkFailure 喂失败跳闸 → 硬排除选 good → 睡窗后探针愈合重新可选。

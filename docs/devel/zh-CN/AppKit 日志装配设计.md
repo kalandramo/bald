@@ -59,7 +59,7 @@ appkit: logger.backends[0] type "loki": default path supports only "slog";
     appkit.MustServe(ctx, std.Standard(), myLoggerProvider()) // Segments()=["logger"]
 ```
 
-**为什么默认只支持 slog**：远端后端（loki/aliyun/tencent/sentry/charm）各自独立 module，内置全量支持会把五个 SDK 塞进每个用户的依赖树。默认路径的依赖增量因此严格为零（bslog 本就是 bootstrap 的直接依赖）。
+**为什么默认只支持 slog**：远端后端各是一个包 + `contract/` 子包（现役 `log/{loki,aliyun,tencent}`；`sentry`/`charm` 已随 2026-11 精简退役），内置全量支持会把这几个 SDK 塞进每个用户的依赖树。默认路径的依赖增量因此严格为零（bslog 本就是 bootstrap 的直接依赖）。
 
 ### 两阶段：同一个 nil 的两种含义
 

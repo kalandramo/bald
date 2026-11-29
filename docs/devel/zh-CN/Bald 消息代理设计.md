@@ -1,5 +1,5 @@
 > **2026-11 精简注记**：`broker/redis` 已整体下线（现役 kafka/rabbitmq）；kafka/rabbitmq 现各自有段驱动 `contract.AppProvider()`（原「kafka/rabbitmq 需用户包装」的限制已解除），契约 `broker.redis` 段 reserved 退役。示例 mqdemo 已迁 kafka。
-# Bald 消息代理设计：Body 装任意类型、Binder 负责落地，三个后端各自独立 module
+# Bald 消息代理设计：Body 装任意类型、Binder 负责落地，两个后端各自成包
 > **模块口径（2026-11-28 扁平化）**：本文出现的「独立 module / 独立 go.mod」是扁平化前的口径。现值 **4 个发布单元**——聚合根 `github.com/kalandramo/bald`、`bconf`、`cli`、`cobramcp`（判据 `bash scripts/list-modules.sh`）；其余目录都是聚合根内的包。
 
 

@@ -2,6 +2,8 @@
 
 > 来源：2026-11-12 架构评审（挑剔视角，内部工作稿——发现已全部结构化至此，
 > 临时稿已销毁）。口径：只录问题与修正，不复述评审修辞；每条带证据与批次。
+> 号位：实登 **17 条**——`ADR-1`…`ADR-16` 与 `ADR-18`，**`ADR-17` 号位空缺**（登记时未留下条目，
+> 全仓零引用；不要按「18 条」口径去数）。
 > 状态：⏳ 待做 / 🔧 进行中 / ✅ 已修（带提交）/ 📌 立项（超出本轮，挂账）。
 > 批次：**批 1**＝低风险高确定性，随手清；**批 2**＝需契约/流程演进；**批 3**＝大项
 > 立项（多人日）；**批 4**＝文档批次。
@@ -67,9 +69,9 @@ mqtt/pulsar/activemq/azuresb/nsq/sqs/nats/machinery/hptimer/udp/webtransport
 证据：bash 内实现带缓存的逐行读源文件（is_excl），三模式交织。修正：抽 Go 工具
 （tools/coverage-merge），可测试、docscheck 同款基建。代价：0.5–1 人日。挂账。
 
-### ADR-8 🔧 `pkg/appkit` 引擎单体（bootstrap.go 1022 / appkit.go 980 / 41 文件）——两阶段已拆：hotreload.go（149）+ cleanup_slots.go（98）+ bootstrap_options.go（174），bootstrap 降至 639（-38%）；同包零 API 变化，-race 绿。余量：assemble 主函数内聚化（需读透 358 行装配流水线后再切）。
+### ADR-8 ✅（登记项已落，余量转观察）`pkg/appkit` 引擎单体（登记时 bootstrap.go 1022 / appkit.go 980 / 41 个非测试文件）——两阶段拆分 hotreload.go + cleanup_slots.go + bootstrap_options.go，再叠 2026-11-26 的 `bootstrap_assemble.go` 五块提取（assemble 358 → 214 行）；现值 bootstrap.go **502** 行、非测试 **46** 个文件（`wc -l pkg/appkit/*.go | rg -v _test`）。同包零 API 变化，-race 绿。**余量没消完**：`appkit.go` 反涨到 1035 行（诊断/选项/Plan 主线挤在一个文件），下轮按同法切。
 
-### ADR-9 ✅（核查后部分达成）Taskfile（555 行）与 CI 双源
+### ADR-9 ✅（核查后部分达成）Taskfile（登记时 555 行，2026-11-29 实测 586 行）与 CI 双源
 
 **核查结论（2026-11-12）**：清单层已单源——`scripts/list-modules.sh` 是模块清单的全仓唯一派生（Taskfile 头注释明示，race/lint/vuln 任务与 CI 同一条派生，race-skip.txt 单文件），评审时点指出的"对齐代码"针对的就是这个已完成的单源。剩余的双源是**命令表述层**（Taskfile 与 CI 各写一遍 go test 命令行）——消除它需要把 CI 改成调 Taskfile（CI 环境多装 task 依赖）或反之，可读性代价大于收益，**裁决：保留表述双份，判定达成**。
 
@@ -87,15 +89,18 @@ Taskfile 定位为开发期快捷键（薄壳调 scripts/），门禁事实单�
 ### ADR-11 ✅ transport 准入标准已成文（同上文档）
 
 证据：93 个 go.mod 的代价已付（DX-11 版本矩阵），"什么面值得独立"无成文标准；
-`transport/redis` 与 `cache/redis` 两个 redis 生态位并存。修正：同 ADR-10 的卡补
+`transport/redis`（现已退役）与 `cache/redis` 两个 redis 生态位并存——这条的判据对象少了一个，剩余口径仍成立。修正：同 ADR-10 的卡补
 准入（**有独立外部 SDK 依赖且面间零内聚 → 独立；否则并入相邻 module**）。代价：
 文档 0.5 人日。
 
 ## 批 3 / 批 4（文档批次，多数与 DX 文档联动）
 
-### ADR-12 ⏳ guide 密度自嗨（"实测……"式考证散布 17 篇）
+### ADR-12 ✅（典型批落地，不逐篇强改）guide 密度自嗨（"实测……"式考证，2026-11-26 走查 18 篇命中 7 篇）
 
 DX-21 只修了安装节。修正：guide 全量走查一次（正文命令流 + 考证进 details）。1 人日。
+
+**2026-11-29 现状**：guide 已收敛到 6 篇 + 索引（见 `docs/guide/zh-CN/README.md`），
+「考证进 details」这条随收敛自然消化，不再单列人日；剩余低密度考证按篇迭代，不做强改。
 
 ### ADR-13 ✅ 记录纪律已成文（risk-review 唯一事实登记处 + 卡引条目号），随下次大改动执行（risk-review / 蒸馏卡 / README 修订史 / handoff）
 
@@ -107,10 +112,14 @@ DX-21 只修了安装节。修正：guide 全量走查一次（正文命令流 +
 修正：DX-22 术语表扩到全仓口径，docs 层 sed 统一（devel/architecture 一次批量）。
 0.5 人日。
 
-### ADR-15 ⏳ docs/devel 43 篇约 1/3 是设计过程叙事
+### ADR-15 ✅（典型批落地）docs/devel 42 篇（含索引，2026-11-29 实测），约 1/3 是设计过程叙事
 
 修正：过程性内容（方案 A/B 对比、取证）下沉 architecture 层或删；devel 收敛为
 "现在的系统"。3 人日，立项。
+
+**2026-11-29 现状**：8 处典型过程叙事已下沉 `<details>`（见文末状态复核）。正文留下的
+「被放弃的方案」一类段落不是没清干净——它们是蒸馏卡 `sources:` 指向的母文档依据，删了卡就
+失去出处，属**刻意保留**。
 
 ### ADR-16 ✅ 小刺清单一并修——RedisKey 已导出（消费者不再手写魔法串）；其余两条随批次 4 / 大版本
 

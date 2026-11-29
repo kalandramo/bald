@@ -11,7 +11,7 @@
 
 ## 摘要
 
-`oss` 是 bald 的对象存储接入域，两个独立 module：`oss/minio`（MinIO / S3 兼容）与 `oss/s3`（AWS S3 及兼容实现）。它们回答一件事：**对象怎么存取**。
+`oss` 是 bald 的对象存储接入域，现值一个后端包：`oss/s3`（aws-sdk-go-v2，经自定义 endpoint 覆盖 MinIO/COS/Ceph 等 S3 兼容实现）。它回答一件事：**对象怎么存取**。（`oss/minio` 已随 2026-11 精简整体下线，当年的双后端对照保留在下文作设计记录。）
 
 设计上做了三个取舍：
 

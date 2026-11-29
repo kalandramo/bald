@@ -52,14 +52,16 @@ return ErrOrderNotFound.WithMetadata(map[string]string{"id": id})
 
 ### 两次身份变化
 
-初版落地为根模块 `pkg/berrors`、包名 `errors`。两个现实问题相继出现：
+初版落地为根模块 `pkg/berrors`（早期形态，S2 扁平化后是仓根的 `berrors`）、包名 `errors`。两个现实问题相继出现：
 
 1. **包名遮蔽代价大于收益**（改名 `berrors`）：遮蔽标准库后全仓
    40+ 处被迫写别名 import；改名后包名与目录/模块一致，别名消失，标准库
    可同文件共存。
-2. **发布粒度**（独立 module）：错误契约是 transport（第 1 层）
+2. **发布粒度**（当时独立 module）：错误契约是 transport（第 1 层）
    等多个模块的共同依赖，留在根模块会拖整个根模块闭包。独立后成为第 0
    层叶子（与 bconf/log/bconfig 互不依赖），发布 `berrors/v0.1.0`。
+   S2 扁平化把 `berrors` 收回根模块，**第 0 层叶子的依赖形状不变**，变的只是它不再
+   单独发版——当年那条「避免拖根闭包」的理由随 module 边界一起作废。
 
 ### 结构复审
 

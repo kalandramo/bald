@@ -174,8 +174,8 @@ bconf/pkg」无 compatibility matrix，生成树的 require 版本由 cli 编译
 `unconsumed segments fail startup (L3); provide a Provider or whitelist explicitly`——
 诊断到位，但「provide a Provider」对新手是黑话：该段对应的 contract 包在哪？
 
-**方向**：报错按段名附建议（broker.redis → `broker/redis/contract.AppProvider()`、
-database.sql → contrib 对应包——框架自有的段可静态映射，一张小表）。
+**方向**：报错按段名附建议（broker.kafka → `broker/kafka/contract.AppProvider()`、
+database.sql → contrib 对应包——框架自有的段可静态映射，一张小表；`broker.redis` 段已随 2026-11 精简下线，原型里举的正是它）。
 
 ---
 

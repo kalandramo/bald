@@ -6,6 +6,7 @@
 |---|---|
 | 这个仓库现在是什么结构 | [current-architecture.md](current-architecture.md) |
 | 哪里有风险、消解条件与动手顺序 | [risk-review.md](risk-review.md) |
+| 架构债登记了什么、还剩什么 | [architecture-debt-remediation.md](architecture-debt-remediation.md)（ADR-1…18，含 2026-11-26 状态复核与 2026-11-29 余量回填） |
 | 最近一轮架构评审查出了什么 | [architecture-review-20261128.md](architecture-review-20261128.md)（增量 N-1…N-7；N-1 附冻结规格，N-7 四面生成接线已随 bconf v0.33.0 / cli v0.20.0 落地） |
 | 请求/消息/生命周期怎么流 | [flows.md](flows.md) |
 | bald 的 AI 化（规范蒸馏卡 / CLI 通道）还缺什么 | [onexai-gap-review.md](onexai-gap-review.md) §4 状态总览、§7 CLI 缺口复核 |
@@ -18,10 +19,11 @@
 |---|---|---|
 | `current-architecture.md` | 这个仓库现在是什么结构？分层、SPI、装配主干、模块拓扑 | 现状，引用已逐条核对 |
 | `bald-c4.dsl` | C4 landscape / 服务上下文 / 模块容器视图源 | **已机器校验**：`structurizr-dsl` 6.2.4 解析通过，3 张视图导出 + graphviz 渲染均无告警 |
-| `module-deps.dot` | 4 个发布单元的依赖分层，跨层回边高亮 | **已渲染**：`dot -Tsvg` 退出码 0、stderr 为空（32 节点 / 52 边；回边目标已由聚合根改为 `pkg` module） |
+| `module-deps.dot` | 4 个发布单元的依赖分层，跨层回边高亮 | **已渲染**：`dot -Tsvg` 退出码 0、stderr 为空（S2 扁平化后 6 节点 / 9 边；原 32 节点 / 52 边的 95-module 形态随 `archive/pre-flatten` 冻结，`pkg` 已不是 module） |
 | `flows.md` | 请求/消息/生命周期/发现/缓存/可观测怎么流；哪些真接线 | 现状，引用已逐条核对 |
 | `flows.dot` | 上述主流程的图源 | **已渲染**：`dot -Tsvg` 退出码 0、stderr 为空（40 节点 / 39 边） |
 | `risk-review.md` | 哪里有风险、严重度、消解条件、动手顺序 | 含自评局限一节（§9） |
+| `architecture-debt-remediation.md` | ADR-1…18 架构债登记与排期：哪些已修、哪些立项、余量在哪 | 实登 17 条（`ADR-17` 号位空缺），标题状态全部 ✅；余量与挂账见文末「状态复核」——ADR-6 远期 proto 裁剪、`pkg/` 改名（永久挂账）、ADR-8 `appkit.go` 1035 行。2026-11-29 回填 ADR-8/9/12/15 现值 |
 | `onexai-gap-review.md` | 对照 OneX Harness AI Coding（onexai）的六层依赖清单，bald 有什么、缺什么；含规范蒸馏卡目录（§5）与 `bald convention` CLI + cobramcp 挂载落地设计（§6）、实战走查复核的 CLI 缺口清单（§7） | 2026-11-07 首版；P0 与 P1-4/5 已落地（§4 状态总览），P1-6…8 与 P2 未做；§7 复核于 2026-11-15 |
 | `developer-experience-review.md` | 用户视角的框架体检：四类用户旅程（新手/业务开发/维护者/AI 会话）的摩擦点清单（DX-1…17，实证采集），含快赢清单（7 项按性价比排序） | 2026-11-11 首版；留待优化，修复时逐条勾销 |
 | `architecture-review-20261128.md` | 增量评审（`main` @ `058f4756`，参照消费者 `bald-admin`）：新登 N-1 http/grpc 装配缝双轨与 bootstrap→transport 倒挂（附冻结收敛规格）；执行 N-2 `_example` logger 示范收口、N-3 Bind 注释失真修正、N-4 cobramcp 双引擎遍历收敛；核销 N-5 cli 原子写、降级 N-6 bconf 双折叠 | 2026-11-28 首版；N-1 已随 dx-flatten S3 执行（风险登记 #56），N-7 登记冻结归 bconf 窗口；S4 收口见风险登记 #57（2026-11-29） |
@@ -62,7 +64,7 @@ dot -Tsvg /tmp/c4out/modules_view.dot -o docs/architecture/render/c4-modules_vie
 
 > **4) 的前置条件本轮缺失**：本机 `java` 与 `mvn` 均不在 PATH（`/usr/libexec/java_home` 无可用 JDK，Homebrew 无 temurin/openjdk/maven），
 > 因此 `bald-c4.dsl` 沿用上一轮「`structurizr-dsl` 6.2.4 解析通过、VALIDATION 0 problems」的结论——该结论仍成立的前提是**本轮没有改动 `.dsl`**（确实未改）。
-> jar 依赖仍缓存在 `tools/dsl-validate/libs/`，装回 JDK 21 即可复跑。唯一待精确化的 `.dsl` 措辞：`contrib` 容器描述里的 `database` 其实无独立 `go.mod`（属根 module）。
+> jar 依赖仍缓存在 `docs/architecture/tools/dsl-validate/libs/`，装回 JDK 21 即可复跑。唯一待精确化的 `.dsl` 措辞：`contrib` 容器描述里的 `database` 其实无独立 `go.mod`（属根 module）。
 
 本轮实测环境：graphviz 16.1.0、Temurin JDK 21.0.13+9、Maven 3.9.16、`structurizr-dsl`/`structurizr-export` 6.2.4。
 
@@ -76,7 +78,7 @@ dot -Tsvg /tmp/c4out/modules_view.dot -o docs/architecture/render/c4-modules_vie
 
 - 运行时/部署拓扑（仓内无 IaC，无 trace/日志样本）
 - bald-admin 侧的消费真实情况（另一仓库）
-- `transport/mcp` + `cobramcp` 的工具调用回合、`workflow/argo`、`transport/graphql`（仓内零消费者）
+- `transport/mcp` + `cobramcp` 的工具调用回合、`workflow/argo`（仓内零消费者；原列于此的 `transport/graphql` 已随 2026-11 精简退役，不再存在于仓内）
 
 ## 修订记录
 

@@ -27,7 +27,7 @@
 
 ### 请求路径
 
-- [Bald 传输层设计](./Bald%20传输层设计.md)：一条极窄契约 `transport.Server` + `transport.Extract`；各传输各自独立 module，监听与非监听服务（broker 家族）的差别。
+- [Bald 传输层设计](./Bald%20传输层设计.md)：一条极窄契约 `transport.Server` + `transport.Extract`；各传输同属主模块（现 14 个目录，其中 10 个 server 面进 Gate2 白名单），监听与非监听服务（broker 家族）的差别。
 - [Bald 中间件设计](./Bald%20中间件设计.md)：gin/gRPC 双传输的横切装配与链序固化——Audit 夹在 Authn 与 Authz 之间的双约束、Error 最外层收口、shared 子包承载传输无关核心、显式注入不吃全局、`server.*.middleware` 段由两面契约钩子在装配期读。
 - [认证与授权抽象设计](./认证与授权抽象设计.md)：`pkg/authn`（Authenticator/AuthClaims）与 `pkg/authz`（Authorizer）的双接口、引擎桥接外置，P9 归一化让 REST/gRPC 共用同一策略空间。
 - [Bald 错误模型设计](./Bald%20错误模型设计.md)：`berrors` 传输中立错误（Code/Reason/Message/Details + cause/栈）与 grpc/HTTP 对等桥接；不可变 builder 与按 Reason 匹配。
@@ -41,25 +41,25 @@
 - [Bald 存储设计](./Bald%20存储设计.md)：`pkg/store` 的三层契约（`Store[T]` 门面 / `Queryable[T]` 后端契约 / `DBProvider[T]` 句柄注入）、`Where` 双通道（隔离条件不可被业务 OR 吞掉）、四策略分页、多租户读写对称闭环、写操作幂等语义、数据权限布尔树翻译、inmemory 实现。
 - [Bald 缓存设计](./Bald%20缓存设计.md)：契约层守住 `[]byte` 边界、不放泛型；`cache/loadable` 用 singleflight 合并回源并 best-effort 回填；后端进契约装配、组合器由代码构造。
 - [Bald CRUD 桥接设计](./Bald%20CRUD%20桥接设计.md)：bald 身份体系到 bald-crud viewer 体系的桥接、互斥三态视图、五级数据范围到 `storev1.FilterExpr` 的 fail-closed 翻译。
-- [Bald 对象存储设计](./Bald%20对象存储设计.md)：`oss/minio` 与 `oss/s3` 的类型化门面 + `SDK()` 双出口；不抽公共接口的理由与契约映射单独成包。
-- [Bald 编解码设计](./Bald%20编解码设计.md)：`encoding` 的 `Codec` 三方法契约与全局注册表、「名字取用 + 代码装配」两段式、13 个 module 的布局与特殊签名格式的桥接。
+- [Bald 对象存储设计](./Bald%20对象存储设计.md)：`oss/s3` 的类型化门面 + `SDK()` 双出口（`oss/minio` 已随 2026-11 精简下线）；不抽公共接口的理由与契约映射单独成包。
+- [Bald 编解码设计](./Bald%20编解码设计.md)：`encoding` 的 `Codec` 三方法契约与全局注册表、「名字取用 + 代码装配」两段式、三个后端包（json/proto/yaml）的布局与特殊签名格式的桥接。
 
 ### 可观测、旁路与韧性
 
-- [Bald 日志设计](./Bald%20日志设计.md)：瘦契约（6 方法）+ nop 默认 + 装配期注入；bslog 适配器、五个远端后端独立 module、`logger.backends` 多后端广播与出口统一脱敏。
+- [Bald 日志设计](./Bald%20日志设计.md)：瘦契约（6 方法）+ nop 默认 + 装配期注入；bslog/otelslog 适配器、三个远端后端（loki/aliyun/tencent）同属主模块、`logger.backends` 多后端广播与出口统一脱敏。
 - [Bald 指标设计](./Bald%20指标设计.md)：请求级 Recorder（semconv 对齐的 HTTP/gRPC 指标 + 审计三元组投影）与传输级三原语两套体系的分工；装配路径与暴露面归属。
 - [Bald 审计设计](./Bald%20审计设计.md)：旁路契约（`Auditor.Record` + 八字段事件）、四类埋点来源（请求中间件/认证失败/协调器/组件热插拔）、三层「永不阻断业务」防线、log 内置 + store/stream 桥接后端与 fallback 降级。
 - [Bald 健康检查设计](./Bald%20健康检查设计.md)：三态状态机与并发聚合、readiness/liveness 双端点分离、内置检查器；零第三方依赖。
 - [Bald 重试设计](./Bald%20重试设计.md)：`Backoff`/`Jitter`/`Classifier` 三组正交策略、`Retrier.Do` 单入口、三条终止线与 `errors.Join` 包装。
-- [Bald 限流设计](./Bald%20限流设计.md)：`Limiter` 三方法契约与 tokenbucket/bbr/sentinel 三实现；`InflightLimiter` 为何拆开。
+- [Bald 限流设计](./Bald%20限流设计.md)：`Limiter` 三方法契约与 tokenbucket/sentinel 两实现（bbr 已随 2026-11 精简下线）；`InflightLimiter` 为何拆开。
 - [Bald 熔断设计](./Bald%20熔断设计.md)：三态契约与成对上报；sentinel（现役唯一）与已退役 sres/vegas/hystrix 的判决依据与已知边界。
 - [Bald 节点熔断设计](./Bald%20节点熔断设计.md)：`selector/circuitbreaker` 的按节点硬排除桥接层；`Healthy` 由 `State()` 派生、不走 `Allow` 门控的理由。
 - [Bald 出站韧性设计](./Bald%20出站韧性设计.md)：`transport/client/resiliency` 把 retry+熔断接成出站拦截器/RoundTripper；熔断在外重试在内、按命名条目显式绑定、不做 YAML 子系统的边界。
 
 ### 集成
 
-- [Bald 消息代理设计](./Bald%20消息代理设计.md)：`Message.Body` 装任意类型、`Binder` 负责落地、三层类型化糖；四个后端独立 module、双装配路径（transport Server 包装 / `broker.<backend>` 段 Provider）。
-- [Bald 注册中心设计](./Bald%20注册中心设计.md)：契约零依赖的 Registrar/Discovery/Watcher、后端独立 module、单选的 `registry.type` 与各后端 `AppProvider`；注册/反注册生命周期时序。
+- [Bald 消息代理设计](./Bald%20消息代理设计.md)：`Message.Body` 装任意类型、`Binder` 负责落地、三层类型化糖；两个后端（kafka/rabbitmq）、双装配路径（transport Server 包装 / `broker.<backend>` 段 Provider）；`broker/redis` 已随 2026-11 精简下线。
+- [Bald 注册中心设计](./Bald%20注册中心设计.md)：契约零依赖的 Registrar/Discovery/Watcher、后端为同模块的包（现 etcd/nacos/inmemory，另有 `registry/cache` 发现缓存）、单选的 `registry.type` 与各后端 `AppProvider`；注册/反注册生命周期时序。
 - [Bald 工作流设计](./Bald%20工作流设计.md)：`workflow/argo` 手写 REST 客户端与生命周期方法；四段声明只实现 argo，未实现段由 L3 覆盖检查 fail-closed。
 - [Bald Cobra MCP 桥接设计](./Bald%20Cobra%20MCP%20桥接设计.md)：`cobramcp`（工具从哪来）与 `transport/mcp`（工具怎么对外）的分层、进程内/子进程双模型、宿主装配入口 `appkit.WithExtraServerFunc`。
 - [示例前后端契约同步设计](./示例前后端契约同步设计.md)：proto 单一真相源 + buf 按消费者扇出（Go/TS/OpenAPI），消灭契约双写。
@@ -74,6 +74,6 @@
 - [设计判据](./设计判据.md)：跨模块复用的裁决原则（零调用与死代码的区分、重复税、身份缺失 fail-closed、默认超时、协议只承诺协议形状等），新代码按此判断。
 - [性能基准](./性能基准.md)：装配期与运行期关键路径的基准口径与数字。
 - [测试工具设计](./测试工具设计.md)：`pkg/testkit` 的 e2e 复用工具。
-- 质量门禁：每个 module 跑 `golangci-lint`（根 `.golangci.yml`，只拦正确性/死代码）与 `govulncheck`（代码可达漏洞）；本地入口 `task lint` / `task vuln`。
+- 质量门禁：每个发布单元（现 4 个）跑 `golangci-lint`（根 `.golangci.yml`，只拦正确性/死代码）与 `govulncheck`（代码可达漏洞）；本地入口 `task lint` / `task vuln`。
 
-> 文档一致性由 `internal/docscheck` 在 `go test ./...` 中守卫：Markdown 相对链接与 Go 注释里的 `docs/` 路径必须存在。
+> 文档一致性由 `internal/docscheck` 在 `go test ./...` 中守卫：Markdown 相对链接与 Go 注释里的 `docs/` 路径必须存在；文档代码体里写出的后端路径必须在仓内存在，否则该行须带退役措辞（登记册类文档改在篇首声明口径）。

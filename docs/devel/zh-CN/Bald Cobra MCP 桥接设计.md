@@ -188,7 +188,7 @@ appkit.NewApp(
 
 认证是传输层关注点，落在 `transport/mcp`（协议层持有 `http.Handler`）+ `cobramcp`（配置透传层）：
 
-- `transport/mcp` 提供 `Middleware` 类型（`func(http.Handler) http.Handler`，与 `transport/http3`、`transport/sse` 同形）与 `WithMiddleware` 选项；
+- `transport/mcp` 提供 `Middleware` 类型（`func(http.Handler) http.Handler`，与 `transport/sse` 同形（曾同形的 `transport/http3` 已随 2026-11 精简退役））与 `WithMiddleware` 选项；
 - `cobramcp` 的 `Config.AuthMiddleware` / `AuthToken` / `OAuthProtectedResource` 透传到该选项。
 
 为什么必须在 `http.Handler` 层：mcp-go 的 `SSEContextFunc` / `HTTPContextFunc` 只返回 `context.Context`、**无 error 返回位**，无法拒绝请求；hooks 同样无返回值。唯一能拒绝请求的位置是包在传输 handler 外层的 HTTP 中间件。

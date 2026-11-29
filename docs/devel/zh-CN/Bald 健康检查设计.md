@@ -26,7 +26,7 @@ health 是 bald 的健康检查 module：一个接口、三态状态机、两层
 
 ### 模块边界
 
-本 module 是独立 module，`github.com/kalandramo/bald/health`：tag 已发（消费方引 `health/v0.1.1`）；
+S2 扁平化后 `health` 是聚合根内的**包**（此前是独立 module `github.com/kalandramo/bald/health`，最后 tag `v0.1.1`；现值判据 `find . -name go.mod` 只有 5 个，`rg 'kalandramo/bald/health' go.mod */go.mod` 为空）；
 探针与就绪的装配由 `transport/grpc/contract`/`appkit` 承担（`transport/grpc` 协议实现本身不含健康检查域），见本文「探针与就绪的归属」。
 
 ## 设计
@@ -173,8 +173,8 @@ module 绑上 grpc；gin 专属 handler——省一个适配，绑定框架。
 
 ## 兼容性
 
-独立 module。**消费者状态（核实）**：已不再是「无消费者」——根 module、
-`bootstrap`、`_example`、`_example/bald` 四个 go.mod 均 require `health v0.1.1`。
+（扁平化前是独立 module。）**消费者状态（2026-11-29 复核）**：已不再是「无消费者」——现役消费者是 `pkg/appkit`（`pkg/appkit/health.go`）、
+`transport/grpc/contract` 与 `transport/gateway/contract`（`rg -l 'kalandramo/bald/health"' -g '!*_test.go'`），`_example/bald` 经生成树间接用。
 新增消费者不构成破坏性变更（纯增量），但「无消费者、纯增量」的表述已过时。
 测试 24 例全绿（状态/三态
 适配/注册表/聚合/超时/组合子/双 handler/TCP/HTTP/并发安全）。
