@@ -82,17 +82,36 @@ func TestHelpers_InsertSections(t *testing.T) {
 }
 
 func TestHelpers_RenderSections(t *testing.T) {
+	// 配套表的数据源是各模块 go.mod 的内部 require 现值，不是本批 Change.Requires：
+	// #57 的 HostDeferred 形态会把归位挪到批次之外的 chore 提交，那种批次 Requires
+	// 为空，而「哪个 cli 配哪个 bconf」恰恰还在 go.mod 上——本用例就是这个形状。
+	root := t.TempDir()
+	runGit(t, root, "init", "-b", "main")
+	runGit(t, root, "config", "user.email", "test@example.com")
+	runGit(t, root, "config", "user.name", "test")
+	writeFile(t, root, "go.mod", "module example.com/m\n\ngo 1.22\n")
+	writeFile(t, root, "cli/go.mod", "module example.com/m/cli\n\ngo 1.22\n\nrequire example.com/m/bconf v0.33.0\n")
+	writeFile(t, root, "bconf/go.mod", "module example.com/m/bconf\n\ngo 1.22\n")
+	commit(t, root, "feat: fixture", "")
+
 	plan := &Plan{
 		GeneratedAt: "2026-11-09T00:00:00Z",
 		Changes: []Change{{
-			Dir: "cli", Next: "v1.0.0",
+			Dir: "cli", Module: "example.com/m/cli", Next: "v1.0.0",
 			Commits: []Commit{
 				{Hash: "abcdefgh1234", Subject: "feat: add", Breaking: true},
 				{Hash: "short", Subject: "fix: bug"},
 			},
+		}, {
+			// 根模块不依赖仓内任何 module → 它在表里不该有行（不是空行占位）。
+			Dir: ".", Module: "example.com/m", Next: "v0.2.0",
+			Commits: []Commit{{Hash: "r123456789", Subject: "docs: x"}},
 		}},
 	}
-	got := renderSections("/repo", plan)
+	got, err := renderSections(root, plan)
+	if err != nil {
+		t.Fatalf("renderSections: %v", err)
+	}
 	if !strings.Contains(got, "## 2026-11-09") || !strings.Contains(got, "### cli v1.0.0") {
 		t.Errorf("headings missing: %q", got)
 	}
@@ -101,6 +120,12 @@ func TestHelpers_RenderSections(t *testing.T) {
 	}
 	if !strings.Contains(got, "- `short` fix: bug\n") || strings.Contains(got, "fix: bug **(breaking)**") {
 		t.Errorf("non-breaking commit must not carry marker: %q", got)
+	}
+	if !strings.Contains(got, "| `cli` | `v1.0.0` | `bconf` → `v0.33.0` |") {
+		t.Errorf("配套表未按 go.mod 现值产出（Change.Requires 为空也必须成表）:\n%s", got)
+	}
+	if strings.Contains(got, "| `m` |") {
+		t.Errorf("无内部依赖的模块不应成行:\n%s", got)
 	}
 }
 

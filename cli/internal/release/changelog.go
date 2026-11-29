@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -35,7 +36,10 @@ func WriteChangelog(root string, plan *Plan, write bool, out io.Writer) error {
 		return err
 	}
 
-	sections := renderSections(root, plan)
+	sections, err := renderSections(root, plan)
+	if err != nil {
+		return err
+	}
 	for _, c := range plan.Changes {
 		heading := "### " + changelogLabel(root, c) + " " + c.Next
 		if strings.Contains(string(existing), heading+"\n") {
@@ -55,7 +59,7 @@ func WriteChangelog(root string, plan *Plan, write bool, out io.Writer) error {
 	return nil
 }
 
-func renderSections(root string, plan *Plan) string {
+func renderSections(root string, plan *Plan) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s\n\n", planDate(plan))
 	for _, c := range plan.Changes {
@@ -69,41 +73,86 @@ func renderSections(root string, plan *Plan) string {
 		}
 		b.WriteString("\n")
 	}
-	// DX-11：版本配套矩阵。数据全取本批 plan 的真实依赖归位（Change.Requires），
-	// 不臆造 tag——「tag 同批即同组」，列的是本批发版模块与其被归位到的内部依赖版本。
-	// 未发生依赖归位的批次不产出空表，避免无信息噪音。
-	if table := renderCompatibilityTable(plan); table != "" {
+	// DX-11：版本配套矩阵。数据取各发布模块 go.mod 的内部 require 现值，不臆造 tag。
+	table, err := renderCompatibilityTable(root, plan)
+	if err != nil {
+		return "", err
+	}
+	if table != "" {
 		b.WriteString(table)
 	}
-	return strings.TrimRight(b.String(), "\n") + "\n"
+	return strings.TrimRight(b.String(), "\n") + "\n", nil
 }
 
-// renderCompatibilityTable 从本批依赖归位数据渲染版本配套表。
-// 每行 = 一个发生了内部依赖归位的发布模块 + 它归位到的依赖版本清单。
+// renderCompatibilityTable 从各发布模块 go.mod 的内部 require 现值渲染版本配套表。
+// 每行 = 一个声明了仓内依赖的发布模块 + 它的内部 require 清单（按模块路径升序）。
 // 模块名取 go.mod 路径的最后一段（cli/bconf/pkg/… 的读者口径）。
-func renderCompatibilityTable(plan *Plan) string {
+//
+// 为什么取现值而不是本批 diff（Change.Requires）：归位可以落在批次之外的 chore 提交里
+// ——#57 的 HostDeferred 形态就是「sync 不写这行，tag 之后单独 go get」。那种批次
+// Requires 为空，而读者真正要的组合（哪个 cli 配哪个 bconf）仍写在 go.mod 上。
+// 这张表回答的是「这个版本等于什么组合」，不是「这次 diff 动了哪一行」。
+func renderCompatibilityTable(root string, plan *Plan) (string, error) {
+	repo, err := Discover(root)
+	if err != nil {
+		return "", err
+	}
+	inRepo := make(map[string]bool, len(repo.Modules))
+	for _, m := range repo.Modules {
+		inRepo[m.Path] = true
+	}
 	var rows []string
 	for _, c := range plan.Changes {
-		if len(c.Requires) == 0 {
-			continue
+		deps, err := internalRequires(root, c.Dir, c.Module, inRepo)
+		if err != nil {
+			return "", err
 		}
-		deps := make([]string, 0, len(c.Requires))
-		for _, r := range c.Requires {
-			deps = append(deps, fmt.Sprintf("`%s` → `%s`", shortModule(r.Module), r.To))
+		if len(deps) == 0 {
+			continue
 		}
 		rows = append(rows, fmt.Sprintf("| `%s` | `%s` | %s |",
 			shortModule(c.Module), c.Next, strings.Join(deps, ", ")))
 	}
 	if len(rows) == 0 {
-		return ""
+		return "", nil
 	}
 	var b strings.Builder
 	b.WriteString("#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）\n\n")
-	b.WriteString("| 模块 | 本批版本 | 归位依赖 |\n|---|---|---|\n")
+	b.WriteString("| 模块 | 本批版本 | 内部依赖 require 现值 |\n|---|---|---|\n")
 	b.WriteString(strings.Join(rows, "\n"))
-	b.WriteString("\n\n本表取自本批计划的依赖归位清单；未列模块沿用其最近正式 tag。" +
-		"业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对 cli 与框架库的版本组合。\n\n")
-	return b.String()
+	b.WriteString("\n\n本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，" +
+		"外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，" +
+		"或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。\n\n")
+	return b.String(), nil
+}
+
+// internalRequires 读该模块 go.mod，返回指向仓内其它 module 的 require（去重后按路径升序）。
+// 读不到 go.mod 直接失败：模块表本就是从 go.mod 走出来的，缺文件说明计划与工作树
+// 已经不一致——静默少一行表正是这张表要避免的形状。
+func internalRequires(root, dir, modulePath string, inRepo map[string]bool) ([]string, error) {
+	src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(dir), "go.mod"))
+	if err != nil {
+		return nil, err
+	}
+	type dep struct {
+		path    string
+		version string
+	}
+	var got []dep
+	seen := map[string]bool{}
+	for _, r := range parseRequires(string(src)) {
+		if r.Path == modulePath || !inRepo[r.Path] || seen[r.Path] {
+			continue
+		}
+		seen[r.Path] = true
+		got = append(got, dep{path: r.Path, version: r.Version})
+	}
+	sort.Slice(got, func(i, j int) bool { return got[i].path < got[j].path })
+	deps := make([]string, 0, len(got))
+	for _, d := range got {
+		deps = append(deps, fmt.Sprintf("`%s` → `%s`", shortModule(d.path), d.version))
+	}
+	return deps, nil
 }
 
 func shortModule(path string) string {
