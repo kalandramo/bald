@@ -146,6 +146,6 @@ config: unknown contract keys (typo? or declare in AllowBusinessSections): serve
 - [用 bald CLI 起步新服务](../用%20bald%20CLI%20起步新服务.md)：AppSpec 逐字段参考、三道门与 rerun 语义、gen domain / gen proto、授权接线、故障排查表。
 - [产品介绍](../introduction/README.md)：设计理念。
 - [Bald 配置系统](../Bald%20配置系统.md)：四源优先级链、env 命名规则、热更新粒度。
-- [新增业务域 - Domain 与 gen domain](../新增业务域%20-%20Domain%20与%20gen%20domain.md)：把业务域挂进服务（REST 绑定从注解生成、gRPC 注册由域自持，装配改动 0）。
+- [代码生成工具设计（新增业务域）](../../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md)：把业务域挂进服务（REST 绑定从注解生成、gRPC 注册由域自持，装配改动 0）。
 - [Provider 接入 - contract.AppProvider 与段 Provider](../Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md)：接数据库等第三方后端（范本 `contrib/store-gorm`）。
 

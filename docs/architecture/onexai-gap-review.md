@@ -1,4 +1,6 @@
 # OneX Harness AI Coding 依赖清单 × bald 差距评审
+> **档案说明（2026-11-29）**：本文原先引用的两份逐字证据存档 `onex-ai.md`（onexai 工具输出原文补抄）与 `onexai-harness-walkthrough.md`（实战走查原文）已随文档收敛删除——它们是**对照材料**而非 bald 的契约，结论都已写进本文 §2/§5/§6/§7。需要原文时用 `git log --diff-filter=D -- docs/architecture/onex-ai.md` 取回。
+
 
 > 评审日期：2026-11-07。信息源：孔令飞《OneX Harness AI Coding 实战课》第 01–06 章 PDF
 >（01 工具介绍 / 02 安装配置 / 03 Web 服务 / 04 多服务项目 / 05 异步任务服务 / 06 进程管理与消息队列）。
@@ -45,7 +47,7 @@
   - Architecture & Design：`architecture`（Clean Architecture）`dependency-injection` `directory`
   - Operations：`ci` `commit`（Conventional Commits）`semver` `version`
   - Platform & Development / AI & Methodology / Scaffold & Tooling / Web Frontend：`dev-system` `misc` `prd`（PRD 方法论）`scaffold`（脚手架后置构建步骤）`web-frontend`（React 19 + Rsbuild + Wujie 微前端）
-- **逐字原文存档**：46 条工具描述、overview 完整输出与 20 命令清单见 [onex-ai.md](onex-ai.md)（人工补抄的 PDF 截断原文）。从中可见几个此前截断的关键细节：
+- **逐字原文存档**：46 条工具描述、overview 完整输出与 20 命令清单见 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」）（人工补抄的 PDF 截断原文）。从中可见几个此前截断的关键细节：
   - **MCP 命名规则**：工具名 = `convention_<subcommand>`，下划线拼接、**子命令内连字符原样保留**（`error-return` → `convention_error-return`）；
   - **级别定义完整版**：Mandatory「只影响产品功能；例外需正式评审批准；**存量项目分期改进、新项目自设计期强制**」，Recommended「默认遵守，例外需评审；存量项目渐进采纳」，Reference「仅指引，按情境采纳」；
   - **`ci` 规范全量覆盖**：GitHub Actions、`-race`、lint、SAST（govulncheck/CodeQL）、coverage、Dependabot/Renovate、**GoReleaser、AI code review**——后两项是 bald 尚无的工程面（govulncheck bald 已有，属领先项）；
@@ -102,7 +104,7 @@
 即 §2.4 的 PRD 工作流作为「透彻理解产品需求」的 AI 化：Prompt 转结构化 Story、逐 Story 实现、
 按规范等级 Review、TUI 展示进度——这是把「代码审查 + 需求对齐」两个非 AI 时代手段搬进 harness 的落点。
 
-输入/输出样例（逐字原文见 [onex-ai.md](onex-ai.md) §Prompt）：
+输入/输出样例（逐字原文见 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」） §Prompt）：
 
 - **输入是一个一句话 Prompt**（「请搭建一个工单管理系统：包含用户认证、工单和评论的 CRUD等操作、
   超时工单自动关闭的后台任务、管理CLI。**先查规范。**」）——`prd translate` 将其展开成 5 个 US 的结构化 PRD；
@@ -298,7 +300,7 @@ onexai 的规范是课程体系再加工出来的独立文档；bald 已有 32 �
   规范里用得少。bald 首批卡按实际密度标注即可，不必为凑三级硬造参考级条目。
 
 **第 13 章（《如何使用 OneX AI 的工程规范（convention）》，2026-11-08 取得）敲定的三个设计决定**
-（关键原文节选见 [onex-ai.md](onex-ai.md)）：
+（关键原文节选见 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」））：
 
 1. **规则 ID 进卡**：onexai 每条规则带 `<主题>-rNN` ID（如 `error-return-r01`、`logging-r06`），用途贯穿三处——
    评审意见引用 ID（比「错误处理不规范」具体得多）、CI 用 `--rules=` 只查指定规则、check 的 JSON finding 带
@@ -349,7 +351,7 @@ onexai 的规范是课程体系再加工出来的独立文档；bald 已有 32 �
 
 | 级别 | bald 语义 | 典型条目 | checker |
 |---|---|---|---|
-| `[强制]` | 违反 = 门禁红或评审必打回；**豁免需正式评审批准**；**存量代码分期改进、新代码自设计期强制**（对齐 onexai overview 的 Mandatory 完整定义，原文见 [onex-ai.md](onex-ai.md)） | J2 重复税、J9 配置单通道、不手改生成树 | 有（golangci / docscheck / gen `--check`）；暂无 checker 的在卡里登记为「待补」 |
+| `[强制]` | 违反 = 门禁红或评审必打回；**豁免需正式评审批准**；**存量代码分期改进、新代码自设计期强制**（对齐 onexai overview 的 Mandatory 完整定义，原文见 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」）） | J2 重复税、J9 配置单通道、不手改生成树 | 有（golangci / docscheck / gen `--check`）；暂无 checker 的在卡里登记为「待补」 |
 | `[建议]` | 默认遵守；偏离需在评审中给出正当理由；存量渐进采纳 | log KV 格式、store 泛型优先 | 无，靠 review |
 | `[参考]` | 按项目情境采纳 | 性能基准 | 无 |
 
@@ -378,7 +380,7 @@ bald convention check [--id <id>]            # 跑卡声明的确定性 checker�
 
 - 注册进 `cli/cmd/bald/main.go`：`root.AddCommand(convention.NewCommand())`，与 `codegen` / `release` 并列；
 - **卡 id 命名约定**：全部不含连字符（§5.3 的 22 个 id 已如此）——onexai 的 overview 需要专门写明
-  「子命令内连字符原样保留、永不改写为下划线」这条规则（见 [onex-ai.md](onex-ai.md)），卡 id 无连字符
+  「子命令内连字符原样保留、永不改写为下划线」这条规则（见 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」）），卡 id 无连字符
   即可从源头规避这类命名歧义；
 - 数据：`embed.FS` 内嵌 `cli/internal/convention/cards/`；front-matter 手写解析（CLI module 零 replace，
   不引重型依赖，约 60 行）；
@@ -424,7 +426,7 @@ root.AddCommand(cobramcp.Command(&cobramcp.Config{
 首版只做 claude（用户主用）+ vscode/cursor（cobramcp 现成 enable），不做 opencode/crush。
 
 另补一件小物：**根目录 `llms.txt`**——onexai 的 `documentation` 规范已把它列为文档标准件
-（原文见 [onex-ai.md](onex-ai.md)），兄弟仓 desktop-kit 也已有 `llms.txt` 先例；内容即 bald 的
+（原文见 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」）），兄弟仓 desktop-kit 也已有 `llms.txt` 先例；内容即 bald 的
 「站点级索引」：仓库是什么、三层文档入口、convention 卡清单、CLI 命令面。一并进 `ide init` 的幂等生成范围。
 
 开发流程挂接（对齐第 13 章的 6 步节奏，bald 版）：`gen app` 搭骨架 → 生成树构建（`go mod tidy && go run`）→
@@ -485,7 +487,7 @@ Taskfile 统一入口照抄 onexai 的 `convention:` target 形态：`bald conve
 
 ## 7. 2026-11-15 复核：从一篇实战走查看 CLI 的真缺口
 
-> 证据源：[onexai-harness-walkthrough.md](onexai-harness-walkthrough.md)（作者用真实命令跑完 create → 加资源 →
+> 证据源：onexai 实战走查存档（已随文档收敛删除，取回见文首「档案说明」）（作者用真实命令跑完 create → 加资源 →
 > 接 IDE → check 的闭环）。它与 §2 依赖的课程 PDF 不同：课程材料讲「提供了什么」，这篇是「跑起来什么样」，
 > 因此能看见课程看不见的三件事——真实文件数、真实输出格式、真实失手点。
 >
@@ -678,7 +680,7 @@ P0 两项合计不改任何产品面（只加 checker 与一行输出），却�
   `cli/cmd/bald/main.go` 的 MCP selector 两处。复核方式：`grep` 卡库与 `check.go` 的
   `checkerRule` / `registry` 两张表，逐项对上，非抽样。
   修复后的对照见 §7.6（17 个 checker / 13 条规则可判 / 6.3% 覆盖 / selector 三处）。
-- onexai 侧数字（121 文件、9+2、46 主题、20 命令）出自走查与 [onex-ai.md](onex-ai.md)，未独立复现。
+- onexai 侧数字（121 文件、9+2、46 主题、20 命令）出自走查与 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」），未独立复现。
 - **不拿命令数对比**：onexai 20 个 create 里 6 个是声明式平台（crd / controller-manager / controller /
   operator / operator-api / declserver），bald 的定位（服务装配框架）本就不覆盖 K8s controller 面（属兄弟仓）。
   可比的是 webserver / jobserver / mqserver / mcpserver / clitool 五类（bald 7 预设已覆盖）+ `api`（= G2）。
@@ -694,6 +696,6 @@ P0 两项合计不改任何产品面（只加 checker 与一行输出），却�
   - `cli/cmd/bald/main.go`：根命令只挂 `codegen.NewCommand()` 与 `release.NewCommand()`，加 `convention` 即第三节；CLI 是独立 module（零 replace，README §仓库结构 与 risk-review §3.4），决定蒸馏卡只能 embed 在 `cli/` 内；
   - `docs/devel/zh-CN/设计判据.md`（J1–J9 判据 + 判据总表）与 `docs/devel/zh-CN/框架契约总览.md`（64KB，按模块分节的 API surface）即 §5.3 中 `judgments` 与 `catalog` 两张卡的母文档；`上下文契约设计.md` 仅 3KB，近乎零蒸馏；
   - 仓库提交历史已实践 Conventional Commits（`feat(bconf,pkg/appkit): …` 等），`commit` 卡只是成文。
-- onexai 侧结论来自课程 PDF 第 01–06 章原文（含 46 规范清单、20 create 命令清单、onexstack.yaml 示例、JobServer/MQServer 生成物目录树、PRD 工作流）；其中被 PDF 文本解析截断、经人工补抄的逐字原文存档于 [onex-ai.md](onex-ai.md)（46 规范描述、overview 完整输出、20 命令清单、prompt.md/prd.md 输入样例全文），§2.1 / §2.6 / §5.4 / §6.2 / §6.3 的细节均以其为准。口径说明：课程中的 miniblog/onex 一致性评分（96/100 等）是作者让 AI 对代码仓库做的评测，非 onexai 工具输出，本文 §2.2 仅作参考实现引用、不作为工具能力。
+- onexai 侧结论来自课程 PDF 第 01–06 章原文（含 46 规范清单、20 create 命令清单、onexstack.yaml 示例、JobServer/MQServer 生成物目录树、PRD 工作流）；其中被 PDF 文本解析截断、经人工补抄的逐字原文存档于 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」）（46 规范描述、overview 完整输出、20 命令清单、prompt.md/prd.md 输入样例全文），§2.1 / §2.6 / §5.4 / §6.2 / §6.3 的细节均以其为准。口径说明：课程中的 miniblog/onex 一致性评分（96/100 等）是作者让 AI 对代码仓库做的评测，非 onexai 工具输出，本文 §2.2 仅作参考实现引用、不作为工具能力。
 - 局限：兄弟仓仅浅查（desktop-kit 有 `llms.txt` + `docs/ai-usage.md`，zke 有 deploy 目录可参考）；onexai 内部实现（如 review 的具体修复策略、rag 的检索实现）课程未展开，按公开行为描述；§5.3 的级别分布与工作量是估算，落地时以首版六张卡实测校正。
-- §5.2 的卡 body 模板提炼自《Go标准化开发体系课》的规范源文档 PDF（2026-11-08 用户提供于 `~/Downloads/`，共 22 篇——日志规范、errorsx 错误包、标准化开发体系构建、软件架构规范、Go 编码规范、代码提交规范、目录规范、ID 生成规范、REST API 规范、Code Review 规范等，即 convention 工具的内容母体，文件名与 convention 一一对应；不进仓库）。已精读：标准化开发体系构建（4 页，三步方法论 + 课程体系全貌）、日志规范（9 页，rules 型原型）、errorsx 错误包（9 页，package 型原型）；其余按写卡需要单篇取用。源文档短小（3–9 页）的事实本身已作为设计证据写入 §5.2。实战课第 13 章《如何使用 OneX AI 的工程规范（convention）》（11 页）同日取得并精读——规则 ID、check 行为契约、自定义规范目录、6 步流程、高频踩坑点已吸收进 §5.2 / §6.1 / §6.3 / §6.5，关键原文节选存档于 [onex-ai.md](onex-ai.md)。
+- §5.2 的卡 body 模板提炼自《Go标准化开发体系课》的规范源文档 PDF（2026-11-08 用户提供于 `~/Downloads/`，共 22 篇——日志规范、errorsx 错误包、标准化开发体系构建、软件架构规范、Go 编码规范、代码提交规范、目录规范、ID 生成规范、REST API 规范、Code Review 规范等，即 convention 工具的内容母体，文件名与 convention 一一对应；不进仓库）。已精读：标准化开发体系构建（4 页，三步方法论 + 课程体系全貌）、日志规范（9 页，rules 型原型）、errorsx 错误包（9 页，package 型原型）；其余按写卡需要单篇取用。源文档短小（3–9 页）的事实本身已作为设计证据写入 §5.2。实战课第 13 章《如何使用 OneX AI 的工程规范（convention）》（11 页）同日取得并精读——规则 ID、check 行为契约、自定义规范目录、6 步流程、高频踩坑点已吸收进 §5.2 / §6.1 / §6.3 / §6.5，关键原文节选存档于 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」）。

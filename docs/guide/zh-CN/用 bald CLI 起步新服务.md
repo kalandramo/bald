@@ -265,7 +265,7 @@ bald gen domain --spec appspec.json --adopt # 重写域清单、授权投影与 
 
 绑定生成（Q5 D1，默认开启）：`gen domain` 需要 proto 的 Go 类型（bind 文件 import 其 `go_package`）与 `transport/web` 依赖。Go 类型缺失时先按 `--proto-cmd` 执行 proto 阶段并复查产物——缺省值**按产出根的 buf 布局选**：树里有 `api/buf.gen.yaml`（gen app 播种的布局）时为 `cd api && buf generate`，否则裸 `buf generate`；命令失败或仍无产物即硬错误。`--check` 零写入、不执行外部命令。`--no-bind` 跳过绑定与路由清单（REST 面完全手写），`--no-routes` 只跳过清单（域保留手写 `RouteTable`）；`--rest-bind` 是已退役的兼容开关（等价于不给）。
 
-rerun 语义：新增域 = 手写 proto + 域包 + 改 `domains[]` + 上面两条命令——装配文件改动为 0（域清单存在的意义）。Gate1 会校验 `domains[].service` 与产出根下实际 proto 匹配（扫描 `api/proto`、`api/protos`、`proto`），失配报错指明哪个域、哪个 proto 文件、实际声明了什么。详细展开见[新增业务域 - Domain 与 gen domain](新增业务域%20-%20Domain%20与%20gen%20domain.md)。
+rerun 语义：新增域 = 手写 proto + 域包 + 改 `domains[]` + 上面两条命令——装配文件改动为 0（域清单存在的意义）。Gate1 会校验 `domains[].service` 与产出根下实际 proto 匹配（扫描 `api/proto`、`api/protos`、`proto`），失配报错指明哪个域、哪个 proto 文件、实际声明了什么。详细展开见[代码生成工具设计（新增业务域）](../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md)。
 
 ### 6.1 一条命令加资源：`gen resource`
 
@@ -355,7 +355,7 @@ router.Use(bundle.New(
 ).Gin()...)
 ```
 
-语义要点：只装 p 行不装 g 行恒拒绝（默认拒绝语义，非错误）。三态全部由「生成物数据 + contrib 行为」产生，handler 无权限判断。更多细节见[Bald 授权使用](Bald%20授权使用.md)。
+语义要点：只装 p 行不装 g 行恒拒绝（默认拒绝语义，非错误）。三态全部由「生成物数据 + contrib 行为」产生，handler 无权限判断。更多细节见[认证与授权抽象设计](../../devel/zh-CN/%E8%AE%A4%E8%AF%81%E4%B8%8E%E6%8E%88%E6%9D%83%E6%8A%BD%E8%B1%A1%E8%AE%BE%E8%AE%A1.md)。
 
 <details>
 <summary>验证证据：端到端三态闭环</summary>
@@ -385,7 +385,7 @@ router.Use(bundle.New(
 ## 10. 下一步
 
 - [快速入门](./quickstart/README.md)：五分钟跑通最小服务。
-- [新增业务域 - Domain 与 gen domain](新增业务域%20-%20Domain%20与%20gen%20domain.md)：域包三文件结构与 gen domain 全解。
+- [代码生成工具设计（新增业务域）](../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md)：域包三文件结构与 gen domain 全解。
 - [Provider 接入 - contract.AppProvider 与段 Provider](Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md)：接数据库等第三方后端。
-- [机制层 mech - Effect 与期望态](机制层%20mech%20-%20Effect%20与期望态.md)：能力/组件/热更新的机制层原语。
-- [Bald 授权使用](Bald%20授权使用.md)：授权模型、casbin 桥与策略管理。
+- [Bald 声明式装配设计（机制层）](../../devel/zh-CN/Bald%20%E5%A3%B0%E6%98%8E%E5%BC%8F%E8%A3%85%E9%85%8D%E8%AE%BE%E8%AE%A1.md)：能力/组件/热更新的机制层原语。
+- [认证与授权抽象设计](../../devel/zh-CN/%E8%AE%A4%E8%AF%81%E4%B8%8E%E6%8E%88%E6%9D%83%E6%8A%BD%E8%B1%A1%E8%AE%BE%E8%AE%A1.md)：授权模型、casbin 桥与策略管理。

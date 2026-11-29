@@ -1958,3 +1958,21 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
     - **S4 落地面**：admin 切聚合根单 require（A2 达标：直接 require 3 行，旧 40+ 子模块行全删，msgpack 残轴换根模块 yaml）；admin 手写四件套全部迁 `segment.New`（框架族表补 `audit`/`app` 族与 `TeardownAfter` Opt，值逐字取自 pilot 手写字面量并以 `segment_test` 断言钉住）；`Repositories` 定义/构造与 `seed`/`seedPolicies` 拆入 `internal/bootstrap/repo` + `seeddata` 子包（纯搬移，build 面零破坏，admin 全量测试绿）；`scripts/multi-major.sh` + `task deps-multi-major` 退役（§3.2 历史条目不改）；README/AGENTS/《多模块发布》/convention 三卡同步 4 模块口径；`module-deps.dot` 重画为 4 模块拓扑、`flows.dot` 三处退役引用修正、`bald-c4.dsl` 行号引用 13 处刷新（挂账已销 2026-11-29：brew 装 openjdk@21 跑通 Validate——PARSE OK、VALIDATION 0 problems，并补修一处 rocketmq/redis 退役残留边文案，三张 render/c4-*.svg 重渲染入库，check_cites 对 dsl 判 0 问题）。A7 部分达标：verify 现值 3457（含测试）/2301（剔测试），≤1000 未达——剩余主体是 admin 业务基建与业务接线（assembly.go 的 BeforeStart/Provider 清单等），属消费者自持语义而非框架接缝，两口径如实登记。
     - **新缺陷（release「sync 后自锁」）**：`bald release` 四步流 `plan→sync --write→changelog→tag` 里，当发布批**同时包含 `bconf` 与 `cli`**（本轮首例：bconf v0.32.0 + cli v0.19.0）时，`sync` 会把 `cli/go.mod` 的 bconf require 升到**未发布**版本，`cli/go.sum` 随即缺哈希——发布工具住在 cli module 里，后续 `changelog`/`tag` 两步的 `go run ./cmd/bald` 全部编译失败，流程自锁。历史批次从未显形是因为 cli 通常无发版提交、不进计划（2026-11-07 批正是「tag 落地后单独归位 cli」的口径）。本轮绕行取证：`git stash cli/go.mod → go build -o /tmp/bald-release-cli → stash pop → 用预编译 binary 完成 changelog`——可行但依赖手工时序。修法候选（归后续片）：① `sync` 对「本批未发布依赖」保留旧 require 并把归位推迟到 tag 之后（与既有 cli 零 replace 口径一致）；② 或 `release tag` 前插入「先推 bconf tag → `go mod tidy` 补 sum」的子步骤并写进发布文档。当前规避文档口径：发布批含 cli 时，先执行 plan/sync，在**推 bconf tag 之前**用预编译 binary 跑完 changelog/tag。
     - **缺陷已修（2026-11-29，采纳候选①做成计划期自动处置）**：`cli/internal/release/plan.go` 计划版本升 v3，新增 `Plan.Deferred`（模块/目录/现值/计划版/tag/被挡依赖）。规则只盯**工具宿主**（`toolHostDir="cli"`，零 replace 不变量 §3.4 使其无本地兜底）：若宿主在批且 require 同批某模块的未发布版本、且该依赖无目录 `replace`，整模块移出 Changes 并重算 Requires/Consumers，`PrintPlan` 打「发布自锁延期」段与处置指引。范围不扩到全部零 replace 消费者——历史批 54 个 go.mod 归位未发布版本经 CI 证明无害（叠加层口径见《多模块发布》）。判据：`TestBuildPlan_DefersToolHostSelfLock` 两阶段钉「同批延期→bconf tag 后重跑 plan 自然进批」，`TestParseReplaces` 钉 replace 三形态（单行/块/带版本）解析。免绕行取证（本仓实跑，全程 `go run ./cmd/bald` 无预编译 binary）：plan 判 Deferred=[cli v0.18.1→v0.19.0 挡 bconf→v0.32.0]；`sync --write` 不触 `cli/go.mod`（停在已发布 bconf v0.30.0）；sync 后五 module `GOPROXY=off GOFLAGS=-mod=readonly go list ./...` 全零红；`changelog --write`、`tag`（dry）同工具完成。**交付边界**：修复住在 cli module，本批 tag 无 cli 正是延期语义——v0.19.0 发布须用本仓工作区源码跑 release（或 tag 推送后重跑 plan 让 cli 进批，旧批 binary 即可）；对外已装的 cli v0.18.x 仍是旧行为。
+
+58. **文档收敛：AR 系列评审稿并入本账本（2026-11-29）** ✅ 已执行：
+    `architecture-review-20261118`（评审稿，已删除）（AR-1…31 全部关闭，正文
+    属一次性过程稿）。三处仍被源码引用的结论在此留索引，避免「注释指向不存在的文件」：
+    - **AR-1【高】/ AR-25【低】停机序**：阶段 0 先回放 provider cleanup，资源在 server
+      排空前就被关闭（AR-1）；配置 watcher 停机期仍活跃，热更会在 logger 恢复后重建它
+      （AR-25）。两条随批 2 修复（`c529cf0f`，含审阅 advisory `962f76e4`），回归由
+      `pkg/appkit/stop_order_ar1_test.go` 钉住。
+    - **AR-9【高】rabbitmq TLS 不安全默认**：`amqps://` 未配 TLSConfig 时曾默认
+      `InsecureSkipVerify: true`。不安全默认值已消除（`862ae2ab`），`broker/rabbitmq/connection.go`
+      现按契约 `tls` 段取值且复制全局默认、不回写。**残余**：「通过契约 tls 段显式声明
+      跳过证书校验」仍未落地——即默认安全、但显式不安全也表达不了，属未实现配置面（J7
+      口径下不静默），要做得先加契约字段而非改代码默认。
+    - **AR-13**：早返回半版按关闭口径处理，不重开。
+    同一批删除的一次性档案：`onex-ai`、`onexai-harness-walkthrough`（onexai 对照
+    的逐字存档，结论已在《onexai-gap-review》§5–§7）、`onexmesh-comparison`（三批移植
+    全部落地）、`handoff-session-20261108`（交接已闭环）。历史条目里指向这些文件的
+    文字保持原样——账本记的是当时的事实，需要原文用 `git log --diff-filter=D` 取。

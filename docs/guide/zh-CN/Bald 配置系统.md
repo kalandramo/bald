@@ -572,5 +572,5 @@ proto 契约只约束**框架级**配置，业务自定义段允许自由键，�
 | `database` | 数据库（gorm / mongodb 等） |
 | `audit` | 审计后端（log / store / stream） |
 
-各段的具体启用方式见对应指南：[日志使用](./Bald%20日志使用.md)、[缓存使用](./Bald%20缓存使用.md)、
-[指标埋点使用](./Bald%20指标埋点使用.md)、[审计使用](./Bald%20审计使用.md)、[健康检查](./Bald%20健康检查.md)。
+各段的具体启用方式见对应指南：[Bald 日志设计](../../devel/zh-CN/Bald%20%E6%97%A5%E5%BF%97%E8%AE%BE%E8%AE%A1.md)、[Bald 缓存设计](../../devel/zh-CN/Bald%20%E7%BC%93%E5%AD%98%E8%AE%BE%E8%AE%A1.md)、
+[Bald 指标设计](../../devel/zh-CN/Bald%20%E6%8C%87%E6%A0%87%E8%AE%BE%E8%AE%A1.md)、[Bald 审计设计](../../devel/zh-CN/Bald%20%E5%AE%A1%E8%AE%A1%E8%AE%BE%E8%AE%A1.md)、[Bald 健康检查设计](../../devel/zh-CN/Bald%20%E5%81%A5%E5%BA%B7%E6%A3%80%E6%9F%A5%E8%AE%BE%E8%AE%A1.md)。

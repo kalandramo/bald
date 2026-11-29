@@ -300,3 +300,24 @@ gin 有 CORS/Secure（HTTP 特有），gRPC 有 Error/Defaulter（协议特有�
 
 **Q：`LogTraceIDs` 与 `Observability` 中间件的关系？**
 `Observability` 起 span 并把 SpanContext 注入 ctx；`LogTraceIDs` 消费它。**没有 Observability 时 `LogTraceIDs` 仍有值**（随机兜底）——这是两者解耦的设计：日志关联不依赖 trace 后端是否装配。
+
+## 传输统一的取舍（方案 S 决策记录）
+
+> 原《transport-unification-assessment》评估篇已并入本节——方案 S 已全部落地，留决策
+> 不留过程稿。
+
+痛点拆解的结论是：handler 形状与错误转换**当时已经统一**（`pkg/middleware.Handler`
+与 `grpc.UnaryHandler` 同形、`grpcerr`/`httperr` 双面互转），真缺口只有三条——
+中间件双链各配各的、路由有手写与声明两条轨、缺路由级中间件粒度。
+
+取舍：选 **S（在既有双链之上加一层声明面）**，不选 M/L（造一个跨协议的中间件抽象、
+或把 HTTP 也改成 gRPC 式拦截器）。理由是协议只承诺协议形状（判据 J6）：gin 的
+CORS/Secure 与 gRPC 的 Error/Defaulter 是协议特有关注点，强行合并只会造出一层
+谁也表达不了的公共分母。落地形状：
+
+- `pkg/middleware` 出一份 `Middleware` 签名 + 三座桥（gRPC unary/stream、HTTP），
+  一份横切关注同时服务双协议；
+- 声明面收进契约 `server.unified_middleware` 段（selector 三层语法 + 五种策略），
+  双面链头生效、命中即短路；
+- 旧的 `server.{http,grpc}.middleware` 双链标记 deprecated，**保留到下一个 major**
+  再删——迁移期两条链同时可读，不做静默切换。

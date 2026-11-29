@@ -2,7 +2,7 @@
 
 > Author(s): bald 团队
 >
-> Discussion at: 源码 `cobramcp/`、`transport/mcp/`；模块内部设计见 `cobramcp/docs/design.md`；操作手册见 `docs/guide/zh-CN/Bald Cobra MCP 桥接使用.md`
+> Discussion at: 源码 `cobramcp/`、`transport/mcp/`；模块内部设计见 `cobramcp/docs/design.md`；四种接入形态与命令速查见本文末「接入姿势速查」（原独立操作手册已并入）
 >
 > Status: Accepted（已落地）
 
@@ -202,4 +202,26 @@ appkit.NewApp(
 | `transport/mcp` | `bald/log`、`mark3labs/mcp-go`（**不依赖** cobra/pflag） |
 | `cobramcp` | `bald/log`、`bald/transport/mcp`、`spf13/cobra`、`spf13/pflag`、`google/jsonschema-go`、`mark3labs/mcp-go` |
 
-`cobramcp/examples/*` 三个子 module 各自带 `replace` 指向本仓的 `cobramcp` / `log` / `transport/mcp`，仅供本地开发（Go 只认主模块的 replace，依赖模块内的 replace 对外部消费者无效）。
+`cobramcp/examples/*` 是 cobramcp module 内的普通 `package main`（4 模块扁平化后不再有各自的 `go.mod` 与 `replace`），随 `task cobramcp-example-verify` 一起编译校验；外部消费者 `go get github.com/kalandramo/bald/cobramcp@latest` 即可，不需要 replace。
+
+## 接入姿势速查
+
+> 原《Bald Cobra MCP 桥接使用》专篇已并入本节（使用文档收敛，判据见《设计判据》）。
+> 命令面与参数以 `my-cli mcp --help` / `my-cli ide --help` 为准——它们是代码产出的
+> 真相源，本文只留选型与不变量。
+
+四种暴露形态，按「谁拉起进程」定位：
+
+| 形态 | 入口 | 传输 | 什么时候用 |
+|---|---|---|---|
+| 子进程 + stdio | `my-cli mcp start` | stdio | 编辑器（VSCode / Cursor）拉起本地进程，**最常用** |
+| 子进程 + SSE | `my-cli mcp stream` | SSE | 远端 / 容器接入，跨机器 |
+| 子进程 + REST | `my-cli mcp rest` | HTTP JSON | 脚本、CI、网关直接调用（不走 MCP 协议） |
+| 进程内 + SSE | `NewMCPServer(...).Start(ctx)` | SSE | 命令依赖进程内状态（连接池/缓存/客户端），不为每次调用冷启动 |
+
+前三者是**子进程模型**：每次工具调用重新执行自身二进制，入参由 MCP 参数还原；第四种是**进程内模型**，在当前进程跑命令树（工具与业务共享内存态，注册非 Cobra 来源的工具也走这条）。
+
+两条容易踩的不变量：
+
+- **选型边界**：诉求是「让模型查数据」而不是「执行动作」时，命令桥是弯路——数据面走业务自己的只读 API/MCP 工具，别把查询硬塞成 CLI。
+- **认证位置**：见上文 §安全不变量——mcp-go 的 context/hooks 回调无 error 返回位，拒绝只能发生在 HTTP 中间件层；OAuth well-known 端点必须免认证。

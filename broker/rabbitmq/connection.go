@@ -330,7 +330,7 @@ func (r *rabbitConnection) tryConnect(secure bool, config *amqp.Config) error {
 			// AR-9：默认走标准证书校验——此前 InsecureSkipVerify: true 让
 			// amqps:// 沦为明文级防护（中间人可截获契约注入 URL 的凭证与
 			// 消息正文）。SNI 取 URL host；跳过校验等应由契约显式声明
-			// （broker.rabbitmq 的 tls 段，见 architecture-review-20261118 AR-9）。
+			// （broker.rabbitmq 的 tls 段，见 docs/architecture/risk-review.md §58 AR-9）。
 			config.TLSClientConfig = &tls.Config{ServerName: hostOf(r.url)}
 		}
 

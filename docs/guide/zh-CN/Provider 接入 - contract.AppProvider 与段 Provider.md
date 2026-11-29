@@ -20,7 +20,7 @@ type Provider interface {
 ```
 
 - **Segments：段路径即契约段**。顶层段名（"database"、"audit"）或子段路径（"database.sql"、"server.http"），精确匹配；段存在性由 protobuf 反射逐级判定（消息型字段非 nil 即 present）。契约共 17 个顶层段。
-- **Option 同款 Apply**：Provider 嵌入 Option——与 `std.Standard()`、业务域声明值并列传入 MustServe（[新增业务域](./新增业务域%20-%20Domain%20与%20gen%20domain.md) §3 同一手法）。`appkit.Providers(ps ...Provider)` 可把多个 Provider 打包为一个 Option。
+- **Option 同款 Apply**：Provider 嵌入 Option——与 `std.Standard()`、业务域声明值并列传入 MustServe（[代码生成工具设计（新增业务域）](../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md) §3 同一手法）。`appkit.Providers(ps ...Provider)` 可把多个 Provider 打包为一个 Option。
 - **Plan 必须纯**：只读契约与声明，不写文件、不发网络、不改全局、不构造实例；返回的节点须带 `Key`/`Phase`（`Segments` 缺省取 `Segments()`，`Kind`/`Origin`/`Reload`/`EffectName` 由引擎补齐）。M1 起每个 Provider 恰好一个节点；`Priority` 用 `appkit.Priority*` 常量声明同阶段次序。
 - **Build 输入 ApplyScope**：Config（阶段 B / server 阶段为已装载定型的完整契约；config 段构造期与 logger 阶段 A 可为 nil）、Decl（只读约定）、App（阶段 B 起非 nil，**前序段产物已填充**——audit 后端经 `storegorm.SQL.Resource(app)` 取连接即依赖此序）、Node（正在应用的节点）。
 - **Build 产物形状按顶层段约定**：registry 段为 registry.Registrar；资源域（database/cache/storage/workflow/broker）与 instrumentation 段为 map[string]any（键=子段名，instrumentation 的键即后端名 prometheus/otlp/datadog，落 `instrumentation.<后端>`）；audit 段为 audit.Auditor；server 段为 []transport.Server；config 段为 []config.Layer；表外段同构（client 段的键是 `<面>.<名字>`，落 `client.grpc.<名字>` / `client.http.<名字>`，消费侧经 `appkit.NewKey` 句柄按名字取）；无产物可返回 nil。
@@ -48,7 +48,7 @@ type Provider interface {
 | oss/{s3,minio} | `contract.AppProvider()` | storage.s3 / storage.minio |
 | metrics/{prometheus,otel,datadog} | `<后端>contract.AppProvider()` | instrumentation.prometheus / instrumentation.otlp / instrumentation.datadog |
 
-接入三步（以 redis 缓存为例，与 [Bald 缓存使用](./Bald%20缓存使用.md) 同构）：引依赖 → MustServe 变参接一行 → yaml 声明段：
+接入三步（以 redis 缓存为例，与 [Bald 缓存设计](../../devel/zh-CN/Bald%20%E7%BC%93%E5%AD%98%E8%AE%BE%E8%AE%A1.md) 同构）：引依赖 → MustServe 变参接一行 → yaml 声明段：
 
 ```go
 appkit.MustServe(ctx,
@@ -245,7 +245,7 @@ appkit: bootstrap config declares sections with no consumer:
 - registry/audit 等整产物段 → 产物本身；
 - 未装配或段缺失 → `(nil, false)`；装配构造期恒 `(nil, false)`。
 
-域 Wire、业务钩子都从这一个入口取（[新增业务域](./新增业务域%20-%20Domain%20与%20gen%20domain.md) §6：基础设施经资源面迟到取用）。tracer/metrics 产物刻意不落资源面（shutdown/暴露端由 Provider 自持，cleanup 槽位承担停机回收）；六资源域段（database/cache/storage/ai/workflow/broker）不支持热更新。
+域 Wire、业务钩子都从这一个入口取（[代码生成工具设计（新增业务域）](../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md) §6：基础设施经资源面迟到取用）。tracer/metrics 产物刻意不落资源面（shutdown/暴露端由 Provider 自持，cleanup 槽位承担停机回收）；六资源域段（database/cache/storage/ai/workflow/broker）不支持热更新。
 
 ## 5. cleanup 与停机：Effect 账本
 

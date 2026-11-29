@@ -1,5 +1,7 @@
 > **2026-11 精简注记**：`log/sentry` 与 `log/charm` 已整体下线（现役远端后端 loki/aliyun/tencent + otelslog；charm 的终端彩色场景经 `bslog.WithHandler` 注入任意 slog.Handler 覆盖，无需仓内适配器）。文中「五个后端」清单与 sentry/charm 行描述精简前状态。
 # Bald 日志设计：一个瘦契约、nop 默认、装配期注入后端的日志体系
+> **模块口径（2026-11-28 扁平化）**：本文出现的「独立 module / 独立 go.mod」是扁平化前的口径。现值 **4 个发布单元**——聚合根 `github.com/kalandramo/bald`、`bconf`、`cli`、`cobramcp`（判据 `bash scripts/list-modules.sh`）；其余目录都是聚合根内的包。
+
 
 > Author(s): bald 团队
 >

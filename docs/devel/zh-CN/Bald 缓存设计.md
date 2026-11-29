@@ -1,4 +1,6 @@
 # Bald 缓存设计：契约层守住 []byte 边界，回源击穿交给 loadable 组合器
+> **模块口径（2026-11-28 扁平化）**：本文出现的「独立 module / 独立 go.mod」是扁平化前的口径。现值 **4 个发布单元**——聚合根 `github.com/kalandramo/bald`、`bconf`、`cli`、`cobramcp`（判据 `bash scripts/list-modules.sh`）；其余目录都是聚合根内的包。
+
 
 > Author(s): bald 团队
 >

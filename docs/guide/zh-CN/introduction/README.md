@@ -28,11 +28,11 @@ bald 的对应故事是现成的，而且它不回避自己曾经的样子。重
 在这个骨架之上，是服务绕不开的常见能力。它们的共同点：接入姿势统一（Provider + 契约段），不随能力数量膨胀——
 
 - **配置**：四源优先级链（flag > env > 本地文件 > 契约源层 > 远程桥），配置键即 proto 契约字段路径，写错键名启动即报——[Bald 配置系统](../Bald%20配置系统.md)。
-- **可观测**：日志 slog 默认零代码、五后端可换——[Bald 日志使用](../Bald%20日志使用.md)；指标埋点两套体系、三后端——[Bald 指标埋点使用](../Bald%20指标埋点使用.md)；metrics/trace 经 observability-otlp 桥接双通道输出。
-- **审计**：log 后端内置零注册、store/stream 引依赖即用，自动埋点四类——[Bald 审计使用](../Bald%20审计使用.md)。
-- **缓存与存储**：local/redis 可并存装配、8 方法缓存契约、loadable 回源组合器——[Bald 缓存使用](../Bald%20缓存使用.md)；泛型 store 经 store-gorm 段 Provider 接入。
+- **可观测**：日志 slog 默认零代码、五后端可换——[Bald 日志设计](../../../devel/zh-CN/Bald%20%E6%97%A5%E5%BF%97%E8%AE%BE%E8%AE%A1.md)；指标埋点两套体系、三后端——[Bald 指标设计](../../../devel/zh-CN/Bald%20%E6%8C%87%E6%A0%87%E8%AE%BE%E8%AE%A1.md)；metrics/trace 经 observability-otlp 桥接双通道输出。
+- **审计**：log 后端内置零注册、store/stream 引依赖即用，自动埋点四类——[Bald 审计设计](../../../devel/zh-CN/Bald%20%E5%AE%A1%E8%AE%A1%E8%AE%BE%E8%AE%A1.md)。
+- **缓存与存储**：local/redis 可并存装配、8 方法缓存契约、loadable 回源组合器——[Bald 缓存设计](../../../devel/zh-CN/Bald%20%E7%BC%93%E5%AD%98%E8%AE%BE%E8%AE%A1.md)；泛型 store 经 store-gorm 段 Provider 接入。
 - **传输面**：一个进程同时承载 HTTP 与 gRPC（可经 grpc-gateway 转码复用同一份 proto），五阶段优雅停机，注册中心可插拔（inmemory 内置；etcd/consul/nacos/kubernetes 直连 SDK）——起步见[快速入门](../quickstart/README.md)。
-- **授权**：生成物产数据（默认策略行与别名表）、casbin 桥产行为——[Bald 授权使用](../Bald%20授权使用.md)。
+- **授权**：生成物产数据（默认策略行与别名表）、casbin 桥产行为——[认证与授权抽象设计](../../../devel/zh-CN/%E8%AE%A4%E8%AF%81%E4%B8%8E%E6%8E%88%E6%9D%83%E6%8A%BD%E8%B1%A1%E8%AE%BE%E8%AE%A1.md)。
 
 ## 为什么要用 Bald
 
@@ -92,7 +92,7 @@ appkit.MustServe(ctx, std.Standard(), storegorm.AppProvider(), loggerProvider{})
 appkit.MustServe(ctx, std.Standard(), greetv1.Domain)
 ```
 
-**深读**：[新增业务域 - Domain 与 gen domain](../新增业务域%20-%20Domain%20与%20gen%20domain.md)。
+**深读**：[代码生成工具设计（新增业务域）](../../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md)。
 
 ### 代码生成三道门
 
@@ -116,7 +116,7 @@ bald gen app --spec appspec.json
 
 **一句代码印象**——业务代码默认零接触；启用即 import mech。
 
-**深读**：[机制层 mech - Effect 与期望态](../机制层%20mech%20-%20Effect%20与期望态.md)。
+**深读**：[Bald 声明式装配设计（机制层）](../../../devel/zh-CN/Bald%20%E5%A3%B0%E6%98%8E%E5%BC%8F%E8%A3%85%E9%85%8D%E8%AE%BE%E8%AE%A1.md)。
 
 ## 推荐阅读路径
 

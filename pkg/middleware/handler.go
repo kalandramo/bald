@@ -9,7 +9,7 @@ import "context"
 // Handler 是统一的请求处理签名。它与 grpc.UnaryHandler 完全同形——这正是
 // gRPC 桥近乎零成本的原因。一份横切关注（recovery/logging/tracing/timeout）
 // 写成 Middleware 后经三座桥同时服务 gRPC 与 HTTP（自 onexmesh 移植的核心
-// 契约；本仓方案的统一面，见 docs/architecture/transport-unification-assessment.md）。
+// 契约；本仓方案的统一面与取舍见 docs/devel/zh-CN/Bald 中间件设计.md §传输统一的取舍）。
 type Handler func(ctx context.Context, req interface{}) (interface{}, error)
 
 // Middleware 装饰一个 Handler（装饰器 + 责任链模式）。

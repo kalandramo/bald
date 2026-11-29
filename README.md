@@ -137,5 +137,9 @@ bald compose status         # docker compose ps；down 删除整个 bald-infra �
 ## 设计文档
 
 - 全部设计篇目索引：[docs/devel/zh-CN/README.md](docs/devel/zh-CN/README.md)
+- 使用手册只留 6 篇（见 [docs/guide/zh-CN/](docs/guide/zh-CN/)）：2026-11-29 文档收敛，把每子系统
+  一篇的操作手册（12 篇）与一次性评审稿（6 篇）并回设计文档与蒸馏卡——`docs/` 从 89 篇/23,242 行
+  收到 70 篇/18,413 行。该读哪份的判据：**启动报错里印出的 `see: docs/...` 就是权威出口**，
+  其余先 `bald convention get <卡id>`；被删原文用 `git log --diff-filter=D -- <路径>` 取回。
 - 公开契约速查：[框架契约总览](docs/devel/zh-CN/框架契约总览.md)
 - 装配系统的设计与取舍：[Bald 声明式装配设计](docs/devel/zh-CN/Bald%20声明式装配设计.md)
