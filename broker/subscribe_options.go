@@ -11,7 +11,9 @@ type SubscribeOptions struct {
 	Context context.Context
 
 	// Family 承载家族专属订阅选项：键为家族包定义的键类型（2026-11 收口
-	// SubscribeFamilyValue 的 context.WithValue 配置字典通道）。
+	// SubscribeContextWithValue 的 context.WithValue 配置字典通道）。
+	// 构造/Init 期写入（Option 应用单线程），运行期只读——并发写未同步，勿在
+	// 服务运行期改选项。
 	Family map[any]any
 
 	// AutoAck indicates whether to automatically acknowledge messages

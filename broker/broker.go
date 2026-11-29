@@ -70,6 +70,8 @@ func (c ctxBroker) Connect(ctx context.Context) error    { return waitCtx(ctx, c
 func (c ctxBroker) Disconnect(ctx context.Context) error { return waitCtx(ctx, c.Broker.Disconnect) }
 
 // waitCtx 阻塞等待 fn 完成，ctx 先到即取消等待（fn 自行收尾，后台随自身超时自灭）。
+// fn 必须自带超时/返回上界——无超时的实现被取消后，后台 goroutine 会滞留至其
+// 自然返回（WithCtx 不放大底层实现的挂起能力，只把「等多久」交给调用方 ctx）。
 func waitCtx(ctx context.Context, fn func() error) error {
 	errCh := make(chan error, 1)
 	go func() { errCh <- fn() }()
