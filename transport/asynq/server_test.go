@@ -141,7 +141,7 @@ func TestNewTaskOnly(t *testing.T) {
 	srv := newTestServer(t, queue)
 
 	handled := make(chan string, 1)
-	require.NoError(t, RegisterSubscriber(srv, testTask1, func(string, *TaskPayload) error {
+	require.NoError(t, RegisterSubscriberWithCtx(srv, testTask1, func(_ context.Context, _ string, _ *TaskPayload) error {
 		handled <- "ok"
 		return nil
 	}))
@@ -174,7 +174,7 @@ func TestDelayTask(t *testing.T) {
 	srv := newTestServer(t, queue)
 
 	executed := make(chan time.Time, 1)
-	require.NoError(t, RegisterSubscriber(srv, testDelayTask, func(string, *TaskPayload) error {
+	require.NoError(t, RegisterSubscriberWithCtx(srv, testDelayTask, func(_ context.Context, _ string, _ *TaskPayload) error {
 		executed <- time.Now()
 		return nil
 	}))
@@ -203,7 +203,7 @@ func TestPeriodicTask(t *testing.T) {
 	srv := newTestServer(t, queue)
 
 	handled := make(chan string, 4)
-	require.NoError(t, RegisterSubscriber(srv, testPeriodicTask, func(taskType string, _ *TaskPayload) error {
+	require.NoError(t, RegisterSubscriberWithCtx(srv, testPeriodicTask, func(_ context.Context, taskType string, _ *TaskPayload) error {
 		handled <- taskType
 		return nil
 	}))
@@ -223,7 +223,7 @@ func TestTaskSubscribe(t *testing.T) {
 
 	handled := make(chan string, 4)
 	for _, taskType := range []string{testTask1, testDelayTask, testPeriodicTask} {
-		require.NoError(t, RegisterSubscriber(srv, taskType, func(taskType string, _ *TaskPayload) error {
+		require.NoError(t, RegisterSubscriberWithCtx(srv, taskType, func(_ context.Context, taskType string, _ *TaskPayload) error {
 			handled <- taskType
 			return nil
 		}))
@@ -249,7 +249,7 @@ func TestAllInOne(t *testing.T) {
 
 	handled := make(chan string, 8)
 	for _, taskType := range []string{testTask1, testDelayTask, testPeriodicTask} {
-		require.NoError(t, RegisterSubscriber(srv, taskType, func(taskType string, _ *TaskPayload) error {
+		require.NoError(t, RegisterSubscriberWithCtx(srv, taskType, func(_ context.Context, taskType string, _ *TaskPayload) error {
 			handled <- taskType
 			return nil
 		}))
@@ -274,7 +274,7 @@ func TestWaitResultTask(t *testing.T) {
 	queue := testQueue("wait")
 	srv := newTestServer(t, queue)
 
-	require.NoError(t, RegisterSubscriber(srv, testTask1, func(string, *TaskPayload) error {
+	require.NoError(t, RegisterSubscriberWithCtx(srv, testTask1, func(_ context.Context, _ string, _ *TaskPayload) error {
 		return nil
 	}))
 	startTestServer(t, srv)
@@ -294,7 +294,7 @@ func TestWaitResultTaskCancellation(t *testing.T) {
 	srv := newTestServer(t, queue)
 
 	release := make(chan struct{})
-	require.NoError(t, RegisterSubscriber(srv, testTask1, func(string, *TaskPayload) error {
+	require.NoError(t, RegisterSubscriberWithCtx(srv, testTask1, func(_ context.Context, _ string, _ *TaskPayload) error {
 		<-release
 		return nil
 	}))

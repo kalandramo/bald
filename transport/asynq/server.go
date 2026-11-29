@@ -551,6 +551,9 @@ func (s *Server) Endpoint() string {
 
 // RegisterSubscriber 注册指定任务类型的处理器。
 // creator 用于创建载荷实例以进行反序列化；如果为 nil 则直接传递原始字节。
+//
+// Deprecated: 处理器不接 context（日志与取消语义脱钩）；用 RegisterSubscriberWithCtx
+// （ctx 贯穿处理器与框架日志）。本方法仅为存量调用方保留，仓内已全部迁移。
 func (s *Server) RegisterSubscriber(taskType string, handler MessageHandler, creator Creator) error {
 	if s.started.Load() {
 		return errors.New("cannot register handler, server already started")
@@ -585,6 +588,9 @@ func (s *Server) RegisterSubscriber(taskType string, handler MessageHandler, cre
 
 // RegisterSubscriber 是 RegisterSubscriber 的泛型便捷方法。
 // 它自动创建 T 类型的载荷实例并调用 handler。
+//
+// Deprecated: 处理器不接 context；用泛型 RegisterSubscriberWithCtx
+// （handler 签名 func(ctx, taskType, *T) error）。本函数仅为存量调用方保留，仓内已全部迁移。
 func RegisterSubscriber[T any](srv *Server, taskType string, handler func(string, *T) error) error {
 	return srv.RegisterSubscriber(taskType,
 		func(taskType string, payload MessagePayload) error {

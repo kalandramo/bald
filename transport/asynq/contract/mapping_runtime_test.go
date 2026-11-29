@@ -377,7 +377,7 @@ func TestMapping_ConcurrencyCapsParallelHandlers(t *testing.T) {
 		RedisAddress: mr.Addr(),
 		Concurrency:  1,
 	}, WithHandlers(func(_ context.Context, a *asynq.Server) error {
-		return a.RegisterSubscriber("par:task", func(_ string, _ asynq.MessagePayload) error {
+		return a.RegisterSubscriberWithCtx("par:task", func(_ context.Context, _ string, _ asynq.MessagePayload) error {
 			cur := running.Add(1)
 			for {
 				old := peak.Load()
@@ -557,7 +557,7 @@ func TestMapping_ShutdownTimeoutCapsGracefulWait(t *testing.T) {
 		GracefullyShutdown: ptrBool(true),
 		ShutdownTimeoutMs:  300,
 	}, WithHandlers(func(_ context.Context, a *asynq.Server) error {
-		return a.RegisterSubscriber("slow:task", func(_ string, _ asynq.MessagePayload) error {
+		return a.RegisterSubscriberWithCtx("slow:task", func(_ context.Context, _ string, _ asynq.MessagePayload) error {
 			close(inFlight)
 			time.Sleep(1500 * time.Millisecond)
 			close(finished)
@@ -642,7 +642,7 @@ func TestMapping_GracefullyShutdownDecidesStopPath(t *testing.T) {
 				Queues:             []string{"default"},
 				GracefullyShutdown: ptrBool(graceful),
 			}, WithHandlers(func(_ context.Context, a *asynq.Server) error {
-				return a.RegisterSubscriber("slow:task", func(_ string, _ asynq.MessagePayload) error {
+				return a.RegisterSubscriberWithCtx("slow:task", func(_ context.Context, _ string, _ asynq.MessagePayload) error {
 					close(inFlight)
 					time.Sleep(700 * time.Millisecond)
 					close(finished)
