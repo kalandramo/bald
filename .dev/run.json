@@ -8,8 +8,8 @@
   "stop_reason": "用户确认路径为「设计文档+切片供评审」;S1 开工待 go。",
   "doc_path": "tasks/dx-flatten-design.md",
   "rounds_max": 5,
-  "rounds_done": 5,
-  "phase": "n7 收尾轮完成(P4 装饰配方成文 + P5 诊断可处置化 + R3/R4 发版)",
+  "rounds_done": 6,
+  "phase": "n7 全链收口（框架 v0.59.0/cli v0.21.0 + 消费者 admin 升版与 SSE 立场成文）",
   "arch_contract": {
     "path": ".arch.json",
     "origin": "generated",
@@ -246,8 +246,13 @@
       "ts": "2026-11-29",
       "phase": "n7-followup",
       "note": "收尾轮三件事，全部落地并发版。(1) 遗留复探：根 v0.58.0 在 cn 代理约 1.5 小时后可下载（比 v0.57.0 的 ~20 分钟先例久），且发现 curl .info 与 go mod download 会给出相反结论（.info 404 而 .zip 200）——发布文档加「口径修正」条：判据是一次真解析，curl 只当旁证；stream error 是 CDN 抖动。另复现文档第 94 行的路径遮蔽：cli/v0.21.0 未索引期间 go install 落到根历史同号 tag v0.21.0，报 found but does not contain package——不是缺陷，是代理窗口症状。(2) N-7 真缺口的性质查清：一次性副本实测「AppSpec 声明该面 + custom.go 追加带装饰的同段 Provider」= server.sse 节点数 1、servers=5（不多起一台）、装饰 after-build 被跑到；读 provider.go/newProviderPlan 确证落选 Provider 整体不进 Plan/Build。所以装饰与声明不互斥，无需新 proto 字段，admin 迁移不必删手写 Provider。成文落《Provider 接入》§3.1 + 规范卡 appspec-r10（总规则数 207，AGENTS 计数同步）。(3) 顺手修掉这条配方自带的可读性债：override 诊断原先只报两个 %T，同名类型时分不出谁赢——现在带声明下标 + see: 锚点；新增判据 TestOverrideWarnings_LoserProviderNeverPlans（用两个不同节点 Key 钉死「丢 Provider」而非「丢节点」，只比节点数两种实现都能蒙过）。发版：R3=cli v0.21.0（配套表数据源改 go.mod 现值 + 配方成文），R4=根 v0.59.0 + cli v0.21.0 同 tag db01b89d，CI 全绿；发布物实证 /tmp/baldbin3/bald（goproxy.io 装的 v0.21.0）报 207 条规则。门禁：lint/race/vuln/docscheck/archgate/convention/example-bald-vet/acceptance 全 0，check_cites 无新增红。未做（刻意）：admin 侧把手写 sse 迁成「声明 + 覆盖」需它先把 SSE 段搬进 AppSpec bootstrap，那是 admin 自己的声明范围决策，不是框架缺口——配方与实测已备好，等它点头。"
+    },
+    {
+      "ts": "2026-11-29",
+      "phase": "n7-admin-consumer",
+      "note": "消费者侧（bald-admin）收口。(1) 三件套升 root v0.59.0 / bconf v0.33.0 / cli v0.21.0（提交 aa331c1）：先前的代理 ls-remote 报错是瞬时负缓存，隔约一小时复探两代理都能解析，于是把上一轮挂着的 root 未升一并做掉。(2) override 诊断在真实消费者身上首次取证：appkit.Compile(Options()) 返回 3 条 warning，logger/audit 两条已是新格式（声明下标 #3→#17、#2→#12 + docs 锚点 see: 指南#31），opaque-budget 一条为既有。(3) N-7 的 admin 迁移结论=不迁：owned configs/bald-admin.yaml 只投影 app.name，SSE 段在 yaml.example 里整段注释（可选面）；声明进 AppSpec 会让每个部署常开 :8090/events，是行为变更不是重构；失败实验证墙（gen app --check 报 out-of-date: configs/bald-admin.yaml, appspec.manifest.json）。立场与「末者胜 ⇒ 手写装饰胜出、生成裸接线在 customOptions 之前、落选者不进计划」写进 internal/bootstrap/sse.go 头注（提交 3c314fb），并修该注释里失效的 app/sse.go 路径。(4) 门禁：build/vet 0、gen app clean 15、gen domain clean 71、convention findings 0（207 规则）、lint 0 issues、go test ./... 仅 4 个 TestFileREST_* 因本机无 MinIO 失败（dial :9000 refused，升版前同形状；docker 与 quay 均拉不到镜像）。(5) bald 侧另落一笔文档 6b8d7420：代理回传的 git ls-remote 错误里 /tmp/gopath 是服务端路径，别误判本机、别补打 tag、别加常驻 replace。"
     }
   ],
-  "updated_at": "2026-11-29",
+  "updated_at": "2026-11-29T15:00:00+08:00",
   "note": ""
 }
