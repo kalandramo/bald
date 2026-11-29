@@ -75,6 +75,9 @@ func (b *rabbitBroker) Init(opts ...broker.Option) error {
 	return nil
 }
 
+// 编译期钉住：rabbitBroker 天然满足 Meta 小接口（胖接口拆分的加法面）。
+var _ broker.Meta = (*rabbitBroker)(nil)
+
 func (b *rabbitBroker) Connect() error {
 	if b.conn == nil {
 		b.conn = newRabbitMQConnection(b.options)

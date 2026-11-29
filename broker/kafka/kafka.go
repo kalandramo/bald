@@ -281,6 +281,9 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 }
 
 // Connect connects to the broker
+// 编译期钉住：kafkaBroker 天然满足 Meta 小接口（胖接口拆分的加法面）。
+var _ broker.Meta = (*kafkaBroker)(nil)
+
 func (b *kafkaBroker) Connect() error {
 	b.RLock()
 	if b.connected {
