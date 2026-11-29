@@ -2,8 +2,10 @@ package kafka
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"sync"
 	"time"
 
@@ -89,7 +91,22 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 	b.options.Apply(opts...)
 
 	if value, ok := b.options.Context.Value(writerConfigKey{}).(WriterConfig); ok {
+		// WithWriterConfig 提供整份配置，但 NewBroker 落的默认值只应被用户
+		// 显式给出的字段覆盖（#8 同族教训：整体替换不得抹掉未声明字段）——
+		// Balancer/BatchTimeout/ErrorLogger 缺席时保留缺省，否则 kafka-go 零值
+		// 各自回落成另一套语义（RoundRobin/1s/无日志）。
+		balancer, batchTimeout, errLogger :=
+			b.writerConfig.Balancer, b.writerConfig.BatchTimeout, b.writerConfig.ErrorLogger
 		b.writerConfig = value
+		if b.writerConfig.Balancer == nil {
+			b.writerConfig.Balancer = balancer
+		}
+		if b.writerConfig.BatchTimeout == 0 {
+			b.writerConfig.BatchTimeout = batchTimeout
+		}
+		if b.writerConfig.ErrorLogger == nil {
+			b.writerConfig.ErrorLogger = errLogger
+		}
 	}
 
 	if value, ok := b.options.Context.Value(mechanismKey{}).(sasl.Mechanism); ok {
@@ -144,6 +161,17 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 		b.readerConfig.Dialer.SASLMechanism = b.saslMechanism
 	}
 
+	// Secure 声明但未给 TLSConfig：对齐 rabbitmq AR-9 口径——按地址造最小
+	// TLS 配置（ServerName 取 host），而不是静默明文（用户声明了加密，连接
+	// 却裸奔）。要明文别开 Secure。
+	if b.options.Secure && b.options.TLSConfig == nil {
+		host, _, err := net.SplitHostPort(b.Address())
+		if err != nil {
+			host = b.Address()
+		}
+		b.options.TLSConfig = &tls.Config{ServerName: host}
+	}
+
 	if b.options.Secure && b.options.TLSConfig != nil {
 		if b.readerConfig.Dialer == nil {
 			dialer := &kafkaGo.Dialer{
@@ -170,8 +198,14 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 
 	if value, ok := b.options.Context.Value(enableLoggerKey{}).(bool); ok {
 		if value {
-			b.readerConfig.Logger = Logger{}
-			b.writerConfig.Logger = Logger{}
+			// enable=true 只补缺省：显式注入的自定义 logger（WithLogger）是
+			// 更具体的声明，不被默认 Logger{} 顶掉。
+			if b.readerConfig.Logger == nil {
+				b.readerConfig.Logger = Logger{}
+			}
+			if b.writerConfig.Logger == nil {
+				b.writerConfig.Logger = Logger{}
+			}
 		} else {
 			b.readerConfig.Logger = nil
 			b.writerConfig.Logger = nil
@@ -559,13 +593,21 @@ func (b *kafkaBroker) Subscribe(
 	}
 
 	readerConfig := b.readerConfig
+	// 未 Init（或 Init 前装配未落地）时 readerConfig.Brokers 为空：往下走
+	// NewReader 会 panic 全进程，这里 fail-fast 返回错误（与 Publish 无
+	// writer 返回 error 同口径）。
+	if len(readerConfig.Brokers) == 0 {
+		return nil, fmt.Errorf("kafka: subscribe called before Init (reader brokers empty)")
+	}
 	readerConfig.Topic = topic
 	readerConfig.GroupID = options.Queue
 
 	//LogInfof("topic: %s, group: %s, queue: %s", readerConfig.Topic, readerConfig.GroupID, options.Queue)
 
 	if value, ok := options.Context.Value(autoSubscribeCreateTopicKey{}).(*autoSubscribeCreateTopicValue); ok {
-		if err := CreateTopic(b.Address(), value.Topic, value.NumPartitions, value.ReplicationFactor); err != nil {
+		// 建 topic 连接必须复用 Init 装配的 Dialer（含 SASL/TLS）：认证集群上
+		// 裸拨号 CreateTopics 必失败，声明的建 topic 语义静默落空。
+		if err := createTopic(b.Address(), value.Topic, value.NumPartitions, value.ReplicationFactor, readerConfig.Dialer); err != nil {
 			logErrorf("create topic error: %s", err.Error())
 		}
 	}
@@ -574,52 +616,57 @@ func (b *kafkaBroker) Subscribe(
 		readerConfig.Dialer = kafkaGo.DefaultDialer
 	}
 
-	if value, ok := b.options.Context.Value(queueCapacityKey{}).(int); ok {
+	// 订阅调优选项统一从订阅选项上下文（options.Context）读取：写入侧
+	// WithQueueCapacity 等全是 SubscribeOption，经 SubscribeContextWithValue
+	// 落在 options.Context——此前错读 broker 选项上下文，且键未导出无外部
+	// 通路送进去，全部 19 项静默失效。maxAttemptsKey 例外：它是 broker 级
+	// WithMaxAttempts/WithPublishMaxAttempts 的键，仍在 b.options.Context。
+	if value, ok := options.Context.Value(queueCapacityKey{}).(int); ok {
 		readerConfig.QueueCapacity = value
 	}
-	if value, ok := b.options.Context.Value(minBytesKey{}).(int); ok {
+	if value, ok := options.Context.Value(minBytesKey{}).(int); ok {
 		readerConfig.MinBytes = value
 	}
-	if value, ok := b.options.Context.Value(maxBytesKey{}).(int); ok {
+	if value, ok := options.Context.Value(maxBytesKey{}).(int); ok {
 		readerConfig.MaxBytes = value
 	}
-	if value, ok := b.options.Context.Value(maxWaitKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(maxWaitKey{}).(time.Duration); ok {
 		readerConfig.MaxWait = value
 	}
-	if value, ok := b.options.Context.Value(readLagIntervalKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(readLagIntervalKey{}).(time.Duration); ok {
 		readerConfig.ReadLagInterval = value
 	}
-	if value, ok := b.options.Context.Value(heartbeatIntervalKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(heartbeatIntervalKey{}).(time.Duration); ok {
 		readerConfig.HeartbeatInterval = value
 	}
-	if value, ok := b.options.Context.Value(commitIntervalKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(commitIntervalKey{}).(time.Duration); ok {
 		readerConfig.CommitInterval = value
 	}
-	if value, ok := b.options.Context.Value(partitionWatchIntervalKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(partitionWatchIntervalKey{}).(time.Duration); ok {
 		readerConfig.PartitionWatchInterval = value
 	}
-	if value, ok := b.options.Context.Value(watchPartitionChangesKey{}).(bool); ok {
+	if value, ok := options.Context.Value(watchPartitionChangesKey{}).(bool); ok {
 		readerConfig.WatchPartitionChanges = value
 	}
-	if value, ok := b.options.Context.Value(sessionTimeoutKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(sessionTimeoutKey{}).(time.Duration); ok {
 		readerConfig.SessionTimeout = value
 	}
-	if value, ok := b.options.Context.Value(rebalanceTimeoutKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(rebalanceTimeoutKey{}).(time.Duration); ok {
 		readerConfig.RebalanceTimeout = value
 	}
-	if value, ok := b.options.Context.Value(retentionTimeKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(retentionTimeKey{}).(time.Duration); ok {
 		readerConfig.RetentionTime = value
 	}
-	if value, ok := b.options.Context.Value(startOffsetKey{}).(int64); ok {
+	if value, ok := options.Context.Value(startOffsetKey{}).(int64); ok {
 		readerConfig.StartOffset = value
 	}
 	if value, ok := b.options.Context.Value(maxAttemptsKey{}).(int); ok {
 		readerConfig.MaxAttempts = value
 	}
-	if value, ok := b.options.Context.Value(dialerConfigKey{}).(*kafkaGo.Dialer); ok {
+	if value, ok := options.Context.Value(dialerConfigKey{}).(*kafkaGo.Dialer); ok {
 		readerConfig.Dialer = value
 	}
-	if value, ok := b.options.Context.Value(dialerTimeoutKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(dialerTimeoutKey{}).(time.Duration); ok {
 		// AR-30：克隆 Dialer 再改 Timeout——此前改写的是共享 Dialer 实例，
 		// 多个订阅各自设置互相覆盖。
 		if readerConfig.Dialer != nil {
@@ -629,21 +676,27 @@ func (b *kafkaBroker) Subscribe(
 		}
 	}
 
-	if value, ok := b.options.Context.Value(partitionKey{}).(int); ok {
+	if value, ok := options.Context.Value(partitionKey{}).(int); ok {
 		readerConfig.Partition = value
 	}
-	if value, ok := b.options.Context.Value(readBatchTimeoutKey{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(readBatchTimeoutKey{}).(time.Duration); ok {
 		readerConfig.ReadBatchTimeout = value
 	}
-	if value, ok := b.options.Context.Value(readBackoffMin{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(readBackoffMin{}).(time.Duration); ok {
 		readerConfig.ReadBackoffMin = value
 	}
-	if value, ok := b.options.Context.Value(readBackoffMax{}).(time.Duration); ok {
+	if value, ok := options.Context.Value(readBackoffMax{}).(time.Duration); ok {
 		readerConfig.ReadBackoffMax = value
 	}
 
-	if len(b.options.SubscriberMiddlewares) > 0 {
-		handler = broker.ChainSubscriberMiddleware(handler, b.options.SubscriberMiddlewares)
+	// 中间件链：broker 级（b.options.SubscriberMiddlewares）+ 订阅级
+	// （options.Middlewares，WithSubscribeMiddlewares）都生效——此前订阅级
+	// 注册后无处消费，声明面悬空。
+	if len(b.options.SubscriberMiddlewares) > 0 || len(options.Middlewares) > 0 {
+		mws := make([]broker.SubscriberMiddleware, 0, len(b.options.SubscriberMiddlewares)+len(options.Middlewares))
+		mws = append(mws, b.options.SubscriberMiddlewares...)
+		mws = append(mws, options.Middlewares...)
+		handler = broker.ChainSubscriberMiddleware(handler, mws)
 	}
 
 	sub := newSubscriber(b, topic, options, readerConfig, handler, binder)

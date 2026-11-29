@@ -35,6 +35,10 @@ type subscriber struct {
 
 	reader *kafkaGo.Reader
 
+	// readerConfig 是创建 reader 时的最终配置快照（诊断面）：订阅调优选项
+	// 写读两端是否接通、默认值是否被整替换抹掉，看这里而不是再翻 kafka-go。
+	readerConfig kafkaGo.ReaderConfig
+
 	closed bool
 	done   chan struct{}
 
@@ -58,13 +62,14 @@ func newSubscriber(
 	binder broker.Binder,
 ) *subscriber {
 	sub := &subscriber{
-		b:       b,
-		options: options,
-		topic:   topic,
-		handler: handler,
-		binder:  binder,
-		reader:  kafkaGo.NewReader(readerConfig),
-		done:    make(chan struct{}),
+		b:            b,
+		options:      options,
+		topic:        topic,
+		handler:      handler,
+		binder:       binder,
+		reader:       kafkaGo.NewReader(readerConfig),
+		readerConfig: readerConfig,
+		done:         make(chan struct{}),
 
 		deadlineMin: defaultDeadlineMin,
 		deadlineMax: defaultDeadlineMax,

@@ -78,10 +78,11 @@ func WithPlainMechanism(username, password string) broker.Option {
 
 // WithScramMechanism SCRAM认证信息
 //
-// 未知算法名在 option 构造期即 fail-fast（panic 点名非法值）：透传给
-// xdg-go/scram 会在库内部 nil-deref panic（"sha256" 小写自然笔误即触发，
-// 栈指向库而不是配置错误点）。transport/kafka 的同名守卫只挡 transport
-// 路径，broker 原点此处是唯一收口。
+// 构造失败在 option 构造期即 fail-fast（panic 点名非法值）：未知算法名透传
+// 给 xdg-go/scram 会在库内部 nil-deref panic；凭证含 SASLprep 禁控字符则
+// Mechanism 返回 error——两条路都不允许静默降级成无认证裸连（J4）。option
+// 无法返回 error，fail-fast 是唯一收口。transport/kafka 的同名守卫只挡
+// transport 路径，broker 原点此处是唯一收口。
 func WithScramMechanism(algoName ScramAlgorithm, username, password string) broker.Option {
 	var algo scram.Algorithm
 	switch algoName {
@@ -95,8 +96,7 @@ func WithScramMechanism(algoName ScramAlgorithm, username, password string) brok
 
 	mechanism, err := scram.Mechanism(algo, username, password)
 	if err != nil {
-		logErrorf("create SCRAM mechanism failed: %v", err)
-		return func(o *broker.Options) {}
+		panic(fmt.Sprintf("kafka: create SCRAM mechanism failed (credentials rejected by SASLprep): %v", err))
 	}
 
 	return broker.OptionContextWithValue(mechanismKey{}, mechanism)
@@ -282,8 +282,6 @@ type readBatchTimeoutKey struct{}
 type readBackoffMin struct{}
 type readBackoffMax struct{}
 
-type subscribeRetriesCountKey struct{}
-
 type subscribeBatchSizeKey struct{}
 type subscribeBatchIntervalKey struct{}
 
@@ -302,9 +300,12 @@ func WithDialerTimeout(tm time.Duration) broker.SubscribeOption {
 	return broker.SubscribeContextWithValue(dialerTimeoutKey{}, tm)
 }
 
-// WithRetries 设置消息重发的次数
-func WithRetries(cnt int) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(subscribeRetriesCountKey{}, cnt)
+// WithRetries 设置消息发布失败后的重发次数（publish 重建 writer 路径消费
+// b.retriesCount）。此前误标 SubscribeOption 且写进订阅选项上下文，而读取
+// 侧（Init 的 retriesCountKey）在 broker 选项上下文——声明面与消费面脱节，
+// 选项从未生效。
+func WithRetries(cnt int) broker.Option {
+	return broker.OptionContextWithValue(retriesCountKey{}, cnt)
 }
 
 // WithQueueCapacity .
@@ -377,6 +378,11 @@ func WithDialer(cfg *kafkaGo.Dialer) broker.SubscribeOption {
 	return broker.SubscribeContextWithValue(dialerConfigKey{}, cfg)
 }
 
+// WithPartition 指定消费分区。
+//
+// kafka-go 约束 Partition 与 GroupID 互斥：Subscribe 恒生成 uuid Queue
+// （组消费），同用会在 NewReader 处响亮 panic（非静默）。分区直连消费
+// 需 Queue 为空的入口，本 broker 当前不提供。
 func WithPartition(partition int) broker.SubscribeOption {
 	return broker.SubscribeContextWithValue(partitionKey{}, partition)
 }
