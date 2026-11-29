@@ -18,7 +18,9 @@ import (
 // PlanVersion 是计划文件的 schema 版本；字段结构变化时递增，旧计划会被拒绝。
 // v3：新增 Deferred（发布自锁延期，见 toolHostDir 与 resolveToolHostLock）。
 // v4：新增 HostDeferred（消费者形态的宿主归位延期，见 consumerUpdates）。
-const PlanVersion = 4
+// v5：新增 Change.Api（导出面差分定级，见 apidiff.go）——旧计划里没有这个字段，
+// 结论可能已被后续提交推翻，必须重算。
+const PlanVersion = 5
 
 // Plan 是一次发布计算的结果。Head 记录计算时的提交，tag 阶段用它判断
 // HEAD 是否只多了「发布提交」（go.mod 归位 + CHANGELOG）以外的改动。
@@ -71,6 +73,9 @@ type Change struct {
 	Bump     string          `json:"bump"` // initial/patch/minor/major
 	Commits  []Commit        `json:"commits"`
 	Requires []RequireUpdate `json:"requires,omitempty"`
+	// Api 是提交类型之外的定级依据：导出面（非 internal、非测试）增删。
+	// 为空表示本模块的对外 API 无变化，版本完全由提交类型决定。
+	Api *ApiDelta `json:"api,omitempty"`
 }
 
 // Commit 是变更日志与版本推导的输入。
@@ -126,7 +131,16 @@ func (r *Repo) BuildPlan(now time.Time) (*Plan, error) {
 		if err != nil {
 			return nil, err
 		}
+		delta, err := r.apiDelta(m)
+		if err != nil {
+			return nil, err
+		}
 		bump, next := m.nextVersion(commits)
+		// 提交类型说「不发版/只发 patch」而导出面真的动了，以导出面为准：
+		// 版本要反映 API，而不是作者选的 commit type（见 apidiff.go 包内说明）。
+		if apiBump := m.apiBump(delta); bumpRank(apiBump) > bumpRank(bump) {
+			bump, next = apiBump, bumpVersion(m.Latest, apiBump)
+		}
 		if bump == "" {
 			continue
 		}
@@ -138,6 +152,7 @@ func (r *Repo) BuildPlan(now time.Time) (*Plan, error) {
 			Tag:     m.tagFor(next),
 			Bump:    bump,
 			Commits: commits,
+			Api:     delta,
 		}
 		plan.Changes = append(plan.Changes, change)
 	}
@@ -621,6 +636,25 @@ func PrintPlan(w io.Writer, plan *Plan, root string) error {
 	}
 	if err := tw.Flush(); err != nil {
 		return err
+	}
+
+	anyApi := false
+	for _, c := range plan.Changes {
+		if c.Api.empty() {
+			continue
+		}
+		if !anyApi {
+			_, _ = fmt.Fprintln(w, "\n导出面差分（定级依据，与提交类型无关；判据 `git diff --no-renames --name-only <tag>..HEAD`）：")
+			anyApi = true
+		}
+		if len(c.Api.Removed) > 0 {
+			_, _ = fmt.Fprintf(w, "  %s 移除 %d 个导出声明：%s\n",
+				changelogLabel(root, c), len(c.Api.Removed), strings.Join(c.Api.Removed, ", "))
+		}
+		if len(c.Api.Added) > 0 {
+			_, _ = fmt.Fprintf(w, "  %s 新增 %d 个导出声明：%s\n",
+				changelogLabel(root, c), len(c.Api.Added), strings.Join(c.Api.Added, ", "))
+		}
 	}
 
 	anyRequires := false

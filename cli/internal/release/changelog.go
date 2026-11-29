@@ -71,6 +71,15 @@ func renderSections(root string, plan *Plan) (string, error) {
 			}
 			b.WriteString("\n")
 		}
+		// 导出面变化单独一条：提交类型漏标 breaking 时，这一行就是读者的依据。
+		if !c.Api.empty() {
+			if len(c.Api.Removed) > 0 {
+				fmt.Fprintf(&b, "- **移除导出声明 **(breaking)**：%s\n", strings.Join(c.Api.Removed, ", "))
+			}
+			if len(c.Api.Added) > 0 {
+				fmt.Fprintf(&b, "- **新增导出声明**：%s\n", strings.Join(c.Api.Added, ", "))
+			}
+		}
 		b.WriteString("\n")
 	}
 	// DX-11：版本配套矩阵。数据取各发布模块 go.mod 的内部 require 现值，不臆造 tag。

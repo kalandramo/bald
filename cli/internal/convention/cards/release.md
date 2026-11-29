@@ -15,7 +15,7 @@ checks: []
 - [release-r02] [强制] 所有 release 写操作默认关闭：先跑 dry-run（plan / changelog 不带参数、tag 不带 --apply），确认输出后再 --write/--apply。
 - [release-r03] [强制] sync/changelog 前校验计划新鲜度：计划记录的 head ≠ 当前 HEAD 直接拒绝——重跑 plan 放行，旧结论不能用。
 - [release-r04] [强制] 打 tag 前确认 HEAD 那轮 ci run 是 completed + success（cancelled 不构成发版依据）；发布提交推上去后、tag 打完前不再往该分支 push。
-- [release-r05] [强制] 版本判级按提交最高等级：feat=minor；fix/perf/refactor/revert=patch；type!: 或 BREAKING CHANGE=1.x 升 major/0.x 升 minor；docs/chore/test/ci 不触发发布；无历史 tag 的模块首版固定 v0.1.0。
+- [release-r05] [强制] 版本判级取「提交最高等级」与「导出面差分」里更高的一档：feat=minor；fix/perf/refactor/revert=patch；type!: 或 BREAKING CHANGE=1.x 升 major/0.x 升 minor；docs/chore/test/ci 不单独触发发布，但 tag..HEAD 的导出面（非 internal、非 _test.go）有增删时仍按差分定级——有移除即 breaking、只新增即 minor，作者漏标藏不住破坏性变更；无历史 tag 的模块首版固定 v0.1.0。
 - [release-r06] [强制] tag --apply 前五道守卫：工作区干净、HEAD 相对计划只多 CHANGELOG.md 与 go.mod、目标 tag 不存在、--push 与 --apply 同用、待发文件路径能进模块 zip（ASCII 合法字符集）。
 - [release-r07] [强制] --push 每批最多 3 个 tag：GitHub 对一次推送超 3 个 tag 不产生 push 事件，会漏触发依赖 tag 的流水线（如 publish-bconf）。
 - [release-r08] [强制] _example/ 与 cobramcp/examples/* 不发布、不写 changelog，但作为消费者模块参与 require 归位。

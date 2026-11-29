@@ -12,6 +12,8 @@
 // 版本规则遵循 Conventional Commits：feat 升 minor，fix/perf/refactor/revert
 // 升 patch；! 或 BREAKING CHANGE 在 0.x 升 minor、1.x+ 升 major；
 // docs/chore/test/ci/style/build 不单独触发发布。未发布过的模块固定 v0.1.0。
+// 提交类型只是作者的声明：tag..HEAD 之间导出面（非 internal、非测试）有增删时，
+// 由 apidiff.go 按 API 差分强制定级并与类型结论取更高一档，漏标不再能藏住破坏性变更。
 package release
 
 import (
