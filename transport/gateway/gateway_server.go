@@ -14,6 +14,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bconf/tlsconf"
 	"github.com/kalandramo/bald/registry"
+	"github.com/kalandramo/bald/transport/client"
 	"github.com/kalandramo/bald/transport/http"
 )
 
@@ -111,15 +112,18 @@ func NewGatewayServer(
 
 // dialOpts 按被代理 gRPC 段的 tls 声明决定传输凭据：契约写了 tls 即 TLS，
 // 否则明文。与被代理端读同一段配置，服务端开 TLS 后 gateway 不会连不上。
+// 后端调用挂默认超时（J3）：后端僵死时 REST 请求此前无限挂起（承载面的
+// HTTPServer 未设 WriteTimeout，无兜底）。
 func dialOpts(tlsCfg *bootstrapv1.Server_TLS) ([]grpc.DialOption, error) {
+	opts := client.CallTimeoutDialOptions(client.DefaultCallTimeout)
 	if tlsCfg == nil {
-		return []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}, nil
+		return append(opts, grpc.WithTransportCredentials(insecure.NewCredentials())), nil
 	}
 	tc, err := tlsconf.Client(tlsCfg)
 	if err != nil {
 		return nil, fmt.Errorf("gateway backend tls: %w", err)
 	}
-	return []grpc.DialOption{grpc.WithTransportCredentials(credentials.NewTLS(tc))}, nil
+	return append(opts, grpc.WithTransportCredentials(credentials.NewTLS(tc))), nil
 }
 
 // resolveDiscovery 定下这次拨号用哪个发现来源：显式实例 > 延迟来源 > 无。

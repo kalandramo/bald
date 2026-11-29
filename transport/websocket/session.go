@@ -19,6 +19,17 @@ var channelBufSize = 256
 // 消化（TCP 背压），会话按慢客户端踢除。健康客户端写入是微秒级，不受影响。
 const defaultSendTimeout = 10 * time.Second
 
+// 读路径心跳接线默认值（接线审计 2026-11-29 D4）：对端半开（断网、NAT 静默
+// 丢链）时 ReadMessage 此前永久阻塞，每条死连接泄漏 2 goroutine + send chan
+// + 会话条目。
+const (
+	// defaultPingInterval 是写泵的周期 Ping 间隔。
+	defaultPingInterval = 30 * time.Second
+	// defaultReadWait 是读 deadline：窗口内既无 Pong 也无任何读事件即判死。
+	// 取两次允许错过的心跳 + 余量。
+	defaultReadWait = 70 * time.Second
+)
+
 // SessionID 唯一标识一个 WebSocket 会话。
 type SessionID string
 
@@ -62,6 +73,13 @@ func NewSession(hooks SessionHooks, conn *ws.Conn, vars url.Values) *Session {
 	if conn == nil {
 		panic("conn cannot be nil")
 	}
+
+	// 心跳接线：读 deadline 由 Pong 与任何成功读刷新（见 readPump），写泵
+	// 周期 Ping 提供续期事件并探测半开链路。
+	_ = conn.SetReadDeadline(time.Now().Add(defaultReadWait))
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(defaultReadWait))
+	})
 
 	return &Session{
 		id:      SessionID(uuid.New().String()),
@@ -194,6 +212,11 @@ func (s *Session) writePump() {
 	defer s.wg.Done()
 	defer s.Close()
 
+	// 周期 Ping：给对端的读 deadline 提供续期事件并探测半开链路。所有写都
+	// 在本 goroutine 串行（gorilla 连接不支持并发写）。
+	ticker := time.NewTicker(defaultPingInterval)
+	defer ticker.Stop()
+
 	for {
 		select {
 		case <-s.done:
@@ -215,6 +238,17 @@ func (s *Session) writePump() {
 					log.Error(context.Background(), "websocket write text message failed", "error", err)
 					return
 				}
+			}
+
+		case <-ticker.C:
+			conn := s.Conn()
+			if conn == nil {
+				return
+			}
+			_ = conn.SetWriteDeadline(time.Now().Add(defaultReadWait))
+			if err := conn.WriteMessage(ws.PingMessage, nil); err != nil {
+				log.Error(context.Background(), "websocket ping failed", "error", err)
+				return
 			}
 		}
 	}
@@ -243,6 +277,10 @@ func (s *Session) readPump() {
 			}
 			return
 		}
+
+		// 活跃数据流同样续期读 deadline：只靠 Pong 刷新会误杀「持续收数据但
+		// 不回 Pong」的客户端。
+		_ = conn.SetReadDeadline(time.Now().Add(defaultReadWait))
 
 		s.lastReadMessageTime = time.Now()
 

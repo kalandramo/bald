@@ -7,14 +7,14 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
-
 	"github.com/mark3labs/mcp-go/server"
+
+	"github.com/kalandramo/bald/transport"
 )
 
 const (
@@ -335,21 +335,20 @@ func (s *Server) RegisterResource(resource mcp.Resource, handler server.Resource
 }
 
 // endpointFromListener 由真实 listener 推导 endpoint，":0" 动态端口取系统分配端口。
+//
+// 通配 host（"" / "0.0.0.0"）必须经 transport.Extract 换成可达 IP——回落
+// "localhost" 注册进服务发现后，其他节点解析到的端点不可达（接线审计
+// 2026-11-29 D3，grpc/http 主线同走 Extract）。
 func endpointFromListener(ln net.Listener, addr string) *url.URL {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil || host == "" {
-		host = "localhost"
+	hostPort, err := transport.Extract(addr, ln)
+	if err != nil || hostPort == "" {
+		hostPort = ln.Addr().String()
+	} else if _, port, splitErr := net.SplitHostPort(hostPort); splitErr != nil || port == "" {
+		// Extract 契约假定 addr 携带端口；畸形 addr 的产物缺端口，回退
+		// listener 实际地址。
+		hostPort = ln.Addr().String()
 	}
-
-	port := ""
-	if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok {
-		port = strconv.Itoa(tcpAddr.Port)
-	}
-	if port == "" {
-		_, port, _ = net.SplitHostPort(ln.Addr().String())
-	}
-
-	return &url.URL{Scheme: "http", Host: net.JoinHostPort(host, port)}
+	return &url.URL{Scheme: "http", Host: hostPort}
 }
 
 func (s *Server) setErr(err error) {

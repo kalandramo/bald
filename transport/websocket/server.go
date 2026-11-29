@@ -36,6 +36,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -58,6 +59,10 @@ const (
 	// PayloadTypeText 文本模式，使用 JSON TextNetPacket 格式。
 	PayloadTypeText PayloadType = 1
 )
+
+// defaultShutdownTimeout 是 Start 退出路径（ctx 取消）的有界停机窗口，
+// 对齐 cron/asynq 的 defaultShutdownTimeout——长连接不能让优雅停机无限挂起。
+const defaultShutdownTimeout = 10 * time.Second
 
 // 确保 Server 实现了 wind transport.Server 接口。
 var _ transport.Server = (*Server)(nil)
@@ -121,7 +126,21 @@ func NewServer(addr string, opts ...Option) *Server {
 		upgrader: &ws.Upgrader{
 			ReadBufferSize:  1024,
 			WriteBufferSize: 1024,
-			CheckOrigin:     func(r *http.Request) bool { return true },
+			// 默认同源放行（接线审计 2026-11-29 D10）：默认全放行让任意网页
+			// 可发起跨站 WebSocket 握手（配合 token 注入即跨站劫持面）。
+			// 跨源接入必须显式 WithCheckOrigin 声明（J4 精神：身份面默认
+			// 不 fail-open）。
+			CheckOrigin: func(r *http.Request) bool {
+				origin := r.Header.Get("Origin")
+				if origin == "" {
+					return true // 非浏览器客户端（无 Origin 头）：放行
+				}
+				u, err := url.Parse(origin)
+				if err != nil {
+					return false
+				}
+				return u.Host == r.Host
+			},
 		},
 
 		payloadType: PayloadTypeBinary,
@@ -180,7 +199,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.server = httpSrv
 	s.stateMu.Unlock()
 
-	fmt.Printf("[%s] server listening on: %s\n", KindWebsocket, ln.Addr().String())
+	log.Info(ctx, "websocket server listening", "addr", ln.Addr().String())
 
 	errChan := make(chan error, 1)
 	go func() {
@@ -196,7 +215,11 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	case <-ctx.Done():
 		s.sessionManager.Clean()
-		return httpSrv.Shutdown(context.Background())
+		// 有界停机窗口（对齐 cron/asynq）：长连接此前可让优雅停机无限挂起，
+		// 绕过 appkit 的 stopTimeout。ctx 已取消，保留其值换上界窗口。
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), defaultShutdownTimeout)
+		defer cancel()
+		return httpSrv.Shutdown(stopCtx)
 	}
 }
 
@@ -213,26 +236,34 @@ func (s *Server) Stop(ctx context.Context) error {
 }
 
 // Endpoint 返回服务器的访问地址。
+//
+// 通配 host（"" / "0.0.0.0"）必须经 transport.Extract 换成可达 IP——回落
+// "localhost" 注册进注册中心后，其他节点解析到的端点不可达（接线审计
+// 2026-11-29 D3，grpc/http 主线同走 Extract）。
 func (s *Server) Endpoint() string {
 	scheme := "ws"
 	if s.tlsConfig != nil {
 		scheme = "wss"
 	}
-	addr := s.addr
 	s.stateMu.RLock()
 	ln := s.listener
 	s.stateMu.RUnlock()
-	if ln != nil {
-		addr = ln.Addr().String()
+	hostPort, err := transport.Extract(s.addr, ln)
+	if err != nil || !hasPort(hostPort) {
+		// 畸形 addr（Extract 契约假定携带端口）或缺可达 IP：退 listener 实际
+		// 地址；未启动则原样返回。
+		if ln != nil {
+			return scheme + "://" + ln.Addr().String()
+		}
+		return scheme + "://" + s.addr
 	}
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil || port == "" {
-		return scheme + "://" + addr
-	}
-	if host == "" || host == "0.0.0.0" {
-		host = "localhost"
-	}
-	return scheme + "://" + net.JoinHostPort(host, port)
+	return scheme + "://" + hostPort
+}
+
+// hasPort 判断 host:port 产物携带非空端口（Extract 对无端口 addr 的产物缺端口）。
+func hasPort(hostPort string) bool {
+	_, port, err := net.SplitHostPort(hostPort)
+	return err == nil && port != ""
 }
 
 // Addr 返回配置的监听地址。

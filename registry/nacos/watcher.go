@@ -65,23 +65,27 @@ func (w *watcher) Next(ctx context.Context) ([]*registry.ServiceInstance, error)
 		return nil, ctx.Err()
 	case <-w.watchChan:
 	}
-	res, err := w.cli.GetService(v2vo.GetServiceParam{
+	// 与拉面 SelectInstances 的 HealthyOnly: true 同口径（接线审计 2026-11-29
+	// D5）：推送侧此前走 GetService 不筛健康实例，摘除中/不健康实例照发进
+	// 候选集直至服务端移除。
+	res, err := w.cli.SelectInstances(v2vo.SelectInstancesParam{
 		ServiceName: w.serviceName,
 		GroupName:   w.groupName,
 		Clusters:    w.clusters,
+		HealthyOnly: true,
 	})
 	if err != nil {
 		return nil, err
 	}
-	items := make([]*registry.ServiceInstance, 0, len(res.Hosts))
-	for _, in := range res.Hosts {
+	items := make([]*registry.ServiceInstance, 0, len(res))
+	for _, in := range res {
 		kind := w.kind
 		if k, ok := in.Metadata["kind"]; ok {
 			kind = k
 		}
 		items = append(items, &registry.ServiceInstance{
 			ID:        in.InstanceId,
-			Name:      res.Name,
+			Name:      w.serviceName,
 			Version:   in.Metadata["version"],
 			Metadata:  in.Metadata,
 			Endpoints: []string{fmt.Sprintf("%s://%s:%d", kind, in.Ip, in.Port)},

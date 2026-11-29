@@ -9,6 +9,7 @@
 package balancer
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"google.golang.org/grpc/balancer/base"
 	"google.golang.org/grpc/resolver"
 
+	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/selector"
 	"github.com/kalandramo/bald/selector/p2c"
 	"github.com/kalandramo/bald/selector/random"
@@ -204,9 +206,19 @@ func (b *pickerBuilder) Build(info base.PickerBuildInfo) balancer.Picker {
 }
 
 // newSelector 按策略名返回 selector，未注册时回退 round_robin。
+//
+// 回退保留（刻意的容错语义），但必须留观测点（接线审计 2026-11-29 D7）：
+// 策略名拼错或对应策略子包没注册时，weighted/p2c 的治理意图此前静默失效、
+// 无任何日志。按 strategy 去重告警——picker 构建频繁，不能每次都打。
+var fallbackWarned sync.Map
+
 func newSelector(strategy string) selector.Selector {
 	sel, err := selector.GetSelector(strategy)
 	if err != nil {
+		if _, dup := fallbackWarned.LoadOrStore(strategy, struct{}{}); !dup {
+			log.Warn(context.Background(), "balancer: strategy not registered, falling back to round_robin",
+				"strategy", strategy, "error", err.Error())
+		}
 		sel, _ = selector.GetSelector("round_robin")
 	}
 	return sel

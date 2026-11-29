@@ -1,6 +1,7 @@
 package sse
 
 import (
+	"net"
 	"bufio"
 	"context"
 	"crypto/tls"
@@ -129,8 +130,17 @@ func TestServer_Endpoint_HTTPS(t *testing.T) {
 func TestServer_Endpoint_NormalizeWildcard(t *testing.T) {
 	srv := NewServer("0.0.0.0:9090")
 	ep := srv.Endpoint()
-	if !strings.HasPrefix(ep, "http://localhost:") {
-		t.Errorf("Endpoint() = %q, want http://localhost: prefix", ep)
+	if !strings.HasPrefix(ep, "http://") {
+		t.Errorf("Endpoint() = %q, want http:// prefix", ep)
+	}
+	host, port, err := net.SplitHostPort(strings.TrimPrefix(ep, "http://"))
+	if err != nil || port == "" {
+		t.Fatalf("Endpoint() = %q, want host:port", ep)
+	}
+	// 通配 host 必须换成可达 IP——回落 localhost 注册进注册中心后，其他节点
+	// 解析到的端点不可达（接线审计 2026-11-29 D3，grpc/http 主线同走 Extract）。
+	if host == "" || host == "0.0.0.0" || host == "localhost" {
+		t.Errorf("Endpoint() = %q, want reachable IP host", ep)
 	}
 }
 

@@ -28,6 +28,9 @@ type grpcConfig struct {
 	dialOpts  []grpc.DialOption
 	discovery registry.Discovery
 	timeout   time.Duration
+	// timeoutSet 区分「显式配 0」（尊重，不设超时）与「未配置」（走默认），
+	// 与 HTTP 面的 httpConfig.timeoutSet 同口径（AR-15/J3）。
+	timeoutSet bool
 }
 
 // WithDialOptions 追加原生拨号选项（TLS、认证、业务拦截器、负载均衡）。
@@ -49,7 +52,24 @@ func WithDiscovery(d registry.Discovery) GRPCOption {
 // 超时拦截器挂在链的最外层、先于 WithDialOptions 的拦截器，因此每个 attempt
 // 都拿到完整的超时窗口（重试类拦截器不会把窗口在多轮间累加掉）。
 func WithCallTimeout(d time.Duration) GRPCOption {
-	return func(c *grpcConfig) { c.timeout = d }
+	return func(c *grpcConfig) { c.timeout = d; c.timeoutSet = true }
+}
+
+// DefaultCallTimeout 是出站 gRPC 的框架默认超时（J3；HTTP 面已有
+// defaultHTTPTimeout=30s，gRPC 面此前漏挂——契约只写 addr 不写 timeout 的
+// 最常见写法拨出的是无截止期的连接）。gateway 后端拨号同用。
+const DefaultCallTimeout = 30 * time.Second
+
+// CallTimeoutDialOptions 返回「未自带截止期的调用补默认窗口」的拨号选项：
+// 单次 RPC 与整条流。NewGRPC 与 gateway 后端拨号共用（J2 单一闸门）。
+func CallTimeoutDialOptions(d time.Duration) []grpc.DialOption {
+	if d <= 0 {
+		return nil
+	}
+	return []grpc.DialOption{
+		grpc.WithChainUnaryInterceptor(unaryCallTimeout(d)),
+		grpc.WithChainStreamInterceptor(streamCallTimeout(d)),
+	}
 }
 
 // NewGRPC 建立 gRPC 出站连接。
@@ -75,12 +95,13 @@ func NewGRPC(target string, opts ...GRPCOption) (*grpc.ClientConn, error) {
 	}
 
 	dialOpts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
-	if c.timeout > 0 {
-		dialOpts = append(dialOpts,
-			grpc.WithChainUnaryInterceptor(unaryCallTimeout(c.timeout)),
-			grpc.WithChainStreamInterceptor(streamCallTimeout(c.timeout)),
-		)
+	timeout := c.timeout
+	if !c.timeoutSet {
+		// J3 默认超时：显式 WithCallTimeout(0) 才豁免（由调用方上下文决定
+		// 何时放弃）。
+		timeout = DefaultCallTimeout
 	}
+	dialOpts = append(dialOpts, CallTimeoutDialOptions(timeout)...)
 	dialOpts = append(dialOpts, c.dialOpts...)
 	if useDiscovery {
 		dialOpts = append(dialOpts, grpc.WithResolvers(grpcdiscovery.New(c.discovery)))

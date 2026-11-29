@@ -22,6 +22,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/metrics"
 )
 
@@ -74,6 +75,13 @@ type Provider struct {
 	gauges        map[string]prometheus.Gauge
 	gaugeVecs     map[string]*prometheus.GaugeVec
 	labelNames    map[string][]string
+
+	// metricShapes 记录指标名首次注册的形态（bare=无标签单例 / labeled=Vec）：
+	// client_golang 注册表拒绝同名不同形态的二次注册，factory（Must 语义）
+	// 会在热路径 panic。形态漂移降级为去重告警 + 丢弃本次调用（接线审计
+	// 2026-11-29 D11）。与 labelNames 同受 p.mu 保护。
+	metricShapes map[string]string
+	shapeWarned  map[string]bool
 }
 
 // New creates a Prometheus-backed metrics provider with its own private
@@ -115,6 +123,8 @@ func newProvider(cfg *config) *Provider {
 		gauges:        make(map[string]prometheus.Gauge),
 		gaugeVecs:     make(map[string]*prometheus.GaugeVec),
 		labelNames:    make(map[string][]string),
+		metricShapes:  make(map[string]string),
+		shapeWarned:   make(map[string]bool),
 	}
 }
 
@@ -148,6 +158,25 @@ func (p *Provider) labelValues(labels map[string]string, keys []string) []string
 // name, so keys seen later that were absent on first use are silently dropped.
 // Callers must keep label keys constant for a given name.
 //
+// checkShape 在同名的已注册形态与本次调用形态不符时返回 false（调用方丢弃
+// 本次记录），首次注册落账形态。Must be called with p.mu held.
+func (p *Provider) checkShape(name, want string) bool {
+	shape, ok := p.metricShapes[name]
+	if !ok {
+		p.metricShapes[name] = want
+		return true
+	}
+	if shape == want {
+		return true
+	}
+	if !p.shapeWarned[name] {
+		p.shapeWarned[name] = true
+		log.Warn(context.Background(), "prometheus: metric label-shape drift, record dropped (first-registered shape wins)",
+			"name", name, "registered_as", shape, "requested_as", want)
+	}
+	return false
+}
+
 // Must be called with p.mu held.
 func (p *Provider) cachedLabelKeys(name string, labels map[string]string) []string {
 	if keys, ok := p.labelNames[name]; ok {
@@ -163,6 +192,10 @@ func (p *Provider) Counter(ctx context.Context, name string, value float64, labe
 	_ = ctx
 	if len(labels) == 0 {
 		p.mu.Lock()
+		if !p.checkShape(name, "bare") {
+			p.mu.Unlock()
+			return
+		}
 		c, ok := p.counters[name]
 		if !ok {
 			c = p.factory.NewCounter(prometheus.CounterOpts{
@@ -178,6 +211,10 @@ func (p *Provider) Counter(ctx context.Context, name string, value float64, labe
 	}
 
 	p.mu.Lock()
+	if !p.checkShape(name, "labeled") {
+		p.mu.Unlock()
+		return
+	}
 	keys := p.cachedLabelKeys(name, labels)
 	cv, ok := p.counterVecs[name]
 	if !ok {
@@ -197,6 +234,10 @@ func (p *Provider) Histogram(ctx context.Context, name string, value float64, la
 	_ = ctx
 	if len(labels) == 0 {
 		p.mu.Lock()
+		if !p.checkShape(name, "bare") {
+			p.mu.Unlock()
+			return
+		}
 		h, ok := p.histograms[name]
 		if !ok {
 			h = p.factory.NewHistogram(prometheus.HistogramOpts{
@@ -212,6 +253,10 @@ func (p *Provider) Histogram(ctx context.Context, name string, value float64, la
 	}
 
 	p.mu.Lock()
+	if !p.checkShape(name, "labeled") {
+		p.mu.Unlock()
+		return
+	}
 	keys := p.cachedLabelKeys(name, labels)
 	hv, ok := p.histogramVecs[name]
 	if !ok {
@@ -230,6 +275,9 @@ func (p *Provider) Histogram(ctx context.Context, name string, value float64, la
 func (p *Provider) gauge(name string) prometheus.Gauge {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if !p.checkShape(name, "bare") {
+		return nil
+	}
 	g, ok := p.gauges[name]
 	if !ok {
 		g = p.factory.NewGauge(prometheus.GaugeOpts{
@@ -247,6 +295,9 @@ func (p *Provider) gauge(name string) prometheus.Gauge {
 func (p *Provider) gaugeVecWith(name string, labels map[string]string) (*prometheus.GaugeVec, []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if !p.checkShape(name, "labeled") {
+		return nil, nil
+	}
 	keys := p.cachedLabelKeys(name, labels)
 	gv, ok := p.gaugeVecs[name]
 	if !ok {
@@ -264,10 +315,15 @@ func (p *Provider) gaugeVecWith(name string, labels map[string]string) (*prometh
 func (p *Provider) Gauge(ctx context.Context, name string, value float64, labels map[string]string) {
 	_ = ctx
 	if len(labels) == 0 {
-		p.gauge(name).Set(value)
+		if g := p.gauge(name); g != nil {
+			g.Set(value)
+		}
 		return
 	}
 	gv, keys := p.gaugeVecWith(name, labels)
+	if gv == nil {
+		return
+	}
 	gv.WithLabelValues(p.labelValues(labels, keys)...).Set(value)
 }
 
@@ -275,9 +331,14 @@ func (p *Provider) Gauge(ctx context.Context, name string, value float64, labels
 func (p *Provider) GaugeAdd(ctx context.Context, name string, delta float64, labels map[string]string) {
 	_ = ctx
 	if len(labels) == 0 {
-		p.gauge(name).Add(delta)
+		if g := p.gauge(name); g != nil {
+			g.Add(delta)
+		}
 		return
 	}
 	gv, keys := p.gaugeVecWith(name, labels)
+	if gv == nil {
+		return
+	}
 	gv.WithLabelValues(p.labelValues(labels, keys)...).Add(delta)
 }

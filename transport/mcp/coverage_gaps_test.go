@@ -225,20 +225,23 @@ func TestServer_RegisterSchemaAndResource(t *testing.T) {
 		}))
 }
 
-// TestEndpointFromListener 覆盖 host 解析失败回退 localhost，以及 listener
-// 非 *net.TCPAddr 时从地址字符串取端口的回退。
+// TestEndpointFromListener 覆盖畸形 addr 回退 listener 实际地址，以及
+// 通配/动态端口经 transport.Extract 换可达 IP（接线审计 2026-11-29 D3）。
 func TestEndpointFromListener(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = ln.Close() })
 
+	// 畸形 addr（无端口）：Extract 契约假定携带端口，产物缺端口回退 listener
+	// 实际地址（可达、含动态端口）。
 	got := endpointFromListener(ln, "bad::addr")
-	require.Equal(t, "localhost", got.Hostname())
+	require.Equal(t, "127.0.0.1", got.Hostname())
 	require.NotEmpty(t, got.Port())
 
+	// 显式非通配 host 原样保留（尊重配置的发布 IP），端口随配置。
 	wrapped := &nonTCPListener{Listener: ln}
 	got = endpointFromListener(wrapped, "example.com:1234")
-	require.Equal(t, "http://example.com:9999", got.String())
+	require.Equal(t, "http://example.com:1234", got.String())
 }
 
 type nonTCPListener struct {

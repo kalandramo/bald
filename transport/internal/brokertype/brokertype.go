@@ -93,29 +93,32 @@ func (s *Server) BuildBroker() {
 func (s *Server) Name() string { return s.fam.Kind }
 
 // Start 依次 Init/Connect/flush deferred 订阅，全绿才置 started。
+//
+// 失败路径收场（接线审计 2026-11-29 D2）：任一步失败即回滚已建立的连接与
+// 已挂上的订阅并复位错误态，下次 Start 从净态重放（deferred 条目留队——
+// 收敛语义承诺的「下次重试」此前被头部 s.err 短路挡死，且失败前已 Connect
+// 成功的连接与活跃订阅因 Stop 的 started 守卫永远清不掉）。
 func (s *Server) Start(ctx context.Context) error {
-	if s.err != nil {
-		return s.err
-	}
-
 	if s.started.Load() {
 		return nil
 	}
 
-	if s.err = s.Init(); s.err != nil {
-		s.logErrorf("init broker failed: [%s]", s.err.Error())
-		return s.err
+	if err := s.Init(); err != nil {
+		s.logErrorf("init broker failed: [%s]", err.Error())
+		return err
 	}
 
-	if s.err = s.Connect(); s.err != nil {
-		s.logErrorf("connect broker failed: [%s]", s.err.Error())
-		return s.err
+	if err := s.Connect(); err != nil {
+		s.logErrorf("connect broker failed: [%s]", err.Error())
+		s.rollbackStart()
+		return err
 	}
 
 	s.logInfof("server listening on: %s", s.Address())
 
-	if s.err = s.doRegisterSubscriberMap(); s.err != nil {
-		return s.err
+	if err := s.doRegisterSubscriberMap(); err != nil {
+		s.rollbackStart()
+		return err
 	}
 
 	s.Lock()
@@ -124,6 +127,28 @@ func (s *Server) Start(ctx context.Context) error {
 	s.started.Store(true)
 
 	return nil
+}
+
+// rollbackStart 收场一次失败的 Start：退订已挂上的订阅者、清空映射、断连、
+// 复位错误态。不动 started（本来 false）；deferred 队列不动——成功的条目
+// 由 doRegisterSubscriberMap 在失败时保留，下次 Start 整批重放不丢任何订阅。
+func (s *Server) rollbackStart() {
+	s.Lock()
+	subs := make([]broker.Subscriber, 0, len(s.subscribers))
+	for k, v := range s.subscribers {
+		subs = append(subs, v)
+		delete(s.subscribers, k)
+	}
+	s.Unlock()
+
+	for _, v := range subs {
+		_ = v.Unsubscribe(false)
+	}
+
+	if err := s.Disconnect(); err != nil {
+		s.logErrorf("rollback disconnect failed: [%s]", err.Error())
+	}
+	s.err = nil
 }
 
 // Stop 摘除全部订阅并断连；重复调用幂等（started 未置真即直返）。
@@ -214,6 +239,7 @@ func (s *Server) doRegisterSubscriberMap() error {
 	defer s.Unlock()
 
 	var errs []error
+	var registered []string
 	for key, opt := range s.subscriberOpts {
 		if err := s.doRegisterSubscriber(key, opt.Handler, opt.Binder, opt.SubscribeOptions...); err != nil {
 			s.logErrorf("register subscriber failed, %s: %s, error: %s", s.fam.KeyNoun, key, err.Error())
@@ -223,7 +249,14 @@ func (s *Server) doRegisterSubscriberMap() error {
 			// 订阅静默丢失（家族同构缺陷，段 2 redis 已修，见传输层设计 §已知缺口 #2）。
 			continue
 		}
-		delete(s.subscriberOpts, key)
+		registered = append(registered, key)
+	}
+	if len(errs) == 0 {
+		// 全绿才摘 deferred：部分失败时成功项也留在队列——rollbackStart 会
+		// 退订已挂上的订阅者，下次 Start 从净态整批重放，不丢任何条目。
+		for _, key := range registered {
+			delete(s.subscriberOpts, key)
+		}
 	}
 	return errors.Join(errs...)
 }

@@ -37,7 +37,14 @@ func New() *Registrar {
 }
 
 // Register 保存实例（按 ID 覆盖）并推送该服务名的新快照。
+//
+// Validate 前置闸门与 etcd/nacos 后端同口径（J2 单一闸门，registry.go 注册
+// 契约）：此前直写 map——nil instance 直接 panic，空 Name 实例注册后按名
+// 发现永远查不到。
 func (r *Registrar) Register(_ context.Context, instance *registry.ServiceInstance) error {
+	if err := instance.Validate(); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.instances[instance.ID] = instance

@@ -104,9 +104,12 @@ func testFamily() Family {
 }
 
 // TestServer_PartialRegistrationFailureKeepsDeferred 锁定收敛语义：
-// doRegisterSubscriberMap 部分失败时，失败条目留在 subscriberOpts 供下次 Start
-// 重试，成功条目才摘除——旧实现无条件清空整批 deferred 队列（家族同构缺陷，
-// 修复前在 kafka/rabbitmq 两份复制代码里各有一份测试见证，归并于此）。
+// doRegisterSubscriberMap 部分失败时整批条目留在 subscriberOpts——Start 的
+// rollbackStart 会退订已挂上的订阅者并断连，下次 Start 从净态整批重放；
+// 直接重试路径同样收敛。旧实现无条件清空整批 deferred 队列（家族同构缺陷，
+// 修复前在 kafka/rabbitmq 两份复制代码里各有一份测试见证，归并于此）；
+// 「部分失败时摘除成功项」的中间态语义已被整批重放取代——否则 Start 失败
+// 回滚后，成功项只活在旧连接上，重试永远补不回来。
 func TestServer_PartialRegistrationFailureKeepsDeferred(t *testing.T) {
 	b := newStubBroker()
 	b.failKeys["bad"] = true
@@ -119,19 +122,20 @@ func TestServer_PartialRegistrationFailureKeepsDeferred(t *testing.T) {
 	require.Error(t, err, "部分失败应上抛")
 	assert.Contains(t, err.Error(), "bad")
 
-	if _, ok := s.subscriberOpts["good"]; ok {
-		t.Fatal("成功条目应从 deferred 队列摘除")
+	if _, ok := s.subscriberOpts["good"]; !ok {
+		t.Fatal("成功条目在部分失败时也应留在 deferred（整批重放语义）")
 	}
 	require.Contains(t, s.subscriberOpts, "bad", "失败条目必须保留待重试")
 	assert.Contains(t, b.snapshotSubscribed(), "good")
 	assert.NotContains(t, b.snapshotSubscribed(), "bad")
 
-	// 修复缺陷后重试：bad 收敛补齐。
+	// 修复缺陷后重试（rollback 后等价于换净连接）：good 不丢、bad 收敛补齐。
 	b2 := newStubBroker()
 	s.Broker = b2
 	require.NoError(t, s.doRegisterSubscriberMap())
+	assert.Contains(t, b2.snapshotSubscribed(), "good")
 	assert.Contains(t, b2.snapshotSubscribed(), "bad")
-	if _, ok := s.subscriberOpts["bad"]; ok {
+	if len(s.subscriberOpts) != 0 {
 		t.Fatal("重试成功后 deferred 队列应清空")
 	}
 }
