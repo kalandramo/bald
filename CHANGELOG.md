@@ -6,6 +6,39 @@
 
 ## 2026-11-29
 
+### bald v0.60.0
+
+- `1a051a8d` docs(dev): 收尾定案轮账——发布计划按 API 差分定级
+- `13734fd2` docs(devel,architecture): 版本规则与风险账本同步导出面兜底
+- `d7890ac6` docs(dev): 收尾的收尾轮账——假话销账与判据落地
+- `ef7ee15a` test(docscheck): 立「已删除 API 不得当现役能力写」机器判据
+- `6fc972aa` docs(architecture,devel,guide): 现状口径纠谎——数字与后端清单按实跑刷新
+- `969095b4` docs(guide): 并档后改顺引用句子——去掉指向已删手册的章节号
+- `7939dd82` docs(dev): 收尾轮账——3 条真无效代码删除与文档 89→70 篇收敛
+- `0a50622d` docs(architecture,guide,devel): 文档收敛——删一次性评审稿与 11 篇使用手册，要点并回设计文档
+- `7774a4ce` docs(encoding,oss/s3,transport/sse,transport/asynq): 包级 README 的能力清单对齐 2026-11 精简
+- `7febc55a` chore(broker/rabbitmq,bconfig/nacos,pkg/appkit): 清掉接不上的开关、孤儿常量与空承诺的诊断级别
+- `f7e3c7c8` docs(dev): N-7 消费者侧收口账——admin 升 v0.59.0 取证与 SSE 接线立场成文
+- `6b8d7420` docs(release): 代理回传的 git 错误读法——服务端路径与负缓存窗口
+- `8ed57814` docs(guide): 更正 §3.1 的开关语义——既投影段也发裸接线
+- `0111a57f` docs(release): 代理判据口径修正——.info 与 .zip 缓存进度互相独立
+- 移除导出声明 **(breaking)**：bconfig/nacos.DefaultDataID, pkg/appkit.DiagError, pkg/appkit.DiagInfo
+
+### cli v0.21.1
+
+- `19fba780` fix(release): 导出声明条目改用合法 Markdown
+- `9ab8c7ce` fix(release): 版本判级增加导出面差分兜底
+- `0a50622d` docs(architecture,guide,devel): 文档收敛——删一次性评审稿与 11 篇使用手册，要点并回设计文档
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.60.0` | `bconf` → `v0.33.0` |
+| `cli` | `v0.21.1` | `bconf` → `v0.33.0`, `cobramcp` → `v0.5.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.59.0
 
 - `8bdfcba8` feat(appkit): override 诊断标出声明序与配方出口
