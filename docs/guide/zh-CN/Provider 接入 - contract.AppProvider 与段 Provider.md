@@ -228,6 +228,14 @@ appkit: bootstrap config declares sections with no consumer:
   server 段双层判定：非内置子段（http/grpc 之外）无 Provider 接管同样报错；用户改过 server 子字段却零能力声明也报错（与 bconf 预填默认深相等则豁免——框架自填非用户意图）。段名拼错由同一次检查覆盖：拼错 ⇒ 该段无人覆盖。这条检查的由来是 script 段教训——全仓零消费者，用户配置静默失效。
 - **白名单出口**：`appkit.WithUnimplementedSegments("script", "server.asynq")`——契约先行的工位显式承认「该段暂不生效」，多次调用追加；条目为顶层段名或 server 子段路径，**必须是 `BootstrapConfig` 里真实存在的消息型字段链**（拼错在计划期报错，不会静默制造一个不存在的豁免）。它是唯一豁免出口。
 
+### 3.1 生成树里给某个服务面加业务装饰
+
+- **配方**：面本身照旧由 AppSpec 声明——单角色树看 `bootstrap.server.<面>` 段在不在，多角色树看 `meta.roles.server.<面>` 开关（开关只决定「该角色的契约里有没有这一段」）。装饰落在 seeded 的 `internal/bootstrap/custom.go`：`customOptions(role)` 追加同段带 Option 的 Provider，例如 `ssecontract.AppProvider(ssecontract.WithServerOptions(...), ssecontract.WithAfterBuild(...))`。
+- **为什么不会起两台**：`customOptions` 展开在 `Options()` 末尾，同段路径末者胜——生成的那条裸 `AppProvider()` 被丢弃，`plan.Nodes` 里该段只剩一个节点，`appkit started servers=N` 不增。判据本体在段路径解析（`pkg/appkit/provider.go`），本节只把它套到生成树上。
+- **为什么不该反过来**（为了让装饰生效就不声明该面）：段不进契约 YAML，Gate2 的键校验与 L3 的段覆盖对账同时失去抓手，配置漂移退回人工维护——这正是 ADR-6 与评审 N-7 那一族「gen 庆祝、启动报丧」的成因。
+- **可见代价**：计划里留一条 `override` 诊断，形状如 `segment "server.sse" is declared by contract.appProvider and overridden by contract.appProvider (last declaration wins)`。它只告警、不改变赢家；按 `doctor-r08` 逐条处置即可。
+- **实测**（2026-11-29，`_example/bald` 的一次性副本 + 从公共代理安装的 `cli@v0.20.0`）：声明 sse 开关后在 custom.go 追加带装饰的同段 Provider，结果 `server.sse` 节点数 = 1、`servers=5`（不是 6）、装饰 Provider 的 `WithAfterBuild` 被 Build 跑到。
+
 ## 4. 产物落资源面
 
 引擎把 Build 产物按段路径落进统一资源面（`bootstrap.go`）：map[string]any 产物按 `<顶层段>.<子段>` 逐键展开（nil 值跳过），非 map 产物整体落 `<顶层段>`；仅阶段 B 单线程写入，Run 后只读。取用走类型化句柄 `Key[T].Resource(app)`（字符串入口 `App.Resource(string)` 已按 B2 删除）：

@@ -6,6 +6,7 @@ category: codegen
 sources:
   - docs/devel/zh-CN/应用框架设计.md
   - docs/devel/zh-CN/代码生成工具设计.md
+  - docs/guide/zh-CN/Provider 接入 - contract.AppProvider 与段 Provider.md
 checks: []
 ---
 # AppSpec 声明纪律
@@ -21,3 +22,4 @@ AppSpec 是应用装配的 proto 单一真相源；本卡管「声明怎么写�
 - [appspec-r07] [强制] 认证姿态是显式一行：seeded 链里写 bundle.Public() 或 bundle.Authn(...)；模板不替业务宣布「本服务公开」。
 - [appspec-r08] [强制] 网关角色不挂 gin 链：登记 gatewaycontract.HTTPProvider + WithHTTP(nil)、不登记 WithHTTPContract，且该角色契约不写 server.http.middleware 段。
 - [appspec-r09] [建议] WithHTTP 与 WithHTTPContract 互斥（双写报错）；要按契约构造中间件链就选 Contract 形态——自建形态（WithHTTP(router)）对 server.*.middleware 段不生效。
+- [appspec-r10] [建议] 要给某服务面加业务装饰：面照旧由 AppSpec 声明（单角色 = `bootstrap.server.<面>` 段存在，多角色 = `meta.roles.server.<面>` 开关），装饰在 seeded `customOptions(role)` 里追加**同段带 Option 的 Provider**——段路径末者胜会丢弃生成的裸接线，只起一台，覆盖以 `override` 诊断显式可见。不要为让装饰生效而把该面从声明里摘出去：段不进契约 YAML，Gate2 键校验与 L3 段覆盖就再也对不上这一面（配方与实测见《Provider 接入》§3.1）。

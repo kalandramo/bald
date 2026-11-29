@@ -33,6 +33,10 @@
 >   产出「本批版本配套」表；gen app 出口提示引导按 CHANGELOG 配套表核对 cli ↔ 框架库版本。
 >   （原设想「生成树 require 与本机 version 比对」不成立：当前 `seedGoMod` 不写 require，
 >   require 由 `go mod tidy` 从各 module tag 解析。）
+>   **修订（2026-11-29）**：配套表数据源从「本批 `Change.Requires`」改为「各发布模块
+>   `go.mod` 的内部 require 现值」——#57 的 HostDeferred 形态会把归位挪到批次之外的 chore
+>   提交，那种批次 Requires 为空而读者要的组合仍在 go.mod 上；这张表回答的是
+>   「这个版本等于什么组合」，不是「本次 diff 动了哪一行」。
 > - **DX-18 后半**：`docs/architecture/README.md` 索引表与修订史分离，历次重核归档到文末
 >   「修订记录」节（DX-20 的分流表此前已前置）。
 > - **DX-25**：quickstart §3 重排为「预设起步 → 字段参考 → 从预设到手写的演进」三段式。
