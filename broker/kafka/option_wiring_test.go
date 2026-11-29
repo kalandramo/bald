@@ -234,7 +234,7 @@ func TestCreateTopicReusesDialer(t *testing.T) {
 	if _, err := kafkaGo.Dial("tcp", addr); err == nil {
 		t.Fatal("前置失效：拒连地址不应可连")
 	}
-	if err := CreateTopic(addr, "t", 1, 1); err == nil {
+	if err := CreateTopic(context.Background(), addr, "t", 1, 1); err == nil {
 		t.Fatal("拒连地址上 CreateTopic 应失败")
 	}
 }
