@@ -54,17 +54,17 @@ type completionKey struct{}
 
 // WithReaderConfig .
 func WithReaderConfig(cfg kafkaGo.ReaderConfig) broker.Option {
-	return broker.OptionContextWithValue(readerConfigKey{}, cfg)
+	return broker.OptionFamilyValue(readerConfigKey{}, cfg)
 }
 
 // WithWriterConfig .
 func WithWriterConfig(cfg WriterConfig) broker.Option {
-	return broker.OptionContextWithValue(writerConfigKey{}, cfg)
+	return broker.OptionFamilyValue(writerConfigKey{}, cfg)
 }
 
 // WithEnableOneTopicOneWriter .
 func WithEnableOneTopicOneWriter(enable bool) broker.Option {
-	return broker.OptionContextWithValue(enableOneTopicOneWriterKey{}, enable)
+	return broker.OptionFamilyValue(enableOneTopicOneWriterKey{}, enable)
 }
 
 // WithPlainMechanism PLAIN认证信息
@@ -73,7 +73,7 @@ func WithPlainMechanism(username, password string) broker.Option {
 		Username: username,
 		Password: password,
 	}
-	return broker.OptionContextWithValue(mechanismKey{}, mechanism)
+	return broker.OptionFamilyValue(mechanismKey{}, mechanism)
 }
 
 // WithScramMechanism SCRAM认证信息
@@ -99,53 +99,53 @@ func WithScramMechanism(algoName ScramAlgorithm, username, password string) brok
 		panic(fmt.Sprintf("kafka: create SCRAM mechanism failed (credentials rejected by SASLprep): %v", err))
 	}
 
-	return broker.OptionContextWithValue(mechanismKey{}, mechanism)
+	return broker.OptionFamilyValue(mechanismKey{}, mechanism)
 }
 
 // WithMaxAttempts .
 func WithMaxAttempts(cnt int) broker.Option {
-	return broker.OptionContextWithValue(maxAttemptsKey{}, cnt)
+	return broker.OptionFamilyValue(maxAttemptsKey{}, cnt)
 }
 
 // WithLogger inject info logger
 func WithLogger(l kafkaGo.Logger) broker.Option {
-	return broker.OptionContextWithValue(loggerKey{}, l)
+	return broker.OptionFamilyValue(loggerKey{}, l)
 }
 
 // WithErrorLogger inject error logger
 func WithErrorLogger(l kafkaGo.Logger) broker.Option {
-	return broker.OptionContextWithValue(errorLoggerKey{}, l)
+	return broker.OptionFamilyValue(errorLoggerKey{}, l)
 }
 
 // WithEnableLogger enable info logger
 func WithEnableLogger(enable bool) broker.Option {
-	return broker.OptionContextWithValue(enableLoggerKey{}, enable)
+	return broker.OptionFamilyValue(enableLoggerKey{}, enable)
 }
 
 // WithEnableErrorLogger enable error logger
 func WithEnableErrorLogger(enable bool) broker.Option {
-	return broker.OptionContextWithValue(enableErrorLoggerKey{}, enable)
+	return broker.OptionFamilyValue(enableErrorLoggerKey{}, enable)
 }
 
 // WithBatchSize 发送批次大小 batch.size
 //
 //	default：100
 func WithBatchSize(size int) broker.Option {
-	return broker.OptionContextWithValue(batchSizeKey{}, size)
+	return broker.OptionFamilyValue(batchSizeKey{}, size)
 }
 
 // WithBatchTimeout linger.ms
 //
 // default：10ms
 func WithBatchTimeout(timeout time.Duration) broker.Option {
-	return broker.OptionContextWithValue(batchTimeoutKey{}, timeout)
+	return broker.OptionFamilyValue(batchTimeoutKey{}, timeout)
 }
 
 // WithBatchBytes
 //
 // default：1048576 bytes
 func WithBatchBytes(by int64) broker.Option {
-	return broker.OptionContextWithValue(batchBytesKey{}, by)
+	return broker.OptionFamilyValue(batchBytesKey{}, by)
 }
 
 // WithAsync 异步发送消息 default：false
@@ -153,32 +153,32 @@ func WithBatchBytes(by int64) broker.Option {
 // 异步模式下 WriteMessages 不返回错误（broker 不可达也报成功）且缓冲区无界；
 // 需要「丢消息可接受、只求吞吐」时才显式开启。
 func WithAsync(enable bool) broker.Option {
-	return broker.OptionContextWithValue(asyncKey{}, enable)
+	return broker.OptionFamilyValue(asyncKey{}, enable)
 }
 
 // WithPublishMaxAttempts .
 func WithPublishMaxAttempts(cnt int) broker.Option {
-	return broker.OptionContextWithValue(maxAttemptsKey{}, cnt)
+	return broker.OptionFamilyValue(maxAttemptsKey{}, cnt)
 }
 
 // WithReadTimeout 读取超时时间 default：10s
 func WithReadTimeout(timeout time.Duration) broker.Option {
-	return broker.OptionContextWithValue(readTimeoutKey{}, timeout)
+	return broker.OptionFamilyValue(readTimeoutKey{}, timeout)
 }
 
 // WithWriteTimeout 写入超时时间 default：10s
 func WithWriteTimeout(timeout time.Duration) broker.Option {
-	return broker.OptionContextWithValue(writeTimeoutKey{}, timeout)
+	return broker.OptionFamilyValue(writeTimeoutKey{}, timeout)
 }
 
 // WithAllowPublishAutoTopicCreation .
 func WithAllowPublishAutoTopicCreation(enable bool) broker.Option {
-	return broker.OptionContextWithValue(allowPublishAutoTopicCreationKey{}, enable)
+	return broker.OptionFamilyValue(allowPublishAutoTopicCreationKey{}, enable)
 }
 
 // WithCompletion 消息发布完成回调
 func WithCompletion(completion func(messages []kafkaGo.Message, err error)) broker.Option {
-	return broker.OptionContextWithValue(completionKey{}, completion)
+	return broker.OptionFamilyValue(completionKey{}, completion)
 }
 
 ///
@@ -194,7 +194,7 @@ type balancerValue struct {
 
 // WithLeastBytesBalancer LeastBytes负载均衡器
 func WithLeastBytesBalancer() broker.PublishOption {
-	return broker.PublishContextWithValue(balancerKey{},
+	return broker.PublishFamilyValue(balancerKey{},
 		&balancerValue{
 			Name: LeastBytesBalancer,
 		},
@@ -203,7 +203,7 @@ func WithLeastBytesBalancer() broker.PublishOption {
 
 // WithRoundRobinBalancer RoundRobin负载均衡器，默认均衡器。
 func WithRoundRobinBalancer() broker.PublishOption {
-	return broker.PublishContextWithValue(balancerKey{},
+	return broker.PublishFamilyValue(balancerKey{},
 		&balancerValue{
 			Name: RoundRobinBalancer,
 		},
@@ -212,7 +212,7 @@ func WithRoundRobinBalancer() broker.PublishOption {
 
 // WithHashBalancer Hash负载均衡器
 func WithHashBalancer(hasher hash.Hash32) broker.PublishOption {
-	return broker.PublishContextWithValue(balancerKey{},
+	return broker.PublishFamilyValue(balancerKey{},
 		&balancerValue{
 			Name:   HashBalancer,
 			Hasher: hasher,
@@ -222,7 +222,7 @@ func WithHashBalancer(hasher hash.Hash32) broker.PublishOption {
 
 // WithReferenceHashBalancer ReferenceHash负载均衡器
 func WithReferenceHashBalancer(hasher hash.Hash32) broker.PublishOption {
-	return broker.PublishContextWithValue(balancerKey{},
+	return broker.PublishFamilyValue(balancerKey{},
 		&balancerValue{
 			Name:   ReferenceHashBalancer,
 			Hasher: hasher,
@@ -232,7 +232,7 @@ func WithReferenceHashBalancer(hasher hash.Hash32) broker.PublishOption {
 
 // WithCrc32Balancer CRC32负载均衡器
 func WithCrc32Balancer(consistent bool) broker.PublishOption {
-	return broker.PublishContextWithValue(balancerKey{},
+	return broker.PublishFamilyValue(balancerKey{},
 		&balancerValue{
 			Name:       Crc32Balancer,
 			Consistent: consistent,
@@ -242,7 +242,7 @@ func WithCrc32Balancer(consistent bool) broker.PublishOption {
 
 // WithMurmur2Balancer Murmur2负载均衡器
 func WithMurmur2Balancer(consistent bool) broker.PublishOption {
-	return broker.PublishContextWithValue(balancerKey{},
+	return broker.PublishFamilyValue(balancerKey{},
 		&balancerValue{
 			Name:       Murmur2Balancer,
 			Consistent: consistent,
@@ -286,7 +286,7 @@ type subscribeBatchSizeKey struct{}
 type subscribeBatchIntervalKey struct{}
 
 func WithSubscribeAutoCreateTopic(topic string, numPartitions, replicationFactor int) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(autoSubscribeCreateTopicKey{},
+	return broker.SubscribeFamilyValue(autoSubscribeCreateTopicKey{},
 		&autoSubscribeCreateTopicValue{
 			Topic:             topic,
 			NumPartitions:     numPartitions,
@@ -297,7 +297,7 @@ func WithSubscribeAutoCreateTopic(topic string, numPartitions, replicationFactor
 
 // WithDialerTimeout .
 func WithDialerTimeout(tm time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(dialerTimeoutKey{}, tm)
+	return broker.SubscribeFamilyValue(dialerTimeoutKey{}, tm)
 }
 
 // WithRetries 设置消息发布失败后的重发次数（publish 重建 writer 路径消费
@@ -305,77 +305,77 @@ func WithDialerTimeout(tm time.Duration) broker.SubscribeOption {
 // 侧（Init 的 retriesCountKey）在 broker 选项上下文——声明面与消费面脱节，
 // 选项从未生效。
 func WithRetries(cnt int) broker.Option {
-	return broker.OptionContextWithValue(retriesCountKey{}, cnt)
+	return broker.OptionFamilyValue(retriesCountKey{}, cnt)
 }
 
 // WithQueueCapacity .
 func WithQueueCapacity(cap int) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(queueCapacityKey{}, cap)
+	return broker.SubscribeFamilyValue(queueCapacityKey{}, cap)
 }
 
 // WithMinBytes fetch.min.bytes
 func WithMinBytes(bytes int) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(minBytesKey{}, bytes)
+	return broker.SubscribeFamilyValue(minBytesKey{}, bytes)
 }
 
 // WithMaxBytes .
 func WithMaxBytes(bytes int) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(maxBytesKey{}, bytes)
+	return broker.SubscribeFamilyValue(maxBytesKey{}, bytes)
 }
 
 // WithMaxWait fetch.max.wait.ms
 func WithMaxWait(time time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(maxWaitKey{}, time)
+	return broker.SubscribeFamilyValue(maxWaitKey{}, time)
 }
 
 // WithReadLagInterval .
 func WithReadLagInterval(interval time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(readLagIntervalKey{}, interval)
+	return broker.SubscribeFamilyValue(readLagIntervalKey{}, interval)
 }
 
 // WithHeartbeatInterval .
 func WithHeartbeatInterval(interval time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(heartbeatIntervalKey{}, interval)
+	return broker.SubscribeFamilyValue(heartbeatIntervalKey{}, interval)
 }
 
 // WithCommitInterval .
 func WithCommitInterval(interval time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(commitIntervalKey{}, interval)
+	return broker.SubscribeFamilyValue(commitIntervalKey{}, interval)
 }
 
 // WithPartitionWatchInterval .
 func WithPartitionWatchInterval(interval time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(partitionWatchIntervalKey{}, interval)
+	return broker.SubscribeFamilyValue(partitionWatchIntervalKey{}, interval)
 }
 
 // WithWatchPartitionChanges .
 func WithWatchPartitionChanges(enable bool) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(watchPartitionChangesKey{}, enable)
+	return broker.SubscribeFamilyValue(watchPartitionChangesKey{}, enable)
 }
 
 // WithSessionTimeout .
 func WithSessionTimeout(timeout time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(sessionTimeoutKey{}, timeout)
+	return broker.SubscribeFamilyValue(sessionTimeoutKey{}, timeout)
 }
 
 // WithRebalanceTimeout .
 func WithRebalanceTimeout(timeout time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(rebalanceTimeoutKey{}, timeout)
+	return broker.SubscribeFamilyValue(rebalanceTimeoutKey{}, timeout)
 }
 
 // WithRetentionTime .
 func WithRetentionTime(time time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(retentionTimeKey{}, time)
+	return broker.SubscribeFamilyValue(retentionTimeKey{}, time)
 }
 
 // WithStartOffset .
 func WithStartOffset(offset int64) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(startOffsetKey{}, offset)
+	return broker.SubscribeFamilyValue(startOffsetKey{}, offset)
 }
 
 // WithDialer .
 func WithDialer(cfg *kafkaGo.Dialer) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(dialerConfigKey{}, cfg)
+	return broker.SubscribeFamilyValue(dialerConfigKey{}, cfg)
 }
 
 // WithPartition 指定消费分区。
@@ -384,25 +384,25 @@ func WithDialer(cfg *kafkaGo.Dialer) broker.SubscribeOption {
 // （组消费），同用会在 NewReader 处响亮 panic（非静默）。分区直连消费
 // 需 Queue 为空的入口，本 broker 当前不提供。
 func WithPartition(partition int) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(partitionKey{}, partition)
+	return broker.SubscribeFamilyValue(partitionKey{}, partition)
 }
 
 func WithReadBatchTimeout(tm time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(readBatchTimeoutKey{}, tm)
+	return broker.SubscribeFamilyValue(readBatchTimeoutKey{}, tm)
 }
 
 func WithReadBackoffMin(tm time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(readBackoffMin{}, tm)
+	return broker.SubscribeFamilyValue(readBackoffMin{}, tm)
 }
 
 func WithReadBackoffMax(tm time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(readBackoffMax{}, tm)
+	return broker.SubscribeFamilyValue(readBackoffMax{}, tm)
 }
 
 func WithSubscribeBatchSize(batchSize int) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(subscribeBatchSizeKey{}, batchSize)
+	return broker.SubscribeFamilyValue(subscribeBatchSizeKey{}, batchSize)
 }
 
 func WithSubscribeBatchInterval(batchInterval time.Duration) broker.SubscribeOption {
-	return broker.SubscribeContextWithValue(subscribeBatchIntervalKey{}, batchInterval)
+	return broker.SubscribeFamilyValue(subscribeBatchIntervalKey{}, batchInterval)
 }

@@ -110,13 +110,13 @@ func (r *rabbitConnection) init() {
 
 	// apply legacy single-exchange options (override default exchange)
 	legacyEx := defaultEx
-	if val, ok := r.options.Context.Value(exchangeNameKey{}).(string); ok {
+	if val, ok := broker.FamilySetting[string](r.options, exchangeNameKey{}); ok {
 		legacyEx.Name = val
 	}
-	if val, ok := r.options.Context.Value(exchangeKindKey{}).(string); ok {
+	if val, ok := broker.FamilySetting[string](r.options, exchangeKindKey{}); ok {
 		legacyEx.Type = val
 	}
-	if val, ok := r.options.Context.Value(exchangeDurableKey{}).(bool); ok {
+	if val, ok := broker.FamilySetting[bool](r.options, exchangeDurableKey{}); ok {
 		legacyEx.Durable = val
 	}
 	if legacyEx.Name != defaultEx.Name {
@@ -126,41 +126,41 @@ func (r *rabbitConnection) init() {
 	r.defaultExchangeName = legacyEx.Name
 
 	// apply multi-exchange registration
-	if vals, ok := r.options.Context.Value(exchangesKey{}).([]Exchange); ok && len(vals) > 0 {
+	if vals, ok := broker.FamilySetting[[]Exchange](r.options, exchangesKey{}); ok && len(vals) > 0 {
 		for i := range vals {
 			ex := vals[i]
 			r.exchanges[ex.Name] = &ex
 		}
 		// if no legacy exchange name was set, use first as default
-		if _, hasLegacy := r.options.Context.Value(exchangeNameKey{}).(string); !hasLegacy {
+		if _, hasLegacy := broker.FamilySetting[string](r.options, exchangeNameKey{}); !hasLegacy {
 			r.defaultExchangeName = vals[0].Name
 		}
 	}
 
 	// apply explicit default exchange name override
-	if val, ok := r.options.Context.Value(defaultExchangeNameKey{}).(string); ok {
+	if val, ok := broker.FamilySetting[string](r.options, defaultExchangeNameKey{}); ok {
 		if _, exists := r.exchanges[val]; exists {
 			r.defaultExchangeName = val
 		}
 	}
 
-	if val, ok := r.options.Context.Value(prefetchCountKey{}).(int); ok {
+	if val, ok := broker.FamilySetting[int](r.options, prefetchCountKey{}); ok {
 		r.qos.PrefetchCount = val
 	}
-	if val, ok := r.options.Context.Value(prefetchSizeKey{}).(int); ok {
+	if val, ok := broker.FamilySetting[int](r.options, prefetchSizeKey{}); ok {
 		r.qos.PrefetchSize = val
 	}
-	if val, ok := r.options.Context.Value(prefetchGlobalKey{}).(bool); ok {
+	if val, ok := broker.FamilySetting[bool](r.options, prefetchGlobalKey{}); ok {
 		r.qos.PrefetchGlobal = val
 	}
 
-	if val, ok := r.options.Context.Value(confirmModeKey{}).(bool); ok {
+	if val, ok := broker.FamilySetting[bool](r.options, confirmModeKey{}); ok {
 		r.confirmMode = val
 	}
-	if val, ok := r.options.Context.Value(onReturnKey{}).(ReturnHandler); ok {
+	if val, ok := broker.FamilySetting[ReturnHandler](r.options, onReturnKey{}); ok {
 		r.onReturn = val
 	}
-	if val, ok := r.options.Context.Value(onConfirmKey{}).(ConfirmHandler); ok {
+	if val, ok := broker.FamilySetting[ConfirmHandler](r.options, onConfirmKey{}); ok {
 		r.onConfirm = val
 	}
 }

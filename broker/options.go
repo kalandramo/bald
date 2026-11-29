@@ -33,8 +33,13 @@ type Options struct {
 	// TLSConfig is tls config for secure connection
 	TLSConfig *tls.Config
 
-	// Context is broker option context
+	// Context is broker option context（只承载取消/超时等运行期语义；配置走 Family）
 	Context context.Context
+
+	// Family 承载家族专属选项的类型化载体：键为家族包定义的键类型，值为该键的
+	// 设置值。家族选项经 Options.Family 而非 Options.Context 传递（2026-11 收口
+	// context.WithValue 配置字典通道——类型不安全且与取消语义混载）。
+	Family map[any]any
 
 	// SubscriberMiddlewares applies to subscribe handlers
 	SubscriberMiddlewares []SubscriberMiddleware
@@ -93,17 +98,45 @@ func WithOptionContext(ctx context.Context) Option {
 	}
 }
 
-// OptionContextWithValue sets a value in the broker option context
-func OptionContextWithValue(k, v any) Option {
-	return func(o *Options) {
-		if o == nil {
-			return
-		}
-		if o.Context == nil {
-			o.Context = context.Background()
-		}
-		o.Context = context.WithValue(o.Context, k, v)
+// FamilyValue 取出（或确认存在）挂在 Options.Family 上的家族设置（值接收：map
+// 共享，读侧拿 Options 拷贝同样可见写入）。
+func (o Options) FamilyValue(key any) (any, bool) {
+	if o.Family == nil {
+		return nil, false
 	}
+	v, ok := o.Family[key]
+	return v, ok
+}
+
+func (o *Options) setFamily(key, value any) {
+	if o == nil {
+		return
+	}
+	if o.Family == nil {
+		o.Family = make(map[any]any, 8)
+	}
+	o.Family[key] = value
+}
+
+// OptionFamilyValue 返回把家族设置写进 Options.Family 的 Option——家族专属选项的
+// 类型化承载点（2026-11 收口 OptionFamilyValue 旧通道：context.WithValue
+// 把配置字典混进取消语义，键 any 类型不可发现）。
+func OptionFamilyValue(k, v any) Option {
+	return func(o *Options) { o.setFamily(k, v) }
+}
+
+// FamilySetting 按类型取出家族设置；断言失败按缺省处理（与旧 Context.Value 同语义）。
+func FamilySetting[T any](o Options, key any) (T, bool) {
+	var zero T
+	raw, ok := o.FamilyValue(key)
+	if !ok {
+		return zero, false
+	}
+	t, ok := raw.(T)
+	if !ok {
+		return zero, false
+	}
+	return t, true
 }
 
 // WithAddress set broker address

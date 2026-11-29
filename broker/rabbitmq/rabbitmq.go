@@ -85,7 +85,7 @@ func (b *rabbitBroker) Connect() error {
 
 	conf := DefaultAmqpConfig
 
-	if auth, ok := b.options.Context.Value(externalAuthKey{}).(ExternalAuthentication); ok {
+	if auth, ok := broker.FamilySetting[ExternalAuthentication](b.options, externalAuthKey{}); ok {
 		conf.SASL = []amqp.Authentication{&auth}
 	}
 
@@ -150,55 +150,55 @@ func (b *rabbitBroker) publish(ctx context.Context, routingKey string, msg *brok
 		rMsg.Headers[k] = v
 	}
 
-	if value, ok := options.Context.Value(deliveryModeKey{}).(uint8); ok {
+	if value, ok := broker.PublishFamilySetting[uint8](options, deliveryModeKey{}); ok {
 		rMsg.DeliveryMode = value
 	}
 
-	if value, ok := options.Context.Value(priorityKey{}).(uint8); ok {
+	if value, ok := broker.PublishFamilySetting[uint8](options, priorityKey{}); ok {
 		rMsg.Priority = value
 	}
 
-	if value, ok := options.Context.Value(contentTypeKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, contentTypeKey{}); ok {
 		rMsg.ContentType = value
 	}
 
-	if value, ok := options.Context.Value(contentEncodingKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, contentEncodingKey{}); ok {
 		rMsg.ContentEncoding = value
 	}
 
-	if value, ok := options.Context.Value(correlationIDKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, correlationIDKey{}); ok {
 		rMsg.CorrelationId = value
 	}
 
-	if value, ok := options.Context.Value(replyToKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, replyToKey{}); ok {
 		rMsg.ReplyTo = value
 	}
 
-	if value, ok := options.Context.Value(expirationKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, expirationKey{}); ok {
 		rMsg.Expiration = value
 	}
 
-	if value, ok := options.Context.Value(messageIDKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, messageIDKey{}); ok {
 		rMsg.MessageId = value
 	}
 
-	if value, ok := options.Context.Value(timestampKey{}).(time.Time); ok {
+	if value, ok := broker.PublishFamilySetting[time.Time](options, timestampKey{}); ok {
 		rMsg.Timestamp = value
 	}
 
-	if value, ok := options.Context.Value(messageTypeKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, messageTypeKey{}); ok {
 		rMsg.Type = value
 	}
 
-	if value, ok := options.Context.Value(userIDKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, userIDKey{}); ok {
 		rMsg.UserId = value
 	}
 
-	if value, ok := options.Context.Value(appIDKey{}).(string); ok {
+	if value, ok := broker.PublishFamilySetting[string](options, appIDKey{}); ok {
 		rMsg.AppId = value
 	}
 
-	if headers, ok := options.Context.Value(publishHeadersKey{}).(map[string]any); ok {
+	if headers, ok := broker.PublishFamilySetting[map[string]any](options, publishHeadersKey{}); ok {
 		for k, v := range headers {
 			rMsg.Headers[k] = v
 		}
@@ -206,13 +206,13 @@ func (b *rabbitBroker) publish(ctx context.Context, routingKey string, msg *brok
 
 	// determine target exchange
 	var exchangeName string
-	if val, ok := options.Context.Value(publishExchangeKey{}).(string); ok && val != "" {
+	if val, ok := broker.PublishFamilySetting[string](options, publishExchangeKey{}); ok && val != "" {
 		exchangeName = val
 	} else {
 		exchangeName = b.conn.defaultExchangeName
 	}
 
-	if val, ok := options.Context.Value(publishDeclareQueueKey{}).(*DeclarePublishQueueInfo); ok {
+	if val, ok := broker.PublishFamilySetting[*DeclarePublishQueueInfo](options, publishDeclareQueueKey{}); ok {
 		if val.Durable {
 			val.AutoDelete = false
 		}
@@ -222,7 +222,7 @@ func (b *rabbitBroker) publish(ctx context.Context, routingKey string, msg *brok
 	}
 
 	var mandatory bool
-	if val, ok := options.Context.Value(mandatoryKey{}).(bool); ok {
+	if val, ok := broker.PublishFamilySetting[bool](options, mandatoryKey{}); ok {
 		mandatory = val
 	}
 
@@ -235,7 +235,7 @@ func (b *rabbitBroker) Subscribe(routingKey string, handler broker.Handler, bind
 	}
 
 	if routingKey == "" {
-		if val, ok := b.options.Context.Value(defaultQueueKey{}).(string); ok {
+		if val, ok := broker.FamilySetting[string](b.options, defaultQueueKey{}); ok {
 			routingKey = val
 		}
 	}
@@ -261,12 +261,12 @@ func (b *rabbitBroker) Subscribe(routingKey string, handler broker.Handler, bind
 	}
 
 	requeueOnError := DefaultRequeueOnError
-	if val, ok := options.Context.Value(requeueOnErrorKey{}).(bool); ok {
+	if val, ok := broker.SubscribeFamilySetting[bool](options, requeueOnErrorKey{}); ok {
 		requeueOnError = val
 	}
 
 	var ackSuccess = false
-	if val, ok := options.Context.Value(ackSuccessKey{}).(bool); ok && val {
+	if val, ok := broker.SubscribeFamilySetting[bool](options, ackSuccessKey{}); ok && val {
 		options.AutoAck = false
 		ackSuccess = true
 	}
@@ -308,7 +308,7 @@ func (b *rabbitBroker) Subscribe(routingKey string, handler broker.Handler, bind
 
 	// determine target exchange for subscription
 	var subscribeExchangeName string
-	if val, ok := options.Context.Value(subscribeExchangeKey{}).(string); ok && val != "" {
+	if val, ok := broker.SubscribeFamilySetting[string](options, subscribeExchangeKey{}); ok && val != "" {
 		subscribeExchangeName = val
 	} else {
 		subscribeExchangeName = b.conn.defaultExchangeName
@@ -326,21 +326,21 @@ func (b *rabbitBroker) Subscribe(routingKey string, handler broker.Handler, bind
 		queueArgs:    nil,
 	}
 
-	if val, ok := options.Context.Value(durableQueueKey{}).(bool); ok {
+	if val, ok := broker.SubscribeFamilySetting[bool](options, durableQueueKey{}); ok {
 		sub.durableQueue = val
 		sub.autoDelete = false
 	}
 
-	if val, ok := options.Context.Value(autoDeleteQueueKey{}).(bool); ok {
+	if val, ok := broker.SubscribeFamilySetting[bool](options, autoDeleteQueueKey{}); ok {
 		sub.autoDelete = val
 		sub.durableQueue = false
 	}
 
-	if val, ok := options.Context.Value(subscribeBindArgsKey{}).(map[string]any); ok {
+	if val, ok := broker.SubscribeFamilySetting[map[string]any](options, subscribeBindArgsKey{}); ok {
 		sub.headers = val
 	}
 
-	if val, ok := options.Context.Value(subscribeQueueArgsKey{}).(map[string]any); ok {
+	if val, ok := broker.SubscribeFamilySetting[map[string]any](options, subscribeQueueArgsKey{}); ok {
 		sub.queueArgs = val
 	}
 

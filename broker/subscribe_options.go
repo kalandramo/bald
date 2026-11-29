@@ -7,8 +7,12 @@ import (
 
 // SubscribeOptions subscribe options
 type SubscribeOptions struct {
-	// Context is subscribed option context
+	// Context is subscribed option context（只承载订阅运行期的取消/超时语义；配置走 Family）
 	Context context.Context
+
+	// Family 承载家族专属订阅选项：键为家族包定义的键类型（2026-11 收口
+	// SubscribeFamilyValue 的 context.WithValue 配置字典通道）。
+	Family map[any]any
 
 	// AutoAck indicates whether to automatically acknowledge messages
 	AutoAck bool
@@ -57,17 +61,44 @@ func NewSubscribeOptions(opts ...SubscribeOption) SubscribeOptions {
 	return opt
 }
 
-// SubscribeContextWithValue sets a value in the subscribe option context
-func SubscribeContextWithValue(k, v any) SubscribeOption {
-	return func(o *SubscribeOptions) {
-		if o == nil {
-			return
-		}
-		if o.Context == nil {
-			o.Context = context.Background()
-		}
-		o.Context = context.WithValue(o.Context, k, v)
+// SubscribeFamilyValue 取出（或确认存在）挂在 SubscribeOptions.Family 上的家族设置
+// （值接收：map 共享，读侧拿 SubscribeOptions 拷贝同样可见写入）。
+func (o SubscribeOptions) SubscribeFamilyValue(key any) (any, bool) {
+	if o.Family == nil {
+		return nil, false
 	}
+	v, ok := o.Family[key]
+	return v, ok
+}
+
+func (o *SubscribeOptions) setSubscribeFamily(key, value any) {
+	if o == nil {
+		return
+	}
+	if o.Family == nil {
+		o.Family = make(map[any]any, 8)
+	}
+	o.Family[key] = value
+}
+
+// SubscribeFamilyValue 是 SubscribeOption 版的家族设置写入（与 OptionFamilyValue
+// 同一族：配置走 Family，Context 只留运行期取消/超时语义）。
+func SubscribeFamilyValue(k, v any) SubscribeOption {
+	return func(o *SubscribeOptions) { o.setSubscribeFamily(k, v) }
+}
+
+// SubscribeFamilySetting 按类型取出家族订阅设置；断言失败按缺省处理。
+func SubscribeFamilySetting[T any](o SubscribeOptions, key any) (T, bool) {
+	var zero T
+	raw, ok := o.SubscribeFamilyValue(key)
+	if !ok {
+		return zero, false
+	}
+	t, ok := raw.(T)
+	if !ok {
+		return zero, false
+	}
+	return t, true
 }
 
 // DisableAutoAck sets AutoAck to false

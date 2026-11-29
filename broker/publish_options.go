@@ -7,8 +7,12 @@ import (
 
 // PublishOptions publish options
 type PublishOptions struct {
-	// Context is published option context
+	// Context is published option context（只承载发布运行期的取消/超时语义；配置走 Family）
 	Context context.Context
+
+	// Family 承载家族专属发布选项：键为家族包定义的键类型（2026-11 收口
+	// PublishFamilyValue 的 context.WithValue 配置字典通道）。
+	Family map[any]any
 
 	// Timeout is the publishing timeout
 	Timeout time.Duration
@@ -53,17 +57,44 @@ func NewPublishOptions(opts ...PublishOption) PublishOptions {
 	return opt
 }
 
-// PublishContextWithValue sets a value in the publish option context
-func PublishContextWithValue(k, v any) PublishOption {
-	return func(o *PublishOptions) {
-		if o == nil {
-			return
-		}
-		if o.Context == nil {
-			o.Context = context.Background()
-		}
-		o.Context = context.WithValue(o.Context, k, v)
+// PublishFamilyValue 取出（或确认存在）挂在 PublishOptions.Family 上的家族设置
+// （值接收：map 共享，读侧拿 PublishOptions 拷贝同样可见写入）。
+func (o PublishOptions) PublishFamilyValue(key any) (any, bool) {
+	if o.Family == nil {
+		return nil, false
 	}
+	v, ok := o.Family[key]
+	return v, ok
+}
+
+func (o *PublishOptions) setPublishFamily(key, value any) {
+	if o == nil {
+		return
+	}
+	if o.Family == nil {
+		o.Family = make(map[any]any, 8)
+	}
+	o.Family[key] = value
+}
+
+// PublishFamilyValue 是 PublishOption 版的家族设置写入（与 OptionFamilyValue
+// 同一族：配置走 Family，Context 只留运行期取消/超时语义）。
+func PublishFamilyValue(k, v any) PublishOption {
+	return func(o *PublishOptions) { o.setPublishFamily(k, v) }
+}
+
+// PublishFamilySetting 按类型取出家族发布设置；断言失败按缺省处理。
+func PublishFamilySetting[T any](o PublishOptions, key any) (T, bool) {
+	var zero T
+	raw, ok := o.PublishFamilyValue(key)
+	if !ok {
+		return zero, false
+	}
+	t, ok := raw.(T)
+	if !ok {
+		return zero, false
+	}
+	return t, true
 }
 
 // WithPublishContext sets the context for publishing

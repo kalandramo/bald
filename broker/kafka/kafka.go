@@ -90,7 +90,7 @@ func (b *kafkaBroker) Options() broker.Options {
 func (b *kafkaBroker) Init(opts ...broker.Option) error {
 	b.options.Apply(opts...)
 
-	if value, ok := b.options.Context.Value(writerConfigKey{}).(WriterConfig); ok {
+	if value, ok := broker.FamilySetting[WriterConfig](b.options, writerConfigKey{}); ok {
 		// WithWriterConfig 提供整份配置，但 NewBroker 落的默认值只应被用户
 		// 显式给出的字段覆盖（#8 同族教训：整体替换不得抹掉未声明字段）——
 		// Balancer/BatchTimeout/ErrorLogger 缺席时保留缺省，否则 kafka-go 零值
@@ -109,7 +109,7 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 		}
 	}
 
-	if value, ok := b.options.Context.Value(mechanismKey{}).(sasl.Mechanism); ok {
+	if value, ok := broker.FamilySetting[sasl.Mechanism](b.options, mechanismKey{}); ok {
 		b.saslMechanism = value
 	}
 
@@ -128,16 +128,16 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 	b.writerConfig.Brokers = addrs
 
 	enableOneTopicOneWriter := true
-	if value, ok := b.options.Context.Value(enableOneTopicOneWriterKey{}).(bool); ok {
+	if value, ok := broker.FamilySetting[bool](b.options, enableOneTopicOneWriterKey{}); ok {
 		enableOneTopicOneWriter = value
 	}
 	b.writer = NewWriter(enableOneTopicOneWriter)
 
-	if value, ok := b.options.Context.Value(completionKey{}).(func(messages []kafkaGo.Message, err error)); ok {
+	if value, ok := broker.FamilySetting[func(messages []kafkaGo.Message, err error)](b.options, completionKey{}); ok {
 		b.writerConfig.Completion = value
 	}
 
-	if value, ok := b.options.Context.Value(readerConfigKey{}).(kafkaGo.ReaderConfig); ok {
+	if value, ok := broker.FamilySetting[kafkaGo.ReaderConfig](b.options, readerConfigKey{}); ok {
 		// Brokers 单一真相源在 addrs（WithAddress/契约段），裸配置整体替换时
 		// 必须保留——否则 Subscribe 时 NewReader 空 brokers panic（段 6 实测）。
 		brokers := b.readerConfig.Brokers
@@ -183,20 +183,20 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 		b.readerConfig.Dialer.TLS = b.options.TLSConfig
 	}
 
-	if cnt, ok := b.options.Context.Value(retriesCountKey{}).(int); ok {
+	if cnt, ok := broker.FamilySetting[int](b.options, retriesCountKey{}); ok {
 		b.retriesCount = cnt
 	}
 
-	if value, ok := b.options.Context.Value(loggerKey{}).(kafkaGo.Logger); ok {
+	if value, ok := broker.FamilySetting[kafkaGo.Logger](b.options, loggerKey{}); ok {
 		b.readerConfig.Logger = value
 		b.writerConfig.Logger = value
 	}
-	if value, ok := b.options.Context.Value(errorLoggerKey{}).(kafkaGo.Logger); ok {
+	if value, ok := broker.FamilySetting[kafkaGo.Logger](b.options, errorLoggerKey{}); ok {
 		b.readerConfig.ErrorLogger = value
 		b.writerConfig.ErrorLogger = value
 	}
 
-	if value, ok := b.options.Context.Value(enableLoggerKey{}).(bool); ok {
+	if value, ok := broker.FamilySetting[bool](b.options, enableLoggerKey{}); ok {
 		if value {
 			// enable=true 只补缺省：显式注入的自定义 logger（WithLogger）是
 			// 更具体的声明，不被默认 Logger{} 顶掉。
@@ -211,7 +211,7 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 			b.writerConfig.Logger = nil
 		}
 	}
-	if value, ok := b.options.Context.Value(enableErrorLoggerKey{}).(bool); ok {
+	if value, ok := broker.FamilySetting[bool](b.options, enableErrorLoggerKey{}); ok {
 		if value {
 			b.readerConfig.ErrorLogger = ErrorLogger{}
 			b.writerConfig.ErrorLogger = ErrorLogger{}
@@ -245,35 +245,35 @@ func (b *kafkaBroker) Init(opts ...broker.Option) error {
 	//	}
 	//}
 
-	if value, ok := b.options.Context.Value(batchSizeKey{}).(int); ok {
+	if value, ok := broker.FamilySetting[int](b.options, batchSizeKey{}); ok {
 		b.writerConfig.BatchSize = value
 	}
 
-	if value, ok := b.options.Context.Value(batchTimeoutKey{}).(time.Duration); ok {
+	if value, ok := broker.FamilySetting[time.Duration](b.options, batchTimeoutKey{}); ok {
 		b.writerConfig.BatchTimeout = value
 	}
 
-	if value, ok := b.options.Context.Value(batchBytesKey{}).(int64); ok {
+	if value, ok := broker.FamilySetting[int64](b.options, batchBytesKey{}); ok {
 		b.writerConfig.BatchBytes = value
 	}
 
-	if value, ok := b.options.Context.Value(asyncKey{}).(bool); ok {
+	if value, ok := broker.FamilySetting[bool](b.options, asyncKey{}); ok {
 		b.writerConfig.Async = value
 	}
 
-	if value, ok := b.options.Context.Value(maxAttemptsKey{}).(int); ok {
+	if value, ok := broker.FamilySetting[int](b.options, maxAttemptsKey{}); ok {
 		b.writerConfig.MaxAttempts = value
 	}
 
-	if value, ok := b.options.Context.Value(readTimeoutKey{}).(time.Duration); ok {
+	if value, ok := broker.FamilySetting[time.Duration](b.options, readTimeoutKey{}); ok {
 		b.writerConfig.ReadTimeout = value
 	}
 
-	if value, ok := b.options.Context.Value(writeTimeoutKey{}).(time.Duration); ok {
+	if value, ok := broker.FamilySetting[time.Duration](b.options, writeTimeoutKey{}); ok {
 		b.writerConfig.WriteTimeout = value
 	}
 
-	if value, ok := b.options.Context.Value(allowPublishAutoTopicCreationKey{}).(bool); ok {
+	if value, ok := broker.FamilySetting[bool](b.options, allowPublishAutoTopicCreationKey{}); ok {
 		b.writerConfig.AllowAutoTopicCreation = value
 	}
 
@@ -334,7 +334,7 @@ func (b *kafkaBroker) Disconnect() error {
 // initPublishOption initializes publish options for the Kafka writer
 func (b *kafkaBroker) initPublishOption(writer *kafkaGo.Writer, options broker.PublishOptions) {
 	//writer.BalancerName = b.writerConfig.BalancerName
-	if value, ok := options.Context.Value(balancerKey{}).(*balancerValue); ok {
+	if value, ok := broker.PublishFamilySetting[*balancerValue](options, balancerKey{}); ok {
 		switch value.Name {
 		default:
 		case LeastBytesBalancer:
@@ -607,7 +607,7 @@ func (b *kafkaBroker) Subscribe(
 
 	//LogInfof("topic: %s, group: %s, queue: %s", readerConfig.Topic, readerConfig.GroupID, options.Queue)
 
-	if value, ok := options.Context.Value(autoSubscribeCreateTopicKey{}).(*autoSubscribeCreateTopicValue); ok {
+	if value, ok := broker.SubscribeFamilySetting[*autoSubscribeCreateTopicValue](options, autoSubscribeCreateTopicKey{}); ok {
 		// 建 topic 连接必须复用 Init 装配的 Dialer（含 SASL/TLS）：认证集群上
 		// 裸拨号 CreateTopics 必失败，声明的建 topic 语义静默落空。
 		if err := createTopic(b.Address(), value.Topic, value.NumPartitions, value.ReplicationFactor, readerConfig.Dialer); err != nil {
@@ -620,56 +620,56 @@ func (b *kafkaBroker) Subscribe(
 	}
 
 	// 订阅调优选项统一从订阅选项上下文（options.Context）读取：写入侧
-	// WithQueueCapacity 等全是 SubscribeOption，经 SubscribeContextWithValue
+	// WithQueueCapacity 等全是 SubscribeOption，经 SubscribeFamilyValue
 	// 落在 options.Context——此前错读 broker 选项上下文，且键未导出无外部
 	// 通路送进去，全部 19 项静默失效。maxAttemptsKey 例外：它是 broker 级
 	// WithMaxAttempts/WithPublishMaxAttempts 的键，仍在 b.options.Context。
-	if value, ok := options.Context.Value(queueCapacityKey{}).(int); ok {
+	if value, ok := broker.SubscribeFamilySetting[int](options, queueCapacityKey{}); ok {
 		readerConfig.QueueCapacity = value
 	}
-	if value, ok := options.Context.Value(minBytesKey{}).(int); ok {
+	if value, ok := broker.SubscribeFamilySetting[int](options, minBytesKey{}); ok {
 		readerConfig.MinBytes = value
 	}
-	if value, ok := options.Context.Value(maxBytesKey{}).(int); ok {
+	if value, ok := broker.SubscribeFamilySetting[int](options, maxBytesKey{}); ok {
 		readerConfig.MaxBytes = value
 	}
-	if value, ok := options.Context.Value(maxWaitKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, maxWaitKey{}); ok {
 		readerConfig.MaxWait = value
 	}
-	if value, ok := options.Context.Value(readLagIntervalKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, readLagIntervalKey{}); ok {
 		readerConfig.ReadLagInterval = value
 	}
-	if value, ok := options.Context.Value(heartbeatIntervalKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, heartbeatIntervalKey{}); ok {
 		readerConfig.HeartbeatInterval = value
 	}
-	if value, ok := options.Context.Value(commitIntervalKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, commitIntervalKey{}); ok {
 		readerConfig.CommitInterval = value
 	}
-	if value, ok := options.Context.Value(partitionWatchIntervalKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, partitionWatchIntervalKey{}); ok {
 		readerConfig.PartitionWatchInterval = value
 	}
-	if value, ok := options.Context.Value(watchPartitionChangesKey{}).(bool); ok {
+	if value, ok := broker.SubscribeFamilySetting[bool](options, watchPartitionChangesKey{}); ok {
 		readerConfig.WatchPartitionChanges = value
 	}
-	if value, ok := options.Context.Value(sessionTimeoutKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, sessionTimeoutKey{}); ok {
 		readerConfig.SessionTimeout = value
 	}
-	if value, ok := options.Context.Value(rebalanceTimeoutKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, rebalanceTimeoutKey{}); ok {
 		readerConfig.RebalanceTimeout = value
 	}
-	if value, ok := options.Context.Value(retentionTimeKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, retentionTimeKey{}); ok {
 		readerConfig.RetentionTime = value
 	}
-	if value, ok := options.Context.Value(startOffsetKey{}).(int64); ok {
+	if value, ok := broker.SubscribeFamilySetting[int64](options, startOffsetKey{}); ok {
 		readerConfig.StartOffset = value
 	}
-	if value, ok := b.options.Context.Value(maxAttemptsKey{}).(int); ok {
+	if value, ok := broker.FamilySetting[int](b.options, maxAttemptsKey{}); ok {
 		readerConfig.MaxAttempts = value
 	}
-	if value, ok := options.Context.Value(dialerConfigKey{}).(*kafkaGo.Dialer); ok {
+	if value, ok := broker.SubscribeFamilySetting[*kafkaGo.Dialer](options, dialerConfigKey{}); ok {
 		readerConfig.Dialer = value
 	}
-	if value, ok := options.Context.Value(dialerTimeoutKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, dialerTimeoutKey{}); ok {
 		// AR-30：克隆 Dialer 再改 Timeout——此前改写的是共享 Dialer 实例，
 		// 多个订阅各自设置互相覆盖。
 		if readerConfig.Dialer != nil {
@@ -679,16 +679,16 @@ func (b *kafkaBroker) Subscribe(
 		}
 	}
 
-	if value, ok := options.Context.Value(partitionKey{}).(int); ok {
+	if value, ok := broker.SubscribeFamilySetting[int](options, partitionKey{}); ok {
 		readerConfig.Partition = value
 	}
-	if value, ok := options.Context.Value(readBatchTimeoutKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, readBatchTimeoutKey{}); ok {
 		readerConfig.ReadBatchTimeout = value
 	}
-	if value, ok := options.Context.Value(readBackoffMin{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, readBackoffMin{}); ok {
 		readerConfig.ReadBackoffMin = value
 	}
-	if value, ok := options.Context.Value(readBackoffMax{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, readBackoffMax{}); ok {
 		readerConfig.ReadBackoffMax = value
 	}
 
@@ -714,10 +714,10 @@ func (b *kafkaBroker) Subscribe(
 
 	sub := newSubscriber(b, topic, options, readerConfig, handler, binder)
 
-	if value, ok := options.Context.Value(subscribeBatchSizeKey{}).(int); ok {
+	if value, ok := broker.SubscribeFamilySetting[int](options, subscribeBatchSizeKey{}); ok {
 		sub.batchSize = value
 	}
-	if value, ok := options.Context.Value(subscribeBatchIntervalKey{}).(time.Duration); ok {
+	if value, ok := broker.SubscribeFamilySetting[time.Duration](options, subscribeBatchIntervalKey{}); ok {
 		sub.batchInterval = value
 	}
 	// 批量订阅的两个参数必须成对声明（J5 显式声明不推断，不猜默认值）：

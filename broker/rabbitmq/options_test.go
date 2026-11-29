@@ -108,18 +108,16 @@ func TestInitQosConfirmAndCallbacks(t *testing.T) {
 	}
 }
 
-// ---- 构造期边界：nil ctx 经任一 WithXxx 后必须兜底为 Background ----
+// ---- 构造期边界：零值 Options（nil Family）经任一 WithXxx 后设置必须可读 ----
+// （2026-11 收口后配置走 Family：init 不再读 Context，nil-Family 兜底是 Family map
+// 懒创建的结构性保证，本测试钉住它与 nil-Context 旧世界等价的不变量。）
 
-func TestNilContextFallsBackThroughOption(t *testing.T) {
+func TestNilFamilyFallsBackThroughOption(t *testing.T) {
 	opts := broker.NewOptionsAndApply(
-		broker.WithOptionContext(nil),
-		WithExchangeName("x"), // OptionContextWithValue 内部对 nil Context 兜底
+		WithExchangeName("x"), // OptionFamilyValue 对 nil Family 兜底
 	)
-	if opts.Context == nil {
-		t.Fatal("WithXxx 应在 nil ctx 之后兜底 Background，避免 init 裸读 nil.Context")
-	}
-	if _, ok := opts.Context.Value(exchangeNameKey{}).(string); !ok {
-		t.Fatal("exchangeName 未落到兜底后的 context")
+	if name, ok := broker.FamilySetting[string](opts, exchangeNameKey{}); !ok || name != "x" {
+		t.Fatalf("exchangeName 未落到 Family：got %q, ok=%v", name, ok)
 	}
 }
 
