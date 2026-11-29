@@ -133,7 +133,21 @@ func (c *Config) WatchValue(ctx context.Context, key string) (<-chan []byte, err
 				return
 			case <-ticker.C:
 				secret, err := c.client.Logical().ReadWithContext(ctx, path)
-				if err != nil || secret == nil || secret.Data == nil {
+				if err != nil {
+					continue // 网络/服务错误：保留旧值等下轮
+				}
+				if secret == nil || secret.Data == nil {
+					// 路径不存在（404/空 secret）：与 etcd DELETE 同语义——推送
+					// nil 清层回退低优先级层，不静默保留最后一次值且无回执
+					// （删除语义对齐）。只推一次转换沿。
+					if lastValue != nil {
+						lastValue = nil
+						select {
+						case out <- nil:
+						case <-ctx.Done():
+							return
+						}
+					}
 					continue
 				}
 				val := extractValue(secret.Data, c.opts.dataKey)

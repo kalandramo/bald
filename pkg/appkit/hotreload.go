@@ -139,6 +139,39 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc logg
 	}
 }
 
+// dispatchFrameworkReload 是框架热更的唯一入口（接线审计 2026-11-29 F3）：
+// Run 的 beforeStart 完成前（闸门未开），watch 初始推送/早到变更折叠为待处理
+// 快照——既不与 syncBootstrap/计划编译并发改契约，也不在计划编译基线落定时
+// 插队触发半成品重建；开门后持锁执行，与启动补跑严格串行。
+// replay 由装配期注入（cfg/spec/cleanup 闭包在 bootstrap 作用域）。
+func (a *App) dispatchFrameworkReload(m map[string]any) {
+	a.hotReloadMu.Lock()
+	defer a.hotReloadMu.Unlock()
+	if !a.hotReloadOpen {
+		// 热更按全量快照重建，折叠为最新快照不丢终值（中间态覆盖无损）。
+		a.hotReloadPending = m
+		return
+	}
+	if a.hotReloadReplay != nil {
+		a.hotReloadReplay(m)
+	}
+}
+
+// openHotReloadGate 开热更闸门：契约装载/校验/计划编译在此定型。启动窗口内
+// 折叠的待处理快照在锁内补跑——补跑与后续推送触发的热更严格串行。
+// Run 在 beforeStart 全部完成后调用。
+func (a *App) openHotReloadGate(ctx context.Context) {
+	a.hotReloadMu.Lock()
+	a.hotReloadOpen = true
+	pending := a.hotReloadPending
+	a.hotReloadPending = nil
+	if pending != nil && a.hotReloadReplay != nil {
+		log.Info(ctx, "appkit: replaying config change captured during startup")
+		a.hotReloadReplay(pending)
+	}
+	a.hotReloadMu.Unlock()
+}
+
 // rebuildLogger 按契约 logger 段重建全局 Logger，并原子替换释放钩子。
 //
 // 换后端时旧 cleanup 被同步兑现（先切全局句柄、再冲刷旧后端）：带缓冲的

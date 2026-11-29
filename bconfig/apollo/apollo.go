@@ -48,6 +48,13 @@ func New(opts ...Option) (*Config, error) {
 	if o.namespace == "" {
 		return nil, errors.New("apollo: namespace is required")
 	}
+	if o.cluster == "" {
+		// WithCluster 文档承诺「默认 default」：agollo 的 StartWithConfig 路径
+		// 不归一化空 cluster（仅文件加载路径填 defaultCluster），空值拼出
+		// configs/{app}//{ns} → 404 → Load 返回空文档且 err==nil → 整层静默
+		// 为空。与 nacos 侧 public-namespace 同形危害（J7），在装配原点补默认。
+		o.cluster = "default"
+	}
 	o.applySyncWaitDefaults()
 
 	client, err := agollo.StartWithConfig(func() (*apolloconfig.AppConfig, error) {

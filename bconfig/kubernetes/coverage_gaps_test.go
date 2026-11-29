@@ -175,7 +175,9 @@ func TestLoad_DataSelection(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := string(data); got != "v1\nv2" && got != "v2\nv1" {
+		// 片段以 YAML 文档分隔符连接：下游 decodeDocument 多文档路径逐片段
+		// 解码后深合并（裸换行拼接会让 JSON 片段静默丢失）。
+		if got := string(data); got != "v1\n---\nv2" && got != "v2\n---\nv1" {
 			t.Errorf("merged = %q", got)
 		}
 	})
@@ -249,15 +251,26 @@ func TestWatchValue_FiltersAndDispatch(t *testing.T) {
 		t.Fatal("匹配事件未派发")
 	}
 
-	// Deleted 事件终止循环并关闭输出通道。
+	// Deleted 事件推送 nil 清层（etcd DELETE 同语义），watch 继续跟踪重建。
 	fw.Delete(cm)
 	select {
-	case _, ok := <-ch:
-		if ok {
-			t.Error("Deleted 后不应再有派发")
+	case data := <-ch:
+		if data != nil {
+			t.Errorf("Deleted 应派发 nil 清层信号，got %v", data)
 		}
 	case <-ctx.Done():
-		t.Fatal("Deleted 后输出通道未关闭")
+		t.Fatal("Deleted 后未派发 nil")
+	}
+
+	// 重建同名 ConfigMap：watch 仍活着，新值照常派发。
+	fw.Modify(testConfigMap("ns", "name", map[string]string{"key": "recreated"}))
+	select {
+	case data := <-ch:
+		if string(data) != "recreated" {
+			t.Errorf("重建后派发内容 = %q，期望 recreated", data)
+		}
+	case <-ctx.Done():
+		t.Fatal("重建后未派发新值")
 	}
 }
 

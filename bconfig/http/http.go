@@ -26,6 +26,11 @@ const DefaultPollInterval = 30 * time.Second
 // DefaultTimeout 自建 client 的默认请求超时。
 const DefaultTimeout = 10 * time.Second
 
+// errSourceDeleted 是 404 的哨兵错误：远端已删除。Watch 路径据此推送 nil
+// 清层回退低优先级层（与 etcd DELETE 推 nil 同语义，删除语义对齐）——旧实现
+// 404 按 err continue，静默保留最后一次值且无任何回执。
+var errSourceDeleted = errors.New("http: source deleted (404)")
+
 // Config 是 HTTP 配置源。
 //
 // 双模式构造：
@@ -161,6 +166,21 @@ func (c *Config) WatchValue(ctx context.Context, key string) (<-chan []byte, err
 			case <-ticker.C:
 				data, etag, err := c.fetchWithETag(ctx, url, lastETag)
 				if err != nil {
+					if errors.Is(err, errSourceDeleted) {
+						// 源已删除：推送 nil 清层回退低优先级层（etcd DELETE 同
+						// 语义）；只推一次转换沿，避免每个轮询周期重复空转。
+						// ETag 一并复位——重建后的同名资源带旧 If-None-Match 会
+						// 被 304 短路，错过新内容。
+						lastETag = ""
+						if lastBody != nil {
+							lastBody = nil
+							select {
+							case out <- nil:
+							case <-ctx.Done():
+								return
+							}
+						}
+					}
 					continue
 				}
 				if etag != "" {
@@ -204,6 +224,9 @@ func (c *Config) fetchWithETag(ctx context.Context, url, etag string) (data []by
 
 	if resp.StatusCode == http.StatusNotModified {
 		return nil, respETag, nil
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, "", errSourceDeleted
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, respETag, fmt.Errorf("http: %s: %s", redactURL(url), resp.Status)

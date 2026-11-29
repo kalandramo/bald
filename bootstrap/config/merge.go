@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -136,9 +137,15 @@ func envLayer(name string) map[string]any {
 
 // decodeDocument 把原始字节按格式解码为嵌套 map。
 // 仅支持 yaml/yml/json：proto-first 框架收敛配置格式（toml/hcl/ini 随 viper 退役）。
+//
+// YAML 多文档流（"---" 分隔，k8s merge-all 片段连接形态）按片段解码后深合并——
+// 单文档解码只取第一个文档，其余静默丢弃。
 func decodeDocument(data []byte, format string) (map[string]any, error) {
 	if len(data) == 0 {
 		return nil, nil
+	}
+	if isMultiDocument(data) {
+		return decodeMultiDocument(data, format)
 	}
 	var m map[string]any
 	var err error
@@ -154,6 +161,44 @@ func decodeDocument(data []byte, format string) (map[string]any, error) {
 		return nil, fmt.Errorf("config: decode %s document: %w", format, err)
 	}
 	return m, nil
+}
+
+// isMultiDocument 判断是否 YAML 多文档流："---" 只在行首出现时才是文档分隔符
+// （块标量内部的 "---" 带缩进，不会误判）。
+func isMultiDocument(data []byte) bool {
+	trimmed := bytes.TrimSpace(data)
+	if bytes.HasPrefix(trimmed, []byte("---\n")) || bytes.Equal(trimmed, []byte("---")) {
+		return true
+	}
+	return bytes.Contains(data, []byte("\n---\n"))
+}
+
+// decodeMultiDocument 逐片段解码（各片段走单文档路径，JSON 片段按 json 解、
+// 其余按 yaml）后深合并。
+func decodeMultiDocument(data []byte, format string) (map[string]any, error) {
+	merged := make(map[string]any)
+	for _, frag := range splitDocuments(data) {
+		if len(bytes.TrimSpace(frag)) == 0 {
+			continue
+		}
+		m, err := decodeDocument(frag, format)
+		if err != nil {
+			return nil, err
+		}
+		merged = deepMerge(merged, m)
+	}
+	return merged, nil
+}
+
+// splitDocuments 按 YAML 文档分隔符切分多文档流。
+func splitDocuments(data []byte) [][]byte {
+	var frags [][]byte
+	trimmed := bytes.TrimSpace(data)
+	if bytes.HasPrefix(trimmed, []byte("---\n")) {
+		trimmed = trimmed[len("---\n"):]
+	}
+	frags = bytes.Split(trimmed, []byte("\n---\n"))
+	return frags
 }
 
 // FormatOf 返回文件扩展名对应的配置格式名（yaml/yml/json）；无法识别时返回空串。

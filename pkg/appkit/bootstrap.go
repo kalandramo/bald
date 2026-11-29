@@ -210,9 +210,17 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 		}),
 		// 框架热更新与用户全量回调共用单一槽位（Decl.OnConfigChange 后写覆盖）：
 		// 显式合成，否则 kitOpts 重建时漏掉 spec.OnConfigChange，业务回调在
-		// Serve 路径上静默失效。
+		// Serve 路径上静默失效。框架回调走启动闸门（dispatchFrameworkReload）：
+		// Run 的 beforeStart 完成前，watch 初始推送/早到变更折叠为待处理快照
+		// （热更按全量快照重建，中间态覆盖无损），不与装配序列并发改契约；
+		// 开门后 Run 补跑最新快照。
 		OnConfigChange(composeOnConfigChange(
-			func(m map[string]any) { hotReload(a, cfg, spec, logSrc, &curCleanup, m) },
+			func(m map[string]any) {
+				// 经变量 a 转发（闭包捕获变量本身，回调时 a 已是装配产物）；
+				// 不能写成 a.dispatchFrameworkReload 方法值——本字面量在 a 赋值
+				// 前求值，方法值会把 nil 接收者焊死进 Decl。
+				a.dispatchFrameworkReload(m)
+			},
 			spec.OnConfigChange,
 		)),
 	}
@@ -281,6 +289,12 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 	kitOpts = append(kitOpts, appendBusinessTailOptions(spec)...)
 
 	a = NewApp(kitOpts...) // BeforeStart 闭包引用 a，执行时已赋值（Run 期才回调）
+	// 热更启动闸门的补跑闭包注入（接线审计 2026-11-29 F3）：cfg/spec/cleanup
+	// 是本作用域局部量，Run 无法自行构造；a 须已构造（dispatchFrameworkReload
+	// 经方法值引用它）。
+	a.hotReloadReplay = func(m map[string]any) {
+		hotReload(a, cfg, spec, logSrc, &curCleanup, m)
+	}
 	// kitOpts 不含业务能力声明（HTTP handler 只进 spec，见 WithHTTP 的消费面），
 	// 故 ApplyNode 域的路由挂载入口在此补上——与 provider 看同一份 spec。
 	a.httpHandler = spec.HTTPHandler

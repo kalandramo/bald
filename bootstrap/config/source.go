@@ -12,11 +12,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"time"
 
 	kratosconfig "github.com/go-kratos/kratos/v3/config"
+	"gopkg.in/yaml.v3"
+
+	"github.com/kalandramo/bald/log"
 )
 
 // RemoteSource 表示一个远程配置源。
@@ -113,19 +115,43 @@ func (a *kratosSourceAdapter) Read(ctx context.Context) ([]byte, string, error) 
 	if len(kvs) == 0 {
 		return nil, "", fmt.Errorf("config: kratos source returned no data")
 	}
-	format := kvs[0].Format
 	if len(kvs) == 1 {
-		return kvs[0].Value, format, nil
+		return kvs[0].Value, kvs[0].Format, nil
 	}
-	// 多 KV（如 file source 按目录返回多个文件）：合并为单一文档，避免静默丢配置。
-	var sb strings.Builder
-	for _, kv := range kvs {
-		sb.WriteString(fmt.Sprintf("# key=%s\n", kv.Key))
-		sb.Write(kv.Value)
-		sb.WriteString("\n")
-	}
-	return []byte(sb.String()), format, nil
+	return mergeKratosKvs(kvs)
 }
+
+// mergeKratosKvs 把 kratos 多 KV（如 file source 按目录返回多个文件）合成
+// 单一整文档：逐片段按各自格式解码 → 深合并 → 统一序列化为 yaml。
+//
+// 禁止字节级拼接（接线审计 2026-11-29 F4）：两个 JSON 对象拼接按 yaml 解析
+// 只留第一个（其余静默丢弃）；值内含 "---" 只留首段；顶层同名键直接解析
+// 报错而非合并。层 Reader 的契约是「该层的整份语义文档」，只有语义合并
+// 能满足；Read 与 Watch 必须共用本函数（同一不变量单一实现，J2）。
+func mergeKratosKvs(kvs []*kratosconfig.KeyValue) ([]byte, string, error) {
+	merged := make(map[string]any)
+	for _, kv := range kvs {
+		m, err := decodeDocument(kv.Value, kv.Format)
+		if err != nil {
+			return nil, "", fmt.Errorf("config: kratos source key %q: %w", kv.Key, err)
+		}
+		merged = deepMerge(merged, m)
+	}
+	if len(merged) == 0 {
+		return nil, "", fmt.Errorf("config: kratos source merged to empty document")
+	}
+	data, err := yaml.Marshal(merged)
+	if err != nil {
+		return nil, "", fmt.Errorf("config: kratos source encode merged document: %w", err)
+	}
+	return data, "yaml", nil
+}
+
+// watchFatalErrorThreshold 是 kratos watch 连续报错的放弃阈值：超过后关闭
+// 输出通道——Store 以「通道关闭」为源死亡信号做带退避的重建监听（含补偿
+// 全量拉取），热更不会静默停摆。持续 1s 重试且永不关通道的旧实现让重连
+// 路径无法感知死亡。
+const watchFatalErrorThreshold = 3
 
 func (a *kratosSourceAdapter) Watch(ctx context.Context, onChange func([]byte, string)) error {
 	w, err := a.src.Watch()
@@ -134,23 +160,52 @@ func (a *kratosSourceAdapter) Watch(ctx context.Context, onChange func([]byte, s
 	}
 	go func() {
 		defer func() { _ = w.Stop() }() // ctx 取消后退出循环即停止 watcher，避免独立 goroutine 泄漏
+		// kratos Watcher.Next 不接受 ctx：仅靠循环自身检查无法解除 Next 的
+		// 永久阻塞。consul 桥同款 stopper——ctx 取消即 Stop，Next 返回后
+		// 主循环经 ctx 检查退出。
+		go func() {
+			<-ctx.Done()
+			_ = w.Stop()
+		}()
+		consecutiveErrs := 0
 		for {
 			kvs, err := w.Next()
 			if err != nil {
-				if errors.Is(err, context.Canceled) {
+				if errors.Is(err, context.Canceled) || ctx.Err() != nil {
 					return
 				}
-				// 监听出错（如连接临时中断）：退避后继续，对齐 Kratos 主循环行为。
+				// 监听出错（如连接临时中断）：退避后继续，对齐 Kratos 主循环
+				// 行为；连续超过阈值则关通道交还 Store 重建（重连含补偿拉取）。
+				consecutiveErrs++
+				if consecutiveErrs >= watchFatalErrorThreshold {
+					log.Error(ctx, "config: kratos source watch failed repeatedly, giving up channel for store rebuild",
+						"errors", consecutiveErrs, "last_error", err.Error())
+					return
+				}
 				select {
 				case <-ctx.Done():
 					return
 				case <-time.After(time.Second):
-					continue
 				}
+				continue
 			}
-			for _, kv := range kvs {
-				onChange(kv.Value, kv.Format)
+			consecutiveErrs = 0
+			if len(kvs) == 0 {
+				continue
 			}
+			if len(kvs) == 1 {
+				onChange(kvs[0].Value, kvs[0].Format)
+				continue
+			}
+			// 多 KV 变更与 Read 同源合并（J2）：Watch 推送的必须是整文档——
+			// Store 把每次推送当该层新整文档替换层缓存，逐 KV 推送会让层缓存
+			// 只剩最后一个 KV 的内容，其余键从合并树消失。
+			data, format, merr := mergeKratosKvs(kvs)
+			if merr != nil {
+				log.Error(ctx, "config: kratos source merge watch batch failed", "error", merr.Error())
+				continue
+			}
+			onChange(data, format)
 		}
 	}()
 	return nil

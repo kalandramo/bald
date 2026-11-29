@@ -109,6 +109,16 @@ type App struct {
 	keyWatchers []keyWatcher
 	keyWatchMu  sync.Mutex
 
+	// 热更启动闸门（接线审计 2026-11-29 F3）：Run 的 beforeStart 全部完成前，
+	// watch 初始推送/早到变更折叠为待处理快照，不与 syncBootstrap/计划编译
+	// 并发改契约（hotReload 的 Reset+Merge 与装配期读竞争同一契约对象）；
+	// 开门后按最新快照补跑，启动窗口内的变更不丢终值。持锁串行所有热更。
+	// replay 由装配期注入（契约/spec/cleanup 闭包在 bootstrap 作用域）。
+	hotReloadMu      sync.Mutex
+	hotReloadOpen    bool
+	hotReloadPending map[string]any
+	hotReloadReplay  func(m map[string]any)
+
 	// R1-2 期望态协调器：配置声明期望态，框架 diff 实际态后收敛（见 reconcile.go）。
 	// 典型场景：审计后端热切换（见 doc.go「扩展机制的职责边界」与 Reconcile 注释）。
 	reconcilers []reconciler
@@ -680,6 +690,10 @@ func (a *App) Run(ctx context.Context) error {
 			return a.startupOutcome(callerCtx, err)
 		}
 	}
+
+	// 开热更闸门（接线审计 2026-11-29 F3）：契约装载/校验/计划编译在此定型，
+	// 启动窗口内折叠的待处理快照补跑后，热更与装配后语义对齐。
+	a.openHotReloadGate(ctx)
 
 	// C1：顺序启动进程内组件（注册序=依赖建立序；servers 之前——组件是
 	// 基础设施）。失败经 stopAll 逆序 Dispose 已启动组件。

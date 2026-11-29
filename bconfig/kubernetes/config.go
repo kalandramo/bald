@@ -86,12 +86,14 @@ func (k *kube) configMapData(cm v1.ConfigMap, dataKey string) ([]byte, error) {
 		return []byte(val), nil
 	}
 
-	// merge all data entries
+	// merge all data entries：用 YAML 文档分隔符连接各片段——下游
+	// decodeDocument 的多文档路径按片段解码后深合并。裸 "\n" 连接会静默丢
+	// 配置（两个 JSON 对象拼接只留第一个；接线审计 2026-11-29 F4）。
 	var parts []string
 	for _, v := range cm.Data {
 		parts = append(parts, v)
 	}
-	return []byte(strings.Join(parts, "\n")), nil
+	return []byte(strings.Join(parts, "\n---\n")), nil
 }
 
 // Load implements [baseConfig.Reader].
@@ -162,7 +164,15 @@ func (k *kube) WatchValue(ctx context.Context, key string) (<-chan []byte, error
 					continue
 				}
 				if ev.Type == watch.Deleted {
-					return
+					// 与 etcd DELETE 同语义：推送 nil 清层回退低优先级层，不静默
+					// 保留陈旧值；watch 继续跟踪（后续重建同名 CM 仍要消费）。
+					// 旧实现直接 return——watch 死、层缓存不清、OnChange 不发。
+					select {
+					case out <- nil:
+					case <-ctx.Done():
+						return
+					}
+					continue
 				}
 				data, err := k.configMapData(*cm, dataKey)
 				if err != nil {

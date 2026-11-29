@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/consul/api/watch"
 
 	"github.com/kalandramo/bald/bconfig"
+	"github.com/kalandramo/bald/log"
 )
 
 var (
@@ -133,7 +134,12 @@ func (c *Config) WatchValue(ctx context.Context, key string) (<-chan []byte, err
 
 	go func() {
 		defer close(out)
-		_ = wp.RunWithClientAndHclog(c.client, nil)
+		// plan 内部自重试使多数网络故障不可见；若 Run 带错返回，此处必须留
+		// 观测点——否则通道关闭后 Store 每 1s 静默重连，用户视角 watch
+		// 「假装活着」却查无凭据。
+		if err := wp.RunWithClientAndHclog(c.client, nil); err != nil && ctx.Err() == nil {
+			log.Error(ctx, "consul: watch plan exited with error", "path", path, "error", err.Error())
+		}
 	}()
 
 	go func() {

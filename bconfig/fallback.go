@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+
+	"github.com/kalandramo/bald/log"
 )
 
 // FallbackReader 按照优先级顺序尝试多个 [Reader] 配置源。
@@ -34,11 +36,15 @@ func NewFallbackReader(readers ...Reader) (*FallbackReader, error) {
 
 // Load 实现 [Reader] 接口。按优先级顺序依次尝试各个子配置源，返回第一个执行成功且返回非空数据的配置源的数据。
 // 如果所有配置源均失败或都返回 nil，则返回合并后的错误信息。
+//
+// 「非空」判据是 len(data) > 0 而非 data != nil：高优先级源可能对空内容返回
+// 非 nil 空切片（如 nacos 对空内容返回 []byte("")）——空字节按「有数据」放行
+// 会让回退链不回退，层静默为空。
 func (f *FallbackReader) Load(ctx context.Context, key string) ([]byte, error) {
 	var errs []error
 	for _, r := range f.readers {
 		data, err := r.Load(ctx, key)
-		if err == nil && data != nil {
+		if err == nil && len(data) > 0 {
 			return data, nil
 		}
 		if err != nil {
@@ -111,11 +117,16 @@ func (f *FallbackReader) WatchValue(ctx context.Context, key string) (<-chan []b
 				select {
 				case _, ok := <-ch:
 					if !ok {
+						// 单个子源 watch 永久死亡：其余子源仍活跃时 out 保持
+						// 打开——Store 的单源重连路径以「通道关闭」为信号，提前
+						// 关闭会让其余子源热更一并失效。补偿一次 Load 拉取当前
+						// 生效值并留观测点；完全重订阅归 provider 层职责。
+						f.compensateAfterSourceDeath(ctx, key, out)
 						return
 					}
 					// 重新读取，获取遵循优先级规则的生效配置值。
 					effective, err := f.Load(ctx, key)
-					if err != nil || effective == nil {
+					if err != nil || len(effective) == 0 {
 						continue
 					}
 					select {
@@ -136,6 +147,23 @@ func (f *FallbackReader) WatchValue(ctx context.Context, key string) (<-chan []b
 	}()
 
 	return out, nil
+}
+
+// compensateAfterSourceDeath 是子源 watch 死亡的兜底：做一次补偿 Load 并把
+// 当前生效值推给下游（否则该源的变更通道断了也无任何回执，热更局部静默
+// 停摆）。失败仅记录——完全重订阅（带退避重建子源监听）归 provider 层。
+func (f *FallbackReader) compensateAfterSourceDeath(ctx context.Context, key string, out chan<- []byte) {
+	effective, err := f.Load(ctx, key)
+	if err != nil || len(effective) == 0 {
+		log.Warn(ctx, "fallback: sub-source watch died, compensation load failed",
+			"key", key, "error", fmt.Sprint(err))
+		return
+	}
+	log.Warn(ctx, "fallback: sub-source watch died, compensated with current effective value", "key", key)
+	select {
+	case out <- effective:
+	case <-ctx.Done():
+	}
 }
 
 // 编译期接口断言。
