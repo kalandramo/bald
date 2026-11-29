@@ -73,6 +73,19 @@ func flattenFlags(fs *pflag.FlagSet) map[string]any {
 	m := map[string]any{}
 	fs.VisitAll(func(f *pflag.Flag) {
 		if f.Changed && f.Name != "config" {
+			// slice 型 flag（StringSliceVar/StringArrayVar）取 GetSlice()：
+			// String() 返回 "[a,b]" 字面量，落树后下游把字符串包成单元素
+			// 列表，repeated 字段得到 ["[a,b]"] 而非 ["a","b"]。
+			if sv, ok := f.Value.(pflag.SliceValue); ok {
+				if vals := sv.GetSlice(); vals != nil {
+					anyVals := make([]any, len(vals))
+					for i, v := range vals {
+						anyVals[i] = v
+					}
+					setPath(m, f.Name, anyVals)
+					return
+				}
+			}
 			setPath(m, f.Name, f.Value.String())
 		}
 	})

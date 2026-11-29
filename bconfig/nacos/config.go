@@ -40,6 +40,7 @@ func New(opts ...Option) (*Config, error) {
 	for _, opt := range opts {
 		opt(&o)
 	}
+	applyNacosDefaults(&o)
 	if len(o.serverAddrs) == 0 {
 		return nil, errors.New("nacos: server addrs is required")
 	}
@@ -58,10 +59,20 @@ func NewWithClient(c config_client.IConfigClient, opts ...Option) (*Config, erro
 	for _, opt := range opts {
 		opt(&o)
 	}
+	applyNacosDefaults(&o)
 	if o.dataID == "" {
 		return nil, errors.New("nacos: data id is required")
 	}
 	return &Config{opts: o, client: c}, nil
+}
+
+// applyNacosDefaults 落 WithGroup 文档承诺的默认值：SDK 对空 group 自填
+// DEFAULT_GROUP 行为无损，但本仓文档承诺的默认值此前是死常量（J8）——在
+// 装配原点补齐，注入模式与自建模式同口径。
+func applyNacosDefaults(o *options) {
+	if o.group == "" {
+		o.group = DefaultGroup
+	}
 }
 
 // PublicNamespace 是 nacos 默认命名空间的**显示名**（控制台与文档都这么写）。

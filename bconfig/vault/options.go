@@ -17,7 +17,8 @@ type options struct {
 	pollInterval time.Duration
 }
 
-// WithContext 注入基础 context（预留；nil 时用 context.Background）。
+// WithContext 注入基础 context：作为 Load/Watch 的生命周期上界（与方法 ctx
+// 取交集，任一取消即停）。nil 时 Watch 生命周期由方法 ctx 独自决定。
 func WithContext(ctx context.Context) Option {
 	return func(o *options) {
 		o.ctx = ctx

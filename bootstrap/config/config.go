@@ -27,6 +27,7 @@ import (
 	"github.com/kalandramo/bald/bconf"
 	"github.com/kalandramo/bald/bconfig"
 	"github.com/kalandramo/bald/bconfig/file"
+	"github.com/kalandramo/bald/log"
 	"github.com/spf13/pflag"
 	"google.golang.org/protobuf/proto"
 )
@@ -278,6 +279,11 @@ func Load(opts Options) (*Store, error) {
 
 // assembleLayer 初始装配一层：Load 整文档 → 按格式解码 → 层缓存。
 // 文档为空（源返回空字节）视为该层无配置（合法），返回空缓存。
+//
+// 远端层（带 watch 能力、参与热更新的动态源）空文档显式 Warn：路径/dataId
+// 指错环境同样产生空层，静默缺失与 nacos 侧已专门防护的 public-namespace
+// 危害同形（接线审计 2026-11-29 F15）——是否升级为 fail-fast 属产品裁决，
+// 先给观测点。
 func assembleLayer(ctx context.Context, l Layer) (*layerState, error) {
 	data, err := l.Reader.Load(ctx, "")
 	if err != nil {
@@ -296,6 +302,10 @@ func assembleLayer(ctx context.Context, l Layer) (*layerState, error) {
 	m, err := decodeDocument(data, format)
 	if err != nil {
 		return nil, fmt.Errorf("config: decode layer %q: %w", l.Name, err)
+	}
+	if len(m) == 0 && l.Watch {
+		log.Warn(ctx, "config: remote layer loaded empty document (path/dataId may point at the wrong environment)",
+			"layer", l.Name)
 	}
 	return &layerState{spec: l, m: m}, nil
 }

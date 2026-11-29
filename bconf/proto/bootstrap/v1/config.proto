@@ -13,7 +13,8 @@ message Config {
   message File {
     // 配置文件路径。
     string path = 1;
-    // 文件格式：json / yaml / toml。留空则按扩展名推断。
+    // 文件格式：json / yaml。留空则按扩展名推断（装载器仅实现
+    // yaml/yml/json，toml 未实现——契约不为未实现的东西承诺形状）。
     string format = 2;
     // 是否启用文件变更监听（基于 fsnotify）。
     bool watch = 3;

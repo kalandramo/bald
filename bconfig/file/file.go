@@ -106,6 +106,21 @@ func (s *source) Load(_ context.Context, key string) ([]byte, error) {
 func (s *source) WatchValue(ctx context.Context, key string) (<-chan []byte, error) {
 	path := s.resolveKey(key)
 
+	// WithContext 注入的基础 ctx 与方法 ctx 取交集（任一取消即停）：构造期
+	// 注入的装配 ctx 此前是死选项（存储后无消费者），接线后成为 watch 的
+	// 生命周期上界（与 Store 的 stop 关闭路径等价收敛）。
+	if base := s.options.ctx; base != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		go func() {
+			defer cancel()
+			select {
+			case <-base.Done():
+			case <-ctx.Done():
+			}
+		}()
+	}
+
 	if s.watcher == nil {
 		// Lazy-init a watcher if the source was created without watch enabled.
 		w, err := fsnotify.NewWatcher()

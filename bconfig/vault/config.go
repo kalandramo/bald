@@ -103,6 +103,21 @@ func (c *Config) Load(ctx context.Context, key string) ([]byte, error) {
 func (c *Config) WatchValue(ctx context.Context, key string) (<-chan []byte, error) {
 	path := c.resolveKey(key)
 
+	// WithContext 注入的基础 ctx 与方法 ctx 取交集（任一取消即停）：构造期
+	// 注入的 ctx 此前是死选项（存储后无消费者），接线后成为轮询的生命周期
+	// 上界。
+	if base := c.opts.ctx; base != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		go func() {
+			defer cancel()
+			select {
+			case <-base.Done():
+			case <-ctx.Done():
+			}
+		}()
+	}
+
 	out := make(chan []byte, 1)
 
 	go func() {

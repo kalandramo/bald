@@ -138,7 +138,8 @@ type Config_File struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 配置文件路径。
 	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
-	// 文件格式：json / yaml / toml。留空则按扩展名推断。
+	// 文件格式：json / yaml。留空则按扩展名推断（装载器仅实现
+	// yaml/yml/json，toml 未实现——契约不为未实现的东西承诺形状）。
 	Format string `protobuf:"bytes,2,opt,name=format,proto3" json:"format,omitempty"`
 	// 是否启用文件变更监听（基于 fsnotify）。
 	Watch         bool `protobuf:"varint,3,opt,name=watch,proto3" json:"watch,omitempty"`

@@ -44,6 +44,11 @@ func (k *kube) init() (err error) {
 			return err
 		}
 	} else {
+		if k.opts.Master != "" {
+			// 只配 master 不配 kube_config：InClusterConfig 不消费 master，
+			// 字段静默无效（J8 契约不超承诺）——fail-fast 点名矛盾声明。
+			return fmt.Errorf("kubernetes: master requires kube_config (in-cluster config ignores master)")
+		}
 		if c, err = rest.InClusterConfig(); err != nil {
 			return err
 		}
