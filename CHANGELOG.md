@@ -6,6 +6,32 @@
 
 ## 2026-11-29
 
+### bald v0.61.0
+
+- `8392b226` fix(config,docs): 接线审计裁决批——动态层空文档 fail-fast（F15 从严）
+- `19603477` docs(convention): 新增 wiring 蒸馏卡——接线贯通纪律（审计批7）
+- `b1ff66d6` fix(contrib,workflow,oss): 接线审计批6——外围组件 fail-closed 收口
+- `6fb5d5bc` fix(transport,registry,selector,metrics): 接线审计批5——传输面治理接线补齐
+- `27c6ceee` fix(config,bconf): 接线审计批4——配置通道低危接线收口
+- `f473e34b` fix(config,appkit): 接线审计批3——配置通道高危害面收敛
+- `fd464a53` fix(broker): 接线审计批2——rabbitmq 消费面生命周期贯通
+- `933cdccb` fix(broker/kafka): 接线审计批1——订阅选项写读面贯通
+- `fec70b58` docs(architecture): 修掉 #59 里三条歧义引用——回到基线零新增
+- `453e71a2` docs(devel,dev): 发版执行记账——代理索引窗口与发布取证
+- **新增导出声明**：oss/s3.ErrNilConfig, transport/client.CallTimeoutDialOptions, transport/client.DefaultCallTimeout, workflow/argo.ErrClosed
+
+### bconf v0.33.1
+
+- `27c6ceee` fix(config,bconf): 接线审计批4——配置通道低危接线收口
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.61.0` | `bconf` → `v0.33.1` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.60.0
 
 - `1a051a8d` docs(dev): 收尾定案轮账——发布计划按 API 差分定级
