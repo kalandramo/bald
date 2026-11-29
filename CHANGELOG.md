@@ -6,6 +6,26 @@
 
 ## 2026-11-29
 
+### bald v0.59.0
+
+- `8bdfcba8` feat(appkit): override 诊断标出声明序与配方出口
+- `4d083533` docs(guide): 服务面装饰配方成文——声明照旧 + custom 末者胜覆盖
+- `b79cb3c8` docs(dev): N-7 发布收口账——v0.58.0/cli v0.20.0 已发与发布物实证
+
+### cli v0.21.0
+
+- `4d083533` docs(guide): 服务面装饰配方成文——声明照旧 + custom 末者胜覆盖
+- `f497b62f` feat(release): 版本配套表改取 go.mod 内部 require 现值
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.59.0` | `bconf` → `v0.33.0` |
+| `cli` | `v0.21.0` | `bconf` → `v0.33.0`, `cobramcp` → `v0.5.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.58.0
 
 - `723e7afe` feat(example): 声明 sse/websocket 服务面并重派生生成树（N-7 P3）
