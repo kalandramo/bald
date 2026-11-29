@@ -9,7 +9,7 @@
   "doc_path": "tasks/dx-flatten-design.md",
   "rounds_max": 5,
   "rounds_done": 6,
-  "phase": "n7 全链收口（框架 v0.59.0/cli v0.21.0 + 消费者 admin 升版与 SSE 立场成文）",
+  "phase": "n7 收尾：无效代码 3 条真删 + 文档 89→70 篇（门禁全绿）",
   "arch_contract": {
     "path": ".arch.json",
     "origin": "generated",
@@ -251,8 +251,13 @@
       "ts": "2026-11-29",
       "phase": "n7-admin-consumer",
       "note": "消费者侧（bald-admin）收口。(1) 三件套升 root v0.59.0 / bconf v0.33.0 / cli v0.21.0（提交 aa331c1）：先前的代理 ls-remote 报错是瞬时负缓存，隔约一小时复探两代理都能解析，于是把上一轮挂着的 root 未升一并做掉。(2) override 诊断在真实消费者身上首次取证：appkit.Compile(Options()) 返回 3 条 warning，logger/audit 两条已是新格式（声明下标 #3→#17、#2→#12 + docs 锚点 see: 指南#31），opaque-budget 一条为既有。(3) N-7 的 admin 迁移结论=不迁：owned configs/bald-admin.yaml 只投影 app.name，SSE 段在 yaml.example 里整段注释（可选面）；声明进 AppSpec 会让每个部署常开 :8090/events，是行为变更不是重构；失败实验证墙（gen app --check 报 out-of-date: configs/bald-admin.yaml, appspec.manifest.json）。立场与「末者胜 ⇒ 手写装饰胜出、生成裸接线在 customOptions 之前、落选者不进计划」写进 internal/bootstrap/sse.go 头注（提交 3c314fb），并修该注释里失效的 app/sse.go 路径。(4) 门禁：build/vet 0、gen app clean 15、gen domain clean 71、convention findings 0（207 规则）、lint 0 issues、go test ./... 仅 4 个 TestFileREST_* 因本机无 MinIO 失败（dial :9000 refused，升版前同形状；docker 与 quay 均拉不到镜像）。(5) bald 侧另落一笔文档 6b8d7420：代理回传的 git ls-remote 错误里 /tmp/gopath 是服务端路径，别误判本机、别补打 tag、别加常驻 replace。"
+    },
+    {
+      "ts": "2026-11-29",
+      "phase": "n7-docs-code-cleanup",
+      "note": "收尾轮：无效代码 + 文档清理。(1) 代码侧做了一次全仓导出符号引用面扫描（4,654 个导出符号 × 聚合根/bconf/cli/cobramcp/_example + admin/demo/crud 三消费者 + 文档模板 proto 计数），生产代码零引用的只有 9 个，逐条核下来 3 条是真的：rabbitmq `DefaultRequeueOnError` 是假开关（同族三个变量都被实现读、只有它没人读，实现里写死 false）→ 接回变量（值不变，行为零变化）；nacos `DefaultDataID` 是退役残留（New/NewWithClient 现要求 dataID 必填）→ 删；appkit `DiagInfo`/`DiagError` 是空承诺（8 个诊断产出点全是 DiagWarn）→ 删并写明加级别的前提。其余 6 条是误报（SDK 接口实现、kafka 选项在 kafka.go:567/632/635/641 有消费、sse ErrUnauthorized 是 AuthorizeFunc 契约值、PriorityWorkflow 属阶梯）。另删 _example/bald/_scratch（下划线目录不进 Go 工具链、全仓零引用）。结论：库面本身很干净，J1（零调用不是删除依据）挡住了按调用数删 API 的做法。(2) 包级 README 说谎修复：encoding/README 宣称 12 种格式并给出已删除的 9 个子包路径与用法整节（实测只剩 json/proto/yaml），且「每种格式独立 module」在扁平化后不成立 → 重写 165→94 行；sse/asynq 的 MsgPack 宣称、oss/s3 与已删 oss/minio 的对比表同删；示例还犯了本包自己禁的 init() 自注册与 MustRegister 变参误用。(3) 文档收敛 89 篇/23,242 行 → 70 篇/18,413 行：删 6 篇已闭环架构过程稿（1,636 行）+ 11 篇使用手册（3,287 行）+ 2 个 en-US 空占位，保留 current-architecture/risk-review/flows/图源+render+tools/developer-experience-review(DX 未勾销)/architecture-review-20261128(N-1…N-7 现记录)。每篇被删文档的结论都有落点：AR-1/9/25→risk-review §58，方案 S→《Bald 中间件设计》§传输统一的取舍，Cobra MCP 四形态速查→其设计文档，onexai 存档→gap-review 文首档案说明。guide 只留 6 篇（配置系统保留是因为 bootstrap/config 未知键报错里的 see: 锚点指向它）。(4) 模块口径纠谎：12 篇文档仍写「独立 module」，正文修 框架契约总览(17 处，AGENTS 指定必读) 其余加口径注记。(5) 引用面同步 38 条断链 + prd 卡 sources 改指 gap-review + 3 处 Go 注释改指落点。门禁全绿：docscheck/archgate ok，check_cites 338 checked/292 problems（与收敛前同集合，新增 0），task convention findings 0，lint 0，race 0，example-bald-vet 0，acceptance 33 腿/232 判据全过、example 24 files in sync。未做（留给下一轮）：devel 42 篇/10,988 行的合并（校验设计/上下文契约设计/测试工具设计/示例前后端契约同步设计 4 篇小文档可并入母题，但它们都是卡的 sources，需逐篇挪 sources 与正文）；本轮改动含 2 处导出符号删除，需发版才对消费者可见（root v0.60.0；cli 仅卡文本变更同批可发 v0.22.0）。"
     }
   ],
-  "updated_at": "2026-11-29T15:00:00+08:00",
+  "updated_at": "2026-11-29T15:55:00+08:00",
   "note": ""
 }
