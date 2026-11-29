@@ -9,7 +9,7 @@
   "doc_path": "tasks/dx-flatten-design.md",
   "rounds_max": 5,
   "rounds_done": 5,
-  "phase": "n7-serverfaces(P1–P3 全落,R2 发布批待跑)",
+  "phase": "n7-serverfaces 完成(P1–P3 + R1/R2 两批发版;遗留见末条 note)",
   "arch_contract": {
     "path": ".arch.json",
     "origin": "generated",
@@ -240,7 +240,7 @@
     {
       "ts": "2026-11-29",
       "phase": "n7-serverfaces",
-      "note": "N-7 三件套全落(评审册 P1–P3 已执行,销账见 architecture-review-20261128.md 执行记录)。P1 bconf/proto/bald/appspec/v1/appspec.proto:248 起 ServerSpec 增 sse=9/websocket=10/kafka=11/rabbitmq=12,三把 pin 现编重出产物字节零差异 → 已发 bconf/v0.33.0(95755a40,R1)。R1 顺带暴露并修复 #57 第二形态:宿主模块不进批次时 sync 仍写出悬空 require → cli/internal/release/plan.go 增 Plan.HostDeferred(PlanVersion 4)+PrintPlan 处置指引,判据 TestBuildPlan_DefersToolHostConsumerRequires;两种形态实战各验一次(fbdcfc0b)。P2(eacc9d22):appspec_tmpl_app.go 四面 import 守卫+主/角色双路径 AppProvider 接线;appspec_gen.go 四 Has* flag + 角色投影 + 全局面并集;appspec_validate.go projectServer 四面分支(逐字 cron 型)+builderConsumed 登记;新增两条同源不变量判据(描述符判白名单⊆ServerSpec 字段;plain+gateway 双渲染实测白名单⊆接线面)。P3:_example appspec bootstrap.server 增 sse(127.0.0.1:0,/events)+websocket(/ws) 段与 api 角色两开关,gen app/domain --adopt 后 gen verify clean(app 24/domain 5)、--check 零漂移,go mod tidy 归位 gorilla/websocket;运行时实证走真实 appkit.Serve:appkit started servers=5 + [sse]/[websocket] listening。kafka/rabbitmq 有意不进实树(需真 broker,启动腿会红),由 fixture 覆盖;admin 未声明新面零改动。门禁:lint/race/vuln/docscheck/convention/example-bald-vet/archgate 全 0,acceptance scope=all 33 腿 232 判据全过。遗留:R2 发布批(cli v0.20.0 + root 按 plan 现值)、admin sse.go 迁生成接线可选(须先删手写 Provider)、ADR-6 五面残留下线留大版本。"
+      "note": "N-7 三件套全落(评审册 P1–P3 已执行,销账见 architecture-review-20261128.md 执行记录)。P1 bconf/proto/bald/appspec/v1/appspec.proto:248 起 ServerSpec 增 sse=9/websocket=10/kafka=11/rabbitmq=12,三把 pin 现编重出产物字节零差异 → 已发 bconf/v0.33.0(95755a40,R1)。R1 顺带暴露并修复 #57 第二形态:宿主模块不进批次时 sync 仍写出悬空 require → cli/internal/release/plan.go 增 Plan.HostDeferred(PlanVersion 4)+PrintPlan 处置指引,判据 TestBuildPlan_DefersToolHostConsumerRequires;两种形态实战各验一次(fbdcfc0b)。P2(eacc9d22):appspec_tmpl_app.go 四面 import 守卫+主/角色双路径 AppProvider 接线;appspec_gen.go 四 Has* flag + 角色投影 + 全局面并集;appspec_validate.go projectServer 四面分支(逐字 cron 型)+builderConsumed 登记;新增两条同源不变量判据(描述符判白名单⊆ServerSpec 字段;plain+gateway 双渲染实测白名单⊆接线面)。P3:_example appspec bootstrap.server 增 sse(127.0.0.1:0,/events)+websocket(/ws) 段与 api 角色两开关,gen app/domain --adopt 后 gen verify clean(app 24/domain 5)、--check 零漂移,go mod tidy 归位 gorilla/websocket;运行时实证走真实 appkit.Serve:appkit started servers=5 + [sse]/[websocket] listening。kafka/rabbitmq 有意不进实树(需真 broker,启动腿会红),由 fixture 覆盖;admin 未声明新面零改动。门禁:lint/race/vuln/docscheck/convention/example-bald-vet/archgate 全 0,acceptance scope=all 33 腿 232 判据全过。遗留:R2 发布批(cli v0.20.0 + root 按 plan 现值)、admin sse.go 迁生成接线可选(须先删手写 Provider)、ADR-6 五面残留下线留大版本。R2 已发:bald v0.58.0 + cli v0.20.0(b711914f),CI 全绿,tag 已推送;发布物端到端实证——从 goproxy.io 装 cli@v0.20.0 后对 _example 声明重跑 gen app,产物出 ssecontract/wscontract 接线与两段契约。代理观察:cli/v0.20.0 在 cn 与 io 均 200,root v0.58.0 仍 404(索引滞后,预期 ~20 分钟)。"
     }
   ],
   "updated_at": "2026-11-29",

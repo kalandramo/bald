@@ -88,7 +88,7 @@
 - **kafka/rabbitmq 有意不进实树**：两面是 broker 型消费面，`Start` 要连真 broker，而 `_example` 的启动腿在无 docker 环境跑——契约缺口的判据层次不能靠降级换绿，故由 ②③④ 的 fixture 覆盖接线与投影，与既有「`transport/{kafka,rabbitmq}` 无业务进程消费者」同口径。
 - **顺带修复 #57 的第二形态**【落地】：本批次 R1 暴露 `bald release` 的消费者形态自锁——宿主模块（cli）不进批次时 sync 仍会写出它指向批内未发版本的 require 行（悬空引用）。`cli/internal/release/plan.go` 增 `Plan.HostDeferred`（PlanVersion 4），`consumerUpdates` 返回 (consumers, hostDeferred)，该行移出 Consumers 并由 `PrintPlan` 打处置指引（tag 后单独 `go get` + tidy 归位）；判据 `TestBuildPlan_DefersToolHostConsumerRequires` 覆盖延期态与 replace 窗口放行态。R1 实战两种形态各验一次：cli 以入批延期出批、admin 侧以消费归位单独 chore 提交。
 - **参照系 `../bald-admin`**：未声明新面，零改动。后续若把手写 `internal/bootstrap/sse.go` 迁到生成接线，须**先删**手写的 `ssecontract` Provider 声明——同面双注册只触发 L3 段归属告警（末者胜）不硬失败，静默双份正是它该避免的形状。
-- **闸门与发版**：cli `go test -count=1 ./internal/{codegen,release}/` 全绿、`_example/bald` 全量 `go test ./...`（含 `-tags grpcgw` 计划腿）全绿、bconf 全量测试与产物字节判据绿、`gen verify` clean；发布两批——`bconf/v0.33.0`（P1，已发）与 cli v0.20.0 + root（P2/P3 随本记录走 `bald release`）。ADR-6 的 http3/graphql/tcp/redis_server/webrtc 五面残留下线仍留大版本窗口，不随本条重开。
+- **闸门与发版**：cli `go test -count=1 ./internal/{codegen,release}/` 全绿、`_example/bald` 全量 `go test ./...`（含 `-tags grpcgw` 计划腿）全绿、bconf 全量测试与产物字节判据绿、`gen verify` clean；发布两批——`bconf/v0.33.0`（P1，tag 95755a40）与 `bald/v0.58.0` + `cli/v0.20.0`（P2/P3，tag b711914f，CI 全绿）。发布物端到端实证：从公共代理 `go install github.com/kalandramo/bald/cli/cmd/bald@v0.20.0` 装出的二进制对本示例声明重跑 `gen app`，产物出 `ssecontract`/`wscontract` 接线与两段契约——零 replace 独立 module 的承诺兑现。ADR-6 的 http3/graphql/tcp/redis_server/webrtc 五面残留下线仍留大版本窗口，不随本条重开。
 
 ## 登记核销与状态回填
 
