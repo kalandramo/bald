@@ -2053,3 +2053,29 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
       `bald v0.59.0 → v0.60.0 minor`，并逐条列出那三个名字（判据可复现，无需清工作树）。
     - **残余**：差分只覆盖 Go 侧导出面。proto 契约字段的手动删除仍靠 `!`/`BREAKING CHANGE:`
       标注——`bconf` 的 proto 与生成码同批改动，J8 口径下 reserved 才是正路，暂不加第二套判据。
+
+60. **log/aliyun 上游 SDK 数据竞争（存量，登记待升级）** 🟡 已登记（2026-11-29 裁决）：
+    - **现象**【race 基线复现】：`go test -race ./log/aliyun/` 报 `Producer.Close`
+      （aliyun-log-go-sdk v0.1.131 producer.go:314 写）与 `Producer.Start` 内部
+      goroutine（producer.go:308 读）竞争——竞争在 SDK 内部，本仓 `aliyunLog.Close`
+      （aliyun.go:36）只是正常调用。用临时 worktree 在接线审计修复批之前的基线
+      `fec70b58` 复现同样的红，非本批引入。
+    - **影响**：`task race` 在该包常红，掩盖未来真回归的信号；生产影响有限
+      （竞争窗口在 Close 与后台 goroutine 之间，只在停机路径触发）。
+    - **裁决**（2026-11-29）：登记存量、择机升级——模块代理不可达无法核实上游
+      是否已有修复版本；升级 SDK 面 = producer 全链路回归，单独开段验证后再动。
+    - **验活**：升级后 `go test -race ./log/aliyun/ -count=1` 转绿即闭环；
+      `task race` 全绿是该条的唯一关闭判据。
+
+61. **gateway 承载面无 WriteTimeout / kafka 分区直连不可达（裁决维持现状）** ✅ 已裁决（2026-11-29）：
+    - **gateway WriteTimeout**：transport/http 主线本身只设 ReadHeaderTimeout/
+      IdleTimeout，不设 WriteTimeout——补了反而造成口径漂移；gateway 后端调用
+      已挂 30s 默认超时（接线审计批5，CallTimeoutDialOptions），最坏挂起时间
+      已从无限收敛到 30s+；且 WriteTimeout 会掐 grpc-gateway 流式转发的长响应。
+      裁决：维持现状，后端超时即兜底。
+    - **kafka WithPartition 与组消费互斥**：kafka-go 上游约束（Partition 与
+      GroupID 互斥），Subscribe 恒生成 uuid Queue，分区直连在本 API 不可达。
+      选项已补文档、撞上响亮 panic 非静默。分区直连与组消费语义差异大（无
+      rebalance/位移协调），硬塞进 Subscribe 会造出半支持语义（J8）。裁决：
+      维持现状，真实需求出现再开独立入口（SubscribePartition 之类）。
+    - **验活**：无（显式接受的现状，登记为设计边界而非缺陷）。
