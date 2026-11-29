@@ -448,6 +448,100 @@ func jobFacesFixtureOn(t *testing.T, global *bootstrapv1.Server) *appspecv1.AppS
 	return as
 }
 
+// ---------------------------------------------------------------------------
+// N-7 四面（sse / websocket / kafka / rabbitmq）：投影语义与角色接线
+// ---------------------------------------------------------------------------
+
+// n7Global 是四面都有内容的契约 server 段（投影继承的证据源）。
+func n7Global() *bootstrapv1.Server {
+	return &bootstrapv1.Server{
+		Sse:       &bootstrapv1.Server_Sse{Addr: ":18091", Path: "/events"},
+		Websocket: &bootstrapv1.Server_Websocket{Addr: ":18092", Path: "/ws"},
+		Kafka:     &bootstrapv1.Server_Kafka{Addrs: []string{"127.0.0.1:9092"}, Codec: "json"},
+		Rabbitmq:  &bootstrapv1.Server_Rabbitmq{Addrs: []string{"amqp://127.0.0.1:5672"}},
+	}
+}
+
+// TestProjectServer_FourFacesCronPattern 钉 A3：四面投影与 cron 先例逐字同型
+// ——开关开+全局有段 ⇒ 整段继承；开关开+全局无段 ⇒ 非空空段（实现默认起面）；
+// 开关关 ⇒ 整段缺席（裁段语义不变）。
+func TestProjectServer_FourFacesCronPattern(t *testing.T) {
+	global := n7Global()
+	out := projectServer(&appspecv1.ServerSpec{Sse: true, Websocket: true, Kafka: true, Rabbitmq: true}, global)
+	if out.GetSse().GetAddr() != ":18091" || out.GetSse().GetPath() != "/events" {
+		t.Errorf("sse 段必须整段继承全局，got %+v", out.GetSse())
+	}
+	if out.GetWebsocket().GetPath() != "/ws" {
+		t.Errorf("websocket 段必须整段继承全局，got %+v", out.GetWebsocket())
+	}
+	if len(out.GetKafka().GetAddrs()) != 1 || out.GetKafka().GetCodec() != "json" {
+		t.Errorf("kafka 段必须整段继承全局，got %+v", out.GetKafka())
+	}
+	if len(out.GetRabbitmq().GetAddrs()) != 1 {
+		t.Errorf("rabbitmq 段必须整段继承全局，got %+v", out.GetRabbitmq())
+	}
+	// 开关开、全局无段：非空空段。
+	out2 := projectServer(&appspecv1.ServerSpec{Sse: true}, nil)
+	if out2.GetSse() == nil {
+		t.Fatal("开关开+全局无段必须投影非空空段")
+	}
+	if out2.GetWebsocket() != nil || out2.GetKafka() != nil || out2.GetRabbitmq() != nil {
+		t.Errorf("未开开关不得出段，got %+v", out2)
+	}
+	// 开关关：即使全局有段也整段裁掉。
+	out3 := projectServer(&appspecv1.ServerSpec{Http: true, HttpAddr: ":1"}, global)
+	if out3.GetSse() != nil || out3.GetWebsocket() != nil || out3.GetKafka() != nil || out3.GetRabbitmq() != nil {
+		t.Errorf("开关关必须裁段，got %+v", out3)
+	}
+}
+
+// TestTree_FourFacesProjectedAndWiredByRole 钉 A2+A5 的角色腿：worker 声明四面后
+// 其契约 YAML 出四段、api 一段都不出；生成装配的四面 Provider 与 import 到位。
+func TestTree_FourFacesProjectedAndWiredByRole(t *testing.T) {
+	global := n7Global()
+	global.Http = &bootstrapv1.Server_Http{Addr: ":18080"}
+	global.Grpc = &bootstrapv1.Server_Grpc{Addr: ":19091"}
+	as := rolesOn(
+		&appspecv1.RoleSpec{Name: "api", Domains: []string{"greet"},
+			Server: &appspecv1.ServerSpec{Http: true}},
+		&appspecv1.RoleSpec{Name: "worker",
+			Server: &appspecv1.ServerSpec{Grpc: true, Sse: true, Websocket: true, Kafka: true, Rabbitmq: true}},
+	)
+	as.Bootstrap = contractBootstrap(as)
+	as.Bootstrap.Server = global
+	if errs := validateAppSpec(as); len(errs) != 0 {
+		t.Fatalf("四面夹具必须通过 Gate1/Gate2:\n%s", joinErrs(errs))
+	}
+	files, rendered := renderAppTree(t, as)
+	for _, want := range []string{
+		"ssecontract.AppProvider()",
+		"wscontract.AppProvider()",
+		"kafkacontract.AppProvider()",
+		"rabbitmqcontract.AppProvider()",
+		`"github.com/kalandramo/bald/transport/sse/contract"`,
+		`"github.com/kalandramo/bald/transport/websocket/contract"`,
+		`"github.com/kalandramo/bald/transport/kafka/contract"`,
+		`"github.com/kalandramo/bald/transport/rabbitmq/contract"`,
+	} {
+		if !strings.Contains(rendered, want) {
+			t.Errorf("生成装配缺 %q", want)
+		}
+	}
+	workerCfg := fileAt(t, files, "configs", "demoapp-worker.yaml")
+	apiCfg := fileAt(t, files, "configs", "demoapp-api.yaml")
+	for _, key := range []string{"sse:", "websocket:", "kafka:", "rabbitmq:"} {
+		if !strings.Contains(workerCfg, key) {
+			t.Errorf("worker 契约必须投影 %s 段，got:\n%s", key, workerCfg)
+		}
+		if strings.Contains(apiCfg, key) {
+			t.Errorf("api 未声明 %s，契约不得出该段，got:\n%s", key, apiCfg)
+		}
+	}
+	if !strings.Contains(workerCfg, "/events") || !strings.Contains(workerCfg, "json") {
+		t.Errorf("worker 契约必须带全局段内容（继承证据），got:\n%s", workerCfg)
+	}
+}
+
 // TestTree_JobFacesProjectedByRole 钉住「开关进该角色、不进别的角色」：
 // worker 声明 cron+asynq 后其契约必须出这两段，api 未声明则整段缺席——
 // 扇出不是空转，开关是逐角色的。装配侧同时必须按角色 case 出两个 AppProvider。

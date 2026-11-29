@@ -453,6 +453,32 @@ func projectServer(sv *appspecv1.ServerSpec, global *bootstrapv1.Server) *bootst
 			ensure().Mcp = proto.Clone(gm).(*bootstrapv1.Server_Mcp)
 		}
 	}
+	// N-7 四面：开关语义与 cron/asynq/mcp 逐字一致——空段=用实现默认起
+	// 该面，全局有段则整段继承（AppSpec 不复述 bconf 字段）。
+	if sv.GetSse() {
+		ensure().Sse = &bootstrapv1.Server_Sse{}
+		if gs := global.GetSse(); gs != nil {
+			ensure().Sse = proto.Clone(gs).(*bootstrapv1.Server_Sse)
+		}
+	}
+	if sv.GetWebsocket() {
+		ensure().Websocket = &bootstrapv1.Server_Websocket{}
+		if gw := global.GetWebsocket(); gw != nil {
+			ensure().Websocket = proto.Clone(gw).(*bootstrapv1.Server_Websocket)
+		}
+	}
+	if sv.GetKafka() {
+		ensure().Kafka = &bootstrapv1.Server_Kafka{}
+		if gk := global.GetKafka(); gk != nil {
+			ensure().Kafka = proto.Clone(gk).(*bootstrapv1.Server_Kafka)
+		}
+	}
+	if sv.GetRabbitmq() {
+		ensure().Rabbitmq = &bootstrapv1.Server_Rabbitmq{}
+		if gr := global.GetRabbitmq(); gr != nil {
+			ensure().Rabbitmq = proto.Clone(gr).(*bootstrapv1.Server_Rabbitmq)
+		}
+	}
 	return out
 }
 
@@ -539,6 +565,12 @@ var builderConsumed = map[string]bool{
 	"bald.appspec.v1.AppSpec.meta.roles.server.asynq": true,
 	// mcp 面：消费同 cron/asynq（projectServer 投影 + HasMcp 驱动接线）。
 	"bald.appspec.v1.AppSpec.meta.roles.server.mcp": true,
+	// N-7 四面：消费同 cron/asynq/mcp（projectServer 投影 server.sse/
+	// websocket/kafka/rabbitmq 段 + 对应 Has* flag 驱动 assemble 接线）。
+	"bald.appspec.v1.AppSpec.meta.roles.server.sse":       true,
+	"bald.appspec.v1.AppSpec.meta.roles.server.websocket": true,
+	"bald.appspec.v1.AppSpec.meta.roles.server.kafka":     true,
+	"bald.appspec.v1.AppSpec.meta.roles.server.rabbitmq":  true,
 	// variants.build_tags：消费 = buildVariants 归一为 when（&& 连接），不落
 	// 独立文本标记——与 when 共用同一生成形态。
 	"bald.appspec.v1.AppSpec.variants.build_tags": true,

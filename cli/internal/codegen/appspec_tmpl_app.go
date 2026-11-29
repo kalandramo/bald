@@ -117,6 +117,18 @@ import (
 {{- if .HasMcp}}
 	mcpcontract "github.com/kalandramo/bald/transport/mcp/contract"
 {{- end}}
+{{- if .HasSSE}}
+	ssecontract "github.com/kalandramo/bald/transport/sse/contract"
+{{- end}}
+{{- if .HasWebsocket}}
+	wscontract "github.com/kalandramo/bald/transport/websocket/contract"
+{{- end}}
+{{- if .HasKafka}}
+	kafkacontract "github.com/kalandramo/bald/transport/kafka/contract"
+{{- end}}
+{{- if .HasRabbitmq}}
+	rabbitmqcontract "github.com/kalandramo/bald/transport/rabbitmq/contract"
+{{- end}}
 {{- if .HasBrokerKafka}}
 	brokerkafkacontract "github.com/kalandramo/bald/broker/kafka/contract"
 {{- end}}
@@ -194,6 +206,24 @@ func Options() []appkit.Option {
 	// （业务按需改写本填充点）；服务器形态按契约段驱动。
 	opts = append(opts, mcpcontract.AppProvider())
 {{- end}}
+{{- if .HasSSE}}
+	// SSE 服务面（契约 server.sse 段）：段声明即装配；授权钩子等业务装饰
+	// 在业务自持文件里追加 ssecontract.WithServerOptions/WithAfterBuild。
+	opts = append(opts, ssecontract.AppProvider())
+{{- end}}
+{{- if .HasWebsocket}}
+	// WebSocket 服务面（契约 server.websocket 段）：段声明即装配，装饰同 SSE。
+	opts = append(opts, wscontract.AppProvider())
+{{- end}}
+{{- if .HasKafka}}
+	// Kafka 消费面（契约 server.kafka 段，区别于 broker.kafka 客户端段）：
+	// 订阅注册按实现口径经 kafkacontract.WithAfterBuild 由业务侧完成。
+	opts = append(opts, kafkacontract.AppProvider())
+{{- end}}
+{{- if .HasRabbitmq}}
+	// RabbitMQ 消费面（契约 server.rabbitmq 段）：订阅注册口径同 Kafka。
+	opts = append(opts, rabbitmqcontract.AppProvider())
+{{- end}}
 {{- if .AnyFace}}
 	// 健康检查默认装配：HTTP 双探针 + gRPC health 状态对称联动。
 	opts = append(opts, appkit.WithHealth(healthChecker))
@@ -258,6 +288,22 @@ func Options() []appkit.Option {
 {{- if .HasMcp}}
 		// 该角色的 MCP 服务面（契约 server.mcp 段随角色投影进其 YAML）。
 		opts = append(opts, mcpcontract.AppProvider())
+{{- end}}
+{{- if .HasSSE}}
+		// 该角色的 SSE 服务面（契约 server.sse 段随角色投影进其 YAML）。
+		opts = append(opts, ssecontract.AppProvider())
+{{- end}}
+{{- if .HasWebsocket}}
+		// 该角色的 WebSocket 服务面（契约 server.websocket 段随角色投影）。
+		opts = append(opts, wscontract.AppProvider())
+{{- end}}
+{{- if .HasKafka}}
+		// 该角色的 Kafka 消费面（契约 server.kafka 段随角色投影进其 YAML）。
+		opts = append(opts, kafkacontract.AppProvider())
+{{- end}}
+{{- if .HasRabbitmq}}
+		// 该角色的 RabbitMQ 消费面（契约 server.rabbitmq 段随角色投影）。
+		opts = append(opts, rabbitmqcontract.AppProvider())
 {{- end}}
 {{- if .AnyFace}}
 		opts = append(opts, appkit.WithHealth(healthChecker))

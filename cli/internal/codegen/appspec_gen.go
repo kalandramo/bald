@@ -55,6 +55,10 @@ type treeView struct {
 	HasCron        bool                         // 契约 server.cron 段存在（定时任务面）
 	HasAsynq       bool                         // 契约 server.asynq 段存在（异步任务面）
 	HasMcp         bool                         // 契约 server.mcp 段存在（MCP 服务面）
+	HasSSE         bool                         // 契约 server.sse 段存在（SSE 服务面，N-7）
+	HasWebsocket   bool                         // 契约 server.websocket 段存在（WebSocket 服务面，N-7）
+	HasKafka       bool                         // 契约 server.kafka 段存在（Kafka 消费面，非 broker.kafka）
+	HasRabbitmq    bool                         // 契约 server.rabbitmq 段存在（RabbitMQ 消费面，N-7）
 	HasBrokerKafka bool                         // 契约 broker.kafka 段存在（消息代理资源，全局段不按角色分支）
 	AnyFace        bool                         // 任一传输面存在
 	Strict         bool                         // layout.strict_contract（默认 true）
@@ -142,18 +146,22 @@ type variantSlot struct {
 // roleSlot 是一个角色在生成期的派生视图：命名由角色名派生，传输面以
 // RoleSpec.server 为准（未声明则继承 AppSpec 投影），域清单按声明序过滤。
 type roleSlot struct {
-	Name       string                  // meta.roles.name
-	GoName     string                  // 角色名转 Go 标识（api → Api；domainOptions<GoName>）
-	CmdName    string                  // <app>-<role>；单角色 == AppName
-	ConfigFile string                  // configs/<app>.yaml 或 configs/<app>-<role>.yaml
-	Domains    []*appspecv1.DomainSpec // 该角色承载的域（AppSpec.domains 声明序）
-	HasHTTP    bool
-	HasGRPC    bool
-	HasGateway bool
-	HasCron    bool
-	HasAsynq   bool
-	HasMcp     bool
-	AnyFace    bool
+	Name         string                  // meta.roles.name
+	GoName       string                  // 角色名转 Go 标识（api → Api；domainOptions<GoName>）
+	CmdName      string                  // <app>-<role>；单角色 == AppName
+	ConfigFile   string                  // configs/<app>.yaml 或 configs/<app>-<role>.yaml
+	Domains      []*appspecv1.DomainSpec // 该角色承载的域（AppSpec.domains 声明序）
+	HasHTTP      bool
+	HasGRPC      bool
+	HasGateway   bool
+	HasCron      bool
+	HasAsynq     bool
+	HasMcp       bool
+	HasSSE       bool
+	HasWebsocket bool
+	HasKafka     bool
+	HasRabbitmq  bool
+	AnyFace      bool
 }
 
 // buildTreeView 由 AppSpec + 归一化契约段派生模板视图。
@@ -180,8 +188,13 @@ func buildTreeView(as *appspecv1.AppSpec, bs *bootstrapv1.BootstrapConfig) *tree
 	v.HasCron = bs.GetServer().GetCron() != nil
 	v.HasAsynq = bs.GetServer().GetAsynq() != nil
 	v.HasMcp = bs.GetServer().GetMcp() != nil
+	v.HasSSE = bs.GetServer().GetSse() != nil
+	v.HasWebsocket = bs.GetServer().GetWebsocket() != nil
+	v.HasKafka = bs.GetServer().GetKafka() != nil
+	v.HasRabbitmq = bs.GetServer().GetRabbitmq() != nil
 	v.HasBrokerKafka = bs.GetBroker().GetKafka() != nil
-	v.AnyFace = v.HasHTTP || v.HasGRPC || v.HasGateway || v.HasCron || v.HasAsynq || v.HasMcp
+	v.AnyFace = v.HasHTTP || v.HasGRPC || v.HasGateway || v.HasCron || v.HasAsynq ||
+		v.HasMcp || v.HasSSE || v.HasWebsocket || v.HasKafka || v.HasRabbitmq
 	// proto3 optional 保 presence：未声明 = true（LayoutSpec 默认值）。
 	lc := as.GetLayout()
 	v.Strict = lc == nil || lc.StrictContract == nil || lc.GetStrictContract()
@@ -261,16 +274,20 @@ func (v *treeView) buildRoles(as *appspecv1.AppSpec, bs *bootstrapv1.BootstrapCo
 	if !v.MultiRole {
 		v.RoleExpr = `""`
 		v.Roles = []roleSlot{{
-			CmdName:    v.AppName,
-			ConfigFile: v.ConfigFile,
-			Domains:    as.GetDomains(),
-			HasHTTP:    v.HasHTTP,
-			HasGRPC:    v.HasGRPC,
-			HasGateway: v.HasGateway,
-			HasCron:    v.HasCron,
-			HasAsynq:   v.HasAsynq,
-			HasMcp:     v.HasMcp,
-			AnyFace:    v.AnyFace,
+			CmdName:      v.AppName,
+			ConfigFile:   v.ConfigFile,
+			Domains:      as.GetDomains(),
+			HasHTTP:      v.HasHTTP,
+			HasGRPC:      v.HasGRPC,
+			HasGateway:   v.HasGateway,
+			HasCron:      v.HasCron,
+			HasAsynq:     v.HasAsynq,
+			HasMcp:       v.HasMcp,
+			HasSSE:       v.HasSSE,
+			HasWebsocket: v.HasWebsocket,
+			HasKafka:     v.HasKafka,
+			HasRabbitmq:  v.HasRabbitmq,
+			AnyFace:      v.AnyFace,
 		}}
 		return
 	}
@@ -292,16 +309,23 @@ func (v *treeView) buildRoles(as *appspecv1.AppSpec, bs *bootstrapv1.BootstrapCo
 			s.HasCron = srv.GetCron()
 			s.HasAsynq = srv.GetAsynq()
 			s.HasMcp = srv.GetMcp()
+			s.HasSSE = srv.GetSse()
+			s.HasWebsocket = srv.GetWebsocket()
+			s.HasKafka = srv.GetKafka()
+			s.HasRabbitmq = srv.GetRabbitmq()
 		} else {
 			s.HasHTTP, s.HasGRPC, s.HasGateway = v.HasHTTP, v.HasGRPC, v.HasGateway
 			s.HasCron, s.HasAsynq, s.HasMcp = v.HasCron, v.HasAsynq, v.HasMcp
+			s.HasSSE, s.HasWebsocket, s.HasKafka, s.HasRabbitmq = v.HasSSE, v.HasWebsocket, v.HasKafka, v.HasRabbitmq
 		}
-		s.AnyFace = s.HasHTTP || s.HasGRPC || s.HasGateway || s.HasCron || s.HasAsynq || s.HasMcp
+		s.AnyFace = s.HasHTTP || s.HasGRPC || s.HasGateway || s.HasCron || s.HasAsynq ||
+			s.HasMcp || s.HasSSE || s.HasWebsocket || s.HasKafka || s.HasRabbitmq
 		v.Roles = append(v.Roles, s)
 	}
 	// 全局面 = 各角色面的并集：模板的 import 守卫与共享文件（apiserver.go
 	// 只在有角色开 HTTP 面时 seed）按它判定；单角色时并集即自身，零变化。
 	var anyHTTP, anyGRPC, anyGateway, anyCron, anyAsynq, anyMcp bool
+	var anySSE, anyWebsocket, anyKafka, anyRabbitmq bool
 	for _, s := range v.Roles {
 		anyHTTP = anyHTTP || s.HasHTTP
 		anyGRPC = anyGRPC || s.HasGRPC
@@ -309,10 +333,16 @@ func (v *treeView) buildRoles(as *appspecv1.AppSpec, bs *bootstrapv1.BootstrapCo
 		anyCron = anyCron || s.HasCron
 		anyAsynq = anyAsynq || s.HasAsynq
 		anyMcp = anyMcp || s.HasMcp
+		anySSE = anySSE || s.HasSSE
+		anyWebsocket = anyWebsocket || s.HasWebsocket
+		anyKafka = anyKafka || s.HasKafka
+		anyRabbitmq = anyRabbitmq || s.HasRabbitmq
 	}
 	v.HasHTTP, v.HasGRPC, v.HasGateway = anyHTTP, anyGRPC, anyGateway
 	v.HasCron, v.HasAsynq, v.HasMcp = anyCron, anyAsynq, anyMcp
-	v.AnyFace = anyHTTP || anyGRPC || anyGateway || anyCron || anyAsynq || anyMcp
+	v.HasSSE, v.HasWebsocket, v.HasKafka, v.HasRabbitmq = anySSE, anyWebsocket, anyKafka, anyRabbitmq
+	v.AnyFace = anyHTTP || anyGRPC || anyGateway || anyCron || anyAsynq ||
+		anyMcp || anySSE || anyWebsocket || anyKafka || anyRabbitmq
 }
 
 // domainsOf 按 AppSpec.domains 的声明序取出角色引用的域（Gate1 已保证
