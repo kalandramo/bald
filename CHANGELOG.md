@@ -8,6 +8,8 @@
 
 ### bald v0.61.0
 
+- `41f4cc0c` fix(registry/nacos): watcher 健康过滤改客户端侧，保住订阅缓存读语义
+- `4dc622c1` chore(release): 发布 bald v0.61.0 与 bconf v0.33.1
 - `8392b226` fix(config,docs): 接线审计裁决批——动态层空文档 fail-fast（F15 从严）
 - `19603477` docs(convention): 新增 wiring 蒸馏卡——接线贯通纪律（审计批7）
 - `b1ff66d6` fix(contrib,workflow,oss): 接线审计批6——外围组件 fail-closed 收口
@@ -31,76 +33,6 @@
 | `bald` | `v0.61.0` | `bconf` → `v0.33.1` |
 
 本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
-
-### bald v0.60.0
-
-- `1a051a8d` docs(dev): 收尾定案轮账——发布计划按 API 差分定级
-- `13734fd2` docs(devel,architecture): 版本规则与风险账本同步导出面兜底
-- `d7890ac6` docs(dev): 收尾的收尾轮账——假话销账与判据落地
-- `ef7ee15a` test(docscheck): 立「已删除 API 不得当现役能力写」机器判据
-- `6fc972aa` docs(architecture,devel,guide): 现状口径纠谎——数字与后端清单按实跑刷新
-- `969095b4` docs(guide): 并档后改顺引用句子——去掉指向已删手册的章节号
-- `7939dd82` docs(dev): 收尾轮账——3 条真无效代码删除与文档 89→70 篇收敛
-- `0a50622d` docs(architecture,guide,devel): 文档收敛——删一次性评审稿与 11 篇使用手册，要点并回设计文档
-- `7774a4ce` docs(encoding,oss/s3,transport/sse,transport/asynq): 包级 README 的能力清单对齐 2026-11 精简
-- `7febc55a` chore(broker/rabbitmq,bconfig/nacos,pkg/appkit): 清掉接不上的开关、孤儿常量与空承诺的诊断级别
-- `f7e3c7c8` docs(dev): N-7 消费者侧收口账——admin 升 v0.59.0 取证与 SSE 接线立场成文
-- `6b8d7420` docs(release): 代理回传的 git 错误读法——服务端路径与负缓存窗口
-- `8ed57814` docs(guide): 更正 §3.1 的开关语义——既投影段也发裸接线
-- `0111a57f` docs(release): 代理判据口径修正——.info 与 .zip 缓存进度互相独立
-- 移除导出声明 **(breaking)**：bconfig/nacos.DefaultDataID, pkg/appkit.DiagError, pkg/appkit.DiagInfo
-
-### cli v0.21.1
-
-- `19fba780` fix(release): 导出声明条目改用合法 Markdown
-- `9ab8c7ce` fix(release): 版本判级增加导出面差分兜底
-- `0a50622d` docs(architecture,guide,devel): 文档收敛——删一次性评审稿与 11 篇使用手册，要点并回设计文档
-
-#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
-
-| 模块 | 本批版本 | 内部依赖 require 现值 |
-|---|---|---|
-| `bald` | `v0.60.0` | `bconf` → `v0.33.0` |
-| `cli` | `v0.21.1` | `bconf` → `v0.33.0`, `cobramcp` → `v0.5.0` |
-
-本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
-
-### bald v0.59.0
-
-- `8bdfcba8` feat(appkit): override 诊断标出声明序与配方出口
-- `4d083533` docs(guide): 服务面装饰配方成文——声明照旧 + custom 末者胜覆盖
-- `b79cb3c8` docs(dev): N-7 发布收口账——v0.58.0/cli v0.20.0 已发与发布物实证
-
-### cli v0.21.0
-
-- `4d083533` docs(guide): 服务面装饰配方成文——声明照旧 + custom 末者胜覆盖
-- `f497b62f` feat(release): 版本配套表改取 go.mod 内部 require 现值
-
-#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
-
-| 模块 | 本批版本 | 内部依赖 require 现值 |
-|---|---|---|
-| `bald` | `v0.59.0` | `bconf` → `v0.33.0` |
-| `cli` | `v0.21.0` | `bconf` → `v0.33.0`, `cobramcp` → `v0.5.0` |
-
-本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
-
-### bald v0.58.0
-
-- `723e7afe` feat(example): 声明 sse/websocket 服务面并重派生生成树（N-7 P3）
-- `95755a40` chore(release): 发布 bconf v0.33.0
-- `49c8cd58` docs(dev): dx-flatten 发布收口账——两批四步流执行记录与代理观察
-- `b415b693` chore(release): 发布 cli v0.19.0
-
-### cli v0.20.0
-
-- `eacc9d22` feat(codegen): 四面生成接线与白名单同源不变量（N-7 P2）
-- `4f1942a8` chore(deps): cli 归位 bconf v0.33.0
-- `fbdcfc0b` fix(release): #57 消费者形态补全——宿主归位行移出 sync 改记 HostDeferred
-
-### bconf v0.33.0
-
-- `827ad3ab` feat(appspec): ServerSpec 增 sse/websocket/kafka/rabbitmq 四面开关（N-7 P1）
 
 ## 2026-11-28
 
