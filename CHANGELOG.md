@@ -6,6 +6,19 @@
 
 ## 2026-11-29
 
+### bald v0.58.0
+
+- `723e7afe` feat(example): 声明 sse/websocket 服务面并重派生生成树（N-7 P3）
+- `95755a40` chore(release): 发布 bconf v0.33.0
+- `49c8cd58` docs(dev): dx-flatten 发布收口账——两批四步流执行记录与代理观察
+- `b415b693` chore(release): 发布 cli v0.19.0
+
+### cli v0.20.0
+
+- `eacc9d22` feat(codegen): 四面生成接线与白名单同源不变量（N-7 P2）
+- `4f1942a8` chore(deps): cli 归位 bconf v0.33.0
+- `fbdcfc0b` fix(release): #57 消费者形态补全——宿主归位行移出 sync 改记 HostDeferred
+
 ### bconf v0.33.0
 
 - `827ad3ab` feat(appspec): ServerSpec 增 sse/websocket/kafka/rabbitmq 四面开关（N-7 P1）
