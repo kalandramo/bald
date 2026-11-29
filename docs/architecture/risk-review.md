@@ -2030,7 +2030,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
 
 59. **发布计划只认提交类型，漏标的导出删除会静默发版** ✅ 已修（2026-11-29）：
     - **现象**【实跑确证】：`cli/internal/release/plan.go` 的 `classify` 只看 Conventional
-      Commits 类型，`nonReleasingTypes`（`plan.go:104`）里的 `docs/chore/test/ci/style/build`
+      Commits 类型，`nonReleasingTypes`（`cli/internal/release/plan.go:104`）里的 `docs/chore/test/ci/style/build`
       直接得空 bump。`commitsFor` 明明已经知道这些提交改了哪个模块的文件（`r.owns` 过滤），
       结论却被类型否决。实测：上一批清理以 `chore` 删了 `bconfig/nacos.DefaultDataID`、
       `pkg/appkit.DiagInfo`、`pkg/appkit.DiagError` 三个导出符号（`7febc55a`），
@@ -2039,7 +2039,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
       没有 breaking 痕迹；消费者侧的 `appkit.DiagInfo` 等符号在下一个 tag 之前仍然存在。
       类型是作者的声明，不是 API 的事实——这条不变量此前没有任何闸门。
     - **修法**（按根因而非按提醒）：新增 `cli/internal/release/apidiff.go`，对 tag..HEAD
-      改过的非 `internal/`、非 `_test.go` 的 .go 文件，取两版源码用 `go/parser` 解析导出声明
+      改过的非 internal 目录、非测试后缀的 .go 文件，取两版源码用 `go/parser` 解析导出声明
       集合（函数/类型/顶层 var·const/导出类型的方法），聚合到模块级后作差，得 `Added`/`Removed`；
       `Module.apiBump` 按既有口径折算（有移除即 breaking → 1.x+ major、0.x minor；只增 → minor），
       `BuildPlan` 与类型结论取更高一档。`--no-renames` 让改名展开成两侧路径，符号在模块内换文件
@@ -2048,7 +2048,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
       避免把内部重构和注释改动误升版本。
     - **验活**：`cli/internal/release/apidiff_test.go` 四条——`chore` 删导出必须进批并判 minor
       且 `Api.Removed=[Gone]`（夹具用 `git tag -f` 重设基线，确保区间里只有非发版类型提交）；
-      `internal/` 删除不进批；只改注释与 `_test.go` 不进批；`publicDecls` 表驱动钉住
+      internal 目录删除不进批；只改注释与测试文件不进批；`publicDecls` 表驱动钉住
       不可导出接收者的方法、下划线、小写常量一律不计。本仓实跑：同一命令现在报
       `bald v0.59.0 → v0.60.0 minor`，并逐条列出那三个名字（判据可复现，无需清工作树）。
     - **残余**：差分只覆盖 Go 侧导出面。proto 契约字段的手动删除仍靠 `!`/`BREAKING CHANGE:`
