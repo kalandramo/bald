@@ -7,35 +7,25 @@ import (
 
 // Broker defines the message broker interface
 type Broker interface {
-	// Name returns the broker name
-	//
-	// Deprecated: 元信息已拆到 Meta 小接口——只需要 Name/Options/Address 的消费方
-	// （诊断、doctor、装配计划）经 type assertion 取 Meta，不再依赖完整 Broker。
-	// 接口签名保留为存量契约，迁移完成后随胖接口收敛一并退役。
+	// Name returns the broker name。元信息已拆到 Meta 小接口——只需要
+	// Name/Options/Address 的消费方（诊断、doctor、装配计划）经 type assertion
+	// 取 Meta，不必依赖完整 Broker；胖接口收敛时这三个 getter 随旧接口一并退役。
 	Name() string
 
-	// Options returns the broker options
-	//
-	// Deprecated: 见 Name——元信息走 Meta。
+	// Options returns the broker options（元信息面走 Meta，见 Name）
 	Options() Options
 
-	// Address returns the broker address
-	//
-	// Deprecated: 见 Name——元信息走 Meta。
+	// Address returns the broker address（元信息面走 Meta，见 Name）
 	Address() string
 
 	// Init initializes the broker with options
 	Init(...Option) error
 
-	// Connect connects to the broker
-	//
-	// Deprecated: 无 ctx 的阻塞拨号不可取消。用 CtxConnector（broker.WithCtx 适配，
-	// 或迁移完成后实现自身的 ctx 版生命周期）。
+	// Connect connects to the broker。无 ctx 的阻塞拨号不可取消——可取消场景用
+	// CtxConnector（broker.WithCtx 适配，或迁移完成后实现自身的 ctx 版生命周期）。
 	Connect() error
 
-	// Disconnect disconnects from the broker
-	//
-	// Deprecated: 同 Connect——用 CtxConnector。
+	// Disconnect disconnects from the broker（可取消场景见 Connect——CtxConnector）
 	Disconnect() error
 
 	// Publish publishes a message to a topic
