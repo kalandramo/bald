@@ -327,10 +327,8 @@ func TestCondSQL_AllOperators(t *testing.T) {
 		{"IENDS_WITH", val(storev1.Operator_IENDS_WITH, "1"), "LOWER(age) LIKE LOWER(?)", 1},
 		{"IEXACT", val(storev1.Operator_IEXACT, "1"), "LOWER(age) = LOWER(?)", 1},
 		{"BETWEEN", vals(storev1.Operator_BETWEEN, "1", "2"), "age BETWEEN ? AND ?", 2},
-		{"BETWEEN 值不足恒真", vals(storev1.Operator_BETWEEN, "1"), "1 = 1", 0},
 		{"REGEXP", val(storev1.Operator_REGEXP, "1"), "age REGEXP ?", 1},
 		{"IREGEXP", val(storev1.Operator_IREGEXP, "1"), "age REGEXP ?", 1},
-		{"方言相关操作符恒真", val(storev1.Operator_JSON_CONTAINS, "1"), "1 = 1", 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -338,6 +336,22 @@ func TestCondSQL_AllOperators(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, c.wantSQL, sqlText)
 			assert.Len(t, args, c.wantArgs)
+		})
+	}
+
+	// fail-closed 语义（接线审计 2026-11-29 M1 推翻旧「安全忽略，恒真」取舍）：
+	// 畸形 BETWEEN 与方言未实现的操作符一律报错上浮——恒真翻译会让租户/数据
+	// 范围隔离谓词静默失效（J4/J7）。
+	for _, c := range []struct {
+		name string
+		cond *storev1.FilterCondition
+	}{
+		{"BETWEEN 值不足", vals(storev1.Operator_BETWEEN, "1")},
+		{"方言未实现操作符", val(storev1.Operator_JSON_CONTAINS, "1")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, _, err := condSQL(meta, c.cond)
+			require.Error(t, err)
 		})
 	}
 }

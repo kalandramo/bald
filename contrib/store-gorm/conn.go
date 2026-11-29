@@ -121,12 +121,16 @@ func Open(opts ...Option) (*gorm.DB, error) {
 	}
 
 	dsn, driver := o.dsn, o.driver
-	if o.cfg != nil && o.cfg.GetSource() != "" {
-		if dsn == "" {
-			dsn = o.cfg.GetSource()
-		}
+	// driver 提取不得锁在 source != "" 之内（接线审计 2026-11-29 H1）：半填段
+	// （有 driver 无 source）此前 driver 保持空串落进内存 SQLite 分支——应用
+	// 正常启动、数据写进共享内存库重启即丢，且下方「非 sqlite 驱动必须给连接
+	// 串」的 fail-fast 在契约路径不可达。
+	if o.cfg != nil {
 		if driver == "" {
 			driver = o.cfg.GetDriver()
+		}
+		if o.cfg.GetSource() != "" && dsn == "" {
+			dsn = o.cfg.GetSource()
 		}
 	}
 	if o.envName != "" {

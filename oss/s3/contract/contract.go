@@ -30,7 +30,10 @@ func Provider(ctx context.Context, cfg *bootstrapv1.Storage) (any, func(), error
 		return nil, nil, fmt.Errorf("storage: s3.region is required")
 	}
 
-	client := s3.NewStorage(&s3.Config{
+	// fail-closed：NewStorage 现在自身返回 error（配置缺失/SDK 加载失败在
+	// 构造期 fail-fast，直连调用方与契约层同一口径）——不再有 log+nil 的
+	// 静默门面需要在此兜底。
+	client, err := s3.NewStorage(&s3.Config{
 		Endpoint:       sec.GetEndpoint(),
 		Region:         sec.GetRegion(),
 		AccessKey:      sec.GetAccessKey(),
@@ -40,11 +43,8 @@ func Provider(ctx context.Context, cfg *bootstrapv1.Storage) (any, func(), error
 		ForcePathStyle: sec.GetForcePathStyle(),
 		Bucket:         sec.GetBucket(),
 	})
-	// fail-closed：NewStorage 即使底层 client 构造失败（NewClient 出错时 log 后
-	// 返回 nil）也会返回非 nil 门面。装配期在此拦下，避免把「配置错误」推迟到
-	// 首次 PutObject 才以 nil 暴露。
-	if client == nil || client.SDK() == nil {
-		return nil, nil, fmt.Errorf("storage: s3 client construction failed for region %q", sec.GetRegion())
+	if err != nil {
+		return nil, nil, fmt.Errorf("storage: s3 client for region %q: %w", sec.GetRegion(), err)
 	}
 	return client, nil, nil
 }

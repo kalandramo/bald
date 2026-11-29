@@ -146,6 +146,27 @@ func (a *StreamAuditor) Record(ctx context.Context, ev audit.AuditEvent) {
 	}
 	select {
 	case a.ch <- ev:
+		// 入队成功后复核 stop（接线审计 2026-11-29 M4）：「查 stop → 入队」
+		// 两步非原子——时序「检查通过 → Close 完成 wg.Wait 与 drain（见空
+		// 退出）→ 本调用恢复入队成功」会把事件滞留在无人消费的 channel，
+		// 既不发布也不走 fallback，违背 AR-31「不丢已入队事件」。迟到入队的
+		// Record 就地消化缓冲残留（消费方与 Close 的 drain 都已退出，只有
+		// 迟到路径会取；每个迟到 Record 收敛到缓冲见空，AR-31 成立）。
+		select {
+		case <-a.stop:
+			for {
+				select {
+				case got := <-a.ch:
+					if err := a.publish(context.Background(), got); err != nil {
+						log.Warn(context.Background(), "audit-stream: post-close publish failed", "error", err.Error())
+						a.recordFallback(context.Background(), got)
+					}
+				default:
+					return
+				}
+			}
+		default:
+		}
 	default:
 		// 缓冲满：降级（不阻塞上游）。
 		a.recordFallback(ctx, ev)

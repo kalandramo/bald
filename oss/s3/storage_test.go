@@ -26,7 +26,10 @@ func TestNewStorage(t *testing.T) {
 		ForcePathStyle: true,
 	}
 
-	storage := NewStorage(cfg)
+	storage, err := NewStorage(cfg)
+	if err != nil {
+		t.Fatalf("NewStorage() error: %v", err)
+	}
 	if storage == nil {
 		t.Fatal("NewStorage() returned nil")
 	}
@@ -162,7 +165,10 @@ func TestStoragePutAndGetObject(t *testing.T) {
 		ForcePathStyle: true,
 	}
 
-	storage := NewStorage(cfg)
+	storage, err := NewStorage(cfg)
+	if err != nil {
+		t.Fatalf("NewStorage() error: %v", err)
+	}
 	if storage == nil {
 		t.Fatal("NewStorage() returned nil")
 	}

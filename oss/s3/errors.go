@@ -3,6 +3,7 @@ package s3
 import "errors"
 
 var (
+	ErrNilConfig      = errors.New("s3 config is nil")
 	ErrNilClient      = errors.New("s3 client is nil")
 	ErrEmptyBucket    = errors.New("s3 bucket is empty")
 	ErrEmptyObjectKey = errors.New("s3 object key is empty")

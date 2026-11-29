@@ -507,16 +507,21 @@ func condSQL(meta *modelMeta, c *storev1.FilterCondition) (string, []any, error)
 		return "LOWER(" + col + ") = LOWER(?)", []any{v}, nil
 	case storev1.Operator_BETWEEN:
 		vals := c.GetValues()
-		if len(vals) == 2 {
-			return col + " BETWEEN ? AND ?", []any{vals[0], vals[1]}, nil
+		if len(vals) != 2 {
+			// 畸形 BETWEEN（值数 != 2）fail-closed（接线审计 2026-11-29 M1）：
+			// Where.Filters 同时承载租户/数据范围隔离谓词，恒真翻译等于把该条
+			// 隔离守卫整个摘掉，查询范围静默放大到全表（J4）。
+			return "", nil, fmt.Errorf("store-gorm: BETWEEN requires exactly 2 values, got %d (field %q)", len(vals), c.GetField())
 		}
-		return "1 = 1", nil, nil
+		return col + " BETWEEN ? AND ?", []any{vals[0], vals[1]}, nil
 	case storev1.Operator_REGEXP, storev1.Operator_IREGEXP:
 		// 依赖驱动方言：MySQL 原生 REGEXP（默认大小写不敏感）；
 		// PostgreSQL 需 pg_trgm/正则扩展；SQLite 不支持（会报错，属预期）。
 		return col + " REGEXP ?", []any{v}, nil
 	// JSON_CONTAINS / ARRAY_CONTAINS / EXISTS / SEARCH 依赖引擎方言，通用桥接
-	// 不做猜测式翻译（安全忽略，恒真）。
+	// 不做猜测式翻译。翻译失败一律 fail-closed 返回错误（经 tx.AddError 链
+	// 上浮）而不是恒真——恒真会让该条条件静默失效，租户/数据范围隔离谓词
+	// 被摘掉（J4/J7；接线审计 2026-11-29 M1 推翻旧的「安全忽略，恒真」取舍）。
 	//
 	// 为何不在本桥接补这三个（详见《Bald 存储设计》§操作符覆盖）：
 	// 本桥接刻意保持**方言无关**（condSQL 生成硬编码 SQL，不检测 dialect）。补这些
@@ -527,7 +532,7 @@ func condSQL(meta *modelMeta, c *storev1.FilterCondition) (string, []any, error)
 	// ——成本/收益不成立。store-mongo 因 MongoDB 有原生能力（数组等值/点号路径/$exists）
 	// 故单独补了三个。SEARCH 三后端均不补：$text 需预建索引否则报错。
 	default:
-		return "1 = 1", nil, nil
+		return "", nil, fmt.Errorf("store-gorm: operator %s not supported by the dialect-free SQL bridge (field %q); implement it in store-gorm or use a supported operator", c.GetOp().String(), c.GetField())
 	}
 }
 

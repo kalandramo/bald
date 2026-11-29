@@ -21,6 +21,7 @@ package contract
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
@@ -42,6 +43,16 @@ const (
 	TypeOTLP = "otlp"
 )
 
+// inferInsecure 落 Setup 层 insecure 三态在契约路径的语义（接线审计
+// 2026-11-29 H2）：proto bool 表达不了「未配置」三态——GetInsecure() 未配置
+// 恒返 false，Setup 的「裸 host:port 默认 insecure」地址推断分支在契约路径
+// 是死代码，裸地址被强制 TLS 拨明文 collector，span/指标导出全失败且近乎
+// 无声。装配层按地址形态自行推断：裸地址（无 http(s):// 前缀）→ insecure；
+// 要强制 TLS 用完整 https:// URL；显式 insecure=true 照常强制明文。
+func inferInsecure(endpoint string, insecure bool) bool {
+	return insecure || !(strings.HasPrefix(endpoint, "http://") || strings.HasPrefix(endpoint, "https://"))
+}
+
 // NewTracerProvider 返回绑定 serviceName 的 trace 后端 Provider
 // （tracer.type=otlp：endpoint 必填，缺省 fail-fast）。
 func NewTracerProvider(serviceName string) appkit.TracerProvider {
@@ -54,7 +65,7 @@ func NewTracerProvider(serviceName string) appkit.TracerProvider {
 		return obtrace.Setup(
 			obtrace.WithOTLPAddr(endpoint),
 			obtrace.WithServiceName(serviceName),
-			obtrace.WithInsecure(otlp.GetInsecure()),
+			obtrace.WithInsecure(inferInsecure(endpoint, otlp.GetInsecure())),
 			obtrace.WithHeaders(otlp.GetHeaders()),
 			obtrace.WithSampler(otlp.GetSampler()),
 			obtrace.WithSampleRatio(otlp.GetSampleRatio()),
@@ -99,7 +110,7 @@ func NewOTLPProvider(serviceName string) appkit.MetricsProvider {
 		h, shutdown, err := obmetrics.Setup(
 			obmetrics.WithOTLPAddr(endpoint),
 			obmetrics.WithServiceName(serviceName),
-			obmetrics.WithInsecure(otlp.GetInsecure()),
+			obmetrics.WithInsecure(inferInsecure(endpoint, otlp.GetInsecure())),
 			obmetrics.WithHeaders(otlp.GetHeaders()),
 			obmetrics.WithInterval(interval),
 		)

@@ -49,7 +49,10 @@ func TestNewClient(t *testing.T) {
 		Bucket:         "test-bucket",
 	}
 
-	client := NewClient(cfg)
+	client, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
 	if client == nil {
 		t.Fatal("NewClient() returned nil")
 	}
@@ -65,7 +68,10 @@ func TestNewClient_DefaultRegion(t *testing.T) {
 		UseSsl:    true,
 	}
 
-	client := NewClient(cfg)
+	client, err := NewClient(cfg)
+	if err != nil {
+		t.Fatalf("NewClient() error: %v", err)
+	}
 	if client == nil {
 		t.Fatal("NewClient() returned nil when region is empty")
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -57,6 +58,11 @@ func NewClient(opts ClientOptions) (*WorkflowClient, error) {
 	}, nil
 }
 
+// ErrClosed 是 Close 后再调任何操作的哨兵错误：running 此前只写不读，
+// Close 后 Submit/Get 照常「成功」，日志宣称已断开而行为相反（接线审计
+// 2026-11-29 L5）——现在各操作经 newRequest 的闸门 fail-closed。
+var ErrClosed = errors.New("argo: client is closed")
+
 // Close cleans up resources.
 func (wc *WorkflowClient) Close() error {
 	wc.mu.Lock()
@@ -72,6 +78,13 @@ func (wc *WorkflowClient) Close() error {
 ////////////////////////////////////////////////////////////////////////////////
 
 func (wc *WorkflowClient) newRequest(ctx context.Context, method, path string, body interface{}) (*http.Request, error) {
+	// 所有操作的单漏斗闸门：Close 后拒绝后续调用（fail-closed，ErrClosed）。
+	wc.mu.RLock()
+	closed := !wc.running
+	wc.mu.RUnlock()
+	if closed {
+		return nil, ErrClosed
+	}
 	var reader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)

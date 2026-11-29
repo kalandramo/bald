@@ -122,10 +122,14 @@ func TestOpen_WithConfig(t *testing.T) {
 	assert.Equal(t, 3, sqlDB.Stats().MaxOpenConnections, "契约段 max_open_connections 应生效")
 }
 
-// TestOpen_WithConfigEmptySource 契约段 Source 为空：忽略（等价未设置），回落缺省内存库。
+// TestOpen_WithConfigEmptySource 半填契约段（有 driver 无 source）：fail-fast
+// ——「显式指定了非 sqlite 驱动却不给连接串」是装配错误。此前 driver 提取锁在
+// source != "" 之内，半填段静默落进内存 SQLite（应用正常启动、数据重启即丢，
+// fail-fast 守卫在契约路径不可达——接线审计 2026-11-29 H1）。
 func TestOpen_WithConfigEmptySource(t *testing.T) {
-	db := openTestDB(t, WithConfig(&bootstrapv1.Database_SQL{Driver: "postgres", Source: ""}))
-	require.NoError(t, db.AutoMigrate(&User{}))
+	_, err := Open(WithConfig(&bootstrapv1.Database_SQL{Driver: "postgres", Source: ""}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "requires an explicit dsn")
 }
 
 // TestOpen_UnregisteredDriver 未注册驱动：fail-fast 明确报错（不静默降级），提示注册方式。

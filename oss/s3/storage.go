@@ -6,8 +6,6 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
-
-	"github.com/kalandramo/bald/log"
 )
 
 type Storage struct {
@@ -15,16 +13,23 @@ type Storage struct {
 	bucket string
 }
 
-func NewStorage(cfg *Config) *Storage {
+// NewStorage 构造 Storage 门面。配置缺失/SDK 加载失败返回 error——直连
+// 调用方与契约层共用同一 fail-fast（此前 log+nil 把配置错误推迟到首次
+// PutObject 才暴露，接线审计 2026-11-29 L6）。
+func NewStorage(cfg *Config) (*Storage, error) {
 	if cfg == nil {
-		log.Error(context.Background(), "missing s3 configuration")
-		return nil
+		return nil, ErrNilConfig
+	}
+
+	client, err := NewClient(cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	return &Storage{
-		client: NewClient(cfg),
+		client: client,
 		bucket: cfg.Bucket,
-	}
+	}, nil
 }
 
 func (s *Storage) SDK() *awss3.Client {

@@ -14,14 +14,14 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
-
-	"github.com/kalandramo/bald/log"
 )
 
-func NewClient(cfg *Config) *awss3.Client {
+// NewClient 构造 S3 SDK client。配置缺失/加载失败返回 error（J4/J7）——
+// 此前 log 后返回 nil，直连调用方把配置错误推迟到首次 PutObject 才以
+// ErrNilClient 暴露，启动期无感（接线审计 2026-11-29 L6）。
+func NewClient(cfg *Config) (*awss3.Client, error) {
 	if cfg == nil {
-		log.Error(context.Background(), "missing s3 configuration")
-		return nil
+		return nil, ErrNilConfig
 	}
 
 	region := cfg.Region
@@ -43,8 +43,7 @@ func NewClient(cfg *Config) *awss3.Client {
 
 	awsCfg, err := awsconfig.LoadDefaultConfig(context.Background(), loadOpts...)
 	if err != nil {
-		log.Error(context.Background(), "failed loading aws s3 config", "error", err)
-		return nil
+		return nil, fmt.Errorf("s3: load aws config: %w", err)
 	}
 
 	return awss3.NewFromConfig(awsCfg, func(o *awss3.Options) {
@@ -55,7 +54,7 @@ func NewClient(cfg *Config) *awss3.Client {
 		// AR-15（J3）：S3 出站客户端默认 30s 超时——SDK 默认无超时，对端
 		// 不响应时GetObject/PutObject 挂满调用方 ctx（往往没有显式 deadline）。
 		o.HTTPClient = &http.Client{Timeout: 30 * time.Second}
-	})
+	}), nil
 }
 
 func normalizeEndpoint(endpoint string, useSSL bool) string {
