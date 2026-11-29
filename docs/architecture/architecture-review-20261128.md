@@ -17,7 +17,7 @@
 | N-4 | cobramcp 双引擎同形遍历各持一份复制（`.dev/smell.md` Suggestion 存量） | `cobramcp/config.go`、`cobramcp/server.go` | 中 | 已复现 | **已执行**：收敛 `walkToolCmds` + `cmdFilterBase` |
 | N-5 | cli 非原子写（smell Suggestion 存量「14 处 os.WriteFile」） | `cli/internal/**` | — | 已复现 | **核销**：现值 0 处，fsatomic 已全覆盖写面 |
 | N-6 | bconf 双折叠算法（smell Suggestion 存量） | `bconf/foldkeys.go` vs `bconf/unmarshal.go` | — | 读码确证 | **降级观察**：分工有文档、原语共用 `lookupKeyFold`、`bconf/fold_invariant_test.go` 已有一致性守卫 |
-| N-7 | server 声明面 ≠ 生成接线面：白名单 10 面、模板接线 6 面，其余 4 面「Gate2 庆祝、启动报丧」 | `cli/internal/codegen/appspec_contract.go`、`appspec_gen.go`、appspec.proto `ServerSpec` | 中 | 读码确证（证据链见专节） | **登记冻结**：完全生成化需 bconf proto 加字段，被 cli 零 replace 编排挡死，留给 bconf 变更窗口 |
+| N-7 | server 声明面 ≠ 生成接线面：白名单 10 面、模板接线 6 面，其余 4 面「Gate2 庆祝、启动报丧」 | `cli/internal/codegen/appspec_contract.go`、`appspec_gen.go`、appspec.proto `ServerSpec` | 中 | 读码确证（证据链见专节） | **已执行**（bconf 变更窗口 P1–P3，2026-11-29，见专节执行记录）|
 
 ## N-1【中高】http/grpc 双面装配缝双轨，bootstrap kernel 反向 import transport —— **已执行**（S3，含规格偏离记录）
 
@@ -66,7 +66,7 @@
 - **修正**：新增 `cobramcp/toolwalk.go`——`walkToolCmds`（叶子先序递归、过滤点、selector 按登记序求值、首配即停的**单一遍历骨架**）+ `cmdFilterBase`（hidden/deprecated/不可运行三判据）。两引擎差异全部收进 visit 回调：Config 面首配即停（返回 `stop=true`）、建工具失败短路遍历；MCPServer 面 `RegisterHandler` 失败**保留原语义**继续试后续 selector（`stop=false`），含「失败时 toolMetas/toolPaths 已写入」的既成 quirk 也不变——注册面行为零改动，只去重形状知识。
 - **验证**【已复现】：`cobramcp` module `go vet` + 全量 `go test`（含 TestCmdFilter、TestNewMCPServer_HiddenDeprecatedFiltered、determinism、REST/serve 覆盖组）+ `golangci-lint run` 0 issues。
 
-## N-7【中】server 声明面宽于生成接线面 4 面 —— S1b 侦查发现，登记冻结
+## N-7【中】server 声明面宽于生成接线面 4 面 —— S1b 侦查发现，**已执行**（bconf 变更窗口 P1–P3）
 
 - **来源**：dx-flatten S1b（变体接线生成化）侦查 `cli/internal/codegen` 面派生逻辑时确证（2026-11-28），非重报：ADR-6 登记的是 http3/graphql/tcp/redis_server/webrtc 五面的下线残留，本条是**残留之后仍开放的 4 面**。
 - **证据链**【读码确证】：
@@ -77,6 +77,18 @@
   5. **多角色放大**：`ServerSpec`（`bconf/proto/bald/appspec/v1/appspec.proto:221-246`）只有 http/grpc/gateway/cron/asynq/mcp 开关，无这 4 面字段；`projectServer` 是整段覆盖投影（:233 注释），未声明的开关段在角色投影里**被裁掉**——多角色树下连手工接线的声明面都表达不了。
 - **守卫缺口**：`appspec_contract_transport_test.go:26` 只钉「白名单 ⊆ `transport/` 目录」一条腿；「白名单 ⊆ 模板接线面」「白名单 ⊆ `ServerSpec` 可投影面」两条不变量无任何 gate——纯靠注释维持，与 J2（重复税抽单一闸门）相悖。
 - **处置（冻结理由）**：完全生成化需三件套同改——① `ServerSpec` 加开关字段（bconf proto 变更）、② 模板接线分支、③ 白名单口径改写 + 上述两条不变量的同源测试。①被 AGENTS.md 的 cli 零 replace 纪律编排挡死（cli 只能依赖已发布 bconf tag），S1 不是该变更窗口。本轮不动代码；bconf 窗口到来时按 ①②③ 一并落地，测试与实现同批。
+
+### N-7 执行记录（2026-11-29，bconf 变更窗口 P1–P3）
+
+- **① `ServerSpec` 开关**【落地，已发 `bconf/v0.33.0`】：`bconf/proto/bald/appspec/v1/appspec.proto:248` 起增 `sse=9`/`websocket=10`/`kafka=11`/`rabbitmq=12` 四个 bool，注释与 cron/asynq/mcp 先例同形、字段号续接不留空洞。产物按三把 pin 现编重出（`bconf/buf.version`、由本 module protobuf 编出的 `protoc-gen-go`、`bconf/protoc-gen-go.goversion`），`TestGeneratedMatchesProto` 字节零差异。
+- **② 生成接线**【落地】：`cli/internal/codegen/appspec_tmpl_app.go:120` 增四面 import 守卫，`:209`（主路径）与 `:292`（角色路径）各出四面装配块。四面的段驱动导出本来就是 `AppProvider(opts ...Option) appkit.Provider`（`transport/sse/contract/provider.go:39`、`transport/websocket/contract/provider.go:30`），裸调用即装配，授权钩子/订阅回调等业务装饰留在各自自持文件——与既有 6 面零形状差异。
+- **③ 多角色投影与消费登记**【落地】：`cli/internal/codegen/appspec_validate.go:456` 起 `projectServer` 增四面分支，开关语义逐字复制 cron/asynq/mcp——角色开关开且全局有该段则整段继承（AppSpec 不复述 bconf 字段），无全局段则投影出空段（空段 = 用实现默认起该面），开关关则裁段；`cli/internal/codegen/appspec_gen.go:191` 派生四个 `Has*` flag 并入 `AnyFace`，角色 flag、else 继承分支与全局面并集（`:336`）同批补齐。`builderConsumed`（`cli/internal/codegen/appspec_validate.go:568`）登记四个 `meta.roles.server.*`，J8「契约不超承诺」的全字段消费守卫由此判到——原证据链第 5 条「多角色树下连手工接线的声明面都表达不了」已不成立。
+- **④ 两条缺失不变量**【落地】：`TestImplementedServerFacesProjectable`（`cli/internal/codegen/appspec_contract_transport_test.go:48`）按 protobuf 描述符判「白名单 ⊆ `ServerSpec` 同名字段」，字段改名/删除即红；`TestImplementedServerFacesWiredByTemplate`（同文件 `:60`）以 plain + gateway 双渲染取并集，实测「白名单 ⊆ 模板接线面」，并反向判标记表与白名单双向同源（表含白名单外的面同样判红）。守卫缺口从「纯靠注释维持」升级为两条腿机器判据，新增服务面必须同时改 proto 开关、模板接线与白名单才过得了闸。
+- **⑤ `_example` 实树与运行时实证**【落地】：`_example/bald/appspec.json` 的 `bootstrap.server` 增 sse（`127.0.0.1:0` + `/events`）与 websocket（`127.0.0.1:0` + `/ws`）两段，api 角色增两开关；`gen app --adopt` 与 `gen domain --adopt` 重派生后 `gen verify` clean（app 24 / domain 5 files in sync）、`gen app --check` 零漂移，worker 角色按投影规则不含这两段。运行时证据取真实 `appkit.Serve` 链（`_example/bald/internal/bootstrap/client_e2e_test.go:31`）：日志 `[sse] server listening on: 127.0.0.1:56809`、`[websocket] server listening on: 127.0.0.1:56808`、`appkit started servers=5`（http/grpc/mcp/sse/websocket）——证据链第 4 条的 L3 `sections with no consumer` 在这两面上结构性不可能了。
+- **kafka/rabbitmq 有意不进实树**：两面是 broker 型消费面，`Start` 要连真 broker，而 `_example` 的启动腿在无 docker 环境跑——契约缺口的判据层次不能靠降级换绿，故由 ②③④ 的 fixture 覆盖接线与投影，与既有「`transport/{kafka,rabbitmq}` 无业务进程消费者」同口径。
+- **顺带修复 #57 的第二形态**【落地】：本批次 R1 暴露 `bald release` 的消费者形态自锁——宿主模块（cli）不进批次时 sync 仍会写出它指向批内未发版本的 require 行（悬空引用）。`cli/internal/release/plan.go` 增 `Plan.HostDeferred`（PlanVersion 4），`consumerUpdates` 返回 (consumers, hostDeferred)，该行移出 Consumers 并由 `PrintPlan` 打处置指引（tag 后单独 `go get` + tidy 归位）；判据 `TestBuildPlan_DefersToolHostConsumerRequires` 覆盖延期态与 replace 窗口放行态。R1 实战两种形态各验一次：cli 以入批延期出批、admin 侧以消费归位单独 chore 提交。
+- **参照系 `../bald-admin`**：未声明新面，零改动。后续若把手写 `internal/bootstrap/sse.go` 迁到生成接线，须**先删**手写的 `ssecontract` Provider 声明——同面双注册只触发 L3 段归属告警（末者胜）不硬失败，静默双份正是它该避免的形状。
+- **闸门与发版**：cli `go test -count=1 ./internal/{codegen,release}/` 全绿、`_example/bald` 全量 `go test ./...`（含 `-tags grpcgw` 计划腿）全绿、bconf 全量测试与产物字节判据绿、`gen verify` clean；发布两批——`bconf/v0.33.0`（P1，已发）与 cli v0.20.0 + root（P2/P3 随本记录走 `bald release`）。ADR-6 的 http3/graphql/tcp/redis_server/webrtc 五面残留下线仍留大版本窗口，不随本条重开。
 
 ## 登记核销与状态回填
 

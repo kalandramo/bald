@@ -47,3 +47,9 @@ server:
         address: :9092
         name: bald-demo
         version: v0.1.0
+    sse:
+        addr: 127.0.0.1:0
+        path: /events
+    websocket:
+        addr: 127.0.0.1:0
+        path: /ws

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "tool": "bald gen app",
-  "spec": "03de16c1b111ad1c350ce458bee57c25d197278f6b8e9cf949985e7ab7c3551a",
+  "spec": "1e4c6fc68ed1a98f561c7592ccdf6df9e4fbdf855d51d7d612d1d7f3939b0548",
   "files": [
     {
       "path": ".dockerignore",
@@ -61,7 +61,7 @@
     {
       "path": "configs/bald-demo-api.yaml",
       "ownership": "owned",
-      "hash": "ac53515d606dd08470a9a94ce5fb254702460233e97959ae0b976c9784693ec3"
+      "hash": "349d3abaab62efbae1a0867e33673b141c9ac10d8d55be2ddedb290b27fbe300"
     },
     {
       "path": "configs/bald-demo-worker.yaml",
@@ -81,7 +81,7 @@
     {
       "path": "internal/bootstrap/assemble.gen.go",
       "ownership": "owned",
-      "hash": "b0f667373e9e51b7e965bd7c0a1fa8dd245cabbe64b2f79e154b80c0d9b0d273"
+      "hash": "629e140ecccce613680660c19e24dd8bc8247e79b9ca9b51a661f8d167f2d91b"
     },
     {
       "path": "internal/bootstrap/custom.go",

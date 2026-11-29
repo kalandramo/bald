@@ -21,6 +21,8 @@ import (
 	cron "github.com/kalandramo/bald/transport/cron"
 	croncontract "github.com/kalandramo/bald/transport/cron/contract"
 	mcpcontract "github.com/kalandramo/bald/transport/mcp/contract"
+	ssecontract "github.com/kalandramo/bald/transport/sse/contract"
+	wscontract "github.com/kalandramo/bald/transport/websocket/contract"
 )
 
 // Options 返回指定角色的装配声明（每个角色一个 cmd，main 路径上唯一
@@ -52,6 +54,10 @@ func Options(role string) []appkit.Option {
 		opts = append(opts, appkit.WithHTTPContract(apiserver.NewRouter))
 		// 该角色的 MCP 服务面（契约 server.mcp 段随角色投影进其 YAML）。
 		opts = append(opts, mcpcontract.AppProvider())
+		// 该角色的 SSE 服务面（契约 server.sse 段随角色投影进其 YAML）。
+		opts = append(opts, ssecontract.AppProvider())
+		// 该角色的 WebSocket 服务面（契约 server.websocket 段随角色投影）。
+		opts = append(opts, wscontract.AppProvider())
 		opts = append(opts, appkit.WithHealth(healthChecker))
 		opts = append(opts, domainOptionsForRole(role)...)
 	case "worker":

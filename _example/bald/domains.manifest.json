@@ -1,7 +1,7 @@
 {
   "version": 1,
   "tool": "bald gen domain",
-  "spec": "03de16c1b111ad1c350ce458bee57c25d197278f6b8e9cf949985e7ab7c3551a",
+  "spec": "1e4c6fc68ed1a98f561c7592ccdf6df9e4fbdf855d51d7d612d1d7f3939b0548",
   "files": [
     {
       "path": "internal/apiserver/authz/alias.gen.go",
