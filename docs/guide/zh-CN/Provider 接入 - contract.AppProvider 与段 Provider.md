@@ -233,7 +233,7 @@ appkit: bootstrap config declares sections with no consumer:
 - **配方**：面本身照旧由 AppSpec 声明——单角色树看 `bootstrap.server.<面>` 段在不在，多角色树看 `meta.roles.server.<面>` 开关（开关只决定「该角色的契约里有没有这一段」）。装饰落在 seeded 的 `internal/bootstrap/custom.go`：`customOptions(role)` 追加同段带 Option 的 Provider，例如 `ssecontract.AppProvider(ssecontract.WithServerOptions(...), ssecontract.WithAfterBuild(...))`。
 - **为什么不会起两台**：`customOptions` 展开在 `Options()` 末尾，同段路径末者胜——生成的那条裸 `AppProvider()` 被丢弃，`plan.Nodes` 里该段只剩一个节点，`appkit started servers=N` 不增。判据本体在段路径解析（`pkg/appkit/provider.go`），本节只把它套到生成树上。
 - **为什么不该反过来**（为了让装饰生效就不声明该面）：段不进契约 YAML，Gate2 的键校验与 L3 的段覆盖对账同时失去抓手，配置漂移退回人工维护——这正是 ADR-6 与评审 N-7 那一族「gen 庆祝、启动报丧」的成因。
-- **可见代价**：计划里留一条 `override` 诊断，形状如 `segment "server.sse" is declared by contract.appProvider and overridden by contract.appProvider (last declaration wins)`。它只告警、不改变赢家；按 `doctor-r08` 逐条处置即可。
+- **可见代价**：计划里留一条 `override` 诊断，形状如 `segment "server.sse" has 2 declarations: #1 contract.appProvider is overridden by #2 contract.appProvider (last declaration wins); see: …#31-…`。`#n` 是这条 Provider 在声明切片里的下标（从 0 计）——生成树的裸接线在前、`customOptions` 追加的装饰在后，所以赢的总是后者。落选那条**整体不进计划**（`newProviderPlan` 只保留每条段路径的末声明者，既不 Plan 也不 Build），这正是「只起一台」的由来。告警不改变赢家；按 `doctor-r08` 逐条处置即可。
 - **实测**（2026-11-29，`_example/bald` 的一次性副本 + 从公共代理安装的 `cli@v0.20.0`）：声明 sse 开关后在 custom.go 追加带装饰的同段 Provider，结果 `server.sse` 节点数 = 1、`servers=5`（不是 6）、装饰 Provider 的 `WithAfterBuild` 被 Build 跑到。
 
 ## 4. 产物落资源面
