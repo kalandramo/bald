@@ -130,6 +130,20 @@ func certPool(caPEM []byte) (*x509.CertPool, error) {
 	return pool, nil
 }
 
+// Files 从证书/私钥文件路径构造服务端 tls.Config——websocket/sse 等无契约段的
+// 传输族与 contract 面（Server）共用同一装载路径与安全基线（最低 TLS 1.2）。
+// 装载失败返回 error；panic 是 Option 层 fail-fast 约定的事，不在本函数。
+func Files(certFile, keyFile string) (*tls.Config, error) {
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("tls: load key pair: %w", err)
+	}
+	return &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}, nil
+}
+
 func readOpt(path string) ([]byte, error) {
 	if path == "" {
 		return nil, nil

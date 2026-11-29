@@ -2,6 +2,8 @@ package sse
 
 import (
 	"crypto/tls"
+
+	"github.com/kalandramo/bald/bconf/tlsconf"
 	"time"
 
 	"github.com/kalandramo/bald/encoding"
@@ -16,13 +18,15 @@ func WithTLSConfig(c *tls.Config) Option {
 }
 
 // WithTLS 从证书和私钥文件加载 TLS 配置，启用 HTTPS。
+// 装载统一走 bconf/tlsconf（与契约面共用同一安全基线）；失败 fail-fast——
+// Option 无错误返回通道，声明了却静默不生效是最坏结果。
 func WithTLS(certFile, keyFile string) Option {
 	return func(s *Server) {
-		c, err := tls.LoadX509KeyPair(certFile, keyFile)
+		c, err := tlsconf.Files(certFile, keyFile)
 		if err != nil {
-			panic("sse: LoadX509KeyPair: " + err.Error())
+			panic("sse: tlsconf.Files: " + err.Error())
 		}
-		s.tlsConfig = &tls.Config{Certificates: []tls.Certificate{c}}
+		s.tlsConfig = c
 	}
 }
 
