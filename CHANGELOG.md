@@ -4,6 +4,12 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-11-29
+
+### bconf v0.33.0
+
+- `827ad3ab` feat(appspec): ServerSpec 增 sse/websocket/kafka/rabbitmq 四面开关（N-7 P1）
+
 ## 2026-11-28
 
 ### cli v0.19.0
