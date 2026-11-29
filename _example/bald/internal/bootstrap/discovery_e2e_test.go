@@ -29,6 +29,7 @@ import (
 	gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/testkit"
 	"github.com/kalandramo/bald/registry/inmemory"
 
 	baldv1 "github.com/kalandramo/bald/example/bald/api/gen"
@@ -51,8 +52,8 @@ func TestGatewayBackendViaDiscovery(t *testing.T) {
 	pflag.CommandLine = pflag.NewFlagSet("e2e", pflag.ContinueOnError)
 	defer func() { pflag.CommandLine = oldFlags }()
 
-	grpcAddr := freeAddr(t)
-	gwAddr := freeAddr(t)
+	grpcAddr := testkit.FreeAddr(t)
+	gwAddr := testkit.FreeAddr(t)
 	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
 	// 业务问候语钉在 env 层，理由同 startRoleWithConfig：本条断的是「发现解析
 	// 出后端并把 REST 打到 gRPC 面」，不该被 -tags nacos 带进来的配置中心内容改写。

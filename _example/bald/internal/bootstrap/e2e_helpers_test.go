@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/testkit"
 	"github.com/kalandramo/bald/registry/inmemory"
 
 	baldv1 "github.com/kalandramo/bald/example/bald/api/gen"
@@ -56,10 +57,10 @@ func startRoleWithOptions(t *testing.T, role, cfg string, extra appkit.Option) (
 
 	// 显式申请空闲端口：HTTP 面需要已知地址；带 127.0.0.1 避免客户端
 	// 解析到 IPv6。
-	grpcAddr = freeAddr(t)
+	grpcAddr = testkit.FreeAddr(t)
 	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
 	if role == RoleAPI {
-		httpAddr = freeAddr(t)
+		httpAddr = testkit.FreeAddr(t)
 		t.Setenv("BALD_DEMO_SERVER_HTTP_ADDR", httpAddr)
 	}
 	// 业务值同样钉在 env 层：-tags nacos 构建带配置中心源层，那份 dataID 里的
@@ -109,16 +110,6 @@ func startRoleWithOptions(t *testing.T, role, cfg string, extra appkit.Option) (
 func startApp(t *testing.T) (grpcAddr, httpAddr string, stop func()) {
 	t.Helper()
 	return startRole(t, RoleAPI)
-}
-
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen 127.0.0.1:0: %v", err)
-	}
-	defer ln.Close()
-	return ln.Addr().String()
 }
 
 func waitForReady(t *testing.T, addr string, timeout time.Duration) bool {

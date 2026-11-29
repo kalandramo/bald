@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/testkit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/registry/inmemory"
 	clientcontract "github.com/kalandramo/bald/transport/client/contract"
@@ -35,7 +36,7 @@ func TestClientGRPCSegmentReachesSelf(t *testing.T) {
 	pflag.CommandLine = pflag.NewFlagSet("e2e", pflag.ContinueOnError)
 	defer func() { pflag.CommandLine = oldFlags }()
 
-	grpcAddr := freeAddr(t)
+	grpcAddr := testkit.FreeAddr(t)
 	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
 	// 业务问候语钉在 env 层，理由同其它端到端用例：本条断的是 client 段的接线，
 	// 不该被 -tags nacos 带进来的配置中心内容改写。

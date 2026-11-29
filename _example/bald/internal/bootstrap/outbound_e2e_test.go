@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/testkit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/registry/inmemory"
 
@@ -44,7 +45,7 @@ func TestOutboundCircuitBreakerTripsAndHeals(t *testing.T) {
 	pflag.CommandLine = pflag.NewFlagSet("e2e", pflag.ContinueOnError)
 	defer func() { pflag.CommandLine = oldFlags }()
 
-	grpcAddr := freeAddr(t)
+	grpcAddr := testkit.FreeAddr(t)
 	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
 	t.Setenv("BALD_DEMO_BIZ_GREET_GREETING", "hello")
 	// delay 2s：调用方 500ms deadline 必先到 → 服务侧 DEADLINE_EXCEEDED（喂失败源）；

@@ -35,6 +35,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/kalandramo/bald/pkg/testkit"
 	"net"
 	"net/http"
 	"os"
@@ -169,7 +170,7 @@ func runDiscoveryRound(t *testing.T, dr discoveryReg, service, target string, de
 		Name:    service,
 		Version: "v1",
 		Endpoints: []string{
-			"http://" + freeAddr(t),         // 同实例的 HTTP 面：不该被当成 gRPC 后端
+			"http://" + testkit.FreeAddr(t), // 同实例的 HTTP 面：不该被当成 gRPC 后端
 			"grpc://" + lis.Addr().String(), // 与 transport/grpc 注册时的形态一致
 		},
 	}
