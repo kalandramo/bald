@@ -8,8 +8,8 @@
   "stop_reason": "用户确认路径为「设计文档+切片供评审」;S1 开工待 go。",
   "doc_path": "tasks/dx-flatten-design.md",
   "rounds_max": 5,
-  "rounds_done": 6,
-  "phase": "n7 收尾：无效代码 3 条真删 + 文档 89→70 篇（门禁全绿）",
+  "rounds_done": 7,
+  "phase": "n7b 收尾的收尾：立「已删除 API 不得当现役写」判据 + 修 12 处现状假话 + 销 testkit 假账",
   "arch_contract": {
     "path": ".arch.json",
     "origin": "generated",
@@ -256,8 +256,13 @@
       "ts": "2026-11-29",
       "phase": "n7-docs-code-cleanup",
       "note": "收尾轮：无效代码 + 文档清理。(1) 代码侧做了一次全仓导出符号引用面扫描（4,654 个导出符号 × 聚合根/bconf/cli/cobramcp/_example + admin/demo/crud 三消费者 + 文档模板 proto 计数），生产代码零引用的只有 9 个，逐条核下来 3 条是真的：rabbitmq `DefaultRequeueOnError` 是假开关（同族三个变量都被实现读、只有它没人读，实现里写死 false）→ 接回变量（值不变，行为零变化）；nacos `DefaultDataID` 是退役残留（New/NewWithClient 现要求 dataID 必填）→ 删；appkit `DiagInfo`/`DiagError` 是空承诺（8 个诊断产出点全是 DiagWarn）→ 删并写明加级别的前提。其余 6 条是误报（SDK 接口实现、kafka 选项在 kafka.go:567/632/635/641 有消费、sse ErrUnauthorized 是 AuthorizeFunc 契约值、PriorityWorkflow 属阶梯）。另删 _example/bald/_scratch（下划线目录不进 Go 工具链、全仓零引用）。结论：库面本身很干净，J1（零调用不是删除依据）挡住了按调用数删 API 的做法。(2) 包级 README 说谎修复：encoding/README 宣称 12 种格式并给出已删除的 9 个子包路径与用法整节（实测只剩 json/proto/yaml），且「每种格式独立 module」在扁平化后不成立 → 重写 165→94 行；sse/asynq 的 MsgPack 宣称、oss/s3 与已删 oss/minio 的对比表同删；示例还犯了本包自己禁的 init() 自注册与 MustRegister 变参误用。(3) 文档收敛 89 篇/23,242 行 → 70 篇/18,413 行：删 6 篇已闭环架构过程稿（1,636 行）+ 11 篇使用手册（3,287 行）+ 2 个 en-US 空占位，保留 current-architecture/risk-review/flows/图源+render+tools/developer-experience-review(DX 未勾销)/architecture-review-20261128(N-1…N-7 现记录)。每篇被删文档的结论都有落点：AR-1/9/25→risk-review §58，方案 S→《Bald 中间件设计》§传输统一的取舍，Cobra MCP 四形态速查→其设计文档，onexai 存档→gap-review 文首档案说明。guide 只留 6 篇（配置系统保留是因为 bootstrap/config 未知键报错里的 see: 锚点指向它）。(4) 模块口径纠谎：12 篇文档仍写「独立 module」，正文修 框架契约总览(17 处，AGENTS 指定必读) 其余加口径注记。(5) 引用面同步 38 条断链 + prd 卡 sources 改指 gap-review + 3 处 Go 注释改指落点。门禁全绿：docscheck/archgate ok，check_cites 338 checked/292 problems（与收敛前同集合，新增 0），task convention findings 0，lint 0，race 0，example-bald-vet 0，acceptance 33 腿/232 判据全过、example 24 files in sync。未做（留给下一轮）：devel 42 篇/10,988 行的合并（校验设计/上下文契约设计/测试工具设计/示例前后端契约同步设计 4 篇小文档可并入母题，但它们都是卡的 sources，需逐篇挪 sources 与正文）；本轮改动含 2 处导出符号删除，需发版才对消费者可见（root v0.60.0；cli 仅卡文本变更同批可发 v0.22.0）。"
+    },
+    {
+      "ts": "2026-11-29",
+      "phase": "n7b-docs-truthfulness-gate",
+      "note": "收尾的收尾（承接 n7-docs-code-cleanup 留下的三处未完）：(1) 上一轮 internal/docscheck/retiredsurfaces_test.go 是一次失败的 heredoc 产物、含中文伪码，整包编译不过——按原设计重写为可运行判据 TestDocsRetiredSurfacesAreMarked：一级能力目录从仓树派生（现 24 个，非 ./_ 开头且含 go.mod 或递归含 .go，跳过 docs），只判反引号代码体里的二级路径，存在性双根（本仓 + 生成树 _example/bald，否则 internal/bootstrap 这类消费者路径全成误报），豁免要么同行带退役措辞、要么篇首前 10 行有以 > 开栏的口径注记（裸「扁平化」字样不豁免），判据不硬编码退役清单，将来再下线后端自动生效；防空转用 len(segs)<10 与 len(docs)<40 两个 t.Fatal 钉住；变异验证（塞一条 oss/nonexistentz 即判红）。(2) 首跑 122 处，逐条处置：risk-review.md 与 onexai-gap-review.md 各补一条篇首口径注记（登记册/外部对照材料，占 109 处）；真漂移逐条改现役——校验设计 pkg/web→transport/web ×3 与 pkg/berrors→berrors、审计设计 pkg/log→log、错误模型 pkg/berrors 补历史口径、《多模块发布》circuitbreaker/hystrix 补退役口径（4c105822 退役，现仅 sentinel）、architecture/README 的 tools/dsl-validate 改成真实路径（jar 缓存 13M 未入库、被 .gitignore 挡住）、DX-13 举例换 broker/kafka、路由注册设计标明 internal/handler 属消费者工程、devel/README 索引 9 行按现值校准（传输层 14 目录/10 面、编解码 3 包、日志 3 远端、限流 2、消息代理 2、注册中心后端为包、门禁 4 发布单元）。(3) 销一条假账：《测试工具设计》写「各 e2e 改 import testkit.FreeAddr」已落地，实测全仓零 import、_example/bald 反而留了份同逻辑 freeAddr（重复税）——按第 2 步真落地：5 文件 8 处改 testkit.FreeAddr 并删本地副本，_example 已 require 聚合根 v0.59.0 故 go.mod 零改动。(4) 数字复核：上一轮 74/21,412 → 57/16,583 两端在 0a50622d^ 与 969095b4 逐字复现（诚实），本轮补注记后为 57/16,621 与 70/18,451，已同步 README 与 risk-review 并写明取数命令。另清掉 bconf/bconf.test（9.2M 未跟踪测试二进制）。门禁：docscheck+archgate（含 -race）绿、task lint 4 module 0 issues、task convention findings 0 (13/207)、check_cites 292 与基线同集合（新增 0）、table_check 0、bald gen verify 24+5 files in sync、example-bald-vet 绿、_example/bald internal/bootstrap -race 14.7s 绿。"
     }
   ],
-  "updated_at": "2026-11-29T15:55:00+08:00",
+  "updated_at": "2026-11-29T18:20:00+08:00",
   "note": ""
 }
