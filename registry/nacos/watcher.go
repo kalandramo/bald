@@ -65,20 +65,26 @@ func (w *watcher) Next(ctx context.Context) ([]*registry.ServiceInstance, error)
 		return nil, ctx.Err()
 	case <-w.watchChan:
 	}
-	// 与拉面 SelectInstances 的 HealthyOnly: true 同口径（接线审计 2026-11-29
-	// D5）：推送侧此前走 GetService 不筛健康实例，摘除中/不健康实例照发进
-	// 候选集直至服务端移除。
-	res, err := w.cli.SelectInstances(v2vo.SelectInstancesParam{
+	// 健康口径与拉面 SelectInstances 的 HealthyOnly: true 同源（接线审计
+	// 2026-11-29 D5）：推送侧按 in.Healthy 客户端过滤——摘除中/不健康实例
+	// 不进候选集。这里必须保持 GetService 的订阅缓存读（v2 SDK 的
+	// SelectInstances 是无订阅直查）：「服务不存在 → 报错」的语义是 resolver
+	// 退避重建收敛的前提（TestGatewayDiscoveryNacosWatchPush 的 45s deadline
+	// 注释明说依赖它），直查对缺失服务返回空集不报错，实测整轮解析 45s
+	// 打不通（CI 2026-11-29 实证，见 risk-review #60 邻近记录）。
+	res, err := w.cli.GetService(v2vo.GetServiceParam{
 		ServiceName: w.serviceName,
 		GroupName:   w.groupName,
 		Clusters:    w.clusters,
-		HealthyOnly: true,
 	})
 	if err != nil {
 		return nil, err
 	}
-	items := make([]*registry.ServiceInstance, 0, len(res))
-	for _, in := range res {
+	items := make([]*registry.ServiceInstance, 0, len(res.Hosts))
+	for _, in := range res.Hosts {
+		if !in.Healthy {
+			continue
+		}
 		kind := w.kind
 		if k, ok := in.Metadata["kind"]; ok {
 			kind = k
