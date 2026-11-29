@@ -32,11 +32,16 @@
 //	# nacos:  docker run -d -p 127.0.0.1:8848:8848 -p 127.0.0.1:9848:9848 \
 //	#           -e MODE=standalone -e NACOS_AUTH_ENABLE=false nacos/nacos-server:v2.3.2
 //	#           # v2.3.2 无 arm64 manifest：Apple Silicon 加 --platform linux/amd64
+//	# 远程配置层由用例自带播种（seedNacosDemoConfig），容器起完即可跑，无需手动发配置。
 package bootstrap
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,12 +80,20 @@ func TestNacosAssemblyRegistersIntoBackend(t *testing.T) {
 	}
 	_ = probe.Close()
 
-	// 服务名唯一化：共用一台本机 nacos 时，多次运行/别的用例的残留不该互相干扰；
-	// 停机摘除那条判据尤其依赖「只有本进程在这个名字下注册过」。
-	// 前缀仍是 BALD_DEMO_：env 前缀由契约文件的 app.name 先探后挂（serve.go），
-	// 覆盖 app.name 不改前缀。
-	appName := fmt.Sprintf("bald-demo-asm-%d", time.Now().UnixNano())
-	t.Setenv("BALD_DEMO_APP_NAME", appName)
+// 服务名唯一化：共用一台本机 nacos 时，多次运行/别的用例的残留不该互相干扰；
+// 停机摘除那条判据尤其依赖「只有本进程在这个名字下注册过」。
+// 前缀仍是 BALD_DEMO_：env 前缀由契约文件的 app.name 先探后挂（serve.go），
+// 覆盖 app.name 不改前缀。
+appName := fmt.Sprintf("bald-demo-asm-%d", time.Now().UnixNano())
+t.Setenv("BALD_DEMO_APP_NAME", appName)
+
+// 播种示例的远程配置层（接线审计 2026-11-29 F15 裁决从严后必需）：nacos
+// 变体给应用挂了 bald-demo.yaml 远程层（register_nacos.go，演示性声明），
+// 动态层装载到空文档现在 fail-fast——「先有配置再起应用」与真部署同构。
+// 播的是示例自己的 dataID、幂等发布，CI 容器与本地 docker 都零额外仪式；
+// namespaceId 必须传空串（默认租户，bconfig/nacos 的 namespaceID 把
+// "public" 折成 ""，SDK 读的是同一份）。
+seedNacosDemoConfig(t)
 
 	// extra=nil：不钉显式 Registrar，注册中心完全按 Options(RoleAPI) 在这个构建
 	// 形态下的实际接线走——这正是与 startRole/startRoleWithConfig 的唯一区别。
@@ -112,6 +125,50 @@ func TestNacosAssemblyRegistersIntoBackend(t *testing.T) {
 	stop()
 	waitNacosHostsGone(t, appName+".grpc", 15*time.Second)
 	waitNacosHostsGone(t, appName+".http", 15*time.Second)
+}
+
+// seedNacosDemoConfig 幂等发布示例的远程配置层内容（见调用点注释）。
+// 内容非空即可过动态层 fail-fast：合入的是最低优先级层，log.level=info 与
+// 内置默认一致，不改变用例判据。带短重试：nacos 容器 TCP 端口先于应用就绪，
+// 立即 POST 会撞上 EOF（实测）。
+func seedNacosDemoConfig(t *testing.T) {
+	t.Helper()
+	form := url.Values{
+		"dataId":      {nacosConfigDataID},
+		"group":       {nacosConfigGroup},
+		"namespaceId": {""}, // 默认租户：SDK 侧 "public" 折成 ""，两侧必须同租户
+		// 种子内容必须落在契约键上（严格未知键防护）：app.version 是现成的
+		// 合法路径，值与契约文件一致，不改任何用例判据。
+		"content":     {"app:\n    version: v0.1.0\n"},
+		"type":        {"yaml"},
+	}
+	u := "http://" + nacosConfigAddr + "/nacos/v1/cs/configs"
+	for attempt := 1; ; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, u,
+			strings.NewReader(form.Encode()))
+		if err != nil {
+			cancel()
+			t.Fatalf("seed config request: %v", err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			cancel()
+			if resp.StatusCode == http.StatusOK && strings.Contains(string(body), "true") {
+				return
+			}
+			err = fmt.Errorf("HTTP %d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
+		} else {
+			cancel()
+		}
+		if attempt >= 6 {
+			t.Fatalf("seed config %s（重试 %d 次）: %v", u, attempt, err)
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
 }
 
 // waitNacosHostsGone 轮询到该服务名在该后端上没有任何实例为止；超时即判红
