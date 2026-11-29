@@ -11,7 +11,7 @@
 - **结果等待**：`NewWaitResultTask` / `NewWaitResultTaskWithContext` 同步等待任务执行完成
 - **Redis 多模式**：单节点、Cluster、Sentinel 三种部署模式
 - **组件可开关**：Server / Client / Scheduler 可独立启用/禁用
-- **自定义编解码**：基于 `encoding.Codec` 支持 JSON / Proto / MsgPack 等
+- **自定义编解码**：基于 `encoding.Codec` 支持 JSON / Proto / YAML
 - **阻塞式生命周期**：`Start` 阻塞直到 context 取消，兼容按 Start/Stop 编排的 App 生命周期
 
 ## 安装

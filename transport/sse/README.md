@@ -12,7 +12,7 @@ Server-Sent Events（SSE）是一种基于 HTTP 协议的服务器推送机制�
 - **事件广播**：支持向所有流广播事件
 - **HTTP 中间件**：兼容 `transport/http` 中间件（recovery / logging / request-id 等）
 - **鉴权支持**：内置 Token 提取和鉴权拦截
-- **自定义编解码**：基于 `encoding.Codec` 支持 JSON / Proto / MsgPack 等多种格式
+- **自定义编解码**：基于 `encoding.Codec` 支持 JSON / Proto / YAML（按名取用，未注册即报错）
 - **CORS 支持**：可配置 `Access-Control-Allow-Origin`
 - **阻塞式生命周期**：`Start` 阻塞直到 context 取消，兼容按 Start/Stop 编排的 App 生命周期
 

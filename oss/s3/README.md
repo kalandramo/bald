@@ -102,14 +102,6 @@ defer resp.Body.Close()
 
 不确定时，参考经验：**云厂商官方服务用 `false`，自建/本地服务用 `true`**。
 
-## 与 `oss/minio` 的区别
-
-| 对比项 | `oss/s3` | `oss/minio` |
-|--------|----------|-------------|
-| 底层 SDK | aws-sdk-go-v2 | minio/minio-go |
-| `PutObject` / `GetObject` | 使用 Config 中的默认 `bucket` | 需显式传 `bucket` 参数 |
-| 适用场景 | AWS S3 或多云 S3 兼容服务 | 以 MinIO 为核心 |
-
 ## 错误
 
 | 变量 | 说明 |
