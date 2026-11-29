@@ -220,6 +220,4 @@ require (
 
 replace github.com/kalandramo/bald/bconf => ../../bconf
 
-replace github.com/kalandramo/bald/bconfig => ../../bconfig
-
 replace github.com/kalandramo/bald => ../..

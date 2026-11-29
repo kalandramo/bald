@@ -702,9 +702,12 @@ func TestModuleOfImport(t *testing.T) {
 	}
 }
 
-// requiresModulePath 判断 go.mod 是否 require 了指定 module（单行与 require 块
-// 两种形态都算，`// indirect` 同样命中——它意味着该 module 真的在构建图里）。
-func requiresModulePath(raw []byte, mod string) bool {
+// requiresModulePathDirectly 判断 go.mod 是否**直接** require 了指定 module：
+// 命中且该行不带 `// indirect` 标记。indirect 行是裁剪图对传递依赖的显式登记
+// （tidy 会自动补删），不构成 import 耦合；入边判定只数直接行——把「构建图里有」
+// 与「import 耦合」分开，是 2026-11-30 cli 幽灵 require 清除后的口径（此前
+// requiresModulePath 连 indirect 一起数，把 cobramcp 传递依赖的记账行误判成入边）。
+func requiresModulePathDirectly(raw []byte, mod string) bool {
 	inBlock := false
 	for _, line := range strings.Split(string(raw), "\n") {
 		f := strings.Fields(line)
@@ -712,8 +715,8 @@ func requiresModulePath(raw []byte, mod string) bool {
 			continue
 		}
 		if f[0] == "require" {
-			if len(f) >= 3 && f[1] == mod {
-				return true
+			if len(f) == 3 && f[1] == mod {
+				return true // 单行 `require mod version`：无注释即直接
 			}
 			inBlock = f[len(f)-1] == "("
 			continue
@@ -723,8 +726,8 @@ func requiresModulePath(raw []byte, mod string) bool {
 				inBlock = false
 				continue
 			}
-			if f[0] == mod {
-				return true
+			if f[0] == mod && len(f) == 2 {
+				return true // 块内 `mod version`：无注释即直接
 			}
 		}
 	}
@@ -734,9 +737,11 @@ func requiresModulePath(raw []byte, mod string) bool {
 // TestAggregateRootRequiresAreIntentional 钉住 S2 扁平化后的入边契约：聚合根是
 // 框架唯一发布单元，目标拓扑刻意只留一条入边——cobramcp → 根（它 import 的
 // log 与 transport/mcp 已并入根）。bconf 是根的下层（require 即成环）；cli 依赖
-// 瘦身要求它对框架面只经 cobramcp 传递、不直接 require 根。这条必须硬失败——
-// 本地 `replace` 让违反它的代码照样编译通过，CI 的 build/vet/test 全绿，
-// 拓扑回潮只有到发版才显现。
+// 瘦身要求它对框架面只经 cobramcp 传递、不直接 require 根。入边按 **import 耦合**
+// 判定：直接 require（无 // indirect）= 潜在 import 边，硬失败；// indirect 记账行
+// 是 tidy 对 cobramcp 传递依赖的如实登记（cobramcp v0.5.0 import 根包 ⇒ cli 构建图
+// 必含根），不构成入边，放行。这条必须硬失败——本地 `replace` 让违反它的代码照样
+// 编译通过，CI 的 build/vet/test 全绿，拓扑回潮只有到发版才显现。
 func TestAggregateRootRequiresAreIntentional(t *testing.T) {
 	root := repoRoot(t)
 	allowed := map[string]bool{"cobramcp": true}
@@ -750,8 +755,8 @@ func TestAggregateRootRequiresAreIntentional(t *testing.T) {
 			t.Fatalf("read %s/go.mod: %v", m, err)
 		}
 		checked++
-		if requiresModulePath(raw, rootModulePath) && !allowed[m] {
-			t.Errorf("module %s require 了聚合根 %s：S2 目标拓扑里对根的合法入边只有 cobramcp（risk-review.md §3.1 四单元口径）",
+		if requiresModulePathDirectly(raw, rootModulePath) && !allowed[m] {
+			t.Errorf("module %s 直接 require 了聚合根 %s：S2 目标拓扑里对根的合法入边只有 cobramcp（risk-review.md §3.1 四单元口径）；// indirect 记账行不算入边",
 				m, rootModulePath)
 		}
 	}
