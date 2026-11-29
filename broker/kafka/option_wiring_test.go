@@ -138,10 +138,10 @@ func TestSubscribeBeforeInitFailsFast(t *testing.T) {
 // 同口径 panic——静默降级成无认证裸连不可接受。
 func TestScramMechanismFailsFast(t *testing.T) {
 	cases := []struct {
-		name    string
-		algo    ScramAlgorithm
-		user    string
-		pass    string
+		name      string
+		algo      ScramAlgorithm
+		user      string
+		pass      string
 		wantPanic bool
 	}{
 		{"未知算法名", ScramAlgorithm("sha256"), "u", "p", true},
