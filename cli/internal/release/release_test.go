@@ -742,6 +742,75 @@ require example.com/m/sub v0.1.0
 	}
 }
 
+// TestBuildPlan_DefersToolHostConsumerRequires 钉 #57 的消费者形态：宿主不进批、
+// 只作为批内模块的消费者时，sync 同样不能顶它的 require（零 replace 无本地兜底，
+// go.sum 补不了哈希，后续 go run 自锁）。归位行移出 Consumers、记入 HostDeferred；
+// 宿主若配有该依赖的 replace（联调窗口），行归 Consumers。
+func TestBuildPlan_DefersToolHostConsumerRequires(t *testing.T) {
+	root := newRepo(t)
+	writeFile(t, root, "cli/go.mod", `module example.com/m/cli
+
+go 1.22
+
+require example.com/m/sub v0.1.0
+`)
+	writeFile(t, root, "cli/main.go", "package main\n")
+	commit(t, root, "feat: tool host", "")
+	runGit(t, root, "tag", "cli/v0.1.0")
+
+	// 只有 sub 进批；cli 与 root 都是它的消费者。
+	writeFile(t, root, "sub/sub.go", "package sub\n\nconst V = 2\n")
+	commit(t, root, "feat: sub api", "")
+
+	plan := planFor(t, root)
+	if len(plan.Deferred) != 0 {
+		t.Fatalf("host not in batch, Deferred should stay empty: %+v", plan.Deferred)
+	}
+	for _, c := range plan.Consumers {
+		if c.Dir == "cli" {
+			t.Fatalf("tool host consumer line must be excluded from Consumers: %+v", c)
+		}
+	}
+	if len(plan.HostDeferred) != 1 || plan.HostDeferred[0].Module != "example.com/m/sub" ||
+		plan.HostDeferred[0].From != "v0.1.0" || plan.HostDeferred[0].To != "v0.2.0" {
+		t.Fatalf("want one host-deferred sub line v0.1.0->v0.2.0, got %+v", plan.HostDeferred)
+	}
+	// root 非宿主，带 replace 兜底的消费者照常归位。
+	rootSeen := false
+	for _, c := range plan.Consumers {
+		if c.Dir == "." {
+			rootSeen = true
+		}
+	}
+	if !rootSeen {
+		t.Fatalf("root consumer line should remain: %+v", plan.Consumers)
+	}
+
+	// 宿主对 sub 配了 replace（联调窗口形态）：归位行回到 Consumers，不再延期。
+	writeFile(t, root, "cli/go.mod", `module example.com/m/cli
+
+go 1.22
+
+require example.com/m/sub v0.1.0
+
+replace example.com/m/sub => ../sub
+`)
+	commit(t, root, "chore: host temp replace", "")
+	plan2 := planFor(t, root)
+	if len(plan2.HostDeferred) != 0 {
+		t.Fatalf("replace-covered dependency must not defer: %+v", plan2.HostDeferred)
+	}
+	hostSeen := false
+	for _, c := range plan2.Consumers {
+		if c.Dir == "cli" && len(c.Requires) == 1 && c.Requires[0].Module == "example.com/m/sub" {
+			hostSeen = true
+		}
+	}
+	if !hostSeen {
+		t.Fatalf("replace-covered host line should stay in Consumers: %+v", plan2.Consumers)
+	}
+}
+
 // TestParseReplaces —— replace 行各种形态的左侧集合。
 func TestParseReplaces(t *testing.T) {
 	src := `module example.com/m

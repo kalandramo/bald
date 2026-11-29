@@ -247,7 +247,7 @@ func TestConsumerUpdates_ReadError(t *testing.T) {
 	r := &Repo{Root: t.TempDir(), Modules: []*Module{
 		{Dir: "missing", Path: "example.com/missing", Releasable: true},
 	}}
-	if _, err := r.consumerUpdates(map[string]*Change{}, nil); err == nil {
+	if _, _, err := r.consumerUpdates(map[string]*Change{}, nil); err == nil {
 		t.Fatal("consumerUpdates with missing go.mod must error")
 	}
 }

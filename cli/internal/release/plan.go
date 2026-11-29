@@ -17,7 +17,8 @@ import (
 
 // PlanVersion 是计划文件的 schema 版本；字段结构变化时递增，旧计划会被拒绝。
 // v3：新增 Deferred（发布自锁延期，见 toolHostDir 与 resolveToolHostLock）。
-const PlanVersion = 3
+// v4：新增 HostDeferred（消费者形态的宿主归位延期，见 consumerUpdates）。
+const PlanVersion = 4
 
 // Plan 是一次发布计算的结果。Head 记录计算时的提交，tag 阶段用它判断
 // HEAD 是否只多了「发布提交」（go.mod 归位 + CHANGELOG）以外的改动。
@@ -29,6 +30,12 @@ type Plan struct {
 	Consumers   []ConsumerUpdate `json:"consumers,omitempty"`
 	// Deferred 是因「发布自锁」被推迟到下一批的模块（见 DeferredModule）。
 	Deferred []DeferredModule `json:"deferred,omitempty"`
+	// HostDeferred 是宿主形态之外、消费者形态的自锁延期（risk-review #57 补全）：
+	// 工具宿主本轮不进批，但它的 require 指向批内模块的未发布版本。零 replace
+	// 宿主同样不能由 sync 顶行（发布提交不含 tidy，go.sum 补不了哈希，后续
+	// go run 即锁死），该行移出 Consumers 记在这里，tag 落地后走
+	// go get+tidy 的单独 chore(deps) 归位（《多模块发布》2026-11-05 先例）。
+	HostDeferred []RequireUpdate `json:"host_deferred,omitempty"`
 }
 
 // DeferredModule 是有发版提交、但被自动推迟出本批的模块。
@@ -172,11 +179,12 @@ func (r *Repo) BuildPlan(now time.Time) (*Plan, error) {
 	for _, d := range plan.Deferred {
 		deferredDirs[d.Dir] = true
 	}
-	consumers, err := r.consumerUpdates(byPath, deferredDirs)
+	consumers, hostDeferred, err := r.consumerUpdates(byPath, deferredDirs)
 	if err != nil {
 		return nil, err
 	}
 	plan.Consumers = consumers
+	plan.HostDeferred = hostDeferred
 	return plan, nil
 }
 
@@ -512,8 +520,15 @@ func (r *Repo) requireUpdatesFor(dir, modulePath string, byPath map[string]*Chan
 //
 // skip 是被延期出本批的模块目录：它们保持原 require 不动——下一批 plan 会把
 // 它们连同归位一起算进来。
-func (r *Repo) consumerUpdates(byPath map[string]*Change, skip map[string]bool) ([]ConsumerUpdate, error) {
+//
+// 工具宿主（toolHostDir，零 replace）在这里走第二种延期：宿主不进批但它是
+// 批内模块的消费者时，sync 写它的 require 同样会造成 go.sum 缺哈希自锁
+// （#57 的消费者形态）。该行不进 Consumers，改由调用方记入
+// Plan.HostDeferred，tag 后以 chore(deps) 单独归位。宿主若对某依赖配有
+// replace（临时联调窗口），该依赖的归位行照常保留。
+func (r *Repo) consumerUpdates(byPath map[string]*Change, skip map[string]bool) ([]ConsumerUpdate, []RequireUpdate, error) {
 	var consumers []ConsumerUpdate
+	var hostDeferred []RequireUpdate
 	for _, m := range r.Modules {
 		if _, releasing := byPath[m.Path]; releasing {
 			continue
@@ -523,14 +538,29 @@ func (r *Repo) consumerUpdates(byPath map[string]*Change, skip map[string]bool) 
 		}
 		updates, err := r.requireUpdatesFor(m.Dir, m.Path, byPath)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if m.Dir == toolHostDir && len(updates) > 0 {
+			replaces, err := r.replaceTargets(toolHostDir)
+			if err != nil {
+				return nil, nil, err
+			}
+			keep := updates[:0]
+			for _, u := range updates {
+				if replaces[u.Module] {
+					keep = append(keep, u)
+					continue
+				}
+				hostDeferred = append(hostDeferred, u)
+			}
+			updates = keep
 		}
 		if len(updates) == 0 {
 			continue
 		}
 		consumers = append(consumers, ConsumerUpdate{Module: m.Path, Dir: m.Dir, Requires: updates})
 	}
-	return consumers, nil
+	return consumers, hostDeferred, nil
 }
 
 type requirement struct {
@@ -625,6 +655,13 @@ func PrintPlan(w io.Writer, plan *Plan, root string) error {
 				d.Dir, versionOf(Change{Dir: d.Dir}, d.Current), d.Next, strings.Join(deps, ", "))
 			_, _ = fmt.Fprintln(w, "    处置：本批 tag 推送后重跑 plan，该模块自然进批并归位（历史先例 2026-11-07）")
 		}
+	}
+	if len(plan.HostDeferred) > 0 {
+		_, _ = fmt.Fprintln(w, "\n工具宿主 require 归位延期（risk-review #57 消费者形态，本批 sync 不写）：")
+		for _, u := range plan.HostDeferred {
+			_, _ = fmt.Fprintf(w, "  %s: require %s %s -> %s\n", goModPath(toolHostDir), u.Module, u.From, u.To)
+		}
+		_, _ = fmt.Fprintln(w, "    处置：本批 tag 落地后对相应代理 go get -C cli <module>@<版本> + tidy，单独 chore(deps) 提交归位（2026-11-05 先例口径）")
 	}
 	return nil
 }
