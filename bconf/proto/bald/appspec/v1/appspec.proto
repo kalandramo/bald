@@ -243,6 +243,18 @@ message ServerSpec {
   // 是否开通 MCP 服务面。开关语义同 cron；段内容（kind/addr/…）继承全局
   // bootstrap.server.mcp，角色不复述。
   bool mcp = 8;
+  // 是否开通 SSE 服务面。开关语义同 cron；段内容（addr/path/…）继承全局
+  // bootstrap.server.sse，角色不复述。
+  bool sse = 9;
+  // 是否开通 WebSocket 服务面。开关语义同 cron；段内容继承全局
+  // bootstrap.server.websocket，角色不复述。
+  bool websocket = 10;
+  // 是否开通 Kafka 消费面（server.kafka，非 broker.kafka 客户端段）。
+  // 开关语义同 cron；段内容继承全局 bootstrap.server.kafka，角色不复述。
+  bool kafka = 11;
+  // 是否开通 RabbitMQ 消费面（server.rabbitmq）。开关语义同 cron；
+  // 段内容继承全局 bootstrap.server.rabbitmq，角色不复述。
+  bool rabbitmq = 12;
 }
 
 // ComponentSpec 声明一个托管组件。

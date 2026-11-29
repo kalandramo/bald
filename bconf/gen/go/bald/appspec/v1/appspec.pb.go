@@ -914,7 +914,19 @@ type ServerSpec struct {
 	Asynq bool `protobuf:"varint,7,opt,name=asynq,proto3" json:"asynq,omitempty"`
 	// 是否开通 MCP 服务面。开关语义同 cron；段内容（kind/addr/…）继承全局
 	// bootstrap.server.mcp，角色不复述。
-	Mcp           bool `protobuf:"varint,8,opt,name=mcp,proto3" json:"mcp,omitempty"`
+	Mcp bool `protobuf:"varint,8,opt,name=mcp,proto3" json:"mcp,omitempty"`
+	// 是否开通 SSE 服务面。开关语义同 cron；段内容（addr/path/…）继承全局
+	// bootstrap.server.sse，角色不复述。
+	Sse bool `protobuf:"varint,9,opt,name=sse,proto3" json:"sse,omitempty"`
+	// 是否开通 WebSocket 服务面。开关语义同 cron；段内容继承全局
+	// bootstrap.server.websocket，角色不复述。
+	Websocket bool `protobuf:"varint,10,opt,name=websocket,proto3" json:"websocket,omitempty"`
+	// 是否开通 Kafka 消费面（server.kafka，非 broker.kafka 客户端段）。
+	// 开关语义同 cron；段内容继承全局 bootstrap.server.kafka，角色不复述。
+	Kafka bool `protobuf:"varint,11,opt,name=kafka,proto3" json:"kafka,omitempty"`
+	// 是否开通 RabbitMQ 消费面（server.rabbitmq）。开关语义同 cron；
+	// 段内容继承全局 bootstrap.server.rabbitmq，角色不复述。
+	Rabbitmq      bool `protobuf:"varint,12,opt,name=rabbitmq,proto3" json:"rabbitmq,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1001,6 +1013,34 @@ func (x *ServerSpec) GetAsynq() bool {
 func (x *ServerSpec) GetMcp() bool {
 	if x != nil {
 		return x.Mcp
+	}
+	return false
+}
+
+func (x *ServerSpec) GetSse() bool {
+	if x != nil {
+		return x.Sse
+	}
+	return false
+}
+
+func (x *ServerSpec) GetWebsocket() bool {
+	if x != nil {
+		return x.Websocket
+	}
+	return false
+}
+
+func (x *ServerSpec) GetKafka() bool {
+	if x != nil {
+		return x.Kafka
+	}
+	return false
+}
+
+func (x *ServerSpec) GetRabbitmq() bool {
+	if x != nil {
+		return x.Rabbitmq
 	}
 	return false
 }
@@ -1267,7 +1307,7 @@ const file_bald_appspec_v1_appspec_proto_rawDesc = "" +
 	"\bRoleSpec\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\adomains\x18\x02 \x03(\tR\adomains\x123\n" +
-	"\x06server\x18\x03 \x01(\v2\x1b.bald.appspec.v1.ServerSpecR\x06server\"\xc4\x01\n" +
+	"\x06server\x18\x03 \x01(\v2\x1b.bald.appspec.v1.ServerSpecR\x06server\"\xa6\x02\n" +
 	"\n" +
 	"ServerSpec\x12\x12\n" +
 	"\x04http\x18\x01 \x01(\bR\x04http\x12\x12\n" +
@@ -1277,7 +1317,12 @@ const file_bald_appspec_v1_appspec_proto_rawDesc = "" +
 	"\tgrpc_addr\x18\x05 \x01(\tR\bgrpcAddr\x12\x12\n" +
 	"\x04cron\x18\x06 \x01(\bR\x04cron\x12\x14\n" +
 	"\x05asynq\x18\a \x01(\bR\x05asynq\x12\x10\n" +
-	"\x03mcp\x18\b \x01(\bR\x03mcp\"\xdb\x01\n" +
+	"\x03mcp\x18\b \x01(\bR\x03mcp\x12\x10\n" +
+	"\x03sse\x18\t \x01(\bR\x03sse\x12\x1c\n" +
+	"\twebsocket\x18\n" +
+	" \x01(\bR\twebsocket\x12\x14\n" +
+	"\x05kafka\x18\v \x01(\bR\x05kafka\x12\x1a\n" +
+	"\brabbitmq\x18\f \x01(\bR\brabbitmq\"\xdb\x01\n" +
 	"\rComponentSpec\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12#\n" +
