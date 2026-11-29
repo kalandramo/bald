@@ -104,8 +104,10 @@ func TestHelpers_RenderSections(t *testing.T) {
 			},
 		}, {
 			// 根模块不依赖仓内任何 module → 它在表里不该有行（不是空行占位）。
+			// Api 同时验证导出面差分那两条行的 Markdown 形状（粗体不能嵌套）。
 			Dir: ".", Module: "example.com/m", Next: "v0.2.0",
 			Commits: []Commit{{Hash: "r123456789", Subject: "docs: x"}},
+			Api:     &ApiDelta{Removed: []string{"pkg/appkit.DiagInfo"}, Added: []string{"oss/s3.New"}},
 		}},
 	}
 	got, err := renderSections(root, plan)
@@ -120,6 +122,15 @@ func TestHelpers_RenderSections(t *testing.T) {
 	}
 	if !strings.Contains(got, "- `short` fix: bug\n") || strings.Contains(got, "fix: bug **(breaking)**") {
 		t.Errorf("non-breaking commit must not carry marker: %q", got)
+	}
+	if !strings.Contains(got, "- 移除导出声明 **(breaking)**：pkg/appkit.DiagInfo\n") {
+		t.Errorf("移除导出声明行缺失或形状不对:\n%s", got)
+	}
+	if !strings.Contains(got, "- 新增导出声明：oss/s3.New\n") {
+		t.Errorf("新增导出声明行缺失:\n%s", got)
+	}
+	if strings.Contains(got, "**移除导出声明") {
+		t.Errorf("粗体嵌套会渲染成字面星号:\n%s", got)
 	}
 	if !strings.Contains(got, "| `cli` | `v1.0.0` | `bconf` → `v0.33.0` |") {
 		t.Errorf("配套表未按 go.mod 现值产出（Change.Requires 为空也必须成表）:\n%s", got)

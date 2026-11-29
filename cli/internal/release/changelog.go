@@ -74,10 +74,10 @@ func renderSections(root string, plan *Plan) (string, error) {
 		// 导出面变化单独一条：提交类型漏标 breaking 时，这一行就是读者的依据。
 		if !c.Api.empty() {
 			if len(c.Api.Removed) > 0 {
-				fmt.Fprintf(&b, "- **移除导出声明 **(breaking)**：%s\n", strings.Join(c.Api.Removed, ", "))
+				fmt.Fprintf(&b, "- 移除导出声明 **(breaking)**：%s\n", strings.Join(c.Api.Removed, ", "))
 			}
 			if len(c.Api.Added) > 0 {
-				fmt.Fprintf(&b, "- **新增导出声明**：%s\n", strings.Join(c.Api.Added, ", "))
+				fmt.Fprintf(&b, "- 新增导出声明：%s\n", strings.Join(c.Api.Added, ", "))
 			}
 		}
 		b.WriteString("\n")
