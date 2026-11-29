@@ -75,6 +75,8 @@ go mod tidy     # 生成物 import 了哪些 bald 模块就拉哪些（pkg / boo
 go run ./cmd/demo-svc
 ```
 
+> 后续升级 bald 时按「多发布单元升级守则」核对 require 组合与 `bald/cli` 的 blank import 钉住，见《[用 bald CLI 起步新服务](../用%20bald%20CLI%20起步新服务.md)》§2.1。
+
 启动日志由引擎打印（`appkit starting` → `appkit started`；声明组件后还会出现 `appkit component started`）。验证探针（框架默认挂载 `/healthz` 与 `/readyz`，数据源是生成物里的 `healthChecker`）：
 
 ```bash

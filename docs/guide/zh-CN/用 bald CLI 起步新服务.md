@@ -28,6 +28,32 @@ bald --help   # 验证安装
   `convention`（查规范，AI 会话的规范通道）、`compose`（本地集成依赖，README 有速查）、
   `prd`（会话翻译提示词）与 `ide init`（生成 AI 工具的引导物）。
 
+### 2.1 多发布单元升级守则
+
+bald 是 **4 个独立发布单元**的仓库：聚合根 `github.com/kalandramo/bald`、契约 `bald/bconf`、
+工具 `bald/cli`、桥接 `bald/cobramcp`。业务工程升级时按三条守则核对，缺一步都可能在
+「升级成功」后当场编译失败：
+
+1. **按 CHANGELOG 的「本批版本配套」表核对 require 组合**。每批 CHANGELOG 顶部附有各
+   发布单元本批版本的内部依赖现值（如 `bald v0.61.0 → bconf v0.33.1`）；升级聚合根时把
+   工程里 `bald/bconf` 的 require 对齐到表列版本，再 `go mod tidy`（从各 module tag 解析）。
+2. **`bald/cli` 依赖要靠 blank import 钉住**。`bald/cli` 不是任何源码的 import，
+   `go mod tidy` 看不见它、会把 require 删掉，下一次 `go run` 就断。在工程里放一个只带
+   build tag 的工具文件——不参与普通构建但 tidy 因此保留 require：
+
+   ```go
+   //go:build tools
+
+   package tools
+
+   import _ "github.com/kalandramo/bald/cli/cmd/bald"
+   ```
+
+   不想加工具文件就固定用 `go run github.com/kalandramo/bald/cli/cmd/bald@<tag> …`
+   （版本落在脚本里而不是 go.mod）。
+3. **tag 发布后不可改写**。goproxy 缓存不可变，发布批的版本组合以 tag 为准；新 tag 的
+   sum.golang.org 校验和收录有数小时延迟，期间报 404 属正常（见下方背景块）。
+
 <details>
 <summary>背景与坑：为什么 CLI 独立 module / 代理滞后的假失败 / 既有工程钉版本 / 校验和延迟</summary>
 
