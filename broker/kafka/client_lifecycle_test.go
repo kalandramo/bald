@@ -95,6 +95,11 @@ func TestSubscriber_HandleMessageBranches(t *testing.T) {
 	// 地址走 kafka-go 默认重试（10 次 × 超时）会挂死测试——commit 错误分支
 	// 属真集群集成范围。
 	newSub := func(binder broker.Binder) *subscriber {
+		// 同 topic 上一条活订阅先退订：重复 Subscribe 对活订阅者已改为拒绝
+		// （双消费泄漏守卫），分支链逐条建订阅须逐条释放。
+		if old := b.subscribers.Get("topic.chain"); old != nil {
+			_ = old.Unsubscribe(false)
+		}
 		sub, err := b.Subscribe("topic.chain", func(context.Context, broker.Event) error { return nil }, binder)
 		require.NoError(t, err)
 		s := sub.(*subscriber)

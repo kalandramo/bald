@@ -70,8 +70,12 @@ func (r *rabbitChannel) DeclareExchange(exchangeName, kind string, durable, auto
 	)
 }
 
-func (r *rabbitChannel) DeclareQueue(queueName string, args amqp.Table, durable, autoDelete bool) error {
-	_, err := r.channel.QueueDeclare(
+// DeclareQueue 声明队列并返回服务端确认的队列名：匿名队列（name=""）时
+// 服务端生成 amq.gen-* 名字，消费侧必须记住它供断线重订阅复用——否则每次
+// resubscribe 都 declare 新队列，旧 durable 队列永久泄漏且消息分流到无
+// 消费者的旧队列。
+func (r *rabbitChannel) DeclareQueue(queueName string, args amqp.Table, durable, autoDelete bool) (string, error) {
+	q, err := r.channel.QueueDeclare(
 		queueName,
 		durable,
 		autoDelete,
@@ -79,7 +83,7 @@ func (r *rabbitChannel) DeclareQueue(queueName string, args amqp.Table, durable,
 		false,
 		args,
 	)
-	return err
+	return q.Name, err
 }
 
 func (r *rabbitChannel) ConsumeQueue(queueName string, autoAck bool) (<-chan amqp.Delivery, error) {

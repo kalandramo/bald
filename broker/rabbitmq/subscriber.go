@@ -22,6 +22,12 @@ type subscriber struct {
 	fn           func(msg amqp.Delivery)
 	headers      map[string]any
 
+	// declaredQueue 是服务端确认的队列名：匿名队列（未显式指定 Queue）首次
+	// declare 后由 Consume 返回，断线重订阅必须复用同一个队列——否则每次
+	// resubscribe 都 declare 新 server-named 队列，旧 durable 队列永久泄漏
+	// 且消息分流到无消费者的旧队列。
+	declaredQueue string
+
 	durableQueue bool
 	autoDelete   bool
 	closed       bool
@@ -59,6 +65,18 @@ func (s *subscriber) Unsubscribe(removeFromManager bool) error {
 	return err
 }
 
+// consumeQueue 返回本次 Consume 使用的队列名：显式声明的 Queue 原样透传；
+// 匿名队列在首次 declare 后固定为服务端返回名，重订阅不再重新 declare。
+func (s *subscriber) consumeQueue() string {
+	s.RLock()
+	defer s.RUnlock()
+
+	if s.declaredQueue != "" {
+		return s.declaredQueue
+	}
+	return s.options.Queue
+}
+
 func (s *subscriber) resubscribe() {
 	minResubscribeDelay := defaultMinResubscribeDelay
 	maxResubscribeDelay := defaultMaxResubscribeDelay
@@ -84,9 +102,9 @@ func (s *subscriber) resubscribe() {
 			continue
 		}
 
-		ch, sub, err := s.r.conn.Consume(
+		ch, sub, queueName, err := s.r.conn.Consume(
 			s.exchangeName,
-			s.options.Queue,
+			s.consumeQueue(),
 			s.topic,
 			s.headers,
 			s.queueArgs,
@@ -100,7 +118,18 @@ func (s *subscriber) resubscribe() {
 		case nil:
 			reSubscribeDelay = minResubscribeDelay
 			s.Lock()
+			if s.closed {
+				// Unsubscribe 落在 Consume 在途窗口：循环头那次 IsClosed 检查
+				// 之后通道已建立。新通道不落字段即关，防止「对外已关闭实则
+				// 持续消费」的泄漏；已关队列名不回填。
+				s.Unlock()
+				_ = ch.Close()
+				return
+			}
 			s.ch = ch
+			if queueName != "" {
+				s.declaredQueue = queueName
+			}
 			s.Unlock()
 		default:
 			if reSubscribeDelay > maxResubscribeDelay {

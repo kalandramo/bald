@@ -699,6 +699,16 @@ func (b *kafkaBroker) Subscribe(
 		handler = broker.ChainSubscriberMiddleware(handler, mws)
 	}
 
+	// 同 topic 且旧订阅者仍存活时拒绝重复 Subscribe：Add 会静默覆盖旧条目，
+	// 旧 reader 的 fetch 循环失去 Unsubscribe 入口，永续退避空转（双消费 +
+	// 泄漏）。死条目放行覆盖——致命退出后条目留在注册表是注册语义
+	// （摘除是调用方/Disconnect 的责任），不得挡住重订阅。
+	if old := b.subscribers.Get(topic); old != nil {
+		if alive, ok := old.(interface{ IsClosed() bool }); !ok || !alive.IsClosed() {
+			return nil, fmt.Errorf("kafka: subscription for topic %q already exists (unsubscribe first)", topic)
+		}
+	}
+
 	sub := newSubscriber(b, topic, options, readerConfig, handler, binder)
 
 	if value, ok := options.Context.Value(subscribeBatchSizeKey{}).(int); ok {

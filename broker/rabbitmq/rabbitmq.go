@@ -3,6 +3,7 @@ package rabbitmq
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -247,8 +248,13 @@ func (b *rabbitBroker) Subscribe(routingKey string, handler broker.Handler, bind
 		o(&options)
 	}
 
-	if len(b.options.SubscriberMiddlewares) > 0 {
-		handler = broker.ChainSubscriberMiddleware(handler, b.options.SubscriberMiddlewares)
+	// 中间件链：broker 级 + 订阅级（WithSubscribeMiddlewares）都生效——此前
+	// 订阅级注册后无处消费，声明面悬空。
+	if len(b.options.SubscriberMiddlewares) > 0 || len(options.Middlewares) > 0 {
+		mws := make([]broker.SubscriberMiddleware, 0, len(b.options.SubscriberMiddlewares)+len(options.Middlewares))
+		mws = append(mws, b.options.SubscriberMiddlewares...)
+		mws = append(mws, options.Middlewares...)
+		handler = broker.ChainSubscriberMiddleware(handler, mws)
 	}
 
 	requeueOnError := DefaultRequeueOnError
@@ -335,6 +341,14 @@ func (b *rabbitBroker) Subscribe(routingKey string, handler broker.Handler, bind
 		sub.queueArgs = val
 	}
 
+	// 同 topic 且旧订阅者仍存活时拒绝重复 Subscribe：Add 会静默覆盖旧条目，
+	// 旧消费 goroutine 仍在消费却失去 Unsubscribe 入口（双消费 + 泄漏）。
+	// 死条目放行覆盖（与 kafka 同口径）。
+	if old := b.subscribers.Get(routingKey); old != nil {
+		if alive, ok := old.(interface{ IsClosed() bool }); !ok || !alive.IsClosed() {
+			return nil, fmt.Errorf("rabbitmq: subscription for topic %q already exists (unsubscribe first or use a distinct routing key)", routingKey)
+		}
+	}
 	b.subscribers.Add(routingKey, sub)
 
 	go sub.resubscribe()

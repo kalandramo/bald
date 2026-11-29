@@ -125,7 +125,7 @@ func TestDeclarePublishQueueUnknownExchange(t *testing.T) {
 
 func TestConsumeUnknownExchange(t *testing.T) {
 	r := shellConn()
-	_, _, err := r.Consume("ghost", "q", "rk", nil, nil, true, true, false)
+	_, _, _, err := r.Consume("ghost", "q", "rk", nil, nil, true, true, false)
 	if err == nil || !strings.Contains(err.Error(), "not registered") {
 		t.Fatalf("未注册 exchange 应报错, got %v", err)
 	}
@@ -197,7 +197,7 @@ func TestUnconnectedBrokerConsumeReturnsNotConnected(t *testing.T) {
 
 	// amq.topic 是默认注册的 exchange，GetExchange 能过；下一道关卡正是
 	// 半连接态下 nil 底层连接的 fail-fast。
-	_, _, err := b.conn.Consume("amq.topic", "q.defect", "rk.defect", nil, nil, true, true, false)
+	_, _, _, err := b.conn.Consume("amq.topic", "q.defect", "rk.defect", nil, nil, true, true, false)
 	if !errors.Is(err, ErrNotConnected) {
 		t.Fatalf("半连接态 Consume = %v, want errors.Is(_, ErrNotConnected)", err)
 	}

@@ -75,6 +75,11 @@ type rabbitConnection struct {
 	connected      bool
 	close          chan bool
 	waitConnection chan struct{}
+
+	// reconnectRunning 标记在途 reconnect 循环：断线窗口内用户 Connect 不再
+	// spawn 第二循环（并发 tryConnect 双拨号会泄漏落败方的连接）。Close 时
+	// 同步复位，Close→Connect 立即重建循环。
+	reconnectRunning bool
 }
 
 func newRabbitMQConnection(opts broker.Options) *rabbitConnection {
@@ -169,6 +174,9 @@ func (r *rabbitConnection) connect(secure bool, config *amqp.Config) error {
 	r.connected = true
 	r.ExchangeChannel = nil
 	r.signalConnectedLocked()
+	// 断线窗口内用户再调 Connect 时在途 reconnect 循环已存在——不重复
+	// spawn，否则两循环并发 tryConnect 双拨号，落败一方的连接不关闭泄漏。
+	r.reconnectRunning = true
 	r.Unlock()
 
 	go r.reconnect(secure, config)
@@ -269,6 +277,14 @@ func (r *rabbitConnection) Connect(secure bool, config *amqp.Config) error {
 		return nil
 	}
 
+	// 断线窗口（connected=false 但在途 reconnect 循环还活着）：在途循环
+	// 会自行重拨，这里直接放行返回——否则 spawn 第二循环，双方并发
+	// tryConnect 双拨号，落败一方的 amqp.Connection 不关闭泄漏。
+	if r.reconnectRunning {
+		r.Unlock()
+		return nil
+	}
+
 	select {
 	case <-r.close:
 		r.close = make(chan bool)
@@ -290,6 +306,10 @@ func (r *rabbitConnection) Close() error {
 	default:
 		close(r.close)
 		r.connected = false
+		// 在途 reconnect goroutine 将经 <-r.close 退出；标志同步复位，让
+		// Close→Connect 能立即 spawn 新循环（老循环若恰在拨号 I/O 中，收尾
+		// 后自会退出，短暂重叠无害）。
+		r.reconnectRunning = false
 		// waitConnection 保持原样（与既有语义一致）：连接期间它是锁存的关闭态，
 		// 被唤醒的等待方经 isConnected 复核；断线窗口里 notifyClose 已置换成
 		// 开启态通道。下一次 Connect 的 signalConnectedLocked 以判重兼容两种状态。
@@ -393,10 +413,12 @@ func (r *rabbitConnection) GetExchange(name string) (*Exchange, error) {
 	return ex, nil
 }
 
-func (r *rabbitConnection) Consume(exchangeName, queueName, routingKey string, bindArgs amqp.Table, qArgs amqp.Table, autoAck, durableQueue, autoDel bool) (*rabbitChannel, <-chan amqp.Delivery, error) {
+// Consume 建 consumer 通道并返回服务端确认的队列名（匿名队列时为 amq.gen-*，
+// 调用方必须记住供重订阅复用，见 subscriber.declaredQueue）。
+func (r *rabbitConnection) Consume(exchangeName, queueName, routingKey string, bindArgs amqp.Table, qArgs amqp.Table, autoAck, durableQueue, autoDel bool) (*rabbitChannel, <-chan amqp.Delivery, string, error) {
 	ex, err := r.GetExchange(exchangeName)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 
 	r.Lock()
@@ -408,32 +430,33 @@ func (r *rabbitConnection) Consume(exchangeName, queueName, routingKey string, b
 	// newRabbitChannel(nil) 会在 (*amqp.Connection).Channel() 处 panic。
 	// 发布侧已 fail-fast，这里对消费侧做对偶收口。
 	if conn == nil {
-		return nil, nil, fmt.Errorf("%w: underlying AMQP connection is nil (Connect failed or never established)", ErrNotConnected)
+		return nil, nil, "", fmt.Errorf("%w: underlying AMQP connection is nil (Connect failed or never established)", ErrNotConnected)
 	}
 
 	consumerChannel, err := newRabbitChannel(conn, r.qos)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 
 	if err = consumerChannel.DeclareExchange(ex.Name, ex.Type, ex.Durable, false); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 
-	if err = consumerChannel.DeclareQueue(queueName, qArgs, durableQueue, autoDel); err != nil {
-		return nil, nil, err
-	}
-
-	deliveries, err := consumerChannel.ConsumeQueue(queueName, autoAck)
+	declaredQueue, err := consumerChannel.DeclareQueue(queueName, qArgs, durableQueue, autoDel)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 
-	if err = consumerChannel.BindQueue(queueName, routingKey, ex.Name, bindArgs); err != nil {
-		return nil, nil, err
+	deliveries, err := consumerChannel.ConsumeQueue(declaredQueue, autoAck)
+	if err != nil {
+		return nil, nil, "", err
 	}
 
-	return consumerChannel, deliveries, nil
+	if err = consumerChannel.BindQueue(declaredQueue, routingKey, ex.Name, bindArgs); err != nil {
+		return nil, nil, "", err
+	}
+
+	return consumerChannel, deliveries, declaredQueue, nil
 }
 
 func (r *rabbitConnection) DeclarePublishQueue(exchangeName, queueName, routingKey string, bindArgs amqp.Table, queueArgs amqp.Table, durableQueue, autoDel bool) error {
@@ -455,7 +478,7 @@ func (r *rabbitConnection) DeclarePublishQueue(exchangeName, queueName, routingK
 		return err
 	}
 
-	if err := pubCh.DeclareQueue(queueName, queueArgs, durableQueue, autoDel); err != nil {
+	if _, err := pubCh.DeclareQueue(queueName, queueArgs, durableQueue, autoDel); err != nil {
 		return err
 	}
 
