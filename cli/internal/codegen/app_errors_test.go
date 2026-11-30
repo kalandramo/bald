@@ -306,8 +306,63 @@ func TestValidateAppSpec_NameShapeRejectsTraversal(t *testing.T) {
 		t.Fatalf("domains[].name 穿越/形状非法应被拒绝，got: %v", errs)
 	}
 
+	// R-2：layout.apiserver_dir 直接拼进 internal/<apiserver_dir>/ 的 owned
+	// 路径（appspec_gen.go 与 gen_resource.go 两处消费），必须同样过形状白名单。
+	for _, bad := range traversal {
+		as := guardFixture()
+		as.Layout = &appspecv1.LayoutSpec{}
+		as.Layout.ApiserverDir = bad
+		errs := validateAppSpec(as)
+		if len(errs) == 0 || !strings.Contains(joinErrs(errs), "layout.apiserver_dir") {
+			t.Fatalf("layout.apiserver_dir %q 应被形状白名单拒绝，got: %v", bad, errs)
+		}
+	}
+
+	// layout.root 是产出根：允许 "." 与多层相对目录，拒绝 .. / 绝对路径 /
+	// 盘符（Windows drive-relative）穿越——它决定 gen 写盘的根。
+	for _, bad := range []string{
+		"../escape", "a/../../b", `..\..\escape`, `a\..\..\b`,
+		`/tmp/escape`, `C:\escape`, "C:escape", `\\server\share\..\evil`,
+	} {
+		as := guardFixture()
+		as.Layout = &appspecv1.LayoutSpec{}
+		as.Layout.Root = bad
+		errs := validateAppSpec(as)
+		if len(errs) == 0 || !strings.Contains(joinErrs(errs), "layout.root") {
+			t.Fatalf("layout.root %q 应被相对路径判据拒绝，got: %v", bad, errs)
+		}
+	}
+
 	// 合法名字不误伤（fixture 自身通过 Gate1 即正证）。
 	if errs := validateAppSpec(guardFixture()); len(errs) != 0 {
 		t.Fatalf("合法 fixture 不得被形状白名单误伤:\n%s", joinErrs(errs))
+	}
+}
+
+// TestGenApp_RejectsApiserverDirTraversalBeforeWrite 验证穿越声明在 Gate1
+// 即被拒，且不会在产出根之外留下任何文件（R-2 的端到端关闭判据）。
+func TestGenApp_RejectsApiserverDirTraversalBeforeWrite(t *testing.T) {
+	parent := t.TempDir()
+	out := filepath.Join(parent, "out")
+	if err := os.Mkdir(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	as := guardFixture()
+	// internal/../../escape/... 会 Clean 成产出根之外的 ../escape/...，
+	// 单段 ../escape 反而会 Clean 回 out/escape（仍在根内），必须用两段。
+	as.Layout = &appspecv1.LayoutSpec{ApiserverDir: "../../escape"}
+	specPath := writeSpecJSON(t, out, as)
+	streams, _ := testStreams()
+
+	err := runGenAppSpec(specPath, out, false, false, streams)
+	if err == nil || !strings.Contains(err.Error(), "layout.apiserver_dir") {
+		t.Fatalf("穿越声明必须在 Gate1 被拒并点名字段，got: %v", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(parent, "escape")); !os.IsNotExist(statErr) {
+		t.Fatalf("越界目录不得产生，stat = %v", statErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(out, "escape")); !os.IsNotExist(statErr) {
+		t.Fatalf("内部残留目录也不得产生，stat = %v", statErr)
 	}
 }

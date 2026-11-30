@@ -115,6 +115,10 @@ func checkTree(root, manifestName string, files []genFile, wantRaw []byte, strea
 		if f.Own == User {
 			continue
 		}
+		// 读侧与写侧用同一越界判据（R-2）：--check 不应读到产出根之外。
+		if err := guardWithinRoot(root, f.Path); err != nil {
+			return err
+		}
 		path := filepath.Join(root, f.Path)
 		// 差异按清单身份（slash）报告：清单本身写的是 ToSlash(f.Path)，
 		// 用本机分隔符会让 Windows 上的 `out-of-date: cmd\...` 与调用方按

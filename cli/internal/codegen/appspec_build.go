@@ -125,6 +125,9 @@ func buildTree(v *treeView, cfgs map[string][]byte) ([]genFile, error) {
 // generated:/kept:/skip:（三态语义可见）。adopt 放行 owned 覆盖（--adopt）。
 func emitTree(root string, files []genFile, adopt bool, streams ioStreams) error {
 	for _, f := range files {
+		if err := guardWithinRoot(root, f.Path); err != nil {
+			return err
+		}
 		path := filepath.Join(root, f.Path)
 		if f.GoSrc {
 			if err := writeFileFormatted(path, f.Raw, f.Own, adopt, streams); err != nil {

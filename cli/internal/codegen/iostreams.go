@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // ioStreams 是命令的标准出入流（kubectl genericiooptions.IOStreams 的迷你版，
@@ -48,6 +49,28 @@ const (
 	// 等声明真相源与业务代码）。
 	User
 )
+
+// guardWithinRoot 在写盘前复核单条生成路径不越出产出根（R-2 防御纵深）。
+// Gate1 的形状校验拒绝 apiserver_dir/root 的穿越输入；这里再按绝对路径归一
+// 化判一次，避免将来新增路径拼接点时静默获得任意目录写入面。
+func guardWithinRoot(root, rel string) error {
+	base, err := filepath.Abs(root)
+	if err != nil {
+		return fmt.Errorf("resolve output root %q: %w", root, err)
+	}
+	// 统一分隔符：Windows 反斜杠写法在 POSIX 上也应被当成穿越判掉，避免
+	// 同一声明在不同平台得到不同的写入面。
+	normalized := filepath.FromSlash(strings.ReplaceAll(rel, `\`, "/"))
+	target, err := filepath.Abs(filepath.Join(root, normalized))
+	if err != nil {
+		return fmt.Errorf("resolve generated path %q: %w", rel, err)
+	}
+	relToBase, err := filepath.Rel(base, target)
+	if err != nil || relToBase == ".." || strings.HasPrefix(relToBase, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("generated path %q escapes output root %q", rel, root)
+	}
+	return nil
+}
 
 // writeGuarded 是全部生成命令共用的落盘通道（按归属决定覆盖/跳过/拒绝）：
 //   - owned：不存在则写；已存在须 --force（错误信息自带指引）。
