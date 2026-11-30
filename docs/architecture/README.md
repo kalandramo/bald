@@ -7,7 +7,9 @@
 | 这个仓库现在是什么结构 | [current-architecture.md](current-architecture.md) |
 | 哪里有风险、消解条件与动手顺序 | [risk-review.md](risk-review.md) |
 | 架构债登记了什么、还剩什么 | [architecture-debt-remediation.md](architecture-debt-remediation.md)（ADR-1…18，含 2026-11-26 状态复核与 2026-11-29 余量回填） |
-| 最近一轮架构评审查出了什么 | [architecture-review-20261128.md](architecture-review-20261128.md)（增量 N-1…N-7；N-1 附冻结规格，N-7 四面生成接线已随 bconf v0.33.0 / cli v0.20.0 落地） |
+| 最近一轮架构评审查出了什么 | [architecture-review-20261130.md](architecture-review-20261130.md)（独立复审 R-1…R-10 + 5 条次级观察；基线 `f0017d6f`） |
+| 这些发现怎么排期修复 | [architecture-review-20261130-remediation.md](architecture-review-20261130-remediation.md)（批次 A–F、逐条判据与闸门、继承挂账） |
+| 上一轮架构评审查出了什么 | [architecture-review-20261128.md](architecture-review-20261128.md)（增量 N-1…N-7；N-1 附冻结规格，N-7 四面生成接线已随 bconf v0.33.0 / cli v0.20.0 落地） |
 | 请求/消息/生命周期怎么流 | [flows.md](flows.md) |
 | bald 的 AI 化（规范蒸馏卡 / CLI 通道）还缺什么 | [onexai-gap-review.md](onexai-gap-review.md) §4 状态总览、§7 CLI 缺口复核 |
 | 框架哪里对用户不友好、快赢排期 | [developer-experience-review.md](developer-experience-review.md) |
@@ -27,6 +29,8 @@
 | `onexai-gap-review.md` | 对照 OneX Harness AI Coding（onexai）的六层依赖清单，bald 有什么、缺什么；含规范蒸馏卡目录（§5）与 `bald convention` CLI + cobramcp 挂载落地设计（§6）、实战走查复核的 CLI 缺口清单（§7） | 2026-11-07 首版；P0 与 P1-4/5 已落地（§4 状态总览），P1-6…8 与 P2 未做；§7 复核于 2026-11-15 |
 | `developer-experience-review.md` | 用户视角的框架体检：四类用户旅程（新手/业务开发/维护者/AI 会话）的摩擦点清单（DX-1…17，实证采集），含快赢清单（7 项按性价比排序） | 2026-11-11 首版；留待优化，修复时逐条勾销 |
 | `architecture-review-20261128.md` | 增量评审（`main` @ `058f4756`，参照消费者 `bald-admin`）：新登 N-1 http/grpc 装配缝双轨与 bootstrap→transport 倒挂（附冻结收敛规格）；执行 N-2 `_example` logger 示范收口、N-3 Bind 注释失真修正、N-4 cobramcp 双引擎遍历收敛；核销 N-5 cli 原子写、降级 N-6 bconf 双折叠 | 2026-11-28 首版；N-1 已随 dx-flatten S3 执行（风险登记 #56），N-7 登记冻结归 bconf 窗口；S4 收口见风险登记 #57（2026-11-29） |
+| `architecture-review-20261130.md` | 独立复审（`main` @ `f0017d6f`）：R-1 MCP `Start` 假启动、R-2 `apiserver_dir` 穿越、R-3 broker.rabbitmq 零接线等 10 条发现 + 5 条次级观察，含证据等级与关闭判据 | 2026-11-30 首版（外部评审，本轮以新增文件登记入仓） |
+| `architecture-review-20261130-remediation.md` | 上述发现的修复排期：批次 A–F、逐条修正动作/关闭判据/闸门/人日，继承挂账与统一实施纪律 | 2026-11-30 首版；R-10 与次级观察已逐条回读源码验真 |
 | `render/*.svg` | 上面两份 `.dot` 与 `.dsl` 三张视图的渲染快照 | 由 graphviz 16.1.0 生成，改源后需重跑（见「校验工具与命令」） |
 
 > 「引用已逐条核对」= 用脚本把制品里的每个 `路径:行号` 抽出来（行内省略文件名的简写按就近文件解析），逐条打开源文件回读该行内容并人工比对叙述；不是抽样。最新一次重跑（§3.1 收口后，脚本原始输出）：**`checked cites: 324, problems: 12, bare-resolved: 65, bare-unresolved: 0`**（比上一轮少一条引用：评审快照里那条 go.mod 的行号在两轮改动后已不对应任何事实，改成了不带行号的快照描述）。
@@ -95,3 +99,4 @@ dot -Tsvg /tmp/c4out/modules_view.dot -o docs/architecture/render/c4-modules_vie
 - **2026-11-10 梳理**：`handoff-session-20261108` 交接闭环（时效章节移除、避坑清单保留）；`onexmesh-comparison` §6/§6.3 ⏳ 项回填 ✅；`transport-unification-assessment` 头部加完成态；`onexai-gap-review.md` §4 增状态总览。`onex-ai`（已删） 逐字存档不动。
 - **2026-11-26**：DX-18 后半落地，索引表与修订史分离；各文档状态回填见文首「状态回填」节。
 - **2026-11-28 增量（S2 拓扑扁平化落地）**：`scripts/list-modules.sh` 派生的发布单元 70→**4**（`.` / `bconf` / `cobramcp` / `cli`；`_example/bald` 与 `cobramcp/examples/*` 分别为独立消费者/已并入 cobramcp，不在计数内）。模块级拓扑收敛为 `cli → {bconf, cobramcp}`、`cobramcp → 聚合根`、`聚合根 → bconf` 四条边（判据与实施记录见 `tasks/dx-flatten-design.md` 与评审 N-1/A5 条目）。**未重渲染**：`module-deps.dot` 的「95 个 go.mod」分层图与 `bald-c4.dsl` / `render/*.svg` 是同批历史形态——包级分层语义仍在（`check-arch.py --verify` 142/142 归层、100%），但 module 级图要整轮重核，随 S4 文档同步批一起做；零散改标签造「数字新、边旧」的老教训（2026-11-06）继续适用。
+- **2026-11-30 复审登记**：新增 `architecture-review-20261130.md`（R-1…R-10 + 5 条次级观察）与 `architecture-review-20261130-remediation.md`（批次 A–F 排期）。本轮未重跑 `check_cites.py`，故上方四处历史快照原样保留（其矛盾本身已作为 R-9 待修项登记）；新增条目只在索引与修订史追加，不改写既有账目。

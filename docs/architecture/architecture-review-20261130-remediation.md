@@ -1,0 +1,182 @@
+# 架构评审 R-1…R-10 修复排期（2026-11-30）
+
+> **基线**：`main` @ `f0017d6f`（v0.62.0）。本轮 `git pull --ff-only` 由 `92cc2776` 快进到该提交，工作区此前 clean。
+> **来源**：[architecture-review-20261130.md](architecture-review-20261130.md)（外部评审，本轮以新增文件登记入仓）。
+> **口径**：只录问题、修正动作、关闭判据、闸门与批次；已修条目（C/W/AR/N/ADR 已落地段）不重报；账目只追加不改写。沿用 [architecture-debt-remediation.md](architecture-debt-remediation.md) 的批次/状态体例。
+> **证据**：本轮对 R-10 三条与全部 5 条次级观察逐条回读源码验真（原评审标【待复核】）；R-1…R-9 的关键锚点已回读或实跑确认。R-1 的「后台 Serve 已失败但 Start 返回 nil」另有子代理实跑证据（评审载明）。
+> **状态**：⏳ 待做 / 🔧 进行中 / ✅ 已修（带提交）/ 📌 挂账（不随本轮重开）。
+> **人日**：估算值，用于批次排序，不作交付承诺。判据以「关闭判据」列为准。
+
+## 总览与批次
+
+| 批次 | 窗口 | 条目 | 预估 | 并行性 |
+|---|---|---|---|---|
+| A · P0 正确性 | 独立分支，优先关闭 | R-1、R-2 | 1.0–1.75 人日 | 两条互不依赖，可并行 |
+| B · P1 契约窗口 | 与 R-6 同批 | R-3、R-6 | 1.5–2.0 人日 | 共用同一组 broker 不变量测试 |
+| C · P1 运行期韧性 | 独立分支 | R-5 | 1.0–1.5 人日 | 与 A/B 无代码重叠 |
+| D · P2 门禁批次 | 一次门禁改造 | R-4、R-7、R-8 | 3.0–3.5 人日 | 三条同批改，统一跑 workflow/docscheck 闸门 |
+| E · P2 治理批次 | 文档与判据 | R-9、R-10 | 2.0–2.5 人日 | R-9 的 docscheck 判据与 R-7 需协调，避免重复闸门 |
+| F · P3 次级观察 | 按项独立 | S-1…S-5 | 2.75–4.5 人日 | 逐项裁决，S-5 可能另立 J2 专项 |
+| 挂账 · 继承 | 不随本轮重开 | ADR-6 远期、`pkg/` 改名 | — | 见文末「继承挂账」 |
+
+合计约 **11–15 人日**（不含发版窗口与仓外消费者验证）。
+
+## 逐条排期
+
+### 批 A · P0 正确性
+
+#### R-1 ⏳【高】MCP `Start` 失败脱离 errgroup，注册死端点
+
+- **现状**：`transport/mcp/server.go:136-141`（stdio）与 `:186-195`（SSE/HTTP）把 `Serve` 丢进后台 goroutine，错误只写 `s.err`；`:200-205` 置 `started=true` 后直接 `return nil`。`transport/server.go:15-16` 要求 `Start` 阻塞至 ctx 取消或出错，`pkg/appkit/appkit.go:710-718` 以 `Start` 的非 nil 返回作为 errgroup 级联停机信号。结果：MCP 失败不取消 `gctx`，`waitForEndpoints` 仍按已定型的 `Endpoint()` 放行，死端点进服务发现；`Stop` 的错误在 `stopAll` 阶段 2 只记日志（`:889-891`），不进 `Run` 返回码。
+- **修正动作**：
+  1. `Start` 内建立错误通道（含 stdio 与 SSE/HTTP 两路），`Serve` 的非预期错误写入通道；
+  2. `Start` 以 `select` 等待「ctx 取消 / Serve 成功退出 / Serve 错误」，错误在非停机路径上非 nil 返回；区分 `http.ErrServerClosed` 与 `Stop` 主动关 listener 的预期错误，避免正常停机误报；
+  3. 保留 `Endpoint()` 在 `Start` 返回时可用的既有语义（端点绑定仍在返回前完成）；
+  4. 按新语义改写 `transport/mcp/coverage_gaps_test.go:84` 的 `require.NoError`，并新增 `pkg/appkit` 级联停机用例（MCP 失败 → 其余 server 收到取消）。
+- **关闭判据**：`Serve` 失败能让 `Start` 非 nil 返回；`TestServer_StdioServeError` / `TestServer_HTTPServeError` 按新语义转绿；新增 appkit 级联停机用例绿；`go test ./...` 在根与 `_example/bald` 两 module 全绿。
+- **闸门**：逐 module `go test -short ./...`、`task race`、`task acceptance`、docscheck。
+- **预估**：0.5–1 人日。风险点：stdio 的 `ServeStdio` 生命周期与 `Stop` 路径耦合，须保留幂等与重复启动告警语义。
+
+#### R-2 ⏳【高】`apiserver_dir` 路径穿越：越界写 owned 文件且 manifest 永不回收
+
+- **现状**：`cli/internal/codegen/appspec_validate.go:46-50` 的 `nameShapeRe` 只用于 `meta.name`、`domains[].name`、`roles[].name`（`:104`、`:150`、`:276`）。`appspec_gen.go:169-172` 与 `gen_resource.go:320-323` 两处直接取 `GetApiserverDir()` 无校验，经 `appspec_build.go:82,86` 拼进 owned 文件路径；`manifest.go:211-213` 对 `..` 与绝对路径显式 `continue`，越界写出的文件永远不会被 `--adopt` 或 stale 回收。写入侧 `iostreams.go:81-84` 的 `MkdirAll` + `fsatomic.WriteFile` 无产出根边界检查（该段为子代理取证，**关闭前须回读确认**）。
+- **修正动作**：
+  1. 抽出相对路径判据（复用 `nameShapeRe` 或更严格的「单段小写名」规则），在 `appspec_validate.go` 对 `layout.apiserver_dir` 与 `layout.root` 施加同一校验；错误信息点名字段与非法形状；
+  2. 覆盖两个消费点（`appspec_gen.go`、`gen_resource.go`），并在 `iostreams.go` 写路径增加产出根边界复核（防御纵深，不替代入口判据）；
+  3. 新增命令行与布局回归用例，形状对齐 `TestValidateAppSpec_NameShapeRejectsTraversal`：`..`、绝对路径、含分隔符穿越、`apiserver_dir` + `root` 组合四种输入全部判红；
+  4. 校验「越界文件不产生」而非仅「校验报错」，避免只修一半。
+- **关闭判据**：四类穿越输入在 `gen app` / `gen resource` 两路径均被拒；`gen verify` 与实际树零漂移，`gen app --check` 零差异；cli module `go test ./...` 绿。
+- **闸门**：cli `go test -count=1 ./internal/codegen/`、`task example-bald-vet`、`task acceptance`、`bald gen verify`。
+- **预估**：0.5–0.75 人日。注意 `AGENTS.md` 的 cli 零 replace 纪律：不得为本修复给 cli 加 `replace`。
+
+### 批 B · P1 契约窗口
+
+#### R-3 ⏳【中高】`broker.rabbitmq` 契约放行且已有 Provider，CLI 零生成接线
+
+- **现状**：`bconf/proto/bootstrap/v1/broker.proto:113-114` 中 `kafka=1` / `rabbitmq=2` 同为合法段，`broker/rabbitmq/contract/provider.go:25` 有 `AppProvider()`。CLI 仅派生 `HasBrokerKafka`（`appspec_gen.go:195`），模板只在 `appspec_tmpl_app.go:132,188,255` 接 kafka；`grep 'brokerrabbit|BrokerRabbitmq' cli/internal/codegen` 零命中。`checkImplementedFaces`（`appspec_contract.go:224-234`）只遍历 server 子段，broker 段作为已知键放行；运行期 `segment_coverage` 报 `declares sections with no consumer`——与 N-7 修前「gen 庆祝、启动报丧」同型。
+- **修正动作**：二选一，需显式裁决：
+  - **方案 1（推荐，对齐 N-7）**：补 `HasBrokerRabbitmq`、模板 import 守卫与主路径/角色路径装配块（含 `builderConsumed` 登记）；`broker.kafka` 与 `broker.rabbitmq` 同形接线。该段已在 proto 中，**无需 bconf 变更**，可退化为 cli-only；仍按评审的 P1 契约窗口与 R-6 同批执行。
+  - **方案 2**：若确定不开放该资源族，则从契约白名单/校验中明确拒绝该段，错误文案指明「契约保留、实现未接线」，不留「声明放行、启动报丧」。
+- **关闭判据**：声明 `broker.rabbitmq` 的 AppSpec 在生成期即有接线，或生成期即被明确拒绝；broker 族有与 R-6 相同的「声明 ↔ 接线 ↔ 消费登记」不变量测试；`gen verify` / `--check` 零漂移。
+- **闸门**：cli `go test ./...`、`task acceptance`、bconf `go test ./...`（确认 proto 段未变时应零差异）。
+- **预估**：0.75–1.25 人日。取舍：方案 1 扩能力面但需维护两族同形代码；方案 2 收窄但属契约语义变更，须写明在 CHANGELOG。
+
+#### R-6 ⏳【中】同源守卫单向，broker 资源族在闸外
+
+- **现状**：`appspec_contract_transport_test.go:60-103` 两个循环都迭代 `markers`（`:73`、`:98`）：判 `markers ⊆ whitelist` 与 marker 出现在渲染产物中；**没有任何一处迭代 `implementedServerFaces`**。当前 10 面因 `markers == whitelist` 恰好成立。叠加 R-3：`HasBrokerKafka` 是第 11 个接线 flag，却不在 `implementedServerFaces`、`ServerSpec`、`builderConsumed` 或 markers 表；`AnyFace`（`appspec_gen.go:196-197`）也未含 broker 资源面。因此 `architecture-review-20261128.md:86`「新增服务面必须同时改 proto 开关、模板接线与白名单才过得了闸」只对 10 个 server 面成立。
+- **修正动作**：
+  1. 把两个循环方向改为迭代白名单并判「白名单 ⊆ markers」，保留反向判据（marker 不得含白名单外面）；
+  2. 建立 broker 族独立不变量：`broker.*` 契约段集合 ⊆ 接线 flag 集合 ⊆ 消费登记集合，与 R-3 共用同一份事实表；
+  3. 单独裁决 `AnyFace` 是否纳入 broker 资源面——纳入会改变模板的「任意面」分支行为，须给出取舍说明并补相应渲染用例；本轮建议**不纳入**并写明理由（broker 是资源而非 server 面）。
+- **关闭判据**：从白名单/契约段新增一面但不加 marker/接线/消费登记时，测试必红（用变异注入或临时改表验证）；broker 族两族同判。
+- **闸门**：cli codegen 测试、`task acceptance`、`bald gen verify`。
+- **预估**：0.5–0.75 人日。依赖：与 R-3 同批，共用事实表。
+
+### 批 C · P1 运行期韧性
+
+#### R-5 ⏳【中】停机预算是协作式的，无框架级强制上界
+
+- **现状**：`pkg/appkit/appkit.go:882` 构造带 `stopTimeout` 的 `stopCtx`，但 `:894` 是裸 `wg.Wait()`；任一 server 忽略 ctx 即挂住，阶段 3（AfterStop）、4（Dispose）、5（undoDeferredEffects，含 cleanup 与全局 logger 恢复）全部不执行。`runHook`（`:932-940`）同步调用 `fn(ctx)`，钩子不返回即挂住阶段 1/3。内置实现多数自带 select 兜底，触发前提是先有一个不守契约的自定义 server——缺陷是框架缺兜底。
+- **修正动作**：
+  1. 阶段 2 改为 `select { case <-done: case <-stopCtx.Done(): }`，超时对未返回的 server 记 warning，停机流程继续进入阶段 3；
+  2. `runHook` 改为独立 goroutine + 超时选择（保留 panic recover 与错误包装语义），超时记 warning 并返回可读错误；
+  3. 补「故意忽略 ctx 的 server」与「故意忽略 ctx 的 hook」两个回归用例，断言后续阶段仍执行且不超预算；
+  4. 与已修的 `phaseBudgetFor`（取值）保持分层：本条只做强制执行，不改预算取值规则。
+- **关闭判据**：两个恶意用例下停机在 `stopTimeout` 内返回，阶段 3/4/5 均被观测执行；`task acceptance` 的停机序断言不回归。
+- **闸门**：`go test -race ./pkg/appkit/`、`task race`、`task acceptance`、`task lint`。
+- **预估**：1.0–1.5 人日。风险点：超时后 server goroutine 仍在运行，`Stop` 并发与 cleanup 的资源竞争需按现有生命周期语义复核。
+
+### 批 D · P2 门禁批次
+
+#### R-4 ⏳【中高】CI「发布形态」只关 `go.work`，入库 replace 仍吃磁盘代码
+
+- **现状**：`.github/workflows/ci.yml:57-62` 仅设 `GOWORK: "off"`；根 `go.mod:322` 与 `cobramcp`/`_example` 的 4 条同仓 `replace` 写在入库 go.mod 中，CI 检出目录齐全照常生效。CI 全绿只证明仓内联动形态可编译，`docscheck` 的 `TestGoWorkIsNotTracked` 同样只查 go.work。`risk-review.md:507` 早有登记，`:416` 的历史装载校验未进 CI。
+- **修正动作**：
+  1. 新增 `scripts/verify-published.sh`（或等价 task）：从干净检出复制临时树，移除同仓 `replace` 行，按 `go.mod` 声明版本解析依赖并 `go build ./...` + `go test -short ./...`；
+  2. CI 增「发布形态」腿调用该脚本；`Taskfile.yml` 暴露 `task verify-published`，与 CI 同源；
+  3. docscheck 增判据：发布形态脚本必须存在于门禁链且实际被调用（防止再次只留文档承诺）；
+  4. 明确例外：`cli` 本来就是零 replace 独立 module，作为 dogfooding 对照组保留。
+- **关闭判据**：故意把某发布单元的 `go.mod` require 指到未发布版本时发布形态腿判红；常规 CI 全绿。
+- **闸门**：`task ci-workflow-lint`、`task verify-published`、docscheck。
+- **预估**：1.0–1.25 人日。取舍：临时树复制需处理 Windows Git Bash 路径与 `_example` 的下划线目录；不要求取消仓内 replace。
+
+#### R-7 ⏳【中】race 维度盲区与永久整包豁免
+
+- **现状**：`scripts/race.sh:67` 是全仓唯一 `-race` 调用，形如 `go test -short -race -timeout 10m`；非 short 腿（integration/example/acceptance/proto-contract）全不带 `-race`。`.github/race-skip.txt:29` 承诺「引入 bald 侧竞争时块数超过 1+1」，但 `scripts/race.sh:43-48` 按包前缀整包剔除 `./log/aliyun` 与 `./log/aliyun/contract`，两包永不进入 race，块数恒为 0，自愈判据无触发路径。
+- **修正动作**：
+  1. 把豁免从整包前缀收窄到测试用例粒度（按 `-run` 排除上游 SDK 竞争用例），使被豁免包的非上游代码参与 race；若测试框架无法按例排除，则在 `.github/race-skip.txt` 写明「整包豁免 + 未来新增代码同样豁免」的真实口径，不再写自愈承诺；
+  2. 产出「承诺全量 race 与实跑 `-short -race` 的差额」显式清单（哪些腿、哪些用例未进 race、理由），纳入 docscheck 判据使其可枚举；
+  3. 不要求立即取消对上游 SDK 竞争的豁免。
+- **关闭判据**：`race-skip.txt` 的块数自愈判据有可触发路径（构造一个 bald 侧竞争用例时块数增加）；差额清单缺失或空壳时 docscheck 判红。
+- **闸门**：`task race`、`task ci-workflow-lint`、docscheck。
+- **预估**：1.0 人日。与 R-9 协调：两处都加 docscheck 判据，避免同一缺口两份实现（J2）。
+
+#### R-8 ⏳【中】`archgate` 覆盖与触发面小于宣称
+
+- **现状**：`internal/archgate/archgate_test.go` 是 test-only 包，`graph()` 在根模块执行 `go list ./...`，子目录 `go.mod` 的 `bconf`/`cli`/`cobramcp` 不在图内，而 `.arch.json:113-117` 的 `strict.require_layer_under` 名义覆盖所有 `bald/…` 前缀包。3 条 forbid 中仅 rule1 有变异注入（`:347-378`），rule2（`pkg → contrib*`）、rule3（`leaf → bconf*`）只有存在性检查。`allow.tooling` 全放行（`.arch.json:105-111`）且 forbid 的 from 不含 tooling。另：`globMatch` 对 `*` 结尾走无边界 `strings.HasPrefix`，且「规则不空转」判据复用同一 `globMatch`（同源偏松）；`archConfig.Ignore` 是未使用的整体豁免钩子。
+- **修正动作**：
+  1. 三条 forbid 各加变异注入（合成违规边必须判红并点名规则 ID），不复用同一判据函数证明彼此；
+  2. 明确 tooling 口径：要么纳入约束（改 `.arch.json` 的 from 集合并修现存违规），要么在判据卡与 `current-architecture.md` 写明豁免及理由；
+  3. 子模块包二选一：纳入包图，或在 `.arch.json` 中显式标外（当前"名实不符"必须消除）；
+  4. `globMatch` 的 `*` 前缀匹配加边界判据；`Ignore` 钩子要么删除（J1 零调用不删除为既有判据，需按判据说明保留理由），要么加使用约束测试。
+- **关闭判据**：三条 forbid 各有一次红→绿证据；tooling 口径成文且机器判据与文档一致；子模块范围显式化。
+- **闸门**：`go test ./internal/archgate/`、`task convention`、`go test ./internal/docscheck/`。
+- **预估**：1.0–1.25 人日。
+
+### 批 E · P2 治理批次
+
+#### R-9 ⏳【中】治理资产净值转负
+
+- **现状（本轮实跑/回读）**：`CHANGELOG.md` 冗余 **2655 / 3908 行（67.9%）**（`sort | uniq -c | awk` 实测），27 个 docscheck 判据无 CHANGELOG 判据；`docs/architecture/README.md:32-35` 同一文件并存 4 个矛盾的 `checked cites`（`324/12`、`335/292`、`317/0`、`335/0`）；`check_cites.py:34` 用 `p.split('/')`，Windows `os.path.relpath` 返回反斜杠路径造成假象，且脚本不在 Taskfile/CI/AGENTS.md 门禁中；风险册严重度概览状态列 55 种自由文本值，无开放项清单；`.dev/HANDOVER.md:3` 与 `.dev/smell.md:6` 自称不入库，`git ls-files` 实测两文件已入库。
+- **修正动作**（先查根因，不机械删历史）：
+  1. **CHANGELOG**：先定位生成器反复写回历史条目的原因，修生成器；再对存量做「保留历史事实、消除重复行」的去重，并加 docscheck 判据（冗余比例上限或重复行检测）；不删历史记录本身；
+  2. **校验快照**：`check_cites.py` 改 `PurePosixPath`/`replace(os.sep, '/')` 归一化，使跨平台结果一致；把脚本接入 `Taskfile.yml` 与 CI；README 的散文快照收敛为「唯一一次结果 + 指向脚本输出的链接」，消除 4 个矛盾值；
+  3. **开放项清单**：建一份可枚举的开放项清单（本排期文件即其机器可读入口），风险册状态列改闭集并加语义校验；回答「还剩哪些架构债」不再需要读 6 份 / 3552 行；
+  4. **`.dev` 口径**：改声明为「入库的工作稿」或按 gitignore 真移除，二选一并与评审引用一致。
+- **关闭判据**：`check_cites.py` 在 Windows/POSIX 结果一致且进 CI；README 散文快照数归零（只留一处指向脚本）；状态列闭集有机器判据；CHANGELOG 生成器不再写回历史条目，冗余比例有判据；开放项清单可枚举。
+- **闸门**：docscheck、`task ci-workflow-lint`、`task verify`。
+- **预估**：1.5–2.0 人日。取舍：CHANGELOG 历史只追加不改写，故只修生成路径与重复行，不回写旧版本段。
+
+#### R-10 ⏳【中低】守卫与文档漂移（三条，已全部回读验真）
+
+- **R-10a · AR-18 分类分支零测试**：`selector/circuitbreaker/circuitbreaker.go:40-45` 的 `isFailureDoneErr` 有 `status.FromError` 分支（`cb.IsFailureCode(uint32(st.Code()))`），而 `circuitbreaker_test.go:416-447` 四个用例全是 `errors.New` / `berrors.New` / `context.Canceled`，删掉该分支无测试转红。**修正**：补 `*status.Error`（`codes.Unavailable` 记失败、`codes.NotFound` 记完成、`codes.OK` 回落）三个用例。
+- **R-10b · 码值等价无断言**：`berrors/code.go:3-27` 声称 17 个 `uint32` 与 `codes.Code` 一一对应，`grpcerr.go:37,77` 与 `circuitbreaker.go:42` 三处直传；`berrors` 包内测试未引入 `codes`（已复核）无枚举断言。**修正**：在 `berrors` 加一张表驱动测试，对 17 个常量逐一断言 `uint32(codes.X) == CodeX`，并在 `grpcerr` 往返测试覆盖全码。
+- **R-10c · 幻影符号引用**：`pkg/middleware/bundle/bundle.go:530`、`pkg/middleware/circuitbreaker_test.go:171`、`transport/client/resiliency/matching.go:12` 引用不存在的 `grpcmw.IsFailureStatus` / `pkg/middleware/grpc.failureCodes`；《Bald 节点熔断设计.md:65》把单一来源写成 `circuitbreaker.IsFailureError`，与 `isFailureDoneErr` 对 status 形态走 `IsFailureCode` 的实际分流不一致。**修正**：三处注释改为真实单一来源（熔断契约 `IsFailureCode`/`IsFailureError`），文档同步；加 docscheck 或编译期判据防止注释引用不存在的符号。
+- **关闭判据**：删掉任一分类分支/改任一码值，测试必红；三处幻影引用零命中；文档与代码分流口径一致。
+- **闸门**：根 module `go test ./...`、docscheck、`task lint`。
+- **预估**：0.5 人日。
+
+### 批 F · P3 次级观察（评审列为「关闭前必须验真」，本轮已回读）
+
+| ID | 条目 | 验真结论与修正方向 | 关闭判据 | 预估 |
+|---|---|---|---|---|
+| S-1 ⏳ | `Bind` 重复 prefix 无去重 | `appkit.go:264-284` 仅追加 `BindDecl`，`:547-554` 同一声明分别注册到 `fs` 与 `register` 两个 FlagSet；同 prefix 两次 `Bind` 会在同一 FlagSet 重复定义 flag。先在构造期校验重复 prefix 并返回可读错误（避免 pflag panic），补最小复现用例 | 重复 prefix 返回稳定错误而非 panic；单次注册语义不变 | 0.25 人日 |
+| S-2 ⏳ | `health.Check` 慢 checker 滞留 | `health.go:169-190` 外层 select 收到 `checkCtx.Done()` 即返回，内层 `go func(){ done <- c.Check(checkCtx) }()` 若 checker 忽略 ctx 则永久滞留（done 有缓冲，不阻塞发送）。需裁决：要求 Checker 契约必须遵守 ctx（加文档 + 慢 checker 检测），或由框架记录滞留 checker 并限时回收；不改 `Checker` 接口形状 | 慢 checker 用例下 `Check` 按时返回且有可观测诊断；无 goroutine 无界增长证据 | 0.5 人日 |
+| S-3 ⏳ | 身份/预算字段时序与派生冻结 | `hotreload.go:41-47` 注释自述 `a.id/a.version/a.stopTimeout` 构造期写、运行期只读；`effectTimeout/componentTimeout` 由预装载 `stopTimeout` 派生（`decl.go:247-257`），未随刷新重算。修正为刷新时同步重算派生预算，或明确冻结语义并加机器判据防止热更路径读取这些字段 | 配置来源组合下停机预算一致；有判据钉住热更路径不读三字段 | 0.5 人日 |
+| S-4 ⏳ | `preloadContract` 未传 `StrictContract` | `serve.go:197-223` 构造 `baldconfig.Options{Name, ConfigFile, DeferEnv}` 未带严格契约；`bootstrap/config/config.go:110-122` 的 `StrictContract` 默认 false。`--plan` / doctor 面对的契约集合与真实启动不同（`server.htpp` 笔误可在预检漏过）。需把 `AllowBusinessSections` 与严格开关贯通到预检路径 | 同一 `server.htpp` 笔误在预检与启动均判红；业务段放行语义不回退 | 0.5–1.0 人日 |
+| S-5 ⏳ | broker 族无共享 kernel | `broker/{kafka,rabbitmq}/contract/provider.go` 归一化后重复约 97.2%；`transport/internal/brokertype` 已有 kernel 先例。按 J2 裁决是否抽 broker kernel；若判定分层下限则写明理由、不再重报 | 抽取或书面裁决落地；dup-clone 数字有可复跑口径 | 1.0–2.0 人日 |
+
+## 继承挂账（不在本轮重开）
+
+- **ADR-6 远期 proto 裁剪**：21 个「声明有、实现无」面 + `reserved` 退役属 breaking，规格已冻结于 `architecture-debt-remediation.md` 的「ADR-6 大版本裁剪规格」，随下一个大版本第一动作执行。本轮只做排期登记，不改 proto。
+- **`pkg/` 改名**：ADR-16 已裁决**永久挂账不修**（全仓 import 地震，代价远大于收益）。本轮不重开。
+
+## 统一实施纪律（每个条目）
+
+1. **分支**：逐条 `dev/<slug>` 独立分支；先写复现用例取证 RED，再修至 GREEN；独立审阅 diff 后并入 main。
+2. **提交**：Conventional Commits + 中文 subject；发布走 `bald release`，不手工打 tag。
+3. **判据**：J1–J9；cli 零 `replace`，同仓只能依赖已发布 tag。
+4. **门禁矩阵**（按改动面选跑，不整批省略）：
+   - lint：`task lint`；race：`task race`；漏洞：`task vuln`；
+   - 文档：`go test ./internal/docscheck/`；workflow：`task ci-workflow-lint`；
+   - 生成物：`task example-bald-vet` / `task acceptance`、`bald gen verify`、`gen app --check` 零差异；
+   - 规范卡：`task convention`（改 `cli/internal/convention/` 时）；
+   - 多 module：`go test ./...` 必须在各 module 目录内跑（根无可导入包）。
+5. **关闭动作**：在本文件对应条目的状态由 ⏳ 改 ✅ 并附提交号；不改写历史条目文字。
+
+## 复核说明
+
+- R-1 的后台 `Serve` 失败被测试钉住一节沿用评审的子代理实跑证据；关闭时须以新语义重跑两用例。
+- R-2 的 `iostreams.go:81-84` 写侧边界检查为单向证据，列在修正动作第 3 步，关闭前必须回读。
+- R-8 的 `archgate` 图内判定本身有效（144/144 归层），本条修的是覆盖与触发面，不重做图内判定。
+- 行号引用会随代码演进漂移，复跑以函数名/字段名/锚点为准。
