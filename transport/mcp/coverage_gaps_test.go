@@ -81,7 +81,10 @@ func TestServer_StdioServeError(t *testing.T) {
 	t.Cleanup(func() { os.Stdin = orig })
 
 	srv := NewServer(WithMCPServeType(ServerTypeStdio))
-	require.NoError(t, srv.Start(context.Background()))
+	// R-1：stdio 的 ServeStdio 失败必须经 Start 返回，不能只写进 s.err 等 Stop。
+	err = srv.Start(context.Background())
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "start MCP stdio server")
 
 	select {
 	case <-srv.Done():
