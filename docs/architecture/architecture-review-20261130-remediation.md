@@ -25,7 +25,7 @@
 
 ### 批 A · P0 正确性
 
-#### R-1 ⏳【高】MCP `Start` 失败脱离 errgroup，注册死端点
+#### R-1 ✅【高】MCP `Start` 失败脱离 errgroup，注册死端点（已修：`0fd6b8d3`）
 
 - **现状**：`transport/mcp/server.go:136-141`（stdio）与 `:186-195`（SSE/HTTP）把 `Serve` 丢进后台 goroutine，错误只写 `s.err`；`:200-205` 置 `started=true` 后直接 `return nil`。`transport/server.go:15-16` 要求 `Start` 阻塞至 ctx 取消或出错，`pkg/appkit/appkit.go:710-718` 以 `Start` 的非 nil 返回作为 errgroup 级联停机信号。结果：MCP 失败不取消 `gctx`，`waitForEndpoints` 仍按已定型的 `Endpoint()` 放行，死端点进服务发现；`Stop` 的错误在 `stopAll` 阶段 2 只记日志（`:889-891`），不进 `Run` 返回码。
 - **修正动作**：
@@ -37,7 +37,7 @@
 - **闸门**：逐 module `go test -short ./...`、`task race`、`task acceptance`、docscheck。
 - **预估**：0.5–1 人日。风险点：stdio 的 `ServeStdio` 生命周期与 `Stop` 路径耦合，须保留幂等与重复启动告警语义。
 
-#### R-2 ⏳【高】`apiserver_dir` 路径穿越：越界写 owned 文件且 manifest 永不回收
+#### R-2 ✅【高】`apiserver_dir` 路径穿越：越界写 owned 文件且 manifest 永不回收（已修：`0620a20b`）
 
 - **现状**：`cli/internal/codegen/appspec_validate.go:46-50` 的 `nameShapeRe` 只用于 `meta.name`、`domains[].name`、`roles[].name`（`:104`、`:150`、`:276`）。`appspec_gen.go:169-172` 与 `gen_resource.go:320-323` 两处直接取 `GetApiserverDir()` 无校验，经 `appspec_build.go:82,86` 拼进 owned 文件路径；`manifest.go:211-213` 对 `..` 与绝对路径显式 `continue`，越界写出的文件永远不会被 `--adopt` 或 stale 回收。写入侧 `iostreams.go:81-84` 的 `MkdirAll` + `fsatomic.WriteFile` 无产出根边界检查（该段为子代理取证，**关闭前须回读确认**）。
 - **修正动作**：
@@ -180,3 +180,14 @@
 - R-2 的 `iostreams.go:81-84` 写侧边界检查为单向证据，列在修正动作第 3 步，关闭前必须回读。
 - R-8 的 `archgate` 图内判定本身有效（144/144 归层），本条修的是覆盖与触发面，不重做图内判定。
 - 行号引用会随代码演进漂移，复跑以函数名/字段名/锚点为准。
+
+## 批 A 实施记录（2026-11-30）
+
+> 逐条独立分支 `dev/r1-mcp-start-error` / `dev/r2-apiserver-dir-shape`，先 RED 后 GREEN，独立审阅无 blocking，合并回 main（`--no-ff`）。未推送远端。
+
+- **R-1**（`0fd6b8d3`，merge `3720fa38`）【落地】：`transport/mcp/server.go` 的 `Start` 在启动 goroutine 前建立 `serveErr` 通道，Serve 的非预期错误既写 `s.err` 也上达 `Start`；可取消 ctx 下 `Start` 按 `transport.Server` 契约阻塞到 ctx 取消/正常结束/失败，失败非 nil 返回使 appkit errgroup 级联停机。`context.Background/TODO`（`Done()==nil`）下 SSE/HTTP 保留「绑定后返回、由 Stop 收尾」的兼容口，stdio 因生命周期绑定 stdin 始终阻塞。`ctx.Done()` 分支增加对 `serveErr` 的非阻塞回收，避免取消与失败同时就绪时吞掉真实错误。新增 `transport/mcp/start_error_test.go`（阻塞语义 + Serve 错误上达 errgroup 并取消 peer）、`pkg/appkit/mcp_start_cascade_test.go`（真实 MCP stdio 失败 → `Run` 返回该错误且 peer server 被取消），并改写 `coverage_gaps_test.go` 的 stdio 断言。
+- **R-2**（`0620a20b`，merge `10758173`）【落地】：`validateAppSpec` 新增 `layout.apiserver_dir` 单段形状判据（复用 `nameShapeRe`，覆盖 `appspec_gen.go` 与 `gen_resource.go` 两个消费点）与 `layout.root` 相对路径判据 `safeRelativeRoot`（拒绝 `..`、绝对路径、盘符/UNC、混合分隔符穿越）。新增 `guardWithinRoot` 作为写侧与读侧防御纵深，接入 `emitTree`、`gen_resource` 写循环与 `checkFiles`、`checkTree`；越界声明在 Gate1 即被拒，端到端用例断言产出根内外均无残留文件。
+- **验证**：`go test ./transport/mcp`、`go test ./pkg/appkit` 全绿；`-short -race` 对上述两条新增链路全绿；cli codegen 定向测试（Gate1 形状、边界守卫、端到端越界、示例清单一致性）全绿；`bald gen app --check` 对 `_example` 输出 `clean: 24 files in sync with spec`；`golangci-lint` 对改动包 0 issues。
+- **环境限制（非本批回归）**：根模块全量 `go test -short ./...` 中 otel/gorm 相关包因 `GOPROXY=off` 缺模块、archgate 的 `go list` 同因失败；`transport/http` 最大请求体用例与 `pkg/appkit` 审计用例在整批并行下出现端口/时序竞争（单包重跑通过）。cli codegen 全量另受 Windows symlink 权限与 `TestTree_AuthzClosedLoop` 超时影响。以上均未在本批改动面上复现。
+- **审阅**：两条均由独立只读审阅，结论无 blocking；已吸收其指出的 select 竞态、端到端用例假绿、读侧守卫缺失三项非 blocking 建议。
+
