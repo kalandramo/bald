@@ -6,6 +6,18 @@
 > 离线兜底 bundle：`D:\code\bald-handover.bundle`（50MB，含 main + WIP 分支，
 > `git clone bald-handover.bundle` 即可重建）。
 
+## 发版状态（2026-11-20 更新，供 Mac 会话）
+
+- **31 条 AR 全部处置完毕**：30 修（红→绿取证 + 独立审阅）+ AR-13 经用户决策正式关闭（gin Copy 架构约束，ctx deadline 半版保留）+ AR-30 部分随项 1 收口
+- **发版已执行**：`bald release` 41 模块升版（bald v0.56.1 / cli v0.15.0 / bconf v0.29.0 / pkg v0.17.0 / transport/http v0.3.0 等），tag 全部打出并推送
+- **CI 709b8a1 全红待 Mac 复核**：本机 Windows 全绿（build/vet/test/tidy 全 68 module 干净），Linux-only 失败根因候选：
+  1. rabbitmq RegisterSubscriber 签名曾被片 3 重写破坏（6 参 kafka 形状）——已在本机恢复 5 参原状并推送（1f0f5ac1），**确认 Mac checkout 包含此提交**
+  2. metrics/prometheus go.mod tidy 缺 bootstrap replace 行——已修（sibling replace 补齐后 tidy 绿）
+  3. example job 的 govulncheck pattern 错误——已修（module 内跑，23431c3c）
+  4. example job 的示例套件 flaky（nacos SDK 限流桶 + service 抖动）——与本排期无关
+- **工具链已装**（本机）：task 3.52 / golangci-lint 2.15.0 / govulncheck 1.9.0 / actionlint 1.7.12 / buf 1.72.0 / gcc 16.2.0（WinLibs，-race 可用）
+- **AR-15/16 已完整落地**：出站默认 30s、6 处入站读头/空闲超时、max_body_bytes 契约字段 + MaxBytesReader 接线（测试钉住）
+
 ## 任务背景
 
 原始需求：分析 bald 整体架构（25 module / 88.6k LOC）→ 设计优化、性能优化、bug 修复。
