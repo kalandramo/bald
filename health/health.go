@@ -25,6 +25,7 @@ package health
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 )
@@ -71,6 +72,12 @@ type Result struct {
 //   - 用户自定义的任何实现了 Check 方法的类型。
 type Checker interface {
 	// Check 执行健康检查并返回结果。
+	//
+	// **契约要求：实现必须尊重 ctx**——ctx 到期即返回。框架用超时保证
+	// [Health.Check] 按时返回，但无法强制回收忽略 ctx 的实现：那样的
+	// Checker 会变成一个滞留 goroutine（见 [Health.Stuck]）。框架的兜底是
+	// 单飞——同一名字最多只有一个滞留 goroutine，不会随探测频率累积。
+	//
 	// 实现应尽快返回，通常使用 ctx 来控制超时。
 	Check(ctx context.Context) Result
 }
@@ -99,6 +106,12 @@ type Health struct {
 	mu       sync.RWMutex
 	checkers map[string]Checker
 	timeout  time.Duration
+	// running 是单飞占用位：名字在执行中即置位，检查器返回后清除。
+	// 忽略 ctx 的检查器会让这次执行永不结束，占用位因此长期有效——这正是
+	// 想要的：后续探测不再为它叠加新 goroutine（否则每次 /healthz 泄漏一个）。
+	running map[string]struct{}
+	// stuck 记录超预算仍未返回的检查器，供 [Health.Stuck] 暴露。
+	stuck map[string]struct{}
 }
 
 // Option 配置 Health 聚合器。
@@ -115,6 +128,8 @@ func New(opts ...Option) *Health {
 	h := &Health{
 		checkers: make(map[string]Checker),
 		timeout:  5 * time.Second,
+		running:  make(map[string]struct{}),
+		stuck:    make(map[string]struct{}),
 	}
 	for _, opt := range opts {
 		opt(h)
@@ -146,6 +161,10 @@ func (h *Health) Deregister(name string) {
 //   - 否则（全部 StatusUp）整体状态为 StatusUp。
 //
 // 每个检查器在独立的 goroutine 中执行，受 [Health.timeout] 约束。
+//
+// 超预算仍未返回的检查器按 StatusDown 计入，并由 [Health.Stuck] 暴露；
+// 该检查器在真正返回前不会再被并发重入（单飞），因此滞留 goroutine 的数量
+// 上界是注册的检查器数，与探测频率无关。
 func (h *Health) Check(ctx context.Context) Result {
 	h.mu.RLock()
 	names := make([]string, 0, len(h.checkers))
@@ -172,21 +191,32 @@ func (h *Health) Check(ctx context.Context) Result {
 
 	resultCh := make(chan checkResult, len(names))
 	for _, name := range names {
+		c := snapshot[name]
+		if !h.claim(name) {
+			// 上一轮该检查器仍滞留：不再起 goroutine，直接判不健康并说明原因。
+			resultCh <- checkResult{name, Result{
+				Status:  StatusDown,
+				Message: fmt.Sprintf("checker %q still running from a previous check", name),
+			}}
+			continue
+		}
 		go func(n string, c Checker) {
 			done := make(chan Result, 1)
 			go func() {
+				defer h.release(n)
 				done <- c.Check(checkCtx)
 			}()
 			select {
 			case res := <-done:
 				resultCh <- checkResult{n, res}
 			case <-checkCtx.Done():
+				h.markStuck(n)
 				resultCh <- checkResult{n, Result{
 					Status:  StatusDown,
 					Message: fmt.Sprintf("checker %q timed out", n),
 				}}
 			}
-		}(name, snapshot[name])
+		}(name, c)
 	}
 
 	overall := StatusUp
@@ -224,4 +254,48 @@ func (h *Health) Names() []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+// Stuck 返回超过检查预算、至今仍未返回的检查器名（升序）。
+//
+// 这些检查器的 goroutine 由实现自己持有，框架无法强制回收——正常实现应当
+// 尊重 ctx 并在到期时返回，本方法暴露的是违约实现。由于 Check 对同名检查器
+// 单飞，每个名字最多滞留一个 goroutine，不随探测频率增长。
+//
+// 检查器真正返回后，其名字会从这里消失。
+func (h *Health) Stuck() []string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	names := make([]string, 0, len(h.stuck))
+	for name := range h.stuck {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// claim 占用某检查器的执行权；上一轮尚未返回时返回 false（单飞）。
+func (h *Health) claim(name string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, busy := h.running[name]; busy {
+		return false
+	}
+	h.running[name] = struct{}{}
+	return true
+}
+
+// release 释放执行权并清掉滞留标记（检查器返回时调用）。
+func (h *Health) release(name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.running, name)
+	delete(h.stuck, name)
+}
+
+// markStuck 记录某检查器已超预算仍未返回。
+func (h *Health) markStuck(name string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.stuck[name] = struct{}{}
 }
