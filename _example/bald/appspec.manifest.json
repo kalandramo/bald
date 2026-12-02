@@ -81,7 +81,7 @@
     {
       "path": "internal/bootstrap/assemble.gen.go",
       "ownership": "owned",
-      "hash": "629e140ecccce613680660c19e24dd8bc8247e79b9ca9b51a661f8d167f2d91b"
+      "hash": "f3503e37dd278e98e17a3c5846ab94026f5d949f8cf6c485e6dde72b28e80ac0"
     },
     {
       "path": "internal/bootstrap/custom.go",
