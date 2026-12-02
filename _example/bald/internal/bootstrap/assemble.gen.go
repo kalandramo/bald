@@ -41,7 +41,7 @@ func Options(role string) []appkit.Option {
 		appkit.StrictContract(),
 	}
 	// 消息代理资源（契约 broker.kafka 段）：全局段随 bootstrap 原样继承进每个
-	// 角色的契约 YAML——L3 段覆盖要求消费，接线在公共区（不分角色）。
+	// 角色的契约 YAML——L3 段覆盖要求消费，接线在公共区（不分角色、只装一次）。
 	opts = append(opts, brokerkafkacontract.AppProvider())
 	// 角色进计划与计划缓存键：doctor 的报告与基线对比按角色分核。
 	opts = append(opts, appkit.WithRole(role))
