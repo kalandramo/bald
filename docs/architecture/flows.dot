@@ -52,7 +52,7 @@ digraph bald_flows {
         handler [label="s.handler(ctx, pub)\n broker/kafka/subscriber.go:298"];
         ack [label="AutoAck 默认 true（broker/kafka/kafka.go:535）\ns.options.AutoAck：broker/kafka/subscriber.go:303\n→ pub.Ack → CommitMessages\n broker/kafka/publication.go:48-53"];
         dlq [label="UNKNOWN\n无重投递 / 无死信队列\n（代码中未发现）", shape=note, color="#c33", fontcolor="#c33", fillcolor="#fff"];
-        tsk [label="transport/kafka 把队列包成 transport.Server\nStart：transport/kafka/server.go:60-111\nRegisterSubscriber：118"];
+        tsk [label="transport/kafka 把队列包成 transport.Server\nStart 实现：transport/internal/brokertype/brokertype.go:101\nRegisterSubscriber 方法：transport/kafka/server.go:49\n泛型糖：transport/kafka/server.go:54-63"];
 
         pub -> pubmw -> marshal -> write;
         write -> sub [label="broker 侧异步"];

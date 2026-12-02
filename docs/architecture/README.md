@@ -31,12 +31,11 @@
 | `architecture-review-20261128.md` | 增量评审（`main` @ `058f4756`，参照消费者 `bald-admin`）：新登 N-1 http/grpc 装配缝双轨与 bootstrap→transport 倒挂（附冻结收敛规格）；执行 N-2 `_example` logger 示范收口、N-3 Bind 注释失真修正、N-4 cobramcp 双引擎遍历收敛；核销 N-5 cli 原子写、降级 N-6 bconf 双折叠 | 2026-11-28 首版；N-1 已随 dx-flatten S3 执行（风险登记 #56），N-7 登记冻结归 bconf 窗口；S4 收口见风险登记 #57（2026-11-29） |
 | `architecture-review-20261130.md` | 独立复审（`main` @ `f0017d6f`）：R-1 MCP `Start` 假启动、R-2 `apiserver_dir` 穿越、R-3 broker.rabbitmq 零接线等 10 条发现 + 5 条次级观察，含证据等级与关闭判据 | 2026-11-30 首版（外部评审，本轮以新增文件登记入仓） |
 | `architecture-review-20261130-remediation.md` | 上述发现的修复排期：批次 A–F、逐条修正动作/关闭判据/闸门/人日，继承挂账与统一实施纪律 | 2026-11-30 首版；R-10 与次级观察已逐条回读源码验真 |
+| `open-items.md` | **还剩哪些架构债**：唯一开放项入口，闭集状态 + 来源与关闭判据（R-9） | 2026-12-02 首版；`docscheck.TestOpenItemsClosedVocabulary` 逐行校验状态闭集与非空 |
+| `race-coverage.md` | race 门禁的四类覆盖差额与整包豁免包清单（R-7） | 2026-12-02 首版；与 `.github/race-skip.txt` 同源 |
 | `render/*.svg` | 上面两份 `.dot` 与 `.dsl` 三张视图的渲染快照 | 由 graphviz 16.1.0 生成，改源后需重跑（见「校验工具与命令」） |
 
-> 「引用已逐条核对」= 用脚本把制品里的每个 `路径:行号` 抽出来（行内省略文件名的简写按就近文件解析），逐条打开源文件回读该行内容并人工比对叙述；不是抽样。最新一次重跑（§3.1 收口后，脚本原始输出）：**`checked cites: 324, problems: 12, bare-resolved: 65, bare-unresolved: 0`**（比上一轮少一条引用：评审快照里那条 go.mod 的行号在两轮改动后已不对应任何事实，改成了不带行号的快照描述）。
-> 这 12 条不是本轮引入：与拆分前的 `main` 逐条比对，同一集合：多包同名的裸文件名（测试文件、中间件里的超时与限流实现）与只写了裸文件名的 workflow 作业文件，本轮新增 0 条；
-> 上面那句 `problems: 0` 是 §7.5 Windows 那轮之前的状态，之后写进风险登记册的若干裸文件名引用把它带成了 12，此前没人重跑这条校验。
-> **2026-11-29 扁平化后重跑**（dx-flatten S4 收口，openjdk@21 已装、c4 三视图重渲染入库）：现状文档 `current-architecture.md` 与 `flows.md` 的全部旧拓扑引用已清账（34→0 条），脚本输出 **`checked cites: 335, problems: 292, bare-resolved: 59, bare-unresolved: 22`**——292 条全部位于 `risk-review.md` 历史账目（引用已删除文件与已退役后端属当时事实，按「账目只追加不改写」原则保留）。同轮修了脚本一处误报：shell 命令里的 glob 与测试过滤参数（`grep -v '*_test.go'` 一类）不再被当作引用（lookbehind 加 `*` 排除；本仓文档命令里的裸测试过滤也已改成不带后缀的 `_test` 形态）。
+> **引用核对的唯一口径**：`task check-cites`（= `python3 docs/architecture/tools/check_cites.py --strict`）。脚本把制品里每个 `路径:行号` 抽出（行内省略文件名的简写按就近文件解析），逐条打开源文件回读该行；按脚本自身位置锚定仓库根、POSIX 分隔符归一化，Windows 与 POSIX 结果一致。`--strict` 只对**非历史账目**制品的失效引用判红——`risk-review.md` 按「只追加不改写」保留当时快照，其悬空引用属历史事实，豁免清单在脚本输出中显式打印。当前结果以 `task check-cites` 输出为准，**本文件正文区不再记录散文快照**（2026-11-02…11-29 的四处数字属历史轮次，保留在下方修订史账目，不代表当前口径；机器判据 `TestReadmeHasNoProseCitesSnapshot` 按正文区判定）。
 >
 > 这个检查的边界：它只能证明「被写成引用的那些行号」对得上，**不能证明叙述本身正确**——没有行号的定性判断（如「零 importer」「性能更好」）仍需人工复核。同理，渲染/解析通过只证明图源语法与视图装配合法，不证明建模判断正确。
 
@@ -47,6 +46,7 @@
 ```bash
 # 1) 引用回读：抽每个 路径:行号 并打开源文件比对（在仓库根执行）
 python3 docs/architecture/tools/check_cites.py            # 末尾打印 checked/problems
+task check-cites                                          # 严格门禁：非豁免制品有失效引用即非零退出
 # 2) DOT 结构自检（括号配平、边两端均已声明）
 python3 docs/architecture/tools/check_dot.py docs/architecture/module-deps.dot docs/architecture/flows.dot
 # 3) 真实渲染（需 graphviz），产物入库到 render/

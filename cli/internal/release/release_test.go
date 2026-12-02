@@ -838,3 +838,51 @@ replace (
 		t.Fatalf("want exactly 3 replace lefts, got %v", got)
 	}
 }
+
+// TestChangelog_SameDayMergePreservesHistoryVerbatim 钉 R-9 的「生成器写回历史
+// 条目」担忧：同日再次发布时，insertSections 必须把原有版本节的每一行逐字、
+// 按原顺序保留，只在前面插入新版本。若哪天改成「重写整节」，本用例即红。
+func TestChangelog_SameDayMergePreservesHistoryVerbatim(t *testing.T) {
+	history := []string{
+		"### sub v0.2.0",
+		"",
+		"- `abc12345` feat: 旧条目一",
+		"- `def67890` fix: 旧条目二",
+		"",
+		"#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）",
+		"",
+		"| 模块 | 本批版本 | 内部依赖 require 现值 |",
+		"|---|---|---|",
+		"| `sub` | `v0.2.0` | `bconf` → `v0.33.0` |",
+	}
+	existing := "# 变更日志\n\n说明。\n\n## 2026-01-02\n\n" + strings.Join(history, "\n") + "\n"
+	sections := "## 2026-01-02\n\n### root v0.1.1\n\n- `new11111` fix: 新条目\n"
+	got := insertSections(existing, sections)
+
+	// 原有每一行都还在，且相对顺序不变（逐字保留，不是重新渲染）。
+	last := -1
+	for _, line := range history {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		idx := strings.Index(got, line)
+		if idx < 0 {
+			t.Errorf("同日合并丢失历史行 %q", line)
+			continue
+		}
+		if idx < last {
+			t.Errorf("同日合并打乱历史行顺序: %q 出现在前一行之前", line)
+		}
+		last = idx
+	}
+	// 新版本在前，日期标题仍只有一个，且不积累空行。
+	if strings.Index(got, "### root v0.1.1") > strings.Index(got, "### sub v0.2.0") {
+		t.Error("同日新版本必须在历史版本之前")
+	}
+	if n := strings.Count(got, "## 2026-01-02"); n != 1 {
+		t.Errorf("日期标题数 = %d, want 1", n)
+	}
+	if strings.Contains(got, "\n\n\n") {
+		t.Error("同日合并积累了多余空行")
+	}
+}

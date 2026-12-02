@@ -1,6 +1,6 @@
 # bald 架构优化——跨设备开发交接（2026-11-17）
 
-> 本文件在 .dev/ 下不入库；完整内容同时在本机对话记录中，拷走任一即可。
+> 口径更正（R-9，2026-12-02）：本文件**已入库**（`git ls-files .dev/HANDOVER.md` 可验）；下文「不入库」是 2026-11-17 登记当时的计划，与实际入库事实不符，保留原文只作历史账目，当前口径以本行与 `git ls-files` 为准。
 > 远端已推：`origin/main @ f13309eb`。**本地 main @ 185d29a0（项 5）领先 3 提交未推**：
 > 推送后 CI 补跑 lint/race/vuln + Linux bench 复测。
 > 离线兜底 bundle：`D:\code\bald-handover.bundle`（50MB，含 main + WIP 分支，
