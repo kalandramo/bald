@@ -56,3 +56,7 @@ autoresearch-dashboard.html
 # 本地 AI 会话工作目录（各会话私有的任务状态）
 .zcode/
 .auto/
+# WorkBuddy 的本机作业目录（每日记忆、任务缓存）：每台机器各自生成，
+# 不是项目制品——入库后别人的 agent 笔记会进检出，也会污染 git status。
+# docscheck 的幻影符号扫描本就按目录名跳过它，此处只是让版本库口径一致。
+.workbuddy/
