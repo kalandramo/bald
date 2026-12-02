@@ -51,7 +51,7 @@
 
 ### 批 B · P1 契约窗口
 
-#### R-3 ⏳【中高】`broker.rabbitmq` 契约放行且已有 Provider，CLI 零生成接线
+#### R-3 ✅【中高】`broker.rabbitmq` 契约放行且已有 Provider，CLI 零生成接线（已修：`660062c8`）
 
 - **现状**：`bconf/proto/bootstrap/v1/broker.proto:113-114` 中 `kafka=1` / `rabbitmq=2` 同为合法段，`broker/rabbitmq/contract/provider.go:25` 有 `AppProvider()`。CLI 仅派生 `HasBrokerKafka`（`appspec_gen.go:195`），模板只在 `appspec_tmpl_app.go:132,188,255` 接 kafka；`grep 'brokerrabbit|BrokerRabbitmq' cli/internal/codegen` 零命中。`checkImplementedFaces`（`appspec_contract.go:224-234`）只遍历 server 子段，broker 段作为已知键放行；运行期 `segment_coverage` 报 `declares sections with no consumer`——与 N-7 修前「gen 庆祝、启动报丧」同型。
 - **修正动作**：二选一，需显式裁决：
@@ -61,7 +61,7 @@
 - **闸门**：cli `go test ./...`、`task acceptance`、bconf `go test ./...`（确认 proto 段未变时应零差异）。
 - **预估**：0.75–1.25 人日。取舍：方案 1 扩能力面但需维护两族同形代码；方案 2 收窄但属契约语义变更，须写明在 CHANGELOG。
 
-#### R-6 ⏳【中】同源守卫单向，broker 资源族在闸外
+#### R-6 ✅【中】同源守卫单向，broker 资源族在闸外（已修：`660062c8`）
 
 - **现状**：`appspec_contract_transport_test.go:60-103` 两个循环都迭代 `markers`（`:73`、`:98`）：判 `markers ⊆ whitelist` 与 marker 出现在渲染产物中；**没有任何一处迭代 `implementedServerFaces`**。当前 10 面因 `markers == whitelist` 恰好成立。叠加 R-3：`HasBrokerKafka` 是第 11 个接线 flag，却不在 `implementedServerFaces`、`ServerSpec`、`builderConsumed` 或 markers 表；`AnyFace`（`appspec_gen.go:196-197`）也未含 broker 资源面。因此 `architecture-review-20261128.md:86`「新增服务面必须同时改 proto 开关、模板接线与白名单才过得了闸」只对 10 个 server 面成立。
 - **修正动作**：
@@ -190,4 +190,14 @@
 - **验证**：`go test ./transport/mcp`、`go test ./pkg/appkit` 全绿；`-short -race` 对上述两条新增链路全绿；cli codegen 定向测试（Gate1 形状、边界守卫、端到端越界、示例清单一致性）全绿；`bald gen app --check` 对 `_example` 输出 `clean: 24 files in sync with spec`；`golangci-lint` 对改动包 0 issues。
 - **环境限制（非本批回归）**：根模块全量 `go test -short ./...` 中 otel/gorm 相关包因 `GOPROXY=off` 缺模块、archgate 的 `go list` 同因失败；`transport/http` 最大请求体用例与 `pkg/appkit` 审计用例在整批并行下出现端口/时序竞争（单包重跑通过）。cli codegen 全量另受 Windows symlink 权限与 `TestTree_AuthzClosedLoop` 超时影响。以上均未在本批改动面上复现。
 - **审阅**：两条均由独立只读审阅，结论无 blocking；已吸收其指出的 select 竞态、端到端用例假绿、读侧守卫缺失三项非 blocking 建议。
+
+## 批 B 实施记录（2026-12-02）
+
+> 共用独立分支 `dev/r3-r6-broker-wiring`，先 RED 后 GREEN，独立审阅后合并回 main（`--no-ff`）。未推送远端。采用排期方案 1（补接线）：契约段与 `AppProvider()` 均已存在，无需 bconf 变更，cli-only 即可关闭。
+
+- **R-3**（`660062c8`，merge `7021030e`）【落地】：`treeView` 新增 `HasBrokerRabbitmq` 并在 `buildTreeView` 由 `broker.rabbitmq` 段派生；模板新增受该 flag 控制的 `brokerrabbitmqcontract` import 与公共区 `AppProvider()` 接线，与 `broker.kafka` 同形。顺带修掉既有重复接线：模板原在单角色分支与公共区各渲染一次 broker kafka `AppProvider`，单角色声明会注册两遍 Provider；现只保留公共区一处，单/多角色均恰好一次。`AnyFace` 明确不纳入 broker 资源面（健康探针由传输面决定，纯 broker 进程无 HTTP/gRPC 面），并加用例钉住。`broker/rabbitmq/contract/contract_test.go` 增编译期断言，确认 `AppProvider()` 可直接进 `[]appkit.Option`。
+- **R-6**（`660062c8`，merge `7021030e`）【落地】：抽出 `serverFaceMarkerErrors` 双向守卫（白名单 ⊆ 标记表，标记表 ⊆ 白名单，且每个白名单面在渲染产物中有接线标记），替换原先两个只迭代 `markers` 的单向循环；新增两个变异注入用例（白名单加面不加接线必红、标记表多面必红）。新建 `appspec_broker_wiring_test.go` 作为 broker 族单一事实表：面 → treeView flag → 渲染标记，覆盖单/多角色接线次数、每段声明不交叉渲染、未接线面注入必红、角色契约 YAML 继承 broker 段。当前只覆盖已实现的 kafka/rabbitmq 两族；proto 中其余 9 个未实现段仍按 ADR-6 挂账，不在本批改 Gate2 语义。
+- **验证**：R-3/R-6 全部定向守卫用例绿；`go test ./broker/rabbitmq/contract` 绿；`bald gen app --check` 对 `_example` 输出 `clean: 24 files in sync with spec`（模板注释变更经 `--adopt` 重派生，受控产物只改 `assemble.gen.go` 与 `appspec.manifest.json`）；`golangci-lint run ./internal/codegen/...` = 0 issues；`go test ./internal/docscheck/` 绿；`bald gen verify` 的 app 腿 `clean: 24 files`。
+- **审阅**：独立只读审阅发现一处 BLOCKING（新变异注入用例基线只声明 HTTP，却要求全部 10 面标记，实测恒红；先前定向正则漏跑该用例）——已改为覆盖全 10 面的共享夹具 `renderAllServerFaces` 并复跑全绿。非 blocking 已吸收：AnyFace 用例原为空 broker 导致假绿（改为声明两段）、多角色无覆盖（新增计数与角色 YAML 断言）、反向变异用例空渲染噪声（复用共享夹具）、rabbitmq 分支无真实编译（加 `[]appkit.Option` 编译期断言）。
+- **环境限制（非本批回归）**：cli codegen 全量因 Windows symlink 权限（`TestRunPreset_OutRootErrors` / `TestRunPreset_WriteError`）与 `TestTree_AuthzClosedLoop` 超时未完成，与 R-2 记录同类；`gen verify` 的 domain 腿因本机缺 `buf generate` 产物而失败，`--no-bind` 下另有 3 处分歧（既有状态，未改本批生成面）；`_example/bald` 的 `go vet ./...` 在本机长时间未返回，已终止，改以 `--check` 零漂移、lint 与编译期断言替代。
 
