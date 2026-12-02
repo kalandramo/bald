@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/pflag"
 
@@ -83,7 +84,7 @@ func Serve(ctx context.Context, opts ...Option) error {
 	// loadConfig + BeforeStart 的 Unmarshal 负责（合并结果覆盖同一契约指针），
 	// 两阶段无冲突。
 	cfg := bconf.NewBootstrap()
-	ns, localFile, settings, err := preloadContract(cfg, d.Name, d.ConfigFile)
+	ns, localFile, settings, err := preloadContract(cfg, d.Name, d.ConfigFile, d.StrictContract, d.BusinessSections)
 	if err != nil {
 		return err
 	}
@@ -194,8 +195,19 @@ func parsePlanFlag(args []string) (planFlagOutput, error) {
 //	（env 覆盖生效）。预装载 store 无 watch，Unmarshal 后立即释放；返回的快照
 //	（含业务段）供计划期 `biz.<path>` 期望态摘要使用（无 flag 层——flag 只在
 //	运行期完整装载，计划会在 BeforeStart 以合并后的快照重算）。
-func preloadContract(cfg *bootstrapv1.BootstrapConfig, name, cfgFile string) (string, string, map[string]any, error) {
-	s, err := baldconfig.Load(baldconfig.Options{Name: name, ConfigFile: cfgFile, DeferEnv: true})
+//
+//	严格契约（S-4）：strict/businessSections 原样透传给装载器，使预检（--plan /
+//	doctor）与启动对「契约段未知键」给出同一判定。此前预检不传开关，
+//	`server.htpp` 这类笔误只在真实启动时判红，预检却静默通过——两个阶段面对
+//	的不是同一个契约集合（J9）。注意 Load 的严格校验只覆盖已挂载的层，故第一遍
+//	（文件/远程层）与第二遍（+env 层）各自校验一次，env 层引入的笔误同样拦下。
+func preloadContract(cfg *bootstrapv1.BootstrapConfig, name, cfgFile string, strict bool, businessSections []string) (string, string, map[string]any, error) {
+	opts := baldconfig.Options{Name: name, ConfigFile: cfgFile, DeferEnv: true}
+	if strict {
+		opts.StrictContract = true
+		opts.AllowBusinessSections = businessSections
+	}
+	s, err := baldconfig.Load(opts)
 	if err != nil {
 		return "", "", nil, fmt.Errorf("appkit: preload config: %w", err)
 	}
@@ -216,6 +228,16 @@ func preloadContract(cfg *bootstrapv1.BootstrapConfig, name, cfgFile string) (st
 
 	// 第二遍：env 层按派生前缀挂载，重合并后契约定形。
 	s.MountEnv(ns)
+	// env 层是在 Load 之后才挂上的，Load 的严格校验覆盖不到它（bootstrap/config
+	// 的 Options 注释明确要求调用方在 MountEnv 后自行补做）。不补的话，只经
+	// 环境变量到达的笔误仍只在真实启动时判红，「预检与启动同判」就不成立。
+	if strict {
+		if unknown := bconf.FindUnknownKeys(s.Settings(), bconf.NewBootstrap(), businessSections...); len(unknown) > 0 {
+			return "", "", nil, fmt.Errorf("appkit: preload config: unknown contract keys "+
+				"(typo? or pass them to appkit.StrictContract as business sections): %s",
+				strings.Join(unknown, ", "))
+		}
+	}
 	if err := s.Unmarshal(cfg); err != nil {
 		return "", "", nil, fmt.Errorf("appkit: preload bootstrap config: %w", err)
 	}

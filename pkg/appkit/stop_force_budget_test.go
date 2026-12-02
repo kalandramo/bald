@@ -48,8 +48,8 @@ func TestStopAll_StubbornServerCannotBlockLaterPhases(t *testing.T) {
 			return nil
 		}),
 		StopTimeout(60*time.Millisecond),
-		effectTimeoutOpt(2*time.Second),     // 放宽阶段 5 单条预算，避免高负载调度假红
-		componentTimeoutOpt(2*time.Second),  // 同上：阶段 4 Dispose 不因调度迟到被跳过
+		effectTimeoutOpt(2*time.Second),    // 放宽阶段 5 单条预算，避免高负载调度假红
+		componentTimeoutOpt(2*time.Second), // 同上：阶段 4 Dispose 不因调度迟到被跳过
 	)
 	// 直接调 stopAll 绕过了 Run，需先让组件进入 started 列表，阶段 4 才会 Dispose。
 	if err := app.startComponents(context.Background()); err != nil {

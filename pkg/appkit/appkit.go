@@ -96,6 +96,9 @@ type App struct {
 	effects       []effectEntry
 	effectsMu     sync.Mutex
 	effectTimeout time.Duration
+	// effectTimeoutSet 记录该预算是否为声明显式给出：派生值必须在
+	// stop_timeout 刷新时重算，显式值不被覆盖（S-3，见 refreshIdentityFromContract）。
+	effectTimeoutSet bool
 
 	// S1 能力声明：Provides/Requires 装配声明，Run 启动早期 Resolve 校验（见 capability.go）。
 	// 与 Server 协议的区别：能力是**依赖声明符号**（校验装配一致性），不建实例、
@@ -138,9 +141,11 @@ type App struct {
 	// 可运行期热插拔；钩子只是一次性时机回调——见 doc.go「扩展机制的职责边界」。
 	components       []Component
 	componentTimeout time.Duration
-	started          []Component // 已成功 Start 的组件（Dispose 幂等跟踪）
-	startedMu        sync.Mutex
-	disposed         bool // 组件系统已销毁（置位后拒绝运行期挂载，见 mount.go）
+	// componentTimeoutSet 同 effectTimeoutSet：区分显式与派生（S-3）。
+	componentTimeoutSet bool
+	started             []Component // 已成功 Start 的组件（Dispose 幂等跟踪）
+	startedMu           sync.Mutex
+	disposed            bool // 组件系统已销毁（置位后拒绝运行期挂载，见 mount.go）
 
 	// 身份端口：appkit 审计事件的 Subject/TenantID 取值函数；
 	// nil = 空身份（与今日 claims 为 nil 时一致）。适配由应用侧注入。
@@ -279,6 +284,31 @@ func bindFlags(fs *pflag.FlagSet, b BindDecl) error {
 		return fmt.Errorf("appkit: Bind(%q): opt is nil", b.Prefix)
 	default:
 		return fmt.Errorf("appkit: Bind(%q): opt %T is neither a proto.Message (BindFlags) nor a PlainBinder (AddFlags)", b.Prefix, b.Opt)
+	}
+	return nil
+}
+
+// validateBindPrefixes 在注册 flag 之前校验非空 prefix 不重复。
+//
+// pflag 对同名 flag 直接 panic（"flag redefined: <name>"），而重复 prefix 是
+// 声明侧的错误——同一配置段被 Bind 两次，两份声明的叶子 flag 必然撞名。
+// panic 消息里只有 flag 名，看不出冲突的是哪两条 Bind；这里按 prefix 查重，
+// 给出点名到 Bind(...) 的稳定错误。
+//
+// 只查完全相同的 prefix：父子段重叠（"biz" 与 "biz.notify"）是否真冲突取决于
+// 父段消息里有没有对应字段，静态判断会误伤合法声明，留给实际注册暴露。
+func validateBindPrefixes(binds []BindDecl) error {
+	seen := make(map[string]bool, len(binds))
+	for _, b := range binds {
+		// 空 prefix 不参与查重：PlainBinder 约定 prefix 为空、各自注册自有
+		// flag，多个 PlainBinder 并存是合法用法。
+		if b.Prefix == "" {
+			continue
+		}
+		if seen[b.Prefix] {
+			return fmt.Errorf("appkit: Bind(%q): 同一配置段被绑定两次——重复 prefix 会让同一 FlagSet 重复定义 flag（pflag 直接 panic）；请合并为一个 Bind 或改用不同段", b.Prefix)
+		}
+		seen[b.Prefix] = true
 	}
 	return nil
 }
@@ -530,6 +560,10 @@ func NewApp(opts ...Option) *App {
 // 结果是 a.cfg.store（*config.Store），调用方经 Settings() 取快照并
 // Unmarshal 到业务 options。
 func (a *App) loadConfig() error {
+	// 先查声明侧冲突，避免 pflag 在注册阶段 panic（S-1）。
+	if err := validateBindPrefixes(a.cfg.bindings); err != nil {
+		return err
+	}
 	fs := pflag.NewFlagSet("bald", pflag.ContinueOnError)
 	fs.StringVar(&a.cfg.cfgFile, "config", a.cfg.cfgFile,
 		"Read configuration from specified FILE (JSON/YAML); "+
@@ -940,6 +974,18 @@ func (a *App) refreshIdentityFromContract(cfg *bootstrapv1.BootstrapConfig) {
 	}
 	if st := cfg.GetApp().GetStopTimeout().AsDuration(); st > 0 {
 		a.stopTimeout = st
+		// 派生预算随停机预算重算（S-3）：effectTimeout/componentTimeout 在
+		// newFromDecl 里由 phaseBudgetFor(预装载 stop_timeout) 派生，而预装载
+		// 契约没有 env/flag/remote 层——不重算的话，stop_timeout 只经这三层
+		// 到达时，Dispose 与效应撤销会用旧预算（J9：取值只有契约一条通道）。
+		// 声明显式给出的预算语义不变，不被契约覆盖。
+		budget := phaseBudgetFor(st)
+		if !a.effectTimeoutSet {
+			a.effectTimeout = budget
+		}
+		if !a.componentTimeoutSet {
+			a.componentTimeout = budget
+		}
 	}
 }
 

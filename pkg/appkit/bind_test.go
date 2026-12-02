@@ -3,6 +3,7 @@ package appkit
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/pflag"
@@ -25,6 +26,43 @@ func writeCfg(t *testing.T, body string) string {
 		t.Fatalf("write config: %v", err)
 	}
 	return p
+}
+
+// TestBind_DuplicatePrefixReturnsError 钉 S-1：同一 prefix 两次 Bind 过去会让
+// pflag 在注册阶段 panic（"flag redefined: http.addr"），panic 里只有 flag 名，
+// 定位不到是哪两条声明冲突；且 panic 会穿透调用方，无法作为启动期错误处理。
+// 现在在注册前返回点名到 Bind(...) 的稳定错误。
+func TestBind_DuplicatePrefixReturnsError(t *testing.T) {
+	withArgs(t, nil)
+	a := NewApp(Name("bald-test"),
+		Bind("http", &bootstrapv1.Server_Http{}),
+		Bind("http", &bootstrapv1.Server_Http{}),
+	)
+	err := a.loadConfig()
+	if err == nil {
+		t.Fatal("重复 prefix 应返回错误，实际 nil——会继续走到 pflag panic")
+	}
+	if !strings.Contains(err.Error(), `Bind("http")`) {
+		t.Errorf("错误应点名冲突的 prefix，实际: %v", err)
+	}
+}
+
+// TestBind_DuplicatePrefixSameMessageAndEmptyPrefix 覆盖两类边界：
+// 同一 proto 消息绑两次（最容易写错的情形）与多个空 prefix PlainBinder 并存
+// （合法用法，不得被判重）。
+func TestBind_DuplicatePrefixSameMessageAndEmptyPrefix(t *testing.T) {
+	withArgs(t, nil)
+	msg := &bootstrapv1.Server_Http{}
+	dup := NewApp(Name("bald-test"), Bind("http", msg), Bind("http", msg))
+	if err := dup.loadConfig(); err == nil {
+		t.Fatal("同一消息重复绑定应返回错误")
+	}
+
+	// 两个 PlainBinder 前缀都为空：不构成重复，注册照常进行。
+	ok := NewApp(Name("bald-test"), Bind("", &plainBinder{}), Bind("", &plainBinder{}))
+	if err := validateBindPrefixes(ok.cfg.bindings); err != nil {
+		t.Errorf("空 prefix 不应判重: %v", err)
+	}
 }
 
 // TestBind_FlagOverridesFile 验证经 appkit.Bind 注册的业务 flag

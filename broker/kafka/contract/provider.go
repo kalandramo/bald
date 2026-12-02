@@ -3,13 +3,14 @@
 // （Provider 注册 func，Init + Connect）保留不动；本文件只**新增**对
 // pkg/appkit 段驱动装配的接入面：AppProvider() 消费契约 broker.kafka 段，
 // 复用 Provider 的构造逻辑，产物落引擎 broker 资源面，cleanup 断开连接。
+//
+// 段驱动接入面的四段逻辑（Segments/Apply/Plan/Build）由
+// broker/internal/brokerprovider 统一实现（S-5），本文件只声明本族的差异项。
 package contract
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/kalandramo/bald/broker"
+	"github.com/kalandramo/bald/broker/internal/brokerprovider"
 	"github.com/kalandramo/bald/pkg/appkit"
 )
 
@@ -22,46 +23,14 @@ import (
 // Build 语义：broker.kafka 段在 → 经既有 Provider 构造（Init/Connect 惰性，
 // 实际拨号推迟到首次 publish/subscribe）→ 产物 map[string]any{"kafka": broker}
 // 落引擎 broker 资源面 → cleanup 断开连接（停机逆序回放）。
-func AppProvider() appkit.Provider { return appProvider{} }
-
-// appProvider 消费 broker.kafka 段。
-type appProvider struct{}
-
-func (appProvider) Segments() []string { return []string{"broker.kafka"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-func (appProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, appProvider{}) }
-
-// Plan 声明 broker 节点：阶段 B、canonical broker 优先级（停机 Effect 名与
-// 旧手工表一致）。
-func (appProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:        "broker.kafka",
-		Kind:       "broker",
-		Segments:   []string{"broker.kafka"},
-		Phase:      appkit.PhaseBootstrap,
-		Priority:   appkit.PriorityBroker,
-		Reload:     appkit.ReloadRestart,
-		EffectName: "appkit:broker-clients",
-	}}, nil
+func AppProvider() appkit.Provider {
+	return brokerprovider.New(brokerprovider.Spec{
+		Path:     "broker.kafka",
+		Resource: "kafka",
+		Label:    "broker/kafka",
+		Build:    Provider, // 签名一致，直接复用既有构造逻辑
+	})
 }
-
-// Build 复用既有 Provider 构造 Kafka Broker 并落资源容器。
-func (appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	brokerSec := s.Config.GetBroker()
-	if brokerSec == nil {
-		return nil, nil, fmt.Errorf("broker/kafka: broker section is missing " +
-			"(provider matched by segment path; report this as a bug)")
-	}
-	b, cleanup, err := Provider(ctx, brokerSec)
-	if err != nil {
-		return nil, nil, err
-	}
-	return map[string]any{"kafka": b}, appkit.CleanupFrom(cleanup), nil
-}
-
-// 编译期断言：appProvider 满足 appkit.Provider（含 Option 嵌入面）。
-var _ appkit.Provider = appProvider{}
 
 // KafkaKey 是 broker.kafka 段产物的标准资源键（ADR-16）：map 形产物按
 // "<top>.<子段>" 展开为 broker.kafka.kafka——消费者直接引用本常量，
