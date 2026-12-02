@@ -881,17 +881,32 @@ func (a *App) stopAll(parent context.Context) {
 	// 阶段 2：并发停止所有服务器（各自共享 stopTimeout ctx）。
 	stopCtx, cancel := context.WithTimeout(parent, a.stopTimeout)
 	defer cancel()
-	var wg sync.WaitGroup
+	// 强制上界（R-5）：Stop 收到 stopCtx 但自定义实现可能忽略它。裸 wg.Wait
+	// 会让阶段 3/4/5（钩子、Dispose、provider cleanup、logger 恢复）全部
+	// 不执行。这里用带缓冲的结果通道计数，超时即停止等待并推进后续阶段。
+	// 不额外起 wg.Wait waiter——滞留的只有自定义 server 自身的 goroutine
+	// （Go 无法强制回收），测试用 release 通道显式回收。
+	stopDone := make(chan struct{}, len(a.servers))
 	for _, s := range a.servers {
-		wg.Add(1)
 		go func(s transport.Server) {
-			defer wg.Done()
+			defer func() { stopDone <- struct{}{} }()
 			if err := s.Stop(stopCtx); err != nil {
-				log.Error(stopCtx, "appkit server stop failed", "error", err)
+				// 用 parent 记日志：stopCtx 可能已超时，注入的 logger 后端
+				// 若按 ctx.Err() 丢弃日志，恰好会丢掉这条错误。
+				log.Error(parent, "appkit server stop failed", "error", err)
 			}
 		}(s)
 	}
-	wg.Wait()
+	for remaining := len(a.servers); remaining > 0; {
+		select {
+		case <-stopDone:
+			remaining--
+		case <-stopCtx.Done():
+			log.Warn(parent, "appkit server stop exceeded budget; continuing shutdown phases",
+				"budget", a.stopTimeout, "reason", stopCtx.Err())
+			remaining = 0
+		}
+	}
 
 	// 阶段 3：AfterStop 钩子。
 	for _, fn := range a.afterStop {
@@ -929,15 +944,42 @@ func (a *App) refreshIdentityFromContract(cfg *bootstrapv1.BootstrapConfig) {
 }
 
 // runHook 在独立超时 ctx 中执行生命周期钩子，并 recover 防止单个钩子 panic 拖垮整机。
-func (a *App) runHook(parent context.Context, timeout time.Duration, name string, fn func(context.Context) error) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("appkit %s hook panicked: %v", name, r)
-		}
-	}()
+// 钩子在独立 goroutine 中运行，runHook 用 select 等结果或预算到期——即使钩子
+// 完全忽略 ctx，也不会挂住后续停机阶段（R-5）。结果通道带缓冲，超时后钩子
+// 最终返回时发送不会阻塞；defer cancel 给滞留钩子一个取消信号。
+func (a *App) runHook(parent context.Context, timeout time.Duration, name string, fn func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	return fn(ctx)
+	type hookResult struct{ err error }
+	done := make(chan hookResult, 1)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				done <- hookResult{err: fmt.Errorf("appkit %s hook panicked: %v", name, r)}
+			}
+		}()
+		done <- hookResult{err: fn(ctx)}
+	}()
+	select {
+	case result := <-done:
+		return result.err
+	case <-ctx.Done():
+		// done 与 ctx.Done 同时就绪时 select 是随机选；先非阻塞取一次结果，
+		// 避免钩子恰好在 deadline 成功返回却被误报超时。
+		select {
+		case result := <-done:
+			return result.err
+		default:
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			// 仅超时强制回收：这是 R-5 的强制上界语义。
+			return fmt.Errorf("appkit %s hook timed out after %s: %w", name, timeout, ctx.Err())
+		}
+		// 父 ctx 取消（启动中止路径）保持旧语义：等钩子自行返回，不把
+		// 取消误判成预算耗尽而跳过组件入账/回滚登记。
+		result := <-done
+		return result.err
+	}
 }
 
 // buildInstance 聚合所有 Server 的 Endpoint 构造 ServiceInstance。
