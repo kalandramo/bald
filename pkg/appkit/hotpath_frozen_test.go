@@ -65,10 +65,11 @@ func TestRefreshIdentity_ExplicitBudgetsNotOverwritten(t *testing.T) {
 	}
 }
 
-// guardedFields 是「写方在 Run goroutine、读方在 watch goroutine」三字段：
-// 热更路径读它们就是无同步读写（AR-12 审阅 A1）。refreshIdentityFromContract
-// 是唯一被授权的写方，且只在 Run 串行的首次同步调用。
-var guardedFields = []string{"id", "version", "stopTimeout"}
+// guardedFields 是「写方在 Run goroutine、读方在 watch goroutine」的字段：
+// 热更路径读它们就是无同步读写（AR-12 审阅 A1）。effectTimeout/componentTimeout
+// 自 S-3 起也在启动期被写（随 stop_timeout 重算），故一并在守卫内。
+// refreshIdentityFromContract 是唯一被授权的写方，且只在 Run 串行的首次同步调用。
+var guardedFields = []string{"id", "version", "stopTimeout", "effectTimeout", "componentTimeout"}
 
 // hotPathFiles 是跑在 watch goroutine 上的热更路径文件。
 var hotPathFiles = []string{"hotreload.go", "drift.go"}
@@ -111,13 +112,17 @@ func TestHotReloadPathDoesNotReadFrozenFields(t *testing.T) {
 }
 
 // frozenFieldReads 收集函数内对 a.<guarded> 的**读**位置（行号）。
-// 赋值左侧、复合赋值左侧与 &a.x 都不算读。
+//
+// 只有纯赋值（`=`）的左侧算写、不报：`a.id = x` 不与读者竞争。复合赋值
+// （`a.id += 1`）既读又写，按读处理（保守）；`&a.id` 同样是触碰，按读处理。
+// 已知盲区：经别名（`app := a; app.id`）或指针间接（`(*a).id`）的访问不在
+// 本判据内——这两类在包内现有代码中并不出现，出现时应改用同步而非绕过判据。
 func frozenFieldReads(fset *token.FileSet, fn *ast.FuncDecl) []int {
-	// 先收集写目标节点，按指针身份排除。
+	// 先收集纯赋值的写目标节点，按指针身份排除。
 	writes := make(map[ast.Expr]bool)
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		as, ok := n.(*ast.AssignStmt)
-		if !ok {
+		if !ok || as.Tok != token.ASSIGN {
 			return true
 		}
 		for _, lhs := range as.Lhs {

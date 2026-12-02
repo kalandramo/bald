@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/spf13/pflag"
 
@@ -227,6 +228,16 @@ func preloadContract(cfg *bootstrapv1.BootstrapConfig, name, cfgFile string, str
 
 	// 第二遍：env 层按派生前缀挂载，重合并后契约定形。
 	s.MountEnv(ns)
+	// env 层是在 Load 之后才挂上的，Load 的严格校验覆盖不到它（bootstrap/config
+	// 的 Options 注释明确要求调用方在 MountEnv 后自行补做）。不补的话，只经
+	// 环境变量到达的笔误仍只在真实启动时判红，「预检与启动同判」就不成立。
+	if strict {
+		if unknown := bconf.FindUnknownKeys(s.Settings(), bconf.NewBootstrap(), businessSections...); len(unknown) > 0 {
+			return "", "", nil, fmt.Errorf("appkit: preload config: unknown contract keys "+
+				"(typo? or pass them to appkit.StrictContract as business sections): %s",
+				strings.Join(unknown, ", "))
+		}
+	}
 	if err := s.Unmarshal(cfg); err != nil {
 		return "", "", nil, fmt.Errorf("appkit: preload bootstrap config: %w", err)
 	}

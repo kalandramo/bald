@@ -9,7 +9,7 @@
 一致，但只看行、不建语法树）。空白行与纯注释行不计入 T，避免注释长度
 稀释结论。
 
-退出码恒为 0（这是度量工具，不是门禁）；调用方自行决定阈值。
+成功退出 0；参数不足退出 2。这是度量工具而非门禁，调用方自行决定阈值。
 """
 import difflib
 import sys
@@ -37,7 +37,7 @@ def ratio(a, b):
 
 def main(argv):
     if len(argv) < 3:
-        print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
+        print("用法: python scripts/dup-ratio.py FILE [FILE...]", file=sys.stderr)
         return 2
     cache = {p: substantive_lines(p) for p in argv[1:]}
     for x, y in combinations(argv[1:], 2):

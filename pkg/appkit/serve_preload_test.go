@@ -24,6 +24,23 @@ func TestPreloadContract_StrictCatchesTypo(t *testing.T) {
 	}
 }
 
+// TestPreloadContract_StrictCatchesEnvTypo 钉 env 腿：env 层在 Load 之后才
+// 挂载，Load 的严格校验覆盖不到它，需在 MountEnv 后补一次未知键检查。不补的话，
+// 只经环境变量到达的笔误仍只在真实启动时判红——「预检与启动同判」不成立。
+func TestPreloadContract_StrictCatchesEnvTypo(t *testing.T) {
+	cfgFile := writeCfg(t, "app:\n  name: bald-test\n")
+	// bald-test → 前缀 BALD_TEST_，下划线视作路径分隔（与 K8s 命名习惯一致）。
+	t.Setenv("BALD_TEST_SERVER_HTPP_ADDR", ":8080")
+
+	_, _, _, err := preloadContract(bconf.NewBootstrap(), "", cfgFile, true, nil)
+	if err == nil {
+		t.Fatal("env 层的契约笔误在严格契约下应判红，实际通过")
+	}
+	if !strings.Contains(err.Error(), "htpp") {
+		t.Errorf("错误应点名拼错的键，实际: %v", err)
+	}
+}
+
 // TestPreloadContract_NonStrictStaysTolerant 钉「语义不回退」：未开启严格契约
 // 的应用，预检行为与改造前完全一致（笔误照常放行）。
 func TestPreloadContract_NonStrictStaysTolerant(t *testing.T) {
