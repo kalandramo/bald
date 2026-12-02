@@ -715,6 +715,8 @@ github.com/kalandramo/bald-utils/id v0.1.0 h1:1ATfxWNcS4dUQC+4QAA5dY27IZcaKntdgj
 github.com/kalandramo/bald-utils/id v0.1.0/go.mod h1:H1h6QGbmohdb2D4+2c2EBsX0QgCS8JPYCD7OJx7j/TQ=
 github.com/kalandramo/bald-utils/mapper v0.1.0 h1:SWW/VCzfk3gTU3t5KLLIUutCUlIFYzZ6LIZTEPvki0w=
 github.com/kalandramo/bald-utils/mapper v0.1.0/go.mod h1:ZGB6nVsRzlqpYSRdUixd74NiYos8hpWcGQWgNxh2UlQ=
+github.com/kalandramo/bald/bconf v0.34.0 h1:fVF40WTHzXIpIE59pOqlKHpk7C5I9IeiS2ETBPfkSB4=
+github.com/kalandramo/bald/bconf v0.34.0/go.mod h1:OBeqyaAMWhms2rRXXwnsjNfjUzEhw7OfxbFngTe+H1Q=
 github.com/kisielk/errcheck v1.1.0/go.mod h1:EZBBE59ingxPouuu3KfxchcWSUPOHkagtvWXihfKN4Q=
 github.com/kisielk/errcheck v1.5.0/go.mod h1:pFxgyoBC7bSaBwPgfKdkLd5X25qrDl4LWUI2bnpBCr8=
 github.com/kisielk/gotool v1.0.0/go.mod h1:XhKaO+MFFWcvkIS/tQcRk01m1F5IRFswLeQ+oQHNcck=

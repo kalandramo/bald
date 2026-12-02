@@ -139,6 +139,11 @@ tasks:
     cmds:
       - go test . -run TestGeneratedMatchesProto -count=1
 
+  verify-published:
+    desc: 发布形态门禁（临时树移除同仓 replace，按 go.mod 声明版本 build + test）
+    cmds:
+      - sh scripts/verify-published.sh
+
   bconf-verify:
     desc: bconf 契约层模块验证（build + vet + test；含生成物与 proto 一致性）
     dir: bconf
