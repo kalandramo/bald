@@ -74,7 +74,7 @@
 
 ### 批 C · P1 运行期韧性
 
-#### R-5 ⏳【中】停机预算是协作式的，无框架级强制上界
+#### R-5 ✅【中】停机预算是协作式的，无框架级强制上界（已修：`1d1b87c7`）
 
 - **现状**：`pkg/appkit/appkit.go:882` 构造带 `stopTimeout` 的 `stopCtx`，但 `:894` 是裸 `wg.Wait()`；任一 server 忽略 ctx 即挂住，阶段 3（AfterStop）、4（Dispose）、5（undoDeferredEffects，含 cleanup 与全局 logger 恢复）全部不执行。`runHook`（`:932-940`）同步调用 `fn(ctx)`，钩子不返回即挂住阶段 1/3。内置实现多数自带 select 兜底，触发前提是先有一个不守契约的自定义 server——缺陷是框架缺兜底。
 - **修正动作**：
@@ -200,4 +200,12 @@
 - **验证**：R-3/R-6 全部定向守卫用例绿；`go test ./broker/rabbitmq/contract` 绿；`bald gen app --check` 对 `_example` 输出 `clean: 24 files in sync with spec`（模板注释变更经 `--adopt` 重派生，受控产物只改 `assemble.gen.go` 与 `appspec.manifest.json`）；`golangci-lint run ./internal/codegen/...` = 0 issues；`go test ./internal/docscheck/` 绿；`bald gen verify` 的 app 腿 `clean: 24 files`。
 - **审阅**：独立只读审阅发现一处 BLOCKING（新变异注入用例基线只声明 HTTP，却要求全部 10 面标记，实测恒红；先前定向正则漏跑该用例）——已改为覆盖全 10 面的共享夹具 `renderAllServerFaces` 并复跑全绿。非 blocking 已吸收：AnyFace 用例原为空 broker 导致假绿（改为声明两段）、多角色无覆盖（新增计数与角色 YAML 断言）、反向变异用例空渲染噪声（复用共享夹具）、rabbitmq 分支无真实编译（加 `[]appkit.Option` 编译期断言）。
 - **环境限制（非本批回归）**：cli codegen 全量因 Windows symlink 权限（`TestRunPreset_OutRootErrors` / `TestRunPreset_WriteError`）与 `TestTree_AuthzClosedLoop` 超时未完成，与 R-2 记录同类；`gen verify` 的 domain 腿因本机缺 `buf generate` 产物而失败，`--no-bind` 下另有 3 处分歧（既有状态，未改本批生成面）；`_example/bald` 的 `go vet ./...` 在本机长时间未返回，已终止，改以 `--check` 零漂移、lint 与编译期断言替代。
+
+## 批 C 实施记录（2026-12-02）
+
+> 独立分支 `dev/r5-stop-timeout`，先 RED 后 GREEN，独立审阅无 blocking 后合并回 main（`--no-ff`）。未推送远端。
+
+- **R-5**（`1d1b87c7`，merge `1730054c`）【落地】：`stopAll` 阶段 2 的裸 `wg.Wait()` 改为带缓冲结果通道计数 + `select` 监听 `stopCtx.Done()`，超时记 warning 后直接进入阶段 3，不额外起 waiter goroutine（滞留的只有自定义 server 自身，Go 无法强制回收）。`runHook` 改为独立 goroutine + buffered(1) 结果通道：仅在 `ctx.Err()==DeadlineExceeded` 时强制返回可读超时错误，父 ctx `Canceled` 保留旧语义等钩子自行收尾（避免启动中止路径跳过组件入账）；panic recover 移入 goroutine 内并发回结果；`done` 与 `ctx.Done()` 同时就绪时先非阻塞取结果，避免 deadline 瞬间成功却被误报超时。告警日志改用未取消的 `parent`，防止注入 logger 按 `ctx.Err()` 丢掉这条恰好报告超时的日志。
+- **验证**：新增 `pkg/appkit/stop_force_budget_test.go` 四用例（忽略 ctx 的 server、忽略 ctx 的 hook、panic 隔离、BeforeStop 恶意 hook），断言后续阶段 3/4/5 执行且用 `time.Since` 真钉住预算上界（不是仅「不挂死」）；既有 `TestStopAll_PhaseOrder` 次序断言不回归；`go test ./pkg/appkit` 全量绿、`-race` 对改动链路绿、`golangci-lint --timeout 5m ./pkg/appkit/...` = 0 issues。
+- **审阅取舍（NON-BLOCKING，均已登记）**：① `runHook` 的 `Canceled` 分支仍可能无界等待——生产 `stopAll` 五个调用点全传 `context.Background()`，不触发；`UndoEffects`/`MountComponent` 传入可取消 parent 属既有行为延续，未在本批扩大语义。② 超时后滞留钩子持有的 ctx 被 `defer cancel()` 取消，是故意的强制中断（停机钩子语义）；cleanup 类钩子如需完整恢复可改用 `context.WithoutCancel` 派生。③ 组件 `Start` 超时短路时不追加 `started`、回滚不 `Dispose`——旧语义在尊重 ctx 的 Start 上已有此缺口，本批未改组件登记时机。以上三条属于共享基础设施的语义边界，不构成本批关闭判据回归。
 
