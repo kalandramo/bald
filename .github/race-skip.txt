@@ -1,13 +1,23 @@
-# race 作业的**包前缀**排除清单（唯一消费方：`scripts/race.sh`——`task race` 与
-# CI race 作业都走该脚本，两侧不可能漂移）。
+# race 作业的**包前缀**排除清单（唯一消费方：`scripts/race.sh`——`task race`
+# 与 CI race 作业都走该脚本，两侧不可能漂移）。
 #
-# 格式（S2 扁平化起）：一行一个仓库根相对包目录前缀（含前导 ./）。race.sh 对每个
-# module `go list ./...` 后，把「等于该前缀或落在该前缀之下」的包剔除。之所以不再
-# 按 module 整行过滤：后端 module 已并入聚合根，skip 对象（如 ./log/aliyun）只是
-# 根模块里的一个包目录，整行过滤无从命中。
+# 格式：一行一个仓库根相对包目录前缀（含前导 ./）。race.sh 对每个 module
+# `go list ./...` 后，把「等于该前缀或落在该前缀之下」的包剔除。
 #
-# 每条排除都必须写清「为什么不能进 race」，且理由只能是 race detector 之外无法
-# 解决的东西（上游库自带竞争、平台无 cgo 等）。bald 自己的竞争要修，不进这里。
+# 每条排除都必须写清「为什么不能进 race」，理由只能是 race detector 之外
+# 无法解决的东西（上游库自带竞争、平台无 cgo 等）。bald 自己的竞争要修，
+# 不进这里。
+#
+# ⚠️ 真实口径（R-7，2026-12-02）：这里是**整包豁免**，该包下未来新增的任何
+# 用例同样不进 race。原先「块数超过 1+1 就说明 bald 侧有竞争」的自愈承诺
+# 已撤回——两包永不进 race、块数恒为 0，那条判据没有触发路径，写在文件里
+# 就是空头支票。代偿机制：
+#   1. docs/architecture/race-coverage.md 逐项列出未进 race 的腿与豁免包；
+#   2. internal/docscheck 的 TestRaceCoverageGapEnumeration 校验清单与本文同源；
+#   3. 上游 SDK 升级后须手工重跑这两包的 -race，能过即从本文摘除豁免。
+# 2026-12-02 曾尝试收窄到用例粒度（`-skip` 精确排除触发用例），实测跳过
+# TestLogger 后 TestLog 仍踩同一 SDK 竞态——竞争在 SDK 的 Start/Close 路径
+# 上偶发，几乎每个构造 logger 再 Close 的用例都可能触发，用例级豁免不可靠。
 
 # 上游 aliyun-log-go-sdk v0.1.131 的 producer 生命周期自带数据竞争，竞争字段是
 # ProducerMonitor.wg（sync.WaitGroup 内部 state）：Start() 用 `go monitor.reportThread()`
@@ -21,10 +31,7 @@
 # Start 之前。唯一的规避是 producerConfig.DisableRuntimeMetrics=true，那是把运行期
 # 指标上报能力整个删掉——按「能力不删除」不接受，故按排除处理。
 #
-# 实测（本机，§7.25 闸门落地后，两个包各一轮完整 -race）：
-#   ./log/aliyun            1 块（写 :314 / 读 :308；报告里的 bald 帧 aliyun.go:36
-#                           是 Close 的调用路径，不是竞争访问本身）
-#   ./log/aliyun/contract   1 块（同一对；bald 帧 contract.go:52 是 cleanup 的调用路径）
-# 假线自身的同步（http.DefaultTransport 换装、wire 收集器）在 -race 下没有额外块。
-# 排除只挡住这一对；有人把 bald 侧竞争引进来时，块数会超过 1+1，那时该修的是 bald。
+# 实测（本机 2026-12-02，两包完整 -race）：
+#   ./log/aliyun            TestLogger / TestLog 等构造+Close 用例踩 1 块竞争
+#   ./log/aliyun/contract   TestMappingOffline_AllSixRowsReachWire（同一对）
 ./log/aliyun

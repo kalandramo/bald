@@ -1963,3 +1963,45 @@ func TestPublishedShapeGateWired(t *testing.T) {
 		t.Errorf("发布形态门禁链不完整: %s", strings.Join(got, "; "))
 	}
 }
+
+// raceGapMissing 列出 race 差额清单的缺项：race-skip.txt 的每条整包豁免
+// 必须在人读清单里逐条登记（包前缀），且四类运行形态差额缺一不可。
+// 与 R-9 的治理判据不同轴：这里只钉「豁免与差额可枚举」，不重复检查文档链接。
+func raceGapMissing(skipFile, coverage string) []string {
+	var missing []string
+	for _, line := range strings.Split(skipFile, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if !strings.Contains(coverage, line) {
+			missing = append(missing, "整包豁免未登记: "+line)
+		}
+	}
+	for _, want := range []string{"integration", "example", "TestTree_", "proto"} {
+		if !strings.Contains(coverage, want) {
+			missing = append(missing, "差额类别缺失: "+want)
+		}
+	}
+	return missing
+}
+
+// TestRaceCoverageGapEnumeration 钉 R-7 关闭判据：差额清单缺失或空壳时判红，
+// 用例级豁免与 .github/race-skip.txt 必须同源。
+func TestRaceCoverageGapEnumeration(t *testing.T) {
+	if got := raceGapMissing("./x", ""); len(got) != 5 {
+		t.Fatalf("raceGapMissing 空夹具命中 %v，want 5 项——判据失效", got)
+	}
+	root := repoRoot(t)
+	skip, err := os.ReadFile(filepath.Join(root, ".github", "race-skip.txt"))
+	if err != nil {
+		t.Fatalf("读 race-skip.txt: %v", err)
+	}
+	coverage, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "race-coverage.md"))
+	if err != nil {
+		t.Fatalf("读 race-coverage.md: %v", err)
+	}
+	if got := raceGapMissing(string(skip), string(coverage)); len(got) > 0 {
+		t.Errorf("race 差额清单不完整: %s", strings.Join(got, "; "))
+	}
+}
