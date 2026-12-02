@@ -8,8 +8,8 @@ import (
 	"time"
 
 	bconf "github.com/kalandramo/bald/bconf"
-	mcpserver "github.com/kalandramo/bald/transport/mcp"
 	"github.com/kalandramo/bald/transport"
+	mcpserver "github.com/kalandramo/bald/transport/mcp"
 )
 
 // fixedEndpointServer 只改写 Endpoint()，Start/Stop 原样委托给被包装的 MCP server。
