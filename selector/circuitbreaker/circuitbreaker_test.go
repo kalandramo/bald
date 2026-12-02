@@ -21,6 +21,8 @@ import (
 
 	sentinelapi "github.com/alibaba/sentinel-golang/api"
 	scb "github.com/alibaba/sentinel-golang/core/circuitbreaker"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // sentinelOnce 保证 sentinel 运行时只初始化一次（initSentinel 无幂等保护）。
@@ -423,6 +425,16 @@ func TestWithCircuitBreaker_FailureClassification(t *testing.T) {
 		{"berrors Unavailable", berrors.New(berrors.CodeUnavailable, "R"), true},
 		{"context.Canceled（客户端撤单）", context.Canceled, false},
 		{"berrors NotFound（4xx 不算失败）", berrors.New(berrors.CodeNotFound, "R"), false},
+		// AR-18 分类分支取证：gRPC 线上形态 *status.Error 走 IsFailureCode。
+		// 钉住 status.FromError 分支的是 NotFound 一条——删掉该分支后它会落到
+		// IsFailureError（非 berrors 非 Canceled 一律判失败）而转红；Unavailable
+		// 两路同为 true，只作正向覆盖，不构成取证。
+		{"status Unavailable（服务侧失败）", status.Error(codes.Unavailable, "down"), true},
+		{"status NotFound（4xx 不算失败）", status.Error(codes.NotFound, "missing"), false},
+		// status.Error(codes.OK, …) 按 grpc 约定返回 nil，走不到分类函数；
+		// 保留此例是为钉住「OK 即完成」，不是 fallback 取证（fallback 由上面
+		// 的原生错误与 context.Canceled 两条覆盖）。
+		{"status OK（Error 返回 nil，直接记完成）", status.Error(codes.OK, "ok"), false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			fb := &fakeBreaker{}
