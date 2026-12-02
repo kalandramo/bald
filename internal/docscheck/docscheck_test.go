@@ -2152,8 +2152,9 @@ func TestChangelogHasNoRealDuplication(t *testing.T) {
 	}
 }
 
-// TestDevFilesDeclareTrackedStatus 钉 R-9：.dev/HANDOVER.md 与 smell.md 已入库，
-// 其文首口径必须与事实一致；历史「不入库」表述只能作为被更正的原文保留。
+// TestDevFilesDeclareTrackedStatus 钉：.dev 的交接与诊断文件已入库，文首必须声明
+// 入库事实并给出可复跑的验活命令；且不得残留「不入库」这类已被事实推翻的陈述
+// （保留「当时计划」式注解同样是误导，直接清理即可）。
 func TestDevFilesDeclareTrackedStatus(t *testing.T) {
 	root := repoRoot(t)
 	for _, name := range []string{"HANDOVER.md", "smell.md"} {
@@ -2161,14 +2162,43 @@ func TestDevFilesDeclareTrackedStatus(t *testing.T) {
 		if err != nil {
 			t.Fatalf("读 .dev/%s: %v", name, err)
 		}
-		text := string(b)
-		if !strings.Contains(text, "口径更正") || !strings.Contains(text, "已入库") {
-			t.Errorf(".dev/%s 缺「已入库」口径更正", name)
-		}
-		if !strings.Contains(text, "git ls-files") {
-			t.Errorf(".dev/%s 的口径更正未给出可复跑的验活命令", name)
+		for _, prob := range devTrackedStatusProblems(string(b)) {
+			t.Errorf(".dev/%s: %s", name, prob)
 		}
 	}
+}
+
+// TestDevTrackedStatusProblems 用合成夹具验活：空文本必须同时报缺两条声明
+// （否则文件级用例可能因判据空转而假绿），含失效陈述必须点名到行号。
+func TestDevTrackedStatusProblems(t *testing.T) {
+	if got := devTrackedStatusProblems(""); len(got) != 2 {
+		t.Fatalf("空文本应报 2 条缺声明，got %v", got)
+	}
+	clean := "> 本文件已入库（`git ls-files .dev/x.md` 可验）。\n"
+	if got := devTrackedStatusProblems(clean); len(got) != 0 {
+		t.Errorf("合规文本不应报问题，got %v", got)
+	}
+	got := devTrackedStatusProblems(clean + "> 该文件不入库，仅本机。\n")
+	if len(got) != 1 || !strings.Contains(got[0], "不入库") || !strings.Contains(got[0], "第 2 行") {
+		t.Errorf("失效陈述应被点名到行号，got %v", got)
+	}
+}
+
+// devTrackedStatusProblems 返回 .dev 文件在「入库声明」上的问题。
+func devTrackedStatusProblems(text string) []string {
+	var probs []string
+	if !strings.Contains(text, "已入库") {
+		probs = append(probs, "缺「已入库」声明")
+	}
+	if !strings.Contains(text, "git ls-files") {
+		probs = append(probs, "入库声明未给可复跑的验活命令（git ls-files）")
+	}
+	for i, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "不入库") {
+			probs = append(probs, fmt.Sprintf("第 %d 行残留「不入库」陈述，与入库事实矛盾", i+1))
+		}
+	}
+	return probs
 }
 
 // TestOpenItemsClosedVocabulary 钉 R-9 的开放项清单：状态只能取闭集四值，

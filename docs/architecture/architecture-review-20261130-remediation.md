@@ -2,7 +2,7 @@
 
 > **基线**：`main` @ `f0017d6f`（v0.62.0）。本轮 `git pull --ff-only` 由 `92cc2776` 快进到该提交，工作区此前 clean。
 > **来源**：[architecture-review-20261130.md](architecture-review-20261130.md)（外部评审，本轮以新增文件登记入仓）。
-> **口径**：只录问题、修正动作、关闭判据、闸门与批次；已修条目（C/W/AR/N/ADR 已落地段）不重报；账目只追加不改写。沿用 [architecture-debt-remediation.md](architecture-debt-remediation.md) 的批次/状态体例。
+> **口径**：只录问题、修正动作、关闭判据、闸门与批次；已修条目（C/W/AR/N/ADR 已落地段）不重报。实施记录的**内容**只追加不改写，但**状态短语（推送/挂账）按事实维护**——过期的「未推送」「仍挂账待做」直接改写，不留与远端矛盾的说法。沿用 [architecture-debt-remediation.md](architecture-debt-remediation.md) 的批次/状态体例。
 > **证据**：本轮对 R-10 三条与全部 5 条次级观察逐条回读源码验真（原评审标【待复核】）；R-1…R-9 的关键锚点已回读或实跑确认。R-1 的「后台 Serve 已失败但 Start 返回 nil」另有子代理实跑证据（评审载明）。
 > **状态**：⏳ 待做 / 🔧 进行中 / ✅ 已修（带提交）/ 📌 挂账（不随本轮重开）。
 > **人日**：估算值，用于批次排序，不作交付承诺。判据以「关闭判据」列为准。
@@ -183,7 +183,7 @@
 
 ## 批 A 实施记录（2026-11-30）
 
-> 逐条独立分支 `dev/r1-mcp-start-error` / `dev/r2-apiserver-dir-shape`，先 RED 后 GREEN，独立审阅无 blocking，合并回 main（`--no-ff`）。未推送远端。
+> 逐条独立分支 `dev/r1-mcp-start-error` / `dev/r2-apiserver-dir-shape`，先 RED 后 GREEN，独立审阅无 blocking，合并回 main（`--no-ff`）。已推送 `origin/main`（`ea33d7ee`）。
 
 - **R-1**（`0fd6b8d3`，merge `3720fa38`）【落地】：`transport/mcp/server.go` 的 `Start` 在启动 goroutine 前建立 `serveErr` 通道，Serve 的非预期错误既写 `s.err` 也上达 `Start`；可取消 ctx 下 `Start` 按 `transport.Server` 契约阻塞到 ctx 取消/正常结束/失败，失败非 nil 返回使 appkit errgroup 级联停机。`context.Background/TODO`（`Done()==nil`）下 SSE/HTTP 保留「绑定后返回、由 Stop 收尾」的兼容口，stdio 因生命周期绑定 stdin 始终阻塞。`ctx.Done()` 分支增加对 `serveErr` 的非阻塞回收，避免取消与失败同时就绪时吞掉真实错误。新增 `transport/mcp/start_error_test.go`（阻塞语义 + Serve 错误上达 errgroup 并取消 peer）、`pkg/appkit/mcp_start_cascade_test.go`（真实 MCP stdio 失败 → `Run` 返回该错误且 peer server 被取消），并改写 `coverage_gaps_test.go` 的 stdio 断言。
 - **R-2**（`0620a20b`，merge `10758173`）【落地】：`validateAppSpec` 新增 `layout.apiserver_dir` 单段形状判据（复用 `nameShapeRe`，覆盖 `appspec_gen.go` 与 `gen_resource.go` 两个消费点）与 `layout.root` 相对路径判据 `safeRelativeRoot`（拒绝 `..`、绝对路径、盘符/UNC、混合分隔符穿越）。新增 `guardWithinRoot` 作为写侧与读侧防御纵深，接入 `emitTree`、`gen_resource` 写循环与 `checkFiles`、`checkTree`；越界声明在 Gate1 即被拒，端到端用例断言产出根内外均无残留文件。
@@ -193,7 +193,7 @@
 
 ## 批 B 实施记录（2026-12-02）
 
-> 共用独立分支 `dev/r3-r6-broker-wiring`，先 RED 后 GREEN，独立审阅后合并回 main（`--no-ff`）。未推送远端。采用排期方案 1（补接线）：契约段与 `AppProvider()` 均已存在，无需 bconf 变更，cli-only 即可关闭。
+> 共用独立分支 `dev/r3-r6-broker-wiring`，先 RED 后 GREEN，独立审阅后合并回 main（`--no-ff`）。已推送 `origin/main`（`ea33d7ee`）。采用排期方案 1（补接线）：契约段与 `AppProvider()` 均已存在，无需 bconf 变更，cli-only 即可关闭。
 
 - **R-3**（`660062c8`，merge `7021030e`）【落地】：`treeView` 新增 `HasBrokerRabbitmq` 并在 `buildTreeView` 由 `broker.rabbitmq` 段派生；模板新增受该 flag 控制的 `brokerrabbitmqcontract` import 与公共区 `AppProvider()` 接线，与 `broker.kafka` 同形。顺带修掉既有重复接线：模板原在单角色分支与公共区各渲染一次 broker kafka `AppProvider`，单角色声明会注册两遍 Provider；现只保留公共区一处，单/多角色均恰好一次。`AnyFace` 明确不纳入 broker 资源面（健康探针由传输面决定，纯 broker 进程无 HTTP/gRPC 面），并加用例钉住。`broker/rabbitmq/contract/contract_test.go` 增编译期断言，确认 `AppProvider()` 可直接进 `[]appkit.Option`。
 - **R-6**（`660062c8`，merge `7021030e`）【落地】：抽出 `serverFaceMarkerErrors` 双向守卫（白名单 ⊆ 标记表，标记表 ⊆ 白名单，且每个白名单面在渲染产物中有接线标记），替换原先两个只迭代 `markers` 的单向循环；新增两个变异注入用例（白名单加面不加接线必红、标记表多面必红）。新建 `appspec_broker_wiring_test.go` 作为 broker 族单一事实表：面 → treeView flag → 渲染标记，覆盖单/多角色接线次数、每段声明不交叉渲染、未接线面注入必红、角色契约 YAML 继承 broker 段。当前只覆盖已实现的 kafka/rabbitmq 两族；proto 中其余 9 个未实现段仍按 ADR-6 挂账，不在本批改 Gate2 语义。
@@ -203,7 +203,7 @@
 
 ## 批 C 实施记录（2026-12-02）
 
-> 独立分支 `dev/r5-stop-timeout`，先 RED 后 GREEN，独立审阅无 blocking 后合并回 main（`--no-ff`）。未推送远端。
+> 独立分支 `dev/r5-stop-timeout`，先 RED 后 GREEN，独立审阅无 blocking 后合并回 main（`--no-ff`）。已推送 `origin/main`（`ea33d7ee`）。
 
 - **R-5**（`1d1b87c7`，merge `1730054c`）【落地】：`stopAll` 阶段 2 的裸 `wg.Wait()` 改为带缓冲结果通道计数 + `select` 监听 `stopCtx.Done()`，超时记 warning 后直接进入阶段 3，不额外起 waiter goroutine（滞留的只有自定义 server 自身，Go 无法强制回收）。`runHook` 改为独立 goroutine + buffered(1) 结果通道：仅在 `ctx.Err()==DeadlineExceeded` 时强制返回可读超时错误，父 ctx `Canceled` 保留旧语义等钩子自行收尾（避免启动中止路径跳过组件入账）；panic recover 移入 goroutine 内并发回结果；`done` 与 `ctx.Done()` 同时就绪时先非阻塞取结果，避免 deadline 瞬间成功却被误报超时。告警日志改用未取消的 `parent`，防止注入 logger 按 `ctx.Err()` 丢掉这条恰好报告超时的日志。
 - **验证**：新增 `pkg/appkit/stop_force_budget_test.go` 四用例（忽略 ctx 的 server、忽略 ctx 的 hook、panic 隔离、BeforeStop 恶意 hook），断言后续阶段 3/4/5 执行且用 `time.Since` 真钉住预算上界（不是仅「不挂死」）；既有 `TestStopAll_PhaseOrder` 次序断言不回归；`go test ./pkg/appkit` 全量绿、`-race` 对改动链路绿、`golangci-lint --timeout 5m ./pkg/appkit/...` = 0 issues。
@@ -212,7 +212,7 @@
 
 ## 批 D 实施记录（2026-12-02，R-4）
 
-> 独立分支 `dev/r4-published-shape`，两次提交 `3b28468e` / `2c33aee8` → merge `751245ea`。未推送远端。R-7/R-8 仍挂账待做。
+> 独立分支 `dev/r4-published-shape`，两次提交 `3b28468e` / `2c33aee8` → merge `751245ea`。已推送 `origin/main`（`ea33d7ee`）。
 
 - **R-4**（`3b28468e`、`2c33aee8`，merge `751245ea`）【落地】：新增 `scripts/verify-published.sh`——`git archive HEAD` 取干净树到临时目录，从 `find` 派生的模块清单统一删除同仓 replace 并做后置断言，逐模块 `GOWORK=off go mod download`（3 次重试）+ `go build ./...` + `go test -short ./...`；`Taskfile.yml` 暴露 `task verify-published`，`.github/workflows/ci.yml` 增 `published` job（`timeout-minutes: 30`）调用同一脚本。`docscheck` 新增 `TestPublishedShapeGateWired`，用正则锚定 CI 的 `run:` 与 Taskfile 的 `cmds:` 调用行（不是裸字符串包含，避免注释骗过判据）。补 `go.sum` 中 bconf v0.34.0 两条 checksum——replace 形态下不需要、发布形态下必需。
 - **验证**：docscheck 定向用例 RED→GREEN；`BALD_ALLOW_MISSING_SHELLCHECK=1 task ci-workflow-lint` = 0（本机缺 pinned shellcheck，仅 schema 腿）；临时树派生清单为 `. bconf cli cobramcp`、同仓 replace 清理后为零残留；变异注入（cobramcp 的 bald require 改为未发布版本）使 `go mod download` 非零退出，发布形态腿必红。
@@ -221,7 +221,7 @@
 
 ## 批 D 实施记录（2026-12-02，R-7）
 
-> 独立分支 `dev/r7-race-gap` → 提交 `7952ed69` → merge `d0fe39b5`。未推送远端。R-8 仍挂账待做。
+> 独立分支 `dev/r7-race-gap` → 提交 `7952ed69` → merge `d0fe39b5`。已推送 `origin/main`（`ea33d7ee`）。
 
 - **R-7**（`7952ed69`，merge `d0fe39b5`）【落地（诚实口径路径）】：先按关闭判据优先尝试方案 1（用例粒度豁免）：给 `scripts/race.sh` 增加 `./dir#TestName` 条目与 `-skip` 分组能力，实测跳过 `TestLogger` 后 `TestLog` 仍踩同一 SDK 竞态——竞争位于 SDK 的 Start/Close 路径且偶发，几乎每个构造 logger 再 Close 的用例都可能触发，用例级豁免不可靠。据此退回排期允许的方案 2：`race.sh` 恢复原状（无 diff），`.github/race-skip.txt` 改为真实口径（整包豁免 + 未来新增用例同样豁免），**撤回**「块数超过 1+1 即自愈」的空头承诺；新增 `docs/architecture/race-coverage.md` 逐项列出未进 race 的四类作业腿与整包豁免包，docscheck 新增 `TestRaceCoverageGapEnumeration` 校验清单与 skip 文件同源（豁免条目 + 四类差额缺一即红）。
 - **验证**：两包完整 `-race` 实测定位竞争用例；用例级豁免失败证据保留在实施记录；`go test ./internal/docscheck/` 全量绿；`sh -n scripts/race.sh` 语法通过且 `scripts/race.sh` 最终零 diff。
@@ -229,7 +229,7 @@
 
 ## 批 D 实施记录（2026-12-02，R-8）
 
-> 独立分支 `dev/r8-archgate-coverage` → 提交 `480d3253` → merge `91de5178`。未推送远端。批 D 至此关闭。
+> 独立分支 `dev/r8-archgate-coverage` → 提交 `480d3253` → merge `91de5178`。已推送 `origin/main`（`ea33d7ee`）。批 D 至此关闭。
 
 - **R-8**（`480d3253`，merge `91de5178`）【落地（显式豁免 + 显式标外路径）】：三条 forbid 各注入一条合成违规边（`TestAllForbidRulesFireOnMutation`），元验证 `TestForbidMutationGuardIsNotVacuous` 对每条各篡改一次并逐条核对报错编号（不是只查「整体非空」）；注入边刻意落在 allow 放行的目标层或无层目标，避免 allow 越界分支抢先 `continue` 造成假红。`globMatch` 尾部 `*` 由裸 `HasPrefix` 改段边界 `inPrefix`（`contrib*` 不命中 `contribfoo`）。`.arch.json` 新增 `meta`：scope=`root-module-only`、四个子 module 显式标外、`tooling_exempt` + 理由、三条声明（forbid_mutations/glob_match/ignore_hook）；`current-architecture.md` §2 后写明文覆盖口径与 tooling 豁免。`TestSubmoduleScopeExplicit` 双向核对磁盘 `go.mod` 清单与标外清单；`TestToolingExemptionDeclared` 四处（配置声明/allow 覆盖/forbid 源/文档锚点段落）缺一即红，并反向禁止生产层 `allow.tooling`；`Ignore` 钩子按 J1 不删，改为使用即须登记文档的使用约束；`TestMetaDeclarationsNameLiveTests` 用 AST 扫本包测试函数，保证三条声明点名的用例真实存在、删改即红。
 - **验证**：RED 三类（globMatch 无界、scope 未声明、tooling 未成文）→ GREEN；`go test ./internal/archgate/`、`go test ./internal/docscheck/`、`task convention`（findings 0，min-coverage 6/6）全绿。两轮独立只读审阅结论均为**无 BLOCKING**；吸收 12 条 NON-BLOCKING，包括判据验活守卫、元验证逐条化、文档段落锚定、标外清单双向核对、AST 声明抽取的左边界与跨仓语义差异成文。
@@ -239,7 +239,7 @@
 
 ## 批 E 实施记录（2026-12-02，R-9）
 
-> 独立分支 `dev/r9-governance` → 提交 `f103fc9b` → merge `36a87883`。未推送远端。R-10 仍挂账待做。
+> 独立分支 `dev/r9-governance` → 提交 `f103fc9b` → merge `36a87883`。已推送 `origin/main`（`ea33d7ee`）。
 
 - **R-9**（`f103fc9b`，merge `36a87883`）【落地（根因修正 + 门禁化，不做机械去重）】：
   - **CHANGELOG**：实测推翻评审前提——369 个版本节标题全唯一、21 个日期节全唯一，「生成器反复写回历史条目」不成立；2655/3908 的 67.9% 冗余里 771 是空行，其余主要是同一 commit 在多个模块版本节的跨模块共享（「每个模块一节」设计下的预期行为）。据「先查根因，不机械删历史」，未改存量；改为精确判据 `TestChangelogHasNoRealDuplication`（同节内重复 commit / 重复版本标题 / 重复日期标题，排除空行与跨节共享），并在 release 包补 `TestChangelog_SameDayMergePreservesHistoryVerbatim`（同日合并逐字保历史 + 顺序断言）从生成器侧闭合。
@@ -247,14 +247,14 @@
   - **README 快照**：正文四处矛盾快照收敛为一段「唯一口径 + 指向脚本」，修订史历史数字按「只追加不改写」保留并标注非当前口径；`TestReadmeHasNoProseCitesSnapshot` 按正文区判定。
   - **开放项清单**：新增 `docs/architecture/open-items.md` 作为唯一开放项入口，状态闭集四值 + 来源与关闭判据，`TestOpenItemsClosedVocabulary` 逐行校验；R-9 关闭后已从清单移除自身行。
   - **风险册状态列**：不改写 60 行历史，改结构闭集——状态格须以 `**` 粗体标签开头（§7.28 一行补齐标签），`TestRiskStatusHasClosedLabel` 含转义竖 `\|` 夹具与 60 行验活守卫；豁免集合边界由 `TestCitesStrictExemptBoundary` 从脚本源码派生核对（现役制品不得进豁免）。
-  - **`.dev` 口径**：两文件加「口径更正：已入库」段，保留原文作历史账目；`TestDevFilesDeclareTrackedStatus` 校验。
+  - **`.dev` 口径**：两文件文首声明入库事实并给 `git ls-files` 验活命令；`TestDevFilesDeclareTrackedStatus` 校验声明存在、且不残留「不入库」这类与事实矛盾的陈述。
 - **验证**：docscheck 全量绿（38.3s）、`go test ./internal/release` 全量绿（92.4s）、`ci-workflow-lint` exit 0（缺 pinned shellcheck 仅警告）、`check_cites.py --strict` 跨 cwd exit 0（checked 472 / problems 369 全为历史豁免 / blocking 0）。
 - **审阅取舍**：两轮独立只读审阅先报 3 项 BLOCKING（状态闭集打错对象、MISSING DOC 静默绿、FILES 覆盖不全），全部修复；复审再报 1 项交付形态 BLOCKING（新文件未 add 会让 CI 必红），提交时已显式纳入。吸收 NON-BLOCKING：转义竖夹具、豁免集合边界、严格模式字面量锚定、README「正文区」措辞、闭集四值、`flows.dot` 行号语义更正（brokertype.go:101 / server.go:49,54-63）、`.git` 路径归一化。
 - **环境限制（非本批回归）**：本机 `list-modules.sh` 的 xargs 断言失败与缺 pinned shellcheck 均为既有问题；`task verify` 全量因耗时与端口竞争未整批实跑。
 
 ## 批 E 实施记录（2026-12-02，R-10）
 
-> 独立分支 `dev/r10-guards` → 提交 `bc2f3a65` → merge `cae7a783`。未推送远端。批 E 至此关闭，R-1…R-10 全部关闭。
+> 独立分支 `dev/r10-guards` → 提交 `bc2f3a65` → merge `cae7a783`。已推送 `origin/main`（`ea33d7ee`）。批 E 至此关闭，R-1…R-10 全部关闭。
 
 - **R-10a**（`bc2f3a65`，merge `cae7a783`）【落地】：`TestWithCircuitBreaker_FailureClassification` 补三条 `*status.Error` 用例。取证归属经变异注入实测校正——把 `status.FromError` 分支的返回值丢弃后**仅 `codes.NotFound` 一条转红**：`Unavailable` 在「走 `IsFailureCode`」与「回落 `IsFailureError`」两条路径上同为失败，`status.Error(codes.OK, …)` 按 gRPC 约定返回 `nil`、在 `di.Err != nil` 处即被短路记成功，两者都不构成分支取证。注释与用例名已按实测事实改写（原写「三条必然转红」属夸大，审阅指出后修正），`OK` 一条保留为「OK 即完成」的语义钉，fallback 路径由原生错误与 `context.Canceled` 两条覆盖。
 - **R-10b**（同提交）【落地】：新增 `berrors/code_equivalence_test.go`——17 条 `uint32(codes.X) == CodeX` 断言 + 码值唯一性 + 表长校验；并补**反向等势校验** `codeConstCount`：用 `go/ast` 解析 `code.go` 数出 `Code*` 常量个数，要求与断言表等长。仅靠 `len(cases) != 17` 拦不住「新增第 18 个码却不补断言」（表长仍是 17），注入第 18 个常量实测转红。测试侧引入 `codes` 不影响 `berrors` 的零 gRPC 生产依赖（头注承诺针对构建图，非测试图）。

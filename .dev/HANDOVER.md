@@ -1,17 +1,14 @@
 # bald 架构优化——跨设备开发交接（2026-11-17）
 
-> 口径更正（R-9，2026-12-02）：本文件**已入库**（`git ls-files .dev/HANDOVER.md` 可验）；下文「不入库」是 2026-11-17 登记当时的计划，与实际入库事实不符，保留原文只作历史账目，当前口径以本行与 `git ls-files` 为准。
-> 远端已推：`origin/main @ f13309eb`。**本地 main @ 185d29a0（项 5）领先 3 提交未推**：
-> 推送后 CI 补跑 lint/race/vuln + Linux bench 复测。
-> 离线兜底 bundle：`D:\code\bald-handover.bundle`（50MB，含 main + WIP 分支，
-> `git clone bald-handover.bundle` 即可重建）。
+> 本文件已入库（`git ls-files .dev/HANDOVER.md` 可验）。头部状态按事实维护，正文各节保留当时的实施口径；遗留项的唯一入口是 `docs/architecture/open-items.md`。
+> 当前：`origin/main @ ea33d7ee`（2026-12-02），本地无领先提交——`git log --oneline origin/main..main` 为空即证。
 
-## 发版状态（2026-11-20 更新，供 Mac 会话）
+## 发版状态（2026-11-20）
 
 - **31 条 AR 全部处置完毕**：30 修（红→绿取证 + 独立审阅）+ AR-13 经用户决策正式关闭（gin Copy 架构约束，ctx deadline 半版保留）+ AR-30 部分随项 1 收口
 - **发版已执行**：`bald release` 41 模块升版（bald v0.56.1 / cli v0.15.0 / bconf v0.29.0 / pkg v0.17.0 / transport/http v0.3.0 等），tag 全部打出并推送
-- **CI 709b8a1 全红待 Mac 复核**：本机 Windows 全绿（build/vet/test/tidy 全 68 module 干净），Linux-only 失败根因候选：
-  1. rabbitmq RegisterSubscriber 签名曾被片 3 重写破坏（6 参 kafka 形状）——已在本机恢复 5 参原状并推送（1f0f5ac1），**确认 Mac checkout 包含此提交**
+- **CI 709b8a1 曾全红（已由 #649 转绿）**：本机 Windows 全绿（build/vet/test/tidy 全 68 module 干净），当日 Linux-only 失败的根因留档：
+  1. rabbitmq RegisterSubscriber 签名曾被片 3 重写破坏（6 参 kafka 形状）——已在 `1f0f5ac1` 恢复 5 参原状并推送
   2. metrics/prometheus go.mod tidy 缺 bootstrap replace 行——已修（sibling replace 补齐后 tidy 绿）
   3. example job 的 govulncheck pattern 错误——已修（module 内跑，23431c3c）
   4. example job 的示例套件 flaky（nacos SDK 限流桶 + service 抖动）——与本排期无关
@@ -20,12 +17,12 @@
 
 ## 任务背景
 
-原始需求：分析 bald 整体架构（25 module / 88.6k LOC）→ 设计优化、性能优化、bug 修复。
+原始需求：分析 bald 整体架构（当时 25 module / 88.6k LOC；扁平化后现为 4 个）→ 设计优化、性能优化、bug 修复。
 第一阶段（dev 流程 5 轮循环）产出诊断报告 + 8 项缺陷修复 + 2 项性能优化 + 1 项重构，
 用户认可后指令：**逐项修复未解决清单并合并到 main**。未解决清单共 10 项（见
 `.dev/smell.md` 尾部，该文件已入库随 repo 走）。
 
-## 进度总览：10 / 10 项完成（项 1 本地未推）
+## 进度总览：10 / 10 项完成（全部已推送）
 
 | 项 | 内容 | 状态 | merge commit |
 |---|---|---|---|
@@ -38,9 +35,9 @@
 | 4 | cli 13 处文件写原子化（fsatomic 包） | ✅ 已合并 | ab2bdaf5 |
 | — | 第一阶段 5 轮主成果（并发缺陷/perf/refactor） | ✅ 已合并 | ec1db987 |
 | 5 | convention check 共享 walk | ✅ 已合并（2026-11-17 本机） | 185d29a0 |
-| 1 | kafka/rabbitmq transport 复制代码统一 | ✅ 已完成（本地未推） | 2b7c3620 |
+| 1 | kafka/rabbitmq transport 复制代码统一 | ✅ 已完成 | 2b7c3620（随 `984a9655` 推送） |
 
-## 已完成：项 5（2026-11-17 本机合并，main @ 185d29a0，**未推送**）
+## 已完成：项 5（2026-11-17 合并，随 `984a9655` 推送）
 
 `perf(convention)` dcb39e6b + `style` cb6e0222（fsatomic gofmt，随分支进 main）
 → merge 185d29a0，分支已删。
@@ -57,23 +54,23 @@
 - **性能**：仓库根墙钟 800ms→220ms（3.7 倍）。此前「65ms 无差异」是 bench 路径
   误指 cli module 得出的错误结论，提交信息已改写；
 - 本地门禁：build/vet/gofmt/cli 全 module `test -short`/docscheck 全绿；
-  lint/race/vuln 与 Linux bench 复测留 CI（推送后补跑）。
+  lint/race/vuln 与 Linux bench 复测已由 CI #649 覆盖（九 job 全绿）。
 
-## 未开始：项 1（kafka/rabbitmq transport 复制代码统一）——最大项
+## 已完成：项 1（kafka/rabbitmq transport 复制代码统一）——最大项
 
-> **✅ 2026-11-18 完结**（本地 main @ 2b7c3620 未推）：片1 brokertype kernel（生命周期/
+> **✅ 2026-11-18 完结**（随 `984a9655` 推送）：片1 brokertype kernel（生命周期/
 > 订阅簿/计量/日志，9d1d9c49）+ 片2 brokercontract 契约序列 kernel（2b7c3620）。
 > dup-clone 496→313（−37%），五类家族同构逻辑单份化；双审阅通过（片1 零漂移、
-> 片2 文案漂移已修+直测表）。详见 .dev/REPORT.md 与 .dev/loop 账本。
+> 片2 文案漂移已修+直测表）。详见 `.dev/smell.md`「本轮切片」节。
 > 注意：与 AR 批次会话曾相撞（89794545），已 cherry-pick 序列化收尾；多会话规程见记忆 concurrent-sessions。
 
 - 背景：transport/kafka 与 transport/rabbitmq server 层 ~95% 复制（server.go 82%、
   logger.go 87%、options.go 71%），contract/provider.go 家族克隆 63-77%；本轮修复的
   Stop 无锁 bug 就是同族缺陷双发的实证。broker/kafka vs broker/rabbitmq 发布链路同构。
-- 建议路径：新建共享 kernel（如 `transport/internal/brokertype`：Server 生命周期 +
+- 落地路径（当初的建议，即最终采用）：新建共享 kernel（`transport/internal/brokertype`：Server 生命周期 +
   订阅映射 + wrapHandler，参数化 `broker.Broker` 与端点前缀/naming 规则），两个薄壳
   保留各自 options/kind；contract 层同理抽 family 公共 adapter。属 J2 单一闸门动作，
-  建议独立需求、独立分支，迁移期保 `task example-bald-vet` / `task acceptance` 绿。
+  以独立分支实施，迁移期保 `task example-bald-vet` / `task acceptance` 绿。
 - 风险点：manifest/生成物门禁（改 transport 会波及生成树与 docs，AGENTS.md 硬门禁
   表里 example-bald-vet/acceptance/docscheck 都要跑）。
 
@@ -96,23 +93,18 @@ job（test/race/example/proto-contract/lint/vuln/acceptance/integration/coverage
 平台语义断言（errno/IsNotExist/路径形态）只在写它的那台 OS 上验证过就会在
 另一侧必红——0b36b04d 即此，**双平台断言要么判型优先要么按平台分支**。
 
-## 收尾清单（项 1 完成后）
+## 收尾清单（2026-11-20 全部完成）
 
-1. 更新 `.dev/REPORT.md`（注意：REPORT.md 被 gitignore，只在本机；跨设备后重建，
-   数据源=本文件 + `.dev/results.tsv`（已入库）+ smell.md「本轮切片」节）；
-2. 全仓终验：各 module `go test -short ./...`（26 module，逐 module 目录内跑）；
-3. CI 必跑：`task lint / task race / task vuln`（本机无 task、golangci-lint、gcc/CGO
-   → -race 本地不可用，全部依赖 CI；race 类修复已有非 race 崩溃证据兜底）；
-4. 发布走 `bald release`，不手工打 tag。
+1. ✅ 报告留档：当次的 `.dev/REPORT.md` 被 gitignore、只存在于当时那台机器，**本仓已无此文件**；对外可达的记录是本文件、`.dev/smell.md`「本轮切片」节与 `.dev/results.tsv.phase1-archive`。
+2. ✅ 全仓终验：各 module 目录内 `go test -short ./...`（当时 26 个 module；扁平化后现为 4 个，见 AGENTS.md「仓库事实」）。
+3. ✅ `task lint` / `task race` / `task vuln` 全绿（CI #649 九 job 通过）；本机已装 task 3.52 / golangci-lint 2.15.0 / gcc 16.2.0，`-race` 可本地跑。
+4. ✅ 发版走 `bald release`，未手工打 tag（2026-11-20，41 模块升版）。
 
-## 新设备环境提示
+## 环境提示
 
-- 若新设备是 Linux：本机记忆里的 Windows 限制大多消失（gcc/CGO、task、golangci-lint），
-  `-race` 可用；项 5 的 bench 建议在 Linux 跑。
-- 若仍是 Windows：无 gcc → `go test -race` 报 `cgo: C compiler "gcc" not found`（用
-  `-count 5` 加压让 runtime 自带的 concurrent map 检测兜底）；task/golangci-lint 未装
-  （本地等价：逐 module `go build ./... && go vet ./... && go test -short ./...`，
-  module 清单 `scripts/list-modules.sh` 派生）。
+- 本机（Windows）工具链已齐：task 3.52 / golangci-lint 2.15.0 / govulncheck 1.9.0 / gcc 16.2.0（WinLibs），`task lint`、`task race` 均可本地执行。
+- 若换到未装 gcc 的 Windows：`go test -race` 会报 `cgo: C compiler "gcc" not found`，装 mingw-w64 后可用；`-race` 之外的门禁不受影响。
+- 未装 task 时，等价命令是逐 module `go build ./... && go vet ./... && go test -short ./...`，module 清单由 `scripts/list-modules.sh` 派生（当前 4 个）。
 - 测试输出**不要用 `| head` 截断**——曾掩盖过一次真实失败（sse 旧测试钉住 bug 行为）。
 - 仓库门禁口径是 `-short`（跳手工集成用例）；`.dev/` 内 markdown 不写仓库根视角的
   markdown 链接（docscheck 按文件所在目录解析相对链接，会误报破链）。
