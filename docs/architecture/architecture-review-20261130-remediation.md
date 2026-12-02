@@ -125,7 +125,7 @@
 
 ### 批 E · P2 治理批次
 
-#### R-9 ⏳【中】治理资产净值转负
+#### R-9 ✅【中】治理资产净值转负（2026-12-02 关闭，提交 `f103fc9b`，merge `36a87883`）
 
 - **现状（本轮实跑/回读）**：`CHANGELOG.md` 冗余 **2655 / 3908 行（67.9%）**（`sort | uniq -c | awk` 实测），27 个 docscheck 判据无 CHANGELOG 判据；`docs/architecture/README.md:32-35` 同一文件并存 4 个矛盾的 `checked cites`（`324/12`、`335/292`、`317/0`、`335/0`）；`check_cites.py:34` 用 `p.split('/')`，Windows `os.path.relpath` 返回反斜杠路径造成假象，且脚本不在 Taskfile/CI/AGENTS.md 门禁中；风险册严重度概览状态列 55 种自由文本值，无开放项清单；`.dev/HANDOVER.md:3` 与 `.dev/smell.md:6` 自称不入库，`git ls-files` 实测两文件已入库。
 - **修正动作**（先查根因，不机械删历史）：
@@ -236,3 +236,18 @@
 - **取舍说明**：tooling 选「显式豁免成文」而非纳入约束——`internal/{archgate,docscheck}` 是 test-only 包、`tools/coverage-merge` 是独立 main，均不进入生产构建图，纳入约束会误报；以 allow/forbid 双向判据保证豁免不构成生产包绕过通道。子模块选「显式标外」而非纳入包图——跨 module 编排会引入同名包冲突，且发布形态腿（R-4）已覆盖其编译正确性。
 - **挂账（新增）**：`globMatch` 段边界与仓外 go-gate 技能的 `check-arch.py` 同名函数存在**已知差异**——后者仍是裸 `startswith`，对 `contribfoo` 这类包名判定不同。该脚本在用户技能目录、不在本仓，不由本轮修改；同步前以随 `go test` 在 CI 执行的 Go 判据为准，差异已写入 `.arch.json meta.glob_match`、`current-architecture.md` 与本记录，待后续技能侧窗口同步。AST 声明核对不处理 `//go:build` 约束（仅统计同平台参与编译前的源码函数），属低风险边界。
 - **环境限制（非本批回归）**：`task convention` 输出中 `list-modules.sh` 的 xargs 断言失败为本机既有问题，判据本身 exit 0、findings 0。
+
+## 批 E 实施记录（2026-12-02，R-9）
+
+> 独立分支 `dev/r9-governance` → 提交 `f103fc9b` → merge `36a87883`。未推送远端。R-10 仍挂账待做。
+
+- **R-9**（`f103fc9b`，merge `36a87883`）【落地（根因修正 + 门禁化，不做机械去重）】：
+  - **CHANGELOG**：实测推翻评审前提——369 个版本节标题全唯一、21 个日期节全唯一，「生成器反复写回历史条目」不成立；2655/3908 的 67.9% 冗余里 771 是空行，其余主要是同一 commit 在多个模块版本节的跨模块共享（「每个模块一节」设计下的预期行为）。据「先查根因，不机械删历史」，未改存量；改为精确判据 `TestChangelogHasNoRealDuplication`（同节内重复 commit / 重复版本标题 / 重复日期标题，排除空行与跨节共享），并在 release 包补 `TestChangelog_SameDayMergePreservesHistoryVerbatim`（同日合并逐字保历史 + 顺序断言）从生成器侧闭合。
+  - **引用核对**：`check_cites.py` 锚定脚本自身位置、所有 relpath 与文档路径 POSIX 归一化；`--strict` 让非豁免制品的失效引用非零退出，MISSING DOC 也计入 blocking（防「全删反而绿」）；FILES 从 7 份扩到 15 份（覆盖全部含 `path:line` 的制品），历史账目 7 份统一进 STRICT_EXEMPT 并逐条打印计数，现役制品零豁免。`task check-cites` 与 CI `cites` 作业同源；跨 cwd（仓库根与 /tmp）实测输出一致。
+  - **README 快照**：正文四处矛盾快照收敛为一段「唯一口径 + 指向脚本」，修订史历史数字按「只追加不改写」保留并标注非当前口径；`TestReadmeHasNoProseCitesSnapshot` 按正文区判定。
+  - **开放项清单**：新增 `docs/architecture/open-items.md` 作为唯一开放项入口，状态闭集四值 + 来源与关闭判据，`TestOpenItemsClosedVocabulary` 逐行校验；R-9 关闭后已从清单移除自身行。
+  - **风险册状态列**：不改写 60 行历史，改结构闭集——状态格须以 `**` 粗体标签开头（§7.28 一行补齐标签），`TestRiskStatusHasClosedLabel` 含转义竖 `\|` 夹具与 60 行验活守卫；豁免集合边界由 `TestCitesStrictExemptBoundary` 从脚本源码派生核对（现役制品不得进豁免）。
+  - **`.dev` 口径**：两文件加「口径更正：已入库」段，保留原文作历史账目；`TestDevFilesDeclareTrackedStatus` 校验。
+- **验证**：docscheck 全量绿（38.3s）、`go test ./internal/release` 全量绿（92.4s）、`ci-workflow-lint` exit 0（缺 pinned shellcheck 仅警告）、`check_cites.py --strict` 跨 cwd exit 0（checked 472 / problems 369 全为历史豁免 / blocking 0）。
+- **审阅取舍**：两轮独立只读审阅先报 3 项 BLOCKING（状态闭集打错对象、MISSING DOC 静默绿、FILES 覆盖不全），全部修复；复审再报 1 项交付形态 BLOCKING（新文件未 add 会让 CI 必红），提交时已显式纳入。吸收 NON-BLOCKING：转义竖夹具、豁免集合边界、严格模式字面量锚定、README「正文区」措辞、闭集四值、`flows.dot` 行号语义更正（brokertype.go:101 / server.go:49,54-63）、`.git` 路径归一化。
+- **环境限制（非本批回归）**：本机 `list-modules.sh` 的 xargs 断言失败与缺 pinned shellcheck 均为既有问题；`task verify` 全量因耗时与端口竞争未整批实跑。
