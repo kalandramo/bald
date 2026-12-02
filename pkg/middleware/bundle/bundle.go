@@ -527,7 +527,8 @@ func (b *Bundle) grpcBudget() time.Duration {
 // 两面的语义差别：gin 的 Timeout 会硬性提前返回 503（HTTP 专属语义件留守），
 // gRPC 的统一 Timeout 只给 handler 一个会到期的 ctx；gin 的拒绝是 429 / 503，
 // gRPC 的是 RESOURCE_EXHAUSTED / UNAVAILABLE；gin 的熔断按响应码 >=500 判失败，
-// gRPC 的按 status code 集合判（见 grpcmw.IsFailureStatus）。
+// gRPC 的按 status code 集合判——单一来源是熔断契约 circuitbreaker.IsFailureCode
+// （circuitbreaker/failure.go，节点熔断装饰与之同源）。
 //
 // 需自行组装 *grpc.Server 时用：
 //

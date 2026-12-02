@@ -2348,3 +2348,141 @@ func TestCitesStrictExemptBoundary(t *testing.T) {
 		}
 	}
 }
+
+// phantomHistorical 是必须逐字保留问题陈述的历史账目：评审原文记录「当时
+// 引用了什么」，排期账本记录「要修什么」。两者出现幻影符号名是记录事实，
+// 不是失效引用——这与 check_cites.py 的 STRICT_EXEMPT 同一纪律：只豁免
+// 历史账目，现役制品一律不豁免。
+//
+// 豁免不是整文件放行：只有同一行里还带 phantomStatementMarkers 措辞的才算
+// 问题陈述，往这些文件新增「现役引用」式的句子仍会判红（见 TestNoPhantom…）。
+// 若陈述被清理干净，下方断言会报错要求同步删除豁免，不留空壳。
+var phantomHistorical = []string{
+	"docs/architecture/architecture-review-20261130.md",
+	"docs/architecture/architecture-review-20261130-remediation.md",
+}
+
+// phantomStatementMarkers 是「记录问题」而非「引用 API」的措辞标记。历史账目
+// 中的幻影符号必须与其中之一同行，才认定为陈述；这条约束把文件级豁免收窄
+// 成事实上的行级豁免。
+var phantomStatementMarkers = []string{"幻影", "不存在", "误引", "修正"}
+
+// phantomTextExts 是可能承载注释/文档的文本载体。只扫 .go/.md 会漏掉 CI 配置、
+// 脚本与契约文件里的同类误引（符号名是 Go 形状，写在哪都同样误导读者）。
+var phantomTextExts = []string{".go", ".md", ".yml", ".yaml", ".sh", ".json", ".proto"}
+
+// TestNoPhantomFailureSymbolRefs 钉 R-10c：熔断失败口径的幻影符号（历史上
+// 只存在于注释、实际包内从未定义）不得再被引用。三处曾被误引的符号在
+// circuitbreaker/failure.go 统一为 IsFailureCode/IsFailureError，注释与文档
+// 若再指回幻影符号，读者会照着找不存在的 API。
+//
+// 作用面是现行语料：本判据自身的符号表与 phantomHistorical 的陈述行以外。
+func TestNoPhantomFailureSymbolRefs(t *testing.T) {
+	root := repoRoot(t)
+	phantoms := []string{"grpcmw.IsFailureStatus", "pkg/middleware/grpc.failureCodes"}
+
+	// 判据不能扫自己的符号表，否则规则一写就红。用调用点定位，不硬编码相对路径。
+	self := ""
+	if _, file, _, ok := runtime.Caller(0); ok {
+		self = filepath.Clean(file)
+	}
+
+	// 历史账目先自校验：豁免语句必须仍在，且每条命中都带陈述措辞。
+	exempt := make(map[string]bool, len(phantomHistorical))
+	exemptStatements := 0
+	for _, rel := range phantomHistorical {
+		abs := filepath.Join(root, filepath.FromSlash(rel))
+		b, err := os.ReadFile(abs)
+		if err != nil {
+			t.Fatalf("历史账目 %s 不可读，豁免项失效: %v", rel, err)
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			if !containsAnyPhantom(line, phantoms) {
+				continue
+			}
+			if !containsAnyMarker(line, phantomStatementMarkers) {
+				t.Errorf("%s:%d 在豁免文件里引用幻影符号却无陈述措辞——豁免只覆盖问题陈述，不覆盖现役引用", rel, i+1)
+				continue
+			}
+			exemptStatements++
+		}
+		exempt[filepath.Clean(abs)] = true
+	}
+	// 验活：豁免项若一条陈述都不剩，说明账目被改写，豁免应删除。
+	if exemptStatements == 0 {
+		t.Fatal("历史账目里没有任何幻影符号陈述，phantomHistorical 应清空")
+	}
+
+	var hits []string
+	counts := make(map[string]int, len(phantomTextExts))
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			// .workbuddy 是本机未追踪的作业目录，不出现在 CI 检出里；
+			// 一并跳过以保证本地与 CI 判定同源（否则本地笔记可造出假红）。
+			if d.Name() == ".git" || d.Name() == ".workbuddy" ||
+				d.Name() == "node_modules" || d.Name() == "vendor" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		ext := filepath.Ext(d.Name())
+		if !slices.Contains(phantomTextExts, ext) {
+			return nil
+		}
+		clean := filepath.Clean(path)
+		if clean == self || exempt[clean] {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		counts[ext]++
+		rel, _ := filepath.Rel(root, path)
+		for _, phantom := range phantoms {
+			for i, line := range strings.Split(string(b), "\n") {
+				if strings.Contains(line, phantom) {
+					hits = append(hits, fmt.Sprintf("%s:%d 引用幻影符号 %s", filepath.ToSlash(rel), i+1, phantom))
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("扫描幻影符号: %v", err)
+	}
+	// 验活分扩展名判定：只查总量会被 1100 余份 .go 稀释，把 .md 过滤写丢
+	// 也仍然过线，那正是幻影符号最常出现的载体。
+	if counts[".go"] < 500 {
+		t.Fatalf("只扫描了 %d 份 .go，判据空转", counts[".go"])
+	}
+	if counts[".md"] < 80 {
+		t.Fatalf("只扫描了 %d 份 .md，文档腿失效（量级约 113 份）", counts[".md"])
+	}
+	for _, hit := range hits {
+		t.Error(hit)
+	}
+}
+
+// containsAnyPhantom 报告文本是否含任一幻影符号。
+func containsAnyPhantom(text string, phantoms []string) bool {
+	for _, p := range phantoms {
+		if strings.Contains(text, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsAnyMarker 报告文本是否含任一措辞标记。
+func containsAnyMarker(text string, markers []string) bool {
+	for _, m := range markers {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
+}
