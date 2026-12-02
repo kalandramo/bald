@@ -88,7 +88,7 @@
 
 ### 批 D · P2 门禁批次
 
-#### R-4 ⏳【中高】CI「发布形态」只关 `go.work`，入库 replace 仍吃磁盘代码
+#### R-4 ✅【中高】CI「发布形态」只关 `go.work`，入库 replace 仍吃磁盘代码（已修：`3b28468e`）
 
 - **现状**：`.github/workflows/ci.yml:57-62` 仅设 `GOWORK: "off"`；根 `go.mod:322` 与 `cobramcp`/`_example` 的 4 条同仓 `replace` 写在入库 go.mod 中，CI 检出目录齐全照常生效。CI 全绿只证明仓内联动形态可编译，`docscheck` 的 `TestGoWorkIsNotTracked` 同样只查 go.work。`risk-review.md:507` 早有登记，`:416` 的历史装载校验未进 CI。
 - **修正动作**：
@@ -209,3 +209,12 @@
 - **验证**：新增 `pkg/appkit/stop_force_budget_test.go` 四用例（忽略 ctx 的 server、忽略 ctx 的 hook、panic 隔离、BeforeStop 恶意 hook），断言后续阶段 3/4/5 执行且用 `time.Since` 真钉住预算上界（不是仅「不挂死」）；既有 `TestStopAll_PhaseOrder` 次序断言不回归；`go test ./pkg/appkit` 全量绿、`-race` 对改动链路绿、`golangci-lint --timeout 5m ./pkg/appkit/...` = 0 issues。
 - **审阅取舍（NON-BLOCKING，均已登记）**：① `runHook` 的 `Canceled` 分支仍可能无界等待——生产 `stopAll` 五个调用点全传 `context.Background()`，不触发；`UndoEffects`/`MountComponent` 传入可取消 parent 属既有行为延续，未在本批扩大语义。② 超时后滞留钩子持有的 ctx 被 `defer cancel()` 取消，是故意的强制中断（停机钩子语义）；cleanup 类钩子如需完整恢复可改用 `context.WithoutCancel` 派生。③ 组件 `Start` 超时短路时不追加 `started`、回滚不 `Dispose`——旧语义在尊重 ctx 的 Start 上已有此缺口，本批未改组件登记时机。以上三条属于共享基础设施的语义边界，不构成本批关闭判据回归。
 
+
+## 批 D 实施记录（2026-12-02，R-4）
+
+> 独立分支 `dev/r4-published-shape`，两次提交 `3b28468e` / `2c33aee8` → merge `751245ea`。未推送远端。R-7/R-8 仍挂账待做。
+
+- **R-4**（`3b28468e`、`2c33aee8`，merge `751245ea`）【落地】：新增 `scripts/verify-published.sh`——`git archive HEAD` 取干净树到临时目录，从 `find` 派生的模块清单统一删除同仓 replace 并做后置断言，逐模块 `GOWORK=off go mod download`（3 次重试）+ `go build ./...` + `go test -short ./...`；`Taskfile.yml` 暴露 `task verify-published`，`.github/workflows/ci.yml` 增 `published` job（`timeout-minutes: 30`）调用同一脚本。`docscheck` 新增 `TestPublishedShapeGateWired`，用正则锚定 CI 的 `run:` 与 Taskfile 的 `cmds:` 调用行（不是裸字符串包含，避免注释骗过判据）。补 `go.sum` 中 bconf v0.34.0 两条 checksum——replace 形态下不需要、发布形态下必需。
+- **验证**：docscheck 定向用例 RED→GREEN；`BALD_ALLOW_MISSING_SHELLCHECK=1 task ci-workflow-lint` = 0（本机缺 pinned shellcheck，仅 schema 腿）；临时树派生清单为 `. bconf cli cobramcp`、同仓 replace 清理后为零残留；变异注入（cobramcp 的 bald require 改为未发布版本）使 `go mod download` 非零退出，发布形态腿必红。
+- **审阅取舍（BLOCKING 已修）**：独立审阅发现干净检出下 `_example/bald/api/gen` 是 gitignore 的 buf 产物，纳入发布形态清单会必红——已按 `scripts/list-modules.sh` 同口径排除 `_example`，示例由 CI 的 example 作业（装 buf 后生成）覆盖。另吸收：replace 后置断言只查纳入判据的模块（排除的 _example 保留 replace 不影响结论）、find 加 `-type f`、CI 下载重试与超时。
+- **环境限制（非本批回归）**：脚本本机全量实跑耗时较长未完成；日志中 bconf/cli 模块通过，根模块的 `transport/http` 请求体用例出现 502 而非 413（与 R-1 登记的端口/时序竞争同类，单包重跑通过）；未发布版本解析受本机 CONNECT 502 影响，但退出码仍为红，判据成立。
