@@ -146,15 +146,15 @@
 - **闸门**：根 module `go test ./...`、docscheck、`task lint`。
 - **预估**：0.5 人日。
 
-### 批 F · P3 次级观察（评审列为「关闭前必须验真」，本轮已回读）
+### 批 F · P3 次级观察（评审列为「关闭前必须验真」，本轮已回读；五项均于 2026-12-02 关闭，见文末批 F 实施记录）
 
 | ID | 条目 | 验真结论与修正方向 | 关闭判据 | 预估 |
 |---|---|---|---|---|
-| S-1 ⏳ | `Bind` 重复 prefix 无去重 | `appkit.go:264-284` 仅追加 `BindDecl`，`:547-554` 同一声明分别注册到 `fs` 与 `register` 两个 FlagSet；同 prefix 两次 `Bind` 会在同一 FlagSet 重复定义 flag。先在构造期校验重复 prefix 并返回可读错误（避免 pflag panic），补最小复现用例 | 重复 prefix 返回稳定错误而非 panic；单次注册语义不变 | 0.25 人日 |
-| S-2 ⏳ | `health.Check` 慢 checker 滞留 | `health.go:169-190` 外层 select 收到 `checkCtx.Done()` 即返回，内层 `go func(){ done <- c.Check(checkCtx) }()` 若 checker 忽略 ctx 则永久滞留（done 有缓冲，不阻塞发送）。需裁决：要求 Checker 契约必须遵守 ctx（加文档 + 慢 checker 检测），或由框架记录滞留 checker 并限时回收；不改 `Checker` 接口形状 | 慢 checker 用例下 `Check` 按时返回且有可观测诊断；无 goroutine 无界增长证据 | 0.5 人日 |
-| S-3 ⏳ | 身份/预算字段时序与派生冻结 | `hotreload.go:41-47` 注释自述 `a.id/a.version/a.stopTimeout` 构造期写、运行期只读；`effectTimeout/componentTimeout` 由预装载 `stopTimeout` 派生（`decl.go:247-257`），未随刷新重算。修正为刷新时同步重算派生预算，或明确冻结语义并加机器判据防止热更路径读取这些字段 | 配置来源组合下停机预算一致；有判据钉住热更路径不读三字段 | 0.5 人日 |
-| S-4 ⏳ | `preloadContract` 未传 `StrictContract` | `serve.go:197-223` 构造 `baldconfig.Options{Name, ConfigFile, DeferEnv}` 未带严格契约；`bootstrap/config/config.go:110-122` 的 `StrictContract` 默认 false。`--plan` / doctor 面对的契约集合与真实启动不同（`server.htpp` 笔误可在预检漏过）。需把 `AllowBusinessSections` 与严格开关贯通到预检路径 | 同一 `server.htpp` 笔误在预检与启动均判红；业务段放行语义不回退 | 0.5–1.0 人日 |
-| S-5 ⏳ | broker 族无共享 kernel | `broker/{kafka,rabbitmq}/contract/provider.go` 归一化后重复约 97.2%；`transport/internal/brokertype` 已有 kernel 先例。按 J2 裁决是否抽 broker kernel；若判定分层下限则写明理由、不再重报 | 抽取或书面裁决落地；dup-clone 数字有可复跑口径 | 1.0–2.0 人日 |
+| S-1 ✅ | `Bind` 重复 prefix 无去重 | `appkit.go:264-284` 仅追加 `BindDecl`，`:547-554` 同一声明分别注册到 `fs` 与 `register` 两个 FlagSet；同 prefix 两次 `Bind` 会在同一 FlagSet 重复定义 flag。先在构造期校验重复 prefix 并返回可读错误（避免 pflag panic），补最小复现用例 | 重复 prefix 返回稳定错误而非 panic；单次注册语义不变 | 0.25 人日 |
+| S-2 ✅ | `health.Check` 慢 checker 滞留 | `health.go:169-190` 外层 select 收到 `checkCtx.Done()` 即返回，内层 `go func(){ done <- c.Check(checkCtx) }()` 若 checker 忽略 ctx 则永久滞留（done 有缓冲，不阻塞发送）。需裁决：要求 Checker 契约必须遵守 ctx（加文档 + 慢 checker 检测），或由框架记录滞留 checker 并限时回收；不改 `Checker` 接口形状 | 慢 checker 用例下 `Check` 按时返回且有可观测诊断；无 goroutine 无界增长证据 | 0.5 人日 |
+| S-3 ✅ | 身份/预算字段时序与派生冻结 | `hotreload.go:41-47` 注释自述 `a.id/a.version/a.stopTimeout` 构造期写、运行期只读；`effectTimeout/componentTimeout` 由预装载 `stopTimeout` 派生（`decl.go:247-257`），未随刷新重算。修正为刷新时同步重算派生预算，或明确冻结语义并加机器判据防止热更路径读取这些字段 | 配置来源组合下停机预算一致；有判据钉住热更路径不读三字段 | 0.5 人日 |
+| S-4 ✅ | `preloadContract` 未传 `StrictContract` | `serve.go:197-223` 构造 `baldconfig.Options{Name, ConfigFile, DeferEnv}` 未带严格契约；`bootstrap/config/config.go:110-122` 的 `StrictContract` 默认 false。`--plan` / doctor 面对的契约集合与真实启动不同（`server.htpp` 笔误可在预检漏过）。需把 `AllowBusinessSections` 与严格开关贯通到预检路径 | 同一 `server.htpp` 笔误在预检与启动均判红；业务段放行语义不回退 | 0.5–1.0 人日 |
+| S-5 ✅ | broker 族无共享 kernel | `broker/{kafka,rabbitmq}/contract/provider.go` 归一化后重复约 97.2%；`transport/internal/brokertype` 已有 kernel 先例。按 J2 裁决是否抽 broker kernel；若判定分层下限则写明理由、不再重报 | 抽取或书面裁决落地；dup-clone 数字有可复跑口径 | 1.0–2.0 人日 |
 
 ## 继承挂账（不在本轮重开）
 
@@ -264,3 +264,16 @@
 - **审阅取舍**：一轮独立只读审阅结论无 BLOCKING，5 条 NON-BLOCKING 中吸收 4 条（`.md` 分离验活阈值、扫描面扩展、豁免行级收窄、R-10a 注释事实性、R-10b 反向校验）；**未采纳** `runtime.Caller` 与 `WalkDir` 路径的比较改用 `os.SameFile`——Windows 盘符大小写失配时方向是**误红而非假绿**（自身文件含符号字面量会被扫到而报错），代价是本地偶发失败而非门禁失效，且本机与 CI 同构，留观察。
 - **环境限制（非本批回归）**：`go vet` 与全量 `go test ./...` 在本机因耗时被工具超时终止，改用按包定向执行与 `go build ./...` + `golangci-lint` 覆盖改动面。
 
+
+## 批 F 实施记录（2026-12-02，S-1…S-5）
+
+> 独立分支 `dev/s-remediation` → 四个提交 `02488bef`（S-1+S-3）/ `e628c7c1`（S-2）/ `4c707e89`（S-4）/ `c1da934c`（S-5），审阅吸收 `e7eb1cb7` → merge `79f95955`。R-1…R-10 与 S-1…S-5 至此全部关闭。
+
+- **S-1**（`02488bef`）【落地】：`loadConfig` 在首次注册 flag 前按 prefix 查重，返回点名到 `Bind(...)` 的错误；空 prefix 不参与查重（多个 PlainBinder 各注册自有 flag 合法）。父子段重叠（`biz` 与 `biz.notify`）是否真冲突取决于父段字段集，静态判定会误伤合法声明，仍交给注册阶段。`compileDecl`（`--plan`/doctor）同样查一次——那里不注册 flag 不会 panic，但计划描述的是一个必然启动失败的声明，报错更有用。变异注入（移除查重调用）实测复现原 pflag panic（`flag redefined: http.addr`）。
+- **S-2**（`e628c7c1` + `e7eb1cb7`）【落地，经一次 BLOCKING 返工】：初版把「有执行在飞」当拒绝重入的条件，逻辑上等同于对同名检查器全局单飞——而框架自身让同一个 `Health` 同时被 HTTP `/readyz`（`withProbes`）与 gRPC 健康轮询（默认 2s）探测，重叠是结构性的，后者会对健康检查器返回 Down，readiness 抖成 503/`NOT_SERVING`。改为**只对「已超预算仍未返回」拒绝重入**：正常并发探测各自执行一次（与改造前一致），滞留拦截的目标（泄漏量不随探测频率增长）不变；`running` 改计数、归零才清 `stuck`，避免正常那次返回替滞留那次销账。判据两条：`TestCheck_StuckCheckerDoesNotAccumulate` 用「检查器实际被调用次数」证明滞留后不再叠加（5 次探测 → 1 次调用），`TestCheck_ConcurrentChecksDoNotFalseDown` 钉住并发探测不得互相判不健康。`Checker` 契约补写「必须尊重 ctx」，`Health.Stuck()` 暴露违约实现。两次变异注入（去掉拦截、退回任意在飞即拒绝）分别实测红。
+- **S-3**（`02488bef` + `e7eb1cb7`）【落地】：`refreshIdentityFromContract` 在刷新 `stop_timeout` 时同步重算 `effectTimeout`/`componentTimeout`（显式声明的预算不被契约覆盖，新增 `*TimeoutSet` 标记区分），消除「stop_timeout 只经 env/flag/远程层到达时 Dispose 与效应撤销用旧预算」的冻结。判据两条：`TestRefreshIdentity_DerivedBudgetsFollowStopTimeout`（派生值随契约重算）与 `TestRefreshIdentity_ExplicitBudgetsNotOverwritten`（显式值不被覆盖，防修复变成「契约总是赢」的新回归）；`TestHotReloadPathDoesNotReadFrozenFields` 用 AST 扫 `hotreload.go`/`drift.go` 对五个字段的**读**（只认纯赋值左侧为写，复合赋值与取址按读保守处理），钉住「写方在 Run goroutine、读方在 watch goroutine」的边界。三处变异注入均实测红。
+- **S-4**（`4c707e89` + `e7eb1cb7`）【落地】：`preloadContract` 增加 strict/businessSections 入参并透传给装载器，`serve.go` 与 `plan_compile.go` 从 Decl 传入，使 `--plan`/doctor 与真实启动面对同一契约集合。env 层在 `Load` 之后才 `MountEnv`、`Load` 的严格校验覆盖不到它，故在挂载后补一次 `bconf.FindUnknownKeys`（`bootstrap/config` 的 `Options` 注释本就要求调用方补做）。判据四条：文件层笔误判红并点名键名、env 层笔误判红（`BALD_TEST_SERVER_HTPP_ADDR`）、未开严格契约时行为与改造前一致、声明过的业务段整棵放行且同一份配置不给白名单必须判红（反证防放行断言空转）。变异注入（预检不透传开关）实测红。
+- **S-5**（`c1da934c`）【落地，J2 裁决为「抽取」】：`Segments/Apply/Plan/Build` 四段逐行同形，差异只有段路径、产物键、错误前缀与构造函数四项，而 proto 里另有 9 个 broker 段待实现（ADR-6）——每接一族都要再抄 70 行。抽到 `broker/internal/brokerprovider`，`Spec{Path,Resource,Label,Build}` 之外不设第五项（需要第五项就说明它不是同一 kernel 的实例，应回 J2 重新裁决）；`Build` 直接复用各族既有 `Provider`（签名一致，传函数值，语义零改动）；`EffectName` 仍共用 `appkit:broker-clients`（改它等于改停机日志与效应回放分组口径）。**可复跑口径**：新增 `scripts/dup-ratio.py`（行级 difflib，去空白与纯注释），该对文件 **83.3%（匹配 30 / 总 72 实质行）→ 73.3%（11 / 30）**；残值不是重复税——两侧剩下的是声明形状（import 块、Spec 四行、资源键常量），四段逻辑的实现份数由 2 降为 1。评审给出的 97.2% 是含注释的 token 级口径，两者不可直接比较。kernel 自带四用例（节点形状、产物落点与 cleanup 回放、broker 段缺失的错误可行动性、Provider 即 Option），两族既有 contract 测试全绿作为行为等价证据。
+- **验证**：`pkg/appkit`（28.5s）、`health`（含 `-race`）、`broker/...`（含 `-race`）、`internal/archgate`、`internal/docscheck` 全绿；`golangci-lint run ./health/... ./pkg/appkit/... ./broker/...` = 0 issues；`gofmt -l` 对全部改动文件为空。顺手清掉两个既有测试文件的 gofmt 漂移（import 顺序与注释对齐，无逻辑改动）。
+- **审阅取舍**：一轮独立只读审阅报 1 项 BLOCKING（S-2 并发误判 Down，已按上述方案返工）与 3 项应修（S-3 判据漏掉两个派生预算字段且复合赋值漏判、S-4 未校验 env 层、S-1 在 `--plan` 未查），全部吸收；另修 `dup-ratio.py` 两处自述错误。**未采纳**：`--plan` 之外的其他 `Bind` 注册面不存在（已核）；PlainBinder 自持 flag 命名空间撞名仍会 panic——静态无法判定，属已知残留，已在 `validateBindPrefixes` 注释写明。
+- **环境限制（非本批回归）**：全量 `go test ./...` 在本机因耗时被工具超时终止，改用按包定向执行覆盖改动面（`pkg/appkit`/`health`/`broker`/`internal/archgate`/`internal/docscheck`）。

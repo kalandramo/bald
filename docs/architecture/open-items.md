@@ -22,11 +22,6 @@
 
 | ID | 项 | 状态 | 来源与关闭判据 |
 |---|---|---|---|
-| S-1 | `Bind` 重复 prefix 无去重 | 待修 | 同上 §批 F；构造期返回稳定错误而非 pflag panic |
-| S-2 | `health.Check` 慢 checker 滞留 | 待修 | 同上 §批 F；按时返回 + 可观测诊断 |
-| S-3 | 派生停机预算冻结 | 待修 | 同上 §批 F；重算或冻结成文 + 机器判据 |
-| S-4 | `preloadContract` 未传严格契约 | 待修 | 同上 §批 F；同一笔误在预检与启动均判红 |
-| S-5 | broker 族无共享 kernel | 待修 | 同上 §批 F；抽取或书面裁决 + 可复跑 dup-clone 口径 |
 | ADR-6 | 远期 proto 裁剪（21 面 + reserved） | 挂账 | `architecture-debt-remediation.md`；规格已冻结，随下一个大版本第一动作 |
 | ADR-PKG | `pkg/` 改名 | 挂账 | 同上；ADR-16 永久挂账，不重开 |
 | NACOS-SNAPSHOT | §7.13 第二面：快照把限流静默成「配置没变」 | 挂账 | `risk-review.md` §7.13；唯一开关 `DisableUseSnapShot` 会删离线快照能力，owner-gated |
