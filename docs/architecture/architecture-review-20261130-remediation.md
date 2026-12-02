@@ -137,7 +137,7 @@
 - **闸门**：docscheck、`task ci-workflow-lint`、`task verify`。
 - **预估**：1.5–2.0 人日。取舍：CHANGELOG 历史只追加不改写，故只修生成路径与重复行，不回写旧版本段。
 
-#### R-10 ⏳【中低】守卫与文档漂移（三条，已全部回读验真）
+#### R-10 ✅【中低】守卫与文档漂移（三条，已全部回读验真；2026-12-02 关闭，提交 `bc2f3a65`，merge `cae7a783`）
 
 - **R-10a · AR-18 分类分支零测试**：`selector/circuitbreaker/circuitbreaker.go:40-45` 的 `isFailureDoneErr` 有 `status.FromError` 分支（`cb.IsFailureCode(uint32(st.Code()))`），而 `circuitbreaker_test.go:416-447` 四个用例全是 `errors.New` / `berrors.New` / `context.Canceled`，删掉该分支无测试转红。**修正**：补 `*status.Error`（`codes.Unavailable` 记失败、`codes.NotFound` 记完成、`codes.OK` 回落）三个用例。
 - **R-10b · 码值等价无断言**：`berrors/code.go:3-27` 声称 17 个 `uint32` 与 `codes.Code` 一一对应，`grpcerr.go:37,77` 与 `circuitbreaker.go:42` 三处直传；`berrors` 包内测试未引入 `codes`（已复核）无枚举断言。**修正**：在 `berrors` 加一张表驱动测试，对 17 个常量逐一断言 `uint32(codes.X) == CodeX`，并在 `grpcerr` 往返测试覆盖全码。
@@ -251,3 +251,16 @@
 - **验证**：docscheck 全量绿（38.3s）、`go test ./internal/release` 全量绿（92.4s）、`ci-workflow-lint` exit 0（缺 pinned shellcheck 仅警告）、`check_cites.py --strict` 跨 cwd exit 0（checked 472 / problems 369 全为历史豁免 / blocking 0）。
 - **审阅取舍**：两轮独立只读审阅先报 3 项 BLOCKING（状态闭集打错对象、MISSING DOC 静默绿、FILES 覆盖不全），全部修复；复审再报 1 项交付形态 BLOCKING（新文件未 add 会让 CI 必红），提交时已显式纳入。吸收 NON-BLOCKING：转义竖夹具、豁免集合边界、严格模式字面量锚定、README「正文区」措辞、闭集四值、`flows.dot` 行号语义更正（brokertype.go:101 / server.go:49,54-63）、`.git` 路径归一化。
 - **环境限制（非本批回归）**：本机 `list-modules.sh` 的 xargs 断言失败与缺 pinned shellcheck 均为既有问题；`task verify` 全量因耗时与端口竞争未整批实跑。
+
+## 批 E 实施记录（2026-12-02，R-10）
+
+> 独立分支 `dev/r10-guards` → 提交 `bc2f3a65` → merge `cae7a783`。未推送远端。批 E 至此关闭，R-1…R-10 全部关闭。
+
+- **R-10a**（`bc2f3a65`，merge `cae7a783`）【落地】：`TestWithCircuitBreaker_FailureClassification` 补三条 `*status.Error` 用例。取证归属经变异注入实测校正——把 `status.FromError` 分支的返回值丢弃后**仅 `codes.NotFound` 一条转红**：`Unavailable` 在「走 `IsFailureCode`」与「回落 `IsFailureError`」两条路径上同为失败，`status.Error(codes.OK, …)` 按 gRPC 约定返回 `nil`、在 `di.Err != nil` 处即被短路记成功，两者都不构成分支取证。注释与用例名已按实测事实改写（原写「三条必然转红」属夸大，审阅指出后修正），`OK` 一条保留为「OK 即完成」的语义钉，fallback 路径由原生错误与 `context.Canceled` 两条覆盖。
+- **R-10b**（同提交）【落地】：新增 `berrors/code_equivalence_test.go`——17 条 `uint32(codes.X) == CodeX` 断言 + 码值唯一性 + 表长校验；并补**反向等势校验** `codeConstCount`：用 `go/ast` 解析 `code.go` 数出 `Code*` 常量个数，要求与断言表等长。仅靠 `len(cases) != 17` 拦不住「新增第 18 个码却不补断言」（表长仍是 17），注入第 18 个常量实测转红。测试侧引入 `codes` 不影响 `berrors` 的零 gRPC 生产依赖（头注承诺针对构建图，非测试图）。
+- **R-10c**（同提交）【落地】：`pkg/middleware/bundle/bundle.go`、`pkg/middleware/circuitbreaker_test.go`、`transport/client/resiliency/matching.go` 三处注释由两个从未定义的符号改为指向熔断契约 `circuitbreaker.IsFailureCode`/`IsFailureError`（单一来源 `circuitbreaker/failure.go`）；`docs/devel/zh-CN/Bald 节点熔断设计.md` 改写分流口径：**status 形态按 code 直传 `IsFailureCode`，其余形态走 `IsFailureError`**，并补上两分支的取证用例位置（原表述把单一来源整体写成 `IsFailureError`，与 status 分支实际走 `IsFailureCode` 不符）。
+- **R-10c 判据**（`TestNoPhantomFailureSymbolRefs`，`internal/docscheck`）：扫描面从 `.go/.md` 扩到 `.go/.md/.yml/.yaml/.sh/.json/.proto`（符号名是 Go 形状，写在 CI 配置或脚本注释里同样误导）；豁免仅限两份历史账目（评审原文与本草稿），且**豁免行必须同行带「幻影/不存在/误引/修正」陈述措辞**——文件级豁免因此被收窄成事实上的行级豁免，往账本追加「现役引用」式句子仍判红；验活按扩展名分别判定（`.go` ≥ 500、`.md` ≥ 80，实测 1106/113），避免总量被 `.go` 稀释后丢失文档腿；`.workbuddy`（本机未追踪作业目录）显式跳过，保证本地与 CI 判定同源。
+- **验证**：文档门禁、`berrors`、`selector/...`、`pkg/middleware`、`transport/client/resiliency` 全绿；`golangci-lint run ./berrors/... ./selector/circuitbreaker/... ./internal/docscheck/...` = 0 issues；`go build ./...` 通过。三次变异注入均实测转红并恢复源码：① 把 `isFailureDoneErr` 的 status 分支结果丢弃 → `status_NotFound` 子用例红；② `code.go` 注入 `CodeMutantProbe` → 反向等势校验红；③ 向豁免账本追加一行无陈述措辞的现役引用 → 行级豁免红。
+- **审阅取舍**：一轮独立只读审阅结论无 BLOCKING，5 条 NON-BLOCKING 中吸收 4 条（`.md` 分离验活阈值、扫描面扩展、豁免行级收窄、R-10a 注释事实性、R-10b 反向校验）；**未采纳** `runtime.Caller` 与 `WalkDir` 路径的比较改用 `os.SameFile`——Windows 盘符大小写失配时方向是**误红而非假绿**（自身文件含符号字面量会被扫到而报错），代价是本地偶发失败而非门禁失效，且本机与 CI 同构，留观察。
+- **环境限制（非本批回归）**：`go vet` 与全量 `go test ./...` 在本机因耗时被工具超时终止，改用按包定向执行与 `go build ./...` + `golangci-lint` 覆盖改动面。
+
