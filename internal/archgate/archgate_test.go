@@ -68,8 +68,11 @@ func inPrefix(p, prefix string) bool {
 	return p == prefix || strings.HasPrefix(p, prefix+"/")
 }
 
-// layerPrefixMatch / layerOf / globMatch 与 go-gate check-arch.py 同名函数逐条对齐，
-// 改动任何一条语义都必须同步另一份，否则两份门禁会给出不同判定。
+// layerPrefixMatch / layerOf 与 go-gate check-arch.py 同名函数对齐。globMatch
+// 的尾部 `*` 分支在 R-8 加了段边界（inPrefix），而仓外的 check-arch.py 仍是
+// 裸 startswith——这是**已知差异，待同步**，不是「已对齐」；两边对 contribfoo
+// 这类无边界包名会给出不同判定。同步前以本包的 Go 判据为准（它随 go test
+// 在 CI 执行），差异与挂账见 .arch.json meta.glob_match 与排期实施记录。
 func layerPrefixMatch(pkg, prefix string) bool {
 	if !strings.Contains(prefix, "*") {
 		return inPrefix(pkg, prefix)
@@ -102,12 +105,16 @@ func layerOf(pkg string, layers map[string][]string) string {
 	return best
 }
 
+// globMatch 的 `*` 结尾分支必须有段边界（R-8）：裸 HasPrefix 会让
+// `contrib*` 命中 `contribfoo`，既误判无辜包，也让复用本函数的「规则不空转」
+// 判据跟着偏松。`/*` 与 `*` 统一走 inPrefix（等于 base 或 base/ 子树）。
+// 注意：语义变更须同步 go-gate 技能的 check-arch.py 同名函数。
 func globMatch(path, pattern string) bool {
 	if strings.HasSuffix(pattern, "/*") {
 		return inPrefix(path, strings.TrimSuffix(pattern, "/*"))
 	}
 	if strings.HasSuffix(pattern, "*") {
-		return strings.HasPrefix(path, strings.TrimSuffix(pattern, "*"))
+		return inPrefix(path, strings.TrimSuffix(pattern, "*"))
 	}
 	return inPrefix(path, pattern)
 }

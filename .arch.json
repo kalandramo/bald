@@ -1,5 +1,19 @@
 {
-  "_note": "S3 六层互斥切分：层前缀按目录子树对齐（check-arch 的多命中判据要求层间不相交，族根与其子包不可分属两层，见 architecture-review-20261128 N-1/S3）。bconf 是独立 module，不在本模块包图内，其纯度由 forbid leaf 显式覆盖。",
+  "_note": "S3 六层互斥切分：层前缀按目录子树对齐（check-arch 的多命中判据要求层间不相交，族根与其子包不可分属两层，见 architecture-review-20261128 N-1/S3）。bconf 是独立 module，不在本模块包图内，其纯度由 forbid leaf 显式覆盖。R-8：包图范围与 tooling 豁免见 meta；graph() 只在根模块执行 go list ./...，meta.excluded_modules 逐项列出被跨过的子 module，避免 strict.require_layer_under 名义覆盖全 bald 前缀的名实不符。",
+  "meta": {
+    "scope": "root-module-only",
+    "excluded_modules": [
+      "_example/bald",
+      "bconf",
+      "cli",
+      "cobramcp"
+    ],
+    "tooling_exempt": true,
+    "tooling_exempt_reason": "tooling 层（internal/*、tools/*）是元层工具：internal/archgate 与 internal/docscheck 都是 test-only 包（仅 _test.go），不进入生产构建图；tools/coverage-merge 是独立 main。它们必须 import 各层才能解析/校验仓库，故 allow.tooling 放行全部层、forbid.from 不含 tooling。绝不能据此在生产包（kernel/engine/kit/families/leaf）内绕过分层——那仍由 allow 矩阵与三条 forbid 判定；把违规代码藏进 internal/ 不等于纳入构建，且不改变其生产归属。",
+    "forbid_mutations": "三条 forbid 的触发能力由 internal/archgate/archgate_coverage_test.go 的 TestAllForbidRulesFireOnMutation 逐条注入合成边证明；元验证 TestForbidMutationGuardIsNotVacuous 对每条各篡改一次并核对报错编号，保证判据对规则失效报红。",
+    "glob_match": "TestGlobMatchSegmentBoundary 钉尾部 * 走段边界 inPrefix（等于 base 或 base/ 子树），不是裸 HasPrefix。已知差异待同步：仓外 go-gate 技能的 check-arch.py 同名函数仍是 startswith，两边对 contribfoo 这类包名判定不同；同步前以本包 Go 判据为准（随 go test 在 CI 执行），该差异列入 R-8 挂账。",
+    "ignore_hook": "整体豁免钩子未启用；若填入条目须逐条登记到 docs/architecture/current-architecture.md，判据 internal/archgate.TestIgnoreHookRequiresDocumentation 会核对。"
+  },
   "layers": {
     "kernel": [
       "bootstrap"
