@@ -177,6 +177,7 @@ jobs:
   # cli 是零 replace 独立 module，作为 dogfooding 对照组同轮跑。
   published:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       GOPROXY: "https://goproxy.io|https://proxy.golang.org,direct"
     steps:

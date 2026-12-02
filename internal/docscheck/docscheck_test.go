@@ -1919,19 +1919,25 @@ func sortedKeys(m map[string]bool) []string {
 	return out
 }
 
+var (
+	// 锚定到真正的调用行，避免注释或 desc 里出现名字就骗过判据。
+	publishedCIRunRe   = regexp.MustCompile(`(?m)^[[:space:]]*run:[[:space:]]*sh scripts/verify-published\.sh[[:space:]]*$`)
+	publishedTaskRunRe = regexp.MustCompile(`(?m)^[[:space:]]*- sh scripts/verify-published\.sh[[:space:]]*$`)
+)
+
 // publishedGateMissing 列出「发布形态」门禁链上缺失的环节。R-4 前 CI 只设
 // GOWORK=off，入库的 4 条同仓 replace 仍生效——CI 全绿只证明本机形态可编译。
-// 三处缺一不可：脚本本体、CI 调用、Taskfile 暴露（本地与 CI 同源）。
+// 三处缺一不可：脚本本体、CI run 调用、Taskfile cmds 调用（本地与 CI 同源）。
 func publishedGateMissing(ci, taskfile string, scriptExists bool) []string {
 	var missing []string
 	if !scriptExists {
 		missing = append(missing, "scripts/verify-published.sh")
 	}
-	if !strings.Contains(ci, "verify-published") {
-		missing = append(missing, ".github/workflows/ci.yml 调用 verify-published")
+	if !publishedCIRunRe.MatchString(ci) {
+		missing = append(missing, ".github/workflows/ci.yml 用 run 调用 verify-published")
 	}
-	if !strings.Contains(taskfile, "verify-published") {
-		missing = append(missing, "Taskfile.yml 暴露 verify-published")
+	if !publishedTaskRunRe.MatchString(taskfile) {
+		missing = append(missing, "Taskfile.yml 用 cmds 调用 verify-published")
 	}
 	return missing
 }
