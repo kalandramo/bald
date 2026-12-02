@@ -1918,3 +1918,42 @@ func sortedKeys(m map[string]bool) []string {
 	slices.Sort(out)
 	return out
 }
+
+// publishedGateMissing 列出「发布形态」门禁链上缺失的环节。R-4 前 CI 只设
+// GOWORK=off，入库的 4 条同仓 replace 仍生效——CI 全绿只证明本机形态可编译。
+// 三处缺一不可：脚本本体、CI 调用、Taskfile 暴露（本地与 CI 同源）。
+func publishedGateMissing(ci, taskfile string, scriptExists bool) []string {
+	var missing []string
+	if !scriptExists {
+		missing = append(missing, "scripts/verify-published.sh")
+	}
+	if !strings.Contains(ci, "verify-published") {
+		missing = append(missing, ".github/workflows/ci.yml 调用 verify-published")
+	}
+	if !strings.Contains(taskfile, "verify-published") {
+		missing = append(missing, "Taskfile.yml 暴露 verify-published")
+	}
+	return missing
+}
+
+// TestPublishedShapeGateWired 钉住 R-4：发布形态脚本必须存在且被 CI 与
+// Taskfile 同时挂接，防止再次只剩「GOWORK=off + 文档承诺」的空壳门禁。
+func TestPublishedShapeGateWired(t *testing.T) {
+	// 判据验活：空夹具必须报全三项，否则后面的实仓断言是空转。
+	if got := publishedGateMissing("", "", false); len(got) != 3 {
+		t.Fatalf("publishedGateMissing 空夹具命中 %v，want 3 项——判据失效", got)
+	}
+	root := repoRoot(t)
+	_, statErr := os.Stat(filepath.Join(root, "scripts", "verify-published.sh"))
+	ci, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatalf("读 ci.yml: %v", err)
+	}
+	tf, err := os.ReadFile(filepath.Join(root, "Taskfile.yml"))
+	if err != nil {
+		t.Fatalf("读 Taskfile.yml: %v", err)
+	}
+	if got := publishedGateMissing(string(ci), string(tf), statErr == nil); len(got) > 0 {
+		t.Errorf("发布形态门禁链不完整: %s", strings.Join(got, "; "))
+	}
+}
