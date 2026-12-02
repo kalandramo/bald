@@ -100,7 +100,7 @@
 - **闸门**：`task ci-workflow-lint`、`task verify-published`、docscheck。
 - **预估**：1.0–1.25 人日。取舍：临时树复制需处理 Windows Git Bash 路径与 `_example` 的下划线目录；不要求取消仓内 replace。
 
-#### R-7 ⏳【中】race 维度盲区与永久整包豁免
+#### R-7 ✅【中】race 维度盲区与永久整包豁免（已修：`7952ed69`）
 
 - **现状**：`scripts/race.sh:67` 是全仓唯一 `-race` 调用，形如 `go test -short -race -timeout 10m`；非 short 腿（integration/example/acceptance/proto-contract）全不带 `-race`。`.github/race-skip.txt:29` 承诺「引入 bald 侧竞争时块数超过 1+1」，但 `scripts/race.sh:43-48` 按包前缀整包剔除 `./log/aliyun` 与 `./log/aliyun/contract`，两包永不进入 race，块数恒为 0，自愈判据无触发路径。
 - **修正动作**：
@@ -218,3 +218,11 @@
 - **验证**：docscheck 定向用例 RED→GREEN；`BALD_ALLOW_MISSING_SHELLCHECK=1 task ci-workflow-lint` = 0（本机缺 pinned shellcheck，仅 schema 腿）；临时树派生清单为 `. bconf cli cobramcp`、同仓 replace 清理后为零残留；变异注入（cobramcp 的 bald require 改为未发布版本）使 `go mod download` 非零退出，发布形态腿必红。
 - **审阅取舍（BLOCKING 已修）**：独立审阅发现干净检出下 `_example/bald/api/gen` 是 gitignore 的 buf 产物，纳入发布形态清单会必红——已按 `scripts/list-modules.sh` 同口径排除 `_example`，示例由 CI 的 example 作业（装 buf 后生成）覆盖。另吸收：replace 后置断言只查纳入判据的模块（排除的 _example 保留 replace 不影响结论）、find 加 `-type f`、CI 下载重试与超时。
 - **环境限制（非本批回归）**：脚本本机全量实跑耗时较长未完成；日志中 bconf/cli 模块通过，根模块的 `transport/http` 请求体用例出现 502 而非 413（与 R-1 登记的端口/时序竞争同类，单包重跑通过）；未发布版本解析受本机 CONNECT 502 影响，但退出码仍为红，判据成立。
+
+## 批 D 实施记录（2026-12-02，R-7）
+
+> 独立分支 `dev/r7-race-gap` → 提交 `7952ed69` → merge `d0fe39b5`。未推送远端。R-8 仍挂账待做。
+
+- **R-7**（`7952ed69`，merge `d0fe39b5`）【落地（诚实口径路径）】：先按关闭判据优先尝试方案 1（用例粒度豁免）：给 `scripts/race.sh` 增加 `./dir#TestName` 条目与 `-skip` 分组能力，实测跳过 `TestLogger` 后 `TestLog` 仍踩同一 SDK 竞态——竞争位于 SDK 的 Start/Close 路径且偶发，几乎每个构造 logger 再 Close 的用例都可能触发，用例级豁免不可靠。据此退回排期允许的方案 2：`race.sh` 恢复原状（无 diff），`.github/race-skip.txt` 改为真实口径（整包豁免 + 未来新增用例同样豁免），**撤回**「块数超过 1+1 即自愈」的空头承诺；新增 `docs/architecture/race-coverage.md` 逐项列出未进 race 的四类作业腿与整包豁免包，docscheck 新增 `TestRaceCoverageGapEnumeration` 校验清单与 skip 文件同源（豁免条目 + 四类差额缺一即红）。
+- **验证**：两包完整 `-race` 实测定位竞争用例；用例级豁免失败证据保留在实施记录；`go test ./internal/docscheck/` 全量绿；`sh -n scripts/race.sh` 语法通过且 `scripts/race.sh` 最终零 diff。
+- **取舍说明**：关闭判据中「块数自愈判据有可触发路径」在方案 1 失败后不可达；按排期修正动作第 1 条的第二选项改为成文口径，以「差额清单 + docscheck 同源判据 + 上游 SDK 升级后手工重测」代偿。不要求取消上游 SDK 豁免，符合排期第 3 条。
