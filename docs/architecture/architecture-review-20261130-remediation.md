@@ -111,7 +111,7 @@
 - **闸门**：`task race`、`task ci-workflow-lint`、docscheck。
 - **预估**：1.0 人日。与 R-9 协调：两处都加 docscheck 判据，避免同一缺口两份实现（J2）。
 
-#### R-8 ⏳【中】`archgate` 覆盖与触发面小于宣称
+#### R-8 ✅【中】`archgate` 覆盖与触发面小于宣称（2026-12-02 关闭，提交 `480d3253`，merge `91de5178`）
 
 - **现状**：`internal/archgate/archgate_test.go` 是 test-only 包，`graph()` 在根模块执行 `go list ./...`，子目录 `go.mod` 的 `bconf`/`cli`/`cobramcp` 不在图内，而 `.arch.json:113-117` 的 `strict.require_layer_under` 名义覆盖所有 `bald/…` 前缀包。3 条 forbid 中仅 rule1 有变异注入（`:347-378`），rule2（`pkg → contrib*`）、rule3（`leaf → bconf*`）只有存在性检查。`allow.tooling` 全放行（`.arch.json:105-111`）且 forbid 的 from 不含 tooling。另：`globMatch` 对 `*` 结尾走无边界 `strings.HasPrefix`，且「规则不空转」判据复用同一 `globMatch`（同源偏松）；`archConfig.Ignore` 是未使用的整体豁免钩子。
 - **修正动作**：
@@ -226,3 +226,13 @@
 - **R-7**（`7952ed69`，merge `d0fe39b5`）【落地（诚实口径路径）】：先按关闭判据优先尝试方案 1（用例粒度豁免）：给 `scripts/race.sh` 增加 `./dir#TestName` 条目与 `-skip` 分组能力，实测跳过 `TestLogger` 后 `TestLog` 仍踩同一 SDK 竞态——竞争位于 SDK 的 Start/Close 路径且偶发，几乎每个构造 logger 再 Close 的用例都可能触发，用例级豁免不可靠。据此退回排期允许的方案 2：`race.sh` 恢复原状（无 diff），`.github/race-skip.txt` 改为真实口径（整包豁免 + 未来新增用例同样豁免），**撤回**「块数超过 1+1 即自愈」的空头承诺；新增 `docs/architecture/race-coverage.md` 逐项列出未进 race 的四类作业腿与整包豁免包，docscheck 新增 `TestRaceCoverageGapEnumeration` 校验清单与 skip 文件同源（豁免条目 + 四类差额缺一即红）。
 - **验证**：两包完整 `-race` 实测定位竞争用例；用例级豁免失败证据保留在实施记录；`go test ./internal/docscheck/` 全量绿；`sh -n scripts/race.sh` 语法通过且 `scripts/race.sh` 最终零 diff。
 - **取舍说明**：关闭判据中「块数自愈判据有可触发路径」在方案 1 失败后不可达；按排期修正动作第 1 条的第二选项改为成文口径，以「差额清单 + docscheck 同源判据 + 上游 SDK 升级后手工重测」代偿。不要求取消上游 SDK 豁免，符合排期第 3 条。
+
+## 批 D 实施记录（2026-12-02，R-8）
+
+> 独立分支 `dev/r8-archgate-coverage` → 提交 `480d3253` → merge `91de5178`。未推送远端。批 D 至此关闭。
+
+- **R-8**（`480d3253`，merge `91de5178`）【落地（显式豁免 + 显式标外路径）】：三条 forbid 各注入一条合成违规边（`TestAllForbidRulesFireOnMutation`），元验证 `TestForbidMutationGuardIsNotVacuous` 对每条各篡改一次并逐条核对报错编号（不是只查「整体非空」）；注入边刻意落在 allow 放行的目标层或无层目标，避免 allow 越界分支抢先 `continue` 造成假红。`globMatch` 尾部 `*` 由裸 `HasPrefix` 改段边界 `inPrefix`（`contrib*` 不命中 `contribfoo`）。`.arch.json` 新增 `meta`：scope=`root-module-only`、四个子 module 显式标外、`tooling_exempt` + 理由、三条声明（forbid_mutations/glob_match/ignore_hook）；`current-architecture.md` §2 后写明文覆盖口径与 tooling 豁免。`TestSubmoduleScopeExplicit` 双向核对磁盘 `go.mod` 清单与标外清单；`TestToolingExemptionDeclared` 四处（配置声明/allow 覆盖/forbid 源/文档锚点段落）缺一即红，并反向禁止生产层 `allow.tooling`；`Ignore` 钩子按 J1 不删，改为使用即须登记文档的使用约束；`TestMetaDeclarationsNameLiveTests` 用 AST 扫本包测试函数，保证三条声明点名的用例真实存在、删改即红。
+- **验证**：RED 三类（globMatch 无界、scope 未声明、tooling 未成文）→ GREEN；`go test ./internal/archgate/`、`go test ./internal/docscheck/`、`task convention`（findings 0，min-coverage 6/6）全绿。两轮独立只读审阅结论均为**无 BLOCKING**；吸收 12 条 NON-BLOCKING，包括判据验活守卫、元验证逐条化、文档段落锚定、标外清单双向核对、AST 声明抽取的左边界与跨仓语义差异成文。
+- **取舍说明**：tooling 选「显式豁免成文」而非纳入约束——`internal/{archgate,docscheck}` 是 test-only 包、`tools/coverage-merge` 是独立 main，均不进入生产构建图，纳入约束会误报；以 allow/forbid 双向判据保证豁免不构成生产包绕过通道。子模块选「显式标外」而非纳入包图——跨 module 编排会引入同名包冲突，且发布形态腿（R-4）已覆盖其编译正确性。
+- **挂账（新增）**：`globMatch` 段边界与仓外 go-gate 技能的 `check-arch.py` 同名函数存在**已知差异**——后者仍是裸 `startswith`，对 `contribfoo` 这类包名判定不同。该脚本在用户技能目录、不在本仓，不由本轮修改；同步前以随 `go test` 在 CI 执行的 Go 判据为准，差异已写入 `.arch.json meta.glob_match`、`current-architecture.md` 与本记录，待后续技能侧窗口同步。AST 声明核对不处理 `//go:build` 约束（仅统计同平台参与编译前的源码函数），属低风险边界。
+- **环境限制（非本批回归）**：`task convention` 输出中 `list-modules.sh` 的 xargs 断言失败为本机既有问题，判据本身 exit 0、findings 0。
