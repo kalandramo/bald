@@ -11,9 +11,9 @@
 | 腿 | 入口 | 为什么不在 `scripts/race.sh` 范围内 |
 |---|---|---|
 | 主测试（`-short`）的拼接与覆盖合并 | `.github/workflows/ci.yml` 的 `test` 作业 | 同一批包在 race 腿里另跑一遍 `-short -race`；覆盖率 profile 只在 `test` 腿产出，race 腿不重复上传 |
-| 非 `-short` 集成用例 | `ci.yml` 的 `integration` / `integration-kubernetes`（已下线）等作业 | 需要外部服务（etcd / consul / redis / nacos）与真端口；`-race` 下时序被放大，且这些用例等信号、可能长挂 |
-| `_example/bald` e2e 与装配骨架 | `ci.yml` 的 `example` 作业、`task example-e2e` | 需 buf 生成 proto Go 产物并启动真实进程；不在根/子模块的 `go list ./...` 包集合内 |
-| 生成树验收（`TestTree_EndToEndTimed` / `TestTree_AuthzClosedLoop`） | `ci.yml` 的 `test` 作业单独一步 | 非 `-short` 用例，`scripts/race.sh` 的 `-short` 过滤器天然排除 |
+| 非 `-short` 集成用例 | 同一 workflow（`ci`）的 `integration` / `integration-kubernetes`（已下线）等作业 | 需要外部服务（etcd / consul / redis / nacos）与真端口；`-race` 下时序被放大，且这些用例等信号、可能长挂 |
+| `_example/bald` e2e 与装配骨架 | 同一 workflow（`ci`）的 `example` 作业、`task example-e2e` | 需 buf 生成 proto Go 产物并启动真实进程；不在根/子模块的 `go list ./...` 包集合内 |
+| 生成树验收（`TestTree_EndToEndTimed` / `TestTree_AuthzClosedLoop`） | 同一 workflow（`ci`）的 `test` 作业单独一步 | 非 `-short` 用例，`scripts/race.sh` 的 `-short` 过滤器天然排除 |
 | proto 契约与非 short 单元测试 | `task acceptance` 系列 | 以生成物/协议一致性为目标，不属并发路径，且依赖 buf/protoc 前置 |
 
 结论：`-short -race` 覆盖的是**可由 Go 测试驱动且不需要外部服务/生成前置**的包；

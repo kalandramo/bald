@@ -190,6 +190,18 @@ jobs:
       - name: 发布形态门禁（移除同仓 replace，按声明版本构建）
         run: sh scripts/verify-published.sh
 
+  # 引用核对（R-9）：与本地 `task check-cites` 同一脚本、同一 --strict 口径。
+  # 脚本按自身位置锚定仓库根、POSIX 分隔符归一化，Windows 与 Ubuntu 结果一致。
+  cites:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: check-cites 引用核对（problems > 0 即失败）
+        run: python3 docs/architecture/tools/check_cites.py --strict
+
   # 竞态门禁：普通 test 不启用 race detector，session manager / 热重载 /
   # 计划缓存 / 限流器等并发路径的竞争只能在这里被发现（代码注释里的
   # 「-race 可检出」不是保险）。

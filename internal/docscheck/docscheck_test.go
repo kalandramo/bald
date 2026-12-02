@@ -2005,3 +2005,346 @@ func TestRaceCoverageGapEnumeration(t *testing.T) {
 		t.Errorf("race 差额清单不完整: %s", strings.Join(got, "; "))
 	}
 }
+
+// citesGateMissing 列出「引用核对」门禁链上的缺项。R-9 前 check_cites.py
+// 用 p.split('/') 解析 Windows relpath 的反斜杠结果，跨平台口径不一致；
+// 且脚本只打印不设退出码、不在 Taskfile/CI 中，矛盾快照可以长期并存。
+func citesGateMissing(script, taskfile, ci string) []string {
+	var missing []string
+	for _, want := range []string{"replace(os.sep, '/')", "--strict", "sys.exit", "doc_path",
+		"if STRICT and blocking_problems > 0", "MISSING DOC"} {
+		if !strings.Contains(script, want) {
+			missing = append(missing, "check_cites.py 缺 "+want)
+		}
+	}
+	if !strings.Contains(taskfile, "check-cites") {
+		missing = append(missing, "Taskfile.yml 未暴露 check-cites")
+	}
+	if !strings.Contains(ci, "check-cites") {
+		missing = append(missing, ".github/workflows/ci.yml 未调用 check-cites")
+	}
+	return missing
+}
+
+// TestCitesGateWired 钉住 R-9：引用核对脚本必须跨平台归一化、支持严格退出码，
+// 并被 Taskfile 与 CI 同时挂接，防止四个矛盾快照再次长期并存。
+func TestCitesGateWired(t *testing.T) {
+	if got := citesGateMissing("", "", ""); len(got) != 8 {
+		t.Fatalf("citesGateMissing 空夹具命中 %v，want 8 项——判据失效", got)
+	}
+	root := repoRoot(t)
+	read := func(parts ...string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(append([]string{root}, parts...)...))
+		if err != nil {
+			t.Fatalf("读 %v: %v", parts, err)
+		}
+		return string(b)
+	}
+	script := read("docs", "architecture", "tools", "check_cites.py")
+	taskfile := read("Taskfile.yml")
+	ci := read(".github", "workflows", "ci.yml")
+	if got := citesGateMissing(script, taskfile, ci); len(got) > 0 {
+		t.Errorf("引用核对门禁链不完整: %s", strings.Join(got, "; "))
+	}
+}
+
+// proseCitesSnapshots 返回 README 正文区（口径说明到「校验工具与命令」之间）
+// 的散文数字快照。R-9 前同一文件并存四处矛盾的 checked cites 值；收敛后
+// 正文只保留「指向脚本的唯一口径」，历史数字留在下方修订史账目里。
+func proseCitesSnapshots(readme string) []string {
+	start := strings.Index(readme, "**引用核对的唯一口径**")
+	if start < 0 {
+		return []string{"缺「引用核对的唯一口径」锚点"}
+	}
+	head := readme[start:]
+	end := strings.Index(head, "## 校验工具与命令")
+	if end >= 0 {
+		head = head[:end]
+	}
+	var out []string
+	for _, line := range strings.Split(head, "\n") {
+		if strings.Contains(line, "checked cites:") || strings.Contains(line, "problems:") {
+			out = append(out, strings.TrimSpace(line))
+		}
+	}
+	return out
+}
+
+func TestReadmeHasNoProseCitesSnapshot(t *testing.T) {
+	if got := proseCitesSnapshots("**引用核对的唯一口径** x"); len(got) != 0 {
+		t.Fatalf("proseCitesSnapshots 空夹具命中 %v，want 0 项——判据失效", got)
+	}
+	if got := proseCitesSnapshots("**引用核对的唯一口径**\nchecked cites: 1\n"); len(got) != 1 {
+		t.Fatalf("proseCitesSnapshots 未检出散文快照: %v", got)
+	}
+	root := repoRoot(t)
+	readme, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "README.md"))
+	if err != nil {
+		t.Fatalf("读 README.md: %v", err)
+	}
+	for _, line := range proseCitesSnapshots(string(readme)) {
+		t.Errorf("README 正文仍有散文引用快照: %s", line)
+	}
+}
+
+// changelogRealDuplication 精确统计「有害冗余」：同一版本节内的重复 commit
+// 条目、重复版本标题、重复日期标题。刻意排除空行（统计口径噪声）与跨版本节
+// 的同一 commit（「每个模块一节」的设计下，跨模块共享提交属预期，不是缺陷）。
+// R-9 前用 `sort | uniq -c` 把这两类都算进去，得出 67.9% 的虚高冗余。
+func changelogRealDuplication(text string) []string {
+	var errs []string
+	var date, version string
+	seenDates, seenVersions := map[string]bool{}, map[string]bool{}
+	commitsInSection := map[string]bool{}
+	flush := func() { commitsInSection = map[string]bool{} }
+	for _, line := range strings.Split(text, "\n") {
+		s := strings.TrimSpace(line)
+		if strings.HasPrefix(s, "## ") {
+			date = s
+			flush()
+			if seenDates[s] {
+				errs = append(errs, "重复日期标题: "+s)
+			}
+			seenDates[s] = true
+			continue
+		}
+		if strings.HasPrefix(s, "### ") {
+			version = s
+			flush()
+			if seenVersions[s] {
+				errs = append(errs, "重复版本标题: "+s)
+			}
+			seenVersions[s] = true
+			continue
+		}
+		if strings.HasPrefix(s, "- `") {
+			key := version + "|" + s
+			if commitsInSection[key] {
+				errs = append(errs, "同版本节内重复条目: "+version+" § "+s)
+			}
+			commitsInSection[key] = true
+			_ = date
+		}
+	}
+	return errs
+}
+
+func TestChangelogHasNoRealDuplication(t *testing.T) {
+	// 判据验活：三类有害重复各注入一次，必须全部报红；设计性重复不得误报。
+	fake := "# 变更日志\n## 2026-01-01\n\n### a v1\n\n- `abc` feat: x\n- `abc` feat: x\n" +
+		"### a v1\n\n- `def` fix: y\n\n## 2026-01-01\n\n### b v2\n\n- `ghi` fix: z\n"
+	if got := changelogRealDuplication(fake); len(got) != 3 {
+		t.Fatalf("changelogRealDuplication 注入夹具命中 %v，want 3 项（节内重复/版本重复/日期重复各一）——判据失效", got)
+	}
+	// 跨版本节的同一 commit 是设计性共享，不得报红。
+	crossSection := "## d\n### a v1\n- `abc` feat: x\n### b v2\n- `abc` feat: x\n"
+	if got := changelogRealDuplication(crossSection); len(got) != 0 {
+		t.Fatalf("跨版本节共享提交被误判为冗余: %v", got)
+	}
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "CHANGELOG.md"))
+	if err != nil {
+		t.Fatalf("读 CHANGELOG.md: %v", err)
+	}
+	for _, err := range changelogRealDuplication(string(b)) {
+		t.Errorf("CHANGELOG 有害冗余: %s", err)
+	}
+}
+
+// TestDevFilesDeclareTrackedStatus 钉 R-9：.dev/HANDOVER.md 与 smell.md 已入库，
+// 其文首口径必须与事实一致；历史「不入库」表述只能作为被更正的原文保留。
+func TestDevFilesDeclareTrackedStatus(t *testing.T) {
+	root := repoRoot(t)
+	for _, name := range []string{"HANDOVER.md", "smell.md"} {
+		b, err := os.ReadFile(filepath.Join(root, ".dev", name))
+		if err != nil {
+			t.Fatalf("读 .dev/%s: %v", name, err)
+		}
+		text := string(b)
+		if !strings.Contains(text, "口径更正") || !strings.Contains(text, "已入库") {
+			t.Errorf(".dev/%s 缺「已入库」口径更正", name)
+		}
+		if !strings.Contains(text, "git ls-files") {
+			t.Errorf(".dev/%s 的口径更正未给出可复跑的验活命令", name)
+		}
+	}
+}
+
+// TestOpenItemsClosedVocabulary 钉 R-9 的开放项清单：状态只能取闭集四值，
+// 每行必须有来源与关闭判据，且清单非空（防空表静默绿）。
+func TestOpenItemsClosedVocabulary(t *testing.T) {
+	closed := map[string]bool{"待修": true, "进行中": true, "挂账": true, "待同步": true}
+	parse := func(text string) (rows [][4]string, bad []string) {
+		inTable := false
+		for _, line := range strings.Split(text, "\n") {
+			s := strings.TrimSpace(line)
+			if !strings.HasPrefix(s, "|") {
+				inTable = false
+				continue
+			}
+			cells := strings.Split(strings.Trim(s, "|"), "|")
+			for i := range cells {
+				cells[i] = strings.TrimSpace(cells[i])
+			}
+			if len(cells) == 4 && cells[0] == "ID" {
+				inTable = true
+				continue
+			}
+			if !inTable || len(cells) != 4 || strings.HasPrefix(cells[0], "---") {
+				continue
+			}
+			if !closed[cells[2]] {
+				bad = append(bad, "闭集外状态 "+cells[2]+" @ "+cells[0])
+			}
+			if cells[3] == "" || cells[1] == "" {
+				bad = append(bad, "缺项名/来源与关闭判据 @ "+cells[0])
+			}
+			rows = append(rows, [4]string{cells[0], cells[1], cells[2], cells[3]})
+		}
+		return rows, bad
+	}
+	// 判据验活：闭集外状态与空判据必须各自报红。
+	if _, bad := parse("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n| X | x | 已修 | 源 |\n"); len(bad) == 0 {
+		t.Fatal("闭集外状态未被检出——判据失效")
+	}
+	if _, bad := parse("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n| X | x | 待修 |  |\n"); len(bad) == 0 {
+		t.Fatal("空判据未被检出——判据失效")
+	}
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "open-items.md"))
+	if err != nil {
+		t.Fatalf("读 open-items.md: %v", err)
+	}
+	rows, bad := parse(string(b))
+	for _, err := range bad {
+		t.Error(err)
+	}
+	if len(rows) < 3 {
+		t.Errorf("开放项清单只有 %d 行，空表会让「还剩哪些债」失去入口", len(rows))
+	}
+}
+
+// riskStatusCellsBold 统计风险册「严重度概览」表里状态格不以 ** 开头的数据行。
+// R-9 的历史状态列有 55 种自由文本，按「只追加不改写」不能逐条归一化；改为
+// 结构闭集：每个状态必须以 ** 粗体标签开头（已修 / 口径已定 / 部分收口 /
+// 登记为量化事实 …），自由文本只作标签后的备注。新增条目忘记加标签即报红。
+func riskStatusCellsBold(text string) (bad []string, examined int) {
+	inTable := false
+	for lineno, line := range strings.Split(text, "\n") {
+		s := strings.TrimSpace(line)
+		if !strings.HasPrefix(s, "|") {
+			inTable = false
+			continue
+		}
+		// 支持转义竖 \|：按未转义的分隔符切列。
+		cells := splitMarkdownRow(s)
+		if len(cells) == 5 && strings.TrimSpace(cells[0]) == "#" {
+			inTable = true
+			continue
+		}
+		if !inTable || len(cells) != 5 || strings.HasPrefix(strings.TrimSpace(cells[0]), "---") {
+			continue
+		}
+		examined++
+		status := strings.TrimSpace(cells[4])
+		if status == "" {
+			bad = append(bad, fmt.Sprintf("L%d 空状态格", lineno))
+			continue
+		}
+		if !strings.HasPrefix(status, "**") {
+			bad = append(bad, fmt.Sprintf("L%d 状态格缺粗体闭集标签: %s", lineno, status[:min(len(status), 40)]))
+		}
+	}
+	return bad, examined
+}
+
+// splitMarkdownRow 按未转义的 | 切一行 Markdown 表格。
+func splitMarkdownRow(s string) []string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "|")
+	s = strings.TrimSuffix(s, "|")
+	var out []string
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			b.WriteByte(s[i])
+			b.WriteByte(s[i+1])
+			i++
+			continue
+		}
+		if s[i] == '|' {
+			out = append(out, b.String())
+			b.Reset()
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	out = append(out, b.String())
+	return out
+}
+
+func TestRiskStatusHasClosedLabel(t *testing.T) {
+	// 判据验活：缺标签必须报红；带标签不误伤；转义竖 \| 不切列也要能报红。
+	header := "| # | 风险 | 严重度 | 置信度 | 状态 |\n|---|---|---|---|---|\n"
+	if got, n := riskStatusCellsBold(header + "| 1 | x | 中 | ✅ | 已修 |\n"); len(got) != 1 || n != 1 {
+		t.Fatalf("riskStatusCellsBold 缺标签夹具命中 %v/%d，want 1/1——判据失效", got, n)
+	}
+	if got, n := riskStatusCellsBold(header + "| 1 | x | 中 | ✅ | **已修**：细节 |\n"); len(got) != 0 || n != 1 {
+		t.Fatalf("带粗体标签的状态格被误判: %v/%d", got, n)
+	}
+	// 风险册正文确有含 \| 的 5 列行；若切列退化成 strings.Split 会静默跳过这些行。
+	esc := header + "| 2 | a \\| b | 中 | ✅ | 缺标签 |\n"
+	if got, n := riskStatusCellsBold(esc); len(got) != 1 || n != 1 {
+		t.Fatalf("转义竖夹具命中 %v/%d，want 1/1——splitMarkdownRow 退化", got, n)
+	}
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "risk-review.md"))
+	if err != nil {
+		t.Fatalf("读 risk-review.md: %v", err)
+	}
+	bad, examined := riskStatusCellsBold(string(b))
+	if examined < 50 {
+		t.Fatalf("只检查了 %d 行状态格（现役 60 行），判据空转", examined)
+	}
+	for _, err := range bad {
+		t.Error(err)
+	}
+}
+
+// TestCitesStrictExemptBoundary 钉 R-9：check_cites.py 的 STRICT_EXEMPT 只能含
+// 历史账目，现役制品（现状/流/图/门禁清单）进入豁免集合即判红，防止把失效
+// 引用挪进豁免文件绕过门禁。豁免集合从脚本源码派生，不写第二份名单。
+func TestCitesStrictExemptBoundary(t *testing.T) {
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "tools", "check_cites.py"))
+	if err != nil {
+		t.Fatalf("读 check_cites.py: %v", err)
+	}
+	src := string(b)
+	start := strings.Index(src, "STRICT_EXEMPT = {")
+	if start < 0 {
+		t.Fatal("脚本缺 STRICT_EXEMPT 声明")
+	}
+	body := src[start:]
+	end := strings.Index(body, "\n}")
+	if end < 0 {
+		t.Fatal("STRICT_EXEMPT 声明无闭括号")
+	}
+	block := body[:end]
+	// 硬约束：现役制品不得出现在豁免集合里。
+	for _, active := range []string{
+		"current-architecture.md", "flows.md", "flows.dot", "module-deps.dot",
+		"bald-c4.dsl", "README.md", "open-items.md", "race-coverage.md",
+	} {
+		if strings.Contains(block, active) {
+			t.Errorf("STRICT_EXEMPT 含现役制品 %s——失效引用可借此绕过门禁", active)
+		}
+	}
+	// 验活：历史账目必须仍在集合内，空集合会让上面断言空转。
+	for _, historical := range []string{"risk-review.md", "architecture-review-20261130.md", "onexai-gap-review.md"} {
+		if !strings.Contains(block, historical) {
+			t.Errorf("STRICT_EXEMPT 缺历史账目 %s——豁免边界退化", historical)
+		}
+	}
+}
