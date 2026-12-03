@@ -10,6 +10,45 @@ import (
 	"github.com/kalandramo/bald/log"
 )
 
+// loggerSlot 掌管装配期到停机期的全局 Logger 生命周期：阶段 A 装入默认 Logger
+// 并记住原全局 Logger；阶段 B 与热更新经 swap 原子切换并冲刷旧后端；失败回滚或
+// 停机经 restore 恢复原全局 Logger 并释放最新后端。
+type loggerSlot struct {
+	old     log.Logger
+	cleanup atomic.Pointer[func()]
+}
+
+// install 装入阶段 A 默认 Logger 并保存装配前的全局 Logger 与初始释放钩子。
+func (l *loggerSlot) install(boot log.Logger, cleanup func()) {
+	l.old = log.GetLogger()
+	if cleanup == nil {
+		cleanup = func() {}
+	}
+	l.cleanup.Store(&cleanup)
+	log.SetLogger(boot)
+}
+
+// swap 原子切换全局 Logger 并同步兑现旧后端 cleanup（先切句柄、再冲刷旧缓冲，
+// 保证带缓冲后端的尾批不因热切换丢失）。
+func (l *loggerSlot) swap(next log.Logger, cleanup func()) {
+	if cleanup == nil {
+		cleanup = func() {}
+	}
+	log.SetLogger(next)
+	if old := l.cleanup.Swap(&cleanup); old != nil {
+		(*old)()
+	}
+}
+
+// restore 恢复装配前的全局 Logger 并兑现当前生效后端的 cleanup（幂等：Swap(nil)
+// 保证并发/重复回滚不二次释放）。
+func (l *loggerSlot) restore() {
+	log.SetLogger(l.old)
+	if old := l.cleanup.Swap(nil); old != nil {
+		(*old)()
+	}
+}
+
 func newCleanupSlots(plan *providerPlan) *cleanupSlots {
 	s := &cleanupSlots{
 		cleanups:  make(map[ResourceKey]*Cleanup, len(plan.teardown)),
@@ -68,17 +107,14 @@ func (s *cleanupSlots) fill(key ResourceKey, c Cleanup) {
 // 它们在 stopAll 阶段 5（Dispose 之后）回放，而非阶段 0。此前整槽位进阶段 0，
 // server 排空与钩子期间拿到的是已关闭的资源；logger 恢复后 stop/Dispose 的
 // 失败日志全部落进恢复前的静默 logger。分区回放保持槽位间相对顺序不变。
-func (s *cleanupSlots) effects(oldLogger log.Logger, curCleanup *atomic.Pointer[func()]) []Option {
+func (s *cleanupSlots) effects(logSlot *loggerSlot) []Option {
 	opts := make([]Option, 0, len(s.order))
 	for i := len(s.order) - 1; i >= 0; i-- {
 		key := s.order[i]
 		name := s.name[key]
 		if key == s.loggerKey {
 			opts = append(opts, deferredEffectOpt(name, func(context.Context) error {
-				log.SetLogger(oldLogger)
-				if c := curCleanup.Load(); c != nil {
-					(*c)()
-				}
+				logSlot.restore()
 				return nil
 			}))
 			continue

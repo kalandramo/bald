@@ -2,7 +2,6 @@ package appkit
 
 import (
 	"context"
-	"sync/atomic"
 	"testing"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
@@ -16,13 +15,13 @@ import (
 const logFlagCfg = "logger:\n  backends:\n    - type: slog\n      slog:\n        level: \"info\"\n"
 
 // logFlagHarness 承载「命令行 → loadConfig → 阶段 B 前置」这条真链的产物，
-// 热更用例复用同一个 App 与 cleanup 槽位。
+// 热更用例复用同一个 App 与 loggerSlot。
 type logFlagHarness struct {
 	a    *App
 	t    *testing.T
 	cfg  *bootstrapv1.BootstrapConfig
 	src  *countingLogSrc
-	cc   atomic.Pointer[func()]
+	slot loggerSlot
 	spec *Decl
 }
 
@@ -50,13 +49,9 @@ func newLogFlagHarness(t *testing.T, args []string) *logFlagHarness {
 	if err != nil {
 		t.Fatalf("phase A logger: %v", err)
 	}
-	if cleanup == nil { // 镜像 assemble 的归一化（curCleanup 钩子恒非 nil）。
-		cleanup = func() {}
-	}
-	log.SetLogger(lg)
-	h.cc.Store(&cleanup)
+	h.slot.install(lg, cleanup)
 
-	if err := syncBootstrap(h.a, h.cfg, h.spec, h.src, &h.cc, true); err != nil {
+	if err := syncBootstrap(h.a, h.cfg, h.spec, h.src, &h.slot, true); err != nil {
 		t.Fatalf("syncBootstrap: %v", err)
 	}
 	return h
@@ -133,7 +128,7 @@ func TestLogFlagOverlay_HotReloadKeepsCLI(t *testing.T) {
 	before := h.src.calls()
 
 	// 热更快照：文件层把 level 改成 warn——CLI 必须继续压住它。
-	hotReload(h.a, h.cfg, h.spec, h.src, &h.cc, map[string]any{
+	hotReload(h.a, h.cfg, h.spec, h.src, &h.slot, map[string]any{
 		"logger": map[string]any{
 			"backends": []any{
 				map[string]any{"type": "slog", "slog": map[string]any{"level": "warn"}},

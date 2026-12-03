@@ -119,7 +119,7 @@ func (p stdLoggerProvider) Build(_ context.Context, s ApplyScope, _ Node) (any, 
 			c()
 		}
 	}
-	return log.NewFilterLogger(out, l.GetFilterKeys()...), noopCleanup(merged), nil
+	return log.NewFilterLogger(out, l.GetFilterKeys()...), CleanupFrom(merged), nil
 }
 
 // ---------------------------------------------------------------------------

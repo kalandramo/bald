@@ -36,7 +36,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync/atomic"
 	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
@@ -141,22 +140,15 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 	logSrc := resolveLoggerSource(spec, plan)
 
 	// 阶段 A（默认 Logger + 计划期诊断）与构造期 config 层：两块逻辑已收拢到
-	// bootstrap_assemble.go。错误文案、失败回滚与 layersCleanup 链序逐字保留；
-	// 两块只搬「输入/输出闭合」的部分，不触碰下方的前向捕获变量。
-	oldLogger, bootCleanup, err := installBootLogger(logSrc, plan.warnings)
+	// bootstrap_assemble.go。logSlot 统一掌管装配/热更/停机期的全局 Logger 换芯与释放。
+	logSlot, err := installBootLogger(logSrc, plan.warnings)
 	if err != nil {
 		return nil, err
 	}
-	layers, layersCleanup, err := buildConfigLayers(cfg, spec, plan.construct, oldLogger, bootCleanup)
+	layers, layersCleanup, err := buildConfigLayers(cfg, spec, plan.construct, logSlot)
 	if err != nil {
 		return nil, err
 	}
-
-	// curCleanup 跟踪当前生效 Logger 的后端释放钩子：阶段 B 与热更新重建时
-	// 原子替换（替换前旧钩子被同步兑现——带缓冲后端的尾批不因热切换丢失，
-	// 见 rebuildLogger），停机 Effect 里释放最新一个。
-	var curCleanup atomic.Pointer[func()]
-	curCleanup.Store(&bootCleanup)
 
 	// 停机槽位：阶段 B 各节点的 cleanup 在 Build 成功后按节点 Key 填充；
 	// Effect 按 teardownOrder 的逆序注册（I5）——回放序即节点声明的停机序
@@ -191,7 +183,7 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 			// 阶段 B 前置框架步骤：装载配置快照进契约 + 校验 + 按契约重建
 			// Logger（必须在校验后重建——构造用的契约值已含文件/env 覆盖；
 			// registry 段的注册中心构造已 Provider 化，在下方循环进行）。
-			if err := syncBootstrap(a, cfg, spec, logSrc, &curCleanup, true); err != nil {
+			if err := syncBootstrap(a, cfg, spec, logSrc, logSlot, true); err != nil {
 				return err
 			}
 			// 阶段 B Provider 循环：计划序（阶段内 Kahn 拓扑 + (Priority,
@@ -225,9 +217,9 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 		)),
 	}
 	// 框架停机 Effect 与 Option 序列已收拢到 bootstrap_assemble.go：
-	// curCleanup 按地址传入、块内注册序未换位（停机回放序依赖它）。
-	kitOpts = append(kitOpts, appendFrameworkTailOptions(spec, cfg, slots, oldLogger,
-		&curCleanup, httpCfg, grpcCfg, layersCleanup, faces)...)
+	// 块内注册序未换位（停机回放序依赖它）。
+	kitOpts = append(kitOpts, appendFrameworkTailOptions(spec, cfg, slots, logSlot,
+		httpCfg, grpcCfg, layersCleanup, faces)...)
 
 	// 业务透传：钩子/协调器/能力声明/订阅/效果——追加在框架装配之后
 	//（beforeStart 在内部装载链后执行，可读契约终值；Effect 逆序回放先于
@@ -293,7 +285,7 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 	// 是本作用域局部量，Run 无法自行构造；a 须已构造（dispatchFrameworkReload
 	// 经方法值引用它）。
 	a.hotReloadReplay = func(m map[string]any) {
-		hotReload(a, cfg, spec, logSrc, &curCleanup, m)
+		hotReload(a, cfg, spec, logSrc, logSlot, m)
 	}
 	// kitOpts 不含业务能力声明（HTTP handler 只进 spec，见 WithHTTP 的消费面），
 	// 故 ApplyNode 域的路由挂载入口在此补上——与 provider 看同一份 spec。

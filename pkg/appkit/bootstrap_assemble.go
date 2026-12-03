@@ -9,7 +9,6 @@ package appkit
 import (
 	"context"
 	"fmt"
-	"sync/atomic"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
@@ -21,47 +20,40 @@ import (
 // 调用方必须在失败路径沿用本函数已做的「不切全局 Logger」语义；反过来，
 // 成功路径的旧 Logger 恢复由 slots.effects 的停机 Effect 承担，这里不再
 // 注册任何回滚（否则会双重释放）。
-func installBootLogger(logSrc loggerSource, warnings []Diagnostic) (oldLogger log.Logger, bootCleanup func(), err error) {
-	oldLogger = log.GetLogger()
+func installBootLogger(logSrc loggerSource, warnings []Diagnostic) (*loggerSlot, error) {
 	bootLogger, cleanup, err := logSrc.bootstrapLogger(context.Background())
 	if err != nil {
-		return nil, nil, fmt.Errorf("appkit: bootstrap logger: %w", err)
+		return nil, fmt.Errorf("appkit: bootstrap logger: %w", err)
 	}
-	// 阶段 A 工厂可返回 nil（bslog 无资源），后续错误回滚、rebuildLogger
-	// 兑现旧钩子、停机 Effect 释放均直接调用，不逐处判 nil。
-	if cleanup == nil {
-		cleanup = func() {}
-	}
-	log.SetLogger(bootLogger)
+	slot := &loggerSlot{}
+	slot.install(bootLogger, cleanup)
 	// 计划期诊断在引导 logger 就绪后可见——与 --plan 输出同源（I10）。
 	for _, w := range warnings {
 		log.Warn(context.Background(), "appkit: provider plan warning",
 			"code", w.Code, "subject", w.Subject, "message", w.Message)
 	}
-	return oldLogger, cleanup, nil
+	return slot, nil
 }
 
 // buildConfigLayers 构造期阶段：config 段 Provider 产出配置层。
 //
-// scope.App 传 nil——此时 App 尚未构造。失败回滚（rollbackBuilds + 恢复旧
-// Logger + bootCleanup）刻意留在函数内部：调用方只负责在成功后把
-// layersCleanup 登记为 Effect，不重复兑现，否则会二次释放。
+// scope.App 传 nil——此时 App 尚未构造。失败回滚（rollbackBuilds + logSlot.restore）
+// 刻意留在函数内部：调用方只负责在成功后把 layersCleanup 登记为 Effect，
+// 不重复兑现，否则会二次释放。
 func buildConfigLayers(cfg *bootstrapv1.BootstrapConfig, spec *Decl, entries []providerEntry,
-	oldLogger log.Logger, bootCleanup func()) (layers []baldconfig.Layer, layersCleanup func(), err error) {
+	logSlot *loggerSlot) (layers []baldconfig.Layer, layersCleanup func(), err error) {
 	if len(entries) > 0 {
 		built, err := runProviderNodes(context.Background(), entries,
 			ApplyScope{Config: cfg, Decl: spec, Role: spec.Role}, nil)
 		if err != nil {
-			log.SetLogger(oldLogger)
-			bootCleanup()
+			logSlot.restore()
 			return nil, nil, fmt.Errorf("appkit: config layers: %w", err)
 		}
 		for _, r := range built {
 			ls, ok := r.product.([]baldconfig.Layer)
 			if !ok {
 				rollbackBuilds(built, context.Background())
-				log.SetLogger(oldLogger)
-				bootCleanup()
+				logSlot.restore()
 				return nil, nil, fmt.Errorf("appkit: config provider %v returned %T, want []config.Layer", r.node.Segments, r.product)
 			}
 			layers = append(layers, ls...)
@@ -86,10 +78,8 @@ func buildConfigLayers(cfg *bootstrapv1.BootstrapConfig, spec *Decl, entries []p
 //
 // 本块顺序敏感：slots.effects 必须最先注册（其内部按 teardownOrder 逆序
 // 生成 Effect，回放序即停机序），config-layers 次之，middleware-chain 最后。
-// curCleanup 必须按**地址**传入——阶段 B/热更原子换槽后，停机 Effect 要读到
-// 最新钩子；若按值传，替换后的后端 cleanup 永不兑现。
 func appendFrameworkTailOptions(spec *Decl, cfg *bootstrapv1.BootstrapConfig,
-	slots *cleanupSlots, oldLogger log.Logger, curCleanup *atomic.Pointer[func()],
+	slots *cleanupSlots, logSlot *loggerSlot,
 	httpCfg *bootstrapv1.Server_Http, grpcCfg *bootstrapv1.Server_Grpc,
 	layersCleanup func(), faces contractFaces) []Option {
 	var opts []Option
@@ -97,7 +87,7 @@ func appendFrameworkTailOptions(spec *Decl, cfg *bootstrapv1.BootstrapConfig,
 	//（audit-restore 由 TeardownAfter ["*"] 排到最后：stream 尾批审计事件在
 	// 指标/span flush 之后收集；无「恢复装配前全局」步骤——全局审计器
 	// 已删除）。
-	opts = append(opts, slots.effects(oldLogger, curCleanup)...)
+	opts = append(opts, slots.effects(logSlot)...)
 	if httpCfg != nil {
 		opts = append(opts, Bind("server.http", httpCfg))
 	}

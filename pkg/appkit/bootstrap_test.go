@@ -620,18 +620,14 @@ func TestHotReload_RebuildsLogger(t *testing.T) {
 	// Decl——测试以独立变量承载并按参数传递（与 assemble 内部一致）。
 	logSrc := cf
 
-	var cc atomic.Pointer[func()]
+	var slot loggerSlot
 	lg, cleanup, err := logSrc.bootstrapLogger(context.Background())
 	if err != nil {
 		t.Fatalf("phase A: %v", err)
 	}
-	if cleanup == nil { // 镜像 assemble 的归一化（curCleanup 钩子恒非 nil）。
-		cleanup = func() {}
-	}
-	log.SetLogger(lg)
-	cc.Store(&cleanup)
+	slot.install(lg, cleanup)
 
-	hotReload(NewHarness(), cfg, spec, logSrc, &cc, map[string]any{
+	hotReload(NewHarness(), cfg, spec, logSrc, &slot, map[string]any{
 		"logger": map[string]any{
 			"backends": []any{
 				map[string]any{"type": "slog", "slog": map[string]any{"level": "warn", "format": "json", "output_path": "stdout"}},
@@ -666,21 +662,20 @@ func TestRebuildLogger_FlushesOldBackend(t *testing.T) {
 		return stubLogger(), nil, nil
 	}}
 
-	var cc atomic.Pointer[func()]
+	var slot loggerSlot
 	// 阶段 A：初始后端 + cleanup 入表。
 	lg, cleanup, err := logSrc.bootstrapLogger(context.Background())
 	if err != nil {
 		t.Fatalf("phase A: %v", err)
 	}
-	log.SetLogger(lg)
-	cc.Store(&cleanup)
+	slot.install(lg, cleanup)
 
 	// 阶段 B：换后端——旧 cleanup 应被同步调用。
 	rebuildCfg := bconf.NewBootstrap()
 	rebuildCfg.Logger = &bootstrapv1.Logger{
 		Backends: []*bootstrapv1.Logger_Backend{{Type: "slog"}},
 	}
-	if err := rebuildLogger(rebuildCfg, logSrc, &cc); err != nil {
+	if err := rebuildLogger(rebuildCfg, logSrc, &slot); err != nil {
 		t.Fatalf("rebuildLogger: %v", err)
 	}
 	select {
@@ -734,18 +729,14 @@ func TestHotReload_BadConfigKeepsOld(t *testing.T) {
 	spec := &Decl{}
 	// logSrc 参数化（resolveLoggerSource 的解析结果形态，非用户声明）。
 	logSrc := &countingLogSrc{}
-	var cc atomic.Pointer[func()]
+	var slot loggerSlot
 	lg, cleanup, err := logSrc.bootstrapLogger(context.Background())
 	if err != nil {
 		t.Fatalf("phase A: %v", err)
 	}
-	if cleanup == nil { // 镜像 assemble 的归一化（curCleanup 钩子恒非 nil）。
-		cleanup = func() {}
-	}
-	log.SetLogger(lg)
-	cc.Store(&cleanup)
+	slot.install(lg, cleanup)
 
-	hotReload(NewHarness(), cfg, spec, logSrc, &cc, map[string]any{
+	hotReload(NewHarness(), cfg, spec, logSrc, &slot, map[string]any{
 		"logger": map[string]any{
 			"backends": []any{
 				map[string]any{"type": "slog", "slog": map[string]any{"level": "not-a-level"}},

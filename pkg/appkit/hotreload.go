@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync/atomic"
 
 	"github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
@@ -19,7 +18,7 @@ import (
 // syncBootstrap 装载配置快照进契约、校验并重建 Logger（阶段 B 前置框架步骤
 // ——必须在校验后重建，构造用的契约值已含文件/env 覆盖；registry 段的注册
 // 中心构造已 Provider 化，在阶段 B 循环按 canonical 序进行）。
-func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc loggerSource, curCleanup *atomic.Pointer[func()], refreshIdentity bool) error {
+func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc loggerSource, logSlot *loggerSlot, refreshIdentity bool) error {
 	m := a.Settings()
 	if m == nil {
 		return errors.New("appkit: settings snapshot is nil")
@@ -55,7 +54,7 @@ func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc 
 		return err
 	}
 	a.installPlan(next)
-	if err := rebuildLogger(cfg, logSrc, curCleanup); err != nil {
+	if err := rebuildLogger(cfg, logSrc, logSlot); err != nil {
 		return err
 	}
 	for _, n := range next.Nodes {
@@ -90,7 +89,7 @@ func composeOnConfigChange(framework, user func(map[string]any)) func(map[string
 // settings 是 Store 的完整合并结果（等价于冷启动的输入），而 proto3 标量无
 // presence，合并进旧契约时零值（false/0/""）无法覆盖旧的非零值——热更把
 // 开关从 true 改回 false 会静默失效。从默认值重建则天然是「按新快照求值」。
-func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc loggerSource, curCleanup *atomic.Pointer[func()], m map[string]any) {
+func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc loggerSource, logSlot *loggerSlot, m map[string]any) {
 	const msg = "appkit: config hot-reload"
 	ctx := context.Background()
 	lg := log.GetLogger()
@@ -124,7 +123,7 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc logg
 
 	// logger 走专用两阶段/热更协议：重建成功才落账已应用摘要，失败由 Drift
 	// 如实报 Stale。
-	loggerOK := rebuildLogger(cfg, logSrc, curCleanup) == nil
+	loggerOK := rebuildLogger(cfg, logSrc, logSlot) == nil
 	if !loggerOK {
 		lg.Error(ctx, msg, "err", errors.New("logger rebuild failed; drift will report stale"))
 	}
@@ -177,20 +176,11 @@ func (a *App) openHotReloadGate(ctx context.Context) {
 // 换后端时旧 cleanup 被同步兑现（先切全局句柄、再冲刷旧后端）：带缓冲的
 // 后端（loki batchSize 未满的尾批）在热更新切换时不丢日志。旧 cleanup 若
 // 阻塞（远端不可达）由后端自身的 flush 超时上界保护。
-func rebuildLogger(cfg *bootstrapv1.BootstrapConfig, logSrc loggerSource, curCleanup *atomic.Pointer[func()]) error {
+func rebuildLogger(cfg *bootstrapv1.BootstrapConfig, logSrc loggerSource, logSlot *loggerSlot) error {
 	lg, cleanup, err := logSrc.contractLogger(context.Background(), cfg)
 	if err != nil {
 		return fmt.Errorf("appkit: build logger: %w", err)
 	}
-	if cleanup == nil {
-		cleanup = func() {}
-	}
-	// 先切换全局句柄：新日志直接进新后端，旧后端缓冲就此封闭。
-	log.SetLogger(lg)
-	// 再兑现旧后端 cleanup（阶段 A 钩子为 noop，首次调用无害）。
-	if c := curCleanup.Load(); c != nil {
-		(*c)()
-	}
-	curCleanup.Store(&cleanup)
+	logSlot.swap(lg, cleanup)
 	return nil
 }

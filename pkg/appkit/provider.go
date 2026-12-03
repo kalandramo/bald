@@ -66,14 +66,6 @@ func CleanupFrom(cleanup func()) Cleanup {
 	return func(context.Context) error { cleanup(); return nil }
 }
 
-// noopCleanup 把旧式无参清理闭包适配为 Cleanup（Provider 实现侧的便利件）。
-func noopCleanup(cleanup func()) Cleanup {
-	if cleanup == nil {
-		return nil
-	}
-	return func(context.Context) error { cleanup(); return nil }
-}
-
 // PlanScope 是 Plan 的输入（纯数据；Provider 不得改写 Decl）。
 type PlanScope struct {
 	// Config 已定形的契约（只读）。阶段 A 的 logger Plan 可为 nil。

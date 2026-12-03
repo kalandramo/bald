@@ -95,7 +95,7 @@ func stubDomainProvider(seg, sub string, present func(*bootstrapv1.BootstrapConf
 		if !present(s.Config) {
 			return nil, nil, nil
 		}
-		return map[string]any{sub: product}, noopCleanup(cleanup), nil
+		return map[string]any{sub: product}, CleanupFrom(cleanup), nil
 	}}
 }
 
@@ -105,14 +105,14 @@ func stubRegistrarProvider(r registry.Registrar, cleanup func()) segProvider {
 		if s.Config.GetRegistry() == nil {
 			return nil, nil, nil
 		}
-		return r, noopCleanup(cleanup), nil
+		return r, CleanupFrom(cleanup), nil
 	}}
 }
 
 // stubConfigProvider 构造 config 段 Provider（构造期产层）。
 func stubConfigProvider(layers []baldconfig.Layer, cleanup func()) segProvider {
 	return segProvider{segs: []string{"config"}, build: func(_ context.Context, _ ApplyScope) (any, Cleanup, error) {
-		return layers, noopCleanup(cleanup), nil
+		return layers, CleanupFrom(cleanup), nil
 	}}
 }
 
