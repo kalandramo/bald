@@ -21,23 +21,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/spf13/pflag"
 	"golang.org/x/sync/errgroup"
-	"google.golang.org/protobuf/proto"
 
-	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/log"
@@ -99,114 +93,6 @@ type App struct {
 	startedCh   chan struct{}
 	startedOnce sync.Once
 	runErr      atomic.Value // error
-}
-
-// appConfig 收敛 App 的配置装配输入与加载结果。
-// 装配输入：cfgFile / remote / layers（契约源层） / env / watchFile / onChange / bindings；加载结果：store。
-type appConfig struct {
-	cfgFile   string
-	remote    config.RemoteSource
-	layers    []config.Layer
-	env       string
-	watchFile bool
-	onChange  func(map[string]any)
-	bindings  []BindDecl
-	store     *config.Store
-	// storeClosed 是 AR-25 的幂等标记：watcher 已停但快照读仍可用（见 closeStore）。
-	storeClosed bool
-	// strictContract / businessSections 透传到 config.Options（见 StrictContract）。
-	strictContract   bool
-	businessSections []string
-	// flagSet 是 loadConfig 注册并解析过**全部** flag（含 PlainBinder 自带前缀那类）的
-	// 集合：不进合并树的 flag 由它提供 Changed 状态与取值（§7.39）。
-	flagSet *pflag.FlagSet
-}
-
-// closeStore 释放配置仓库的监听资源（fsnotify watcher）；未加载时 no-op。
-func (c *appConfig) closeStore() {
-	if c.store != nil && !c.storeClosed {
-		_ = c.store.Close()
-		c.storeClosed = true // 幂等标记：watcher 已停。**不置 nil**——closed Store 的
-		// 快照读（Settings/GetString）仍然可用，停机钩子与 Dispose 读到的还是
-		// 最终配置快照而不是 nil（AR-25 审阅 A4）。
-	}
-}
-
-// （原 flagBinding 已由导出的 BindDecl 承载——装配期声明统一进 Decl，
-// 见 decl.go；绑定时机与 App 的 FlagSet 构造耦合的归位理由不变，
-// 见 Bind 注释。）
-
-// PlainBinder 支持"无前缀"注册 flag 的配置对象，键前缀由实现体内置。
-// 例如 log.Options 固定注册 --log.*。
-// 归 appkit 而非配置仓库：与 Bind 的 prefix 规则配套（见 Bind 注释）。
-type PlainBinder interface {
-	AddFlags(fs *pflag.FlagSet)
-}
-
-// Bind 把业务配置对象的 flag 注册进 App 的 FlagSet，从而接入配置装载的
-// flag 层，使「业务 flag > env > 本地文件 > 远程」这条优先级链完整生效。
-//
-// 背景：仅调用 AddFlags(pflag.CommandLine, ...) 只把 flag 注册到全局 flagset，
-// config.Load 拿不到它们，flag 层实际只有 --config 生效
-// （见 docs/devel/zh-CN/Bald 配置系统设计.md §3.6「层优先级 = 注册序」）。Bind
-// 正是为补上这条链而存在。
-//
-// 两种 opt：
-//  1. proto.Message（全栈 proto 驱动推荐）：Bind("biz.notify", &notify.Conf)。
-//     bconf.BindFlags 会遍历 proto 字段描述符生成带前缀的 flag（--biz.notify.addr 等），
-//     与配置键路径（biz.notify.addr）、环境变量（NAME_BIZ_NOTIFY_ADDR）、配置文件一致。
-//     契约自带的 server.http / server.grpc 段引擎装配时已代为 Bind（bootstrap_assemble.go），
-//     业务无需也不应重复登记这两个段。
-//  2. PlainBinder：opt 自行注册无前缀 flag（键前缀由实现体内置，如 log.Options
-//     的 --log.*），此时 prefix 必须传空字符串。
-//
-// prefix 是配置键前缀（不带末尾点，如 "biz.notify"），最终 flag 名为 --biz.notify.addr，
-// 配置键为 biz.notify.addr，环境变量为 NAME_BIZ_NOTIFY_ADDR，配置文件为：
-//
-//	biz:
-//	  notify:
-//	    addr: ":8080"
-//
-// 四者键路径一致，这是 flag 能压过文件与远程的前提。
-//
-// 用法：
-//
-//	appkit.Bind("biz.notify", &notify.Conf), // 业务配置段接入 flag 优先级链
-//	appkit.Bind("", logOpts), // 内置 --log.* 前缀
-//
-// 注意：用了 Bind 之后不要再自行 AddFlags 到 pflag.CommandLine，否则同一配置
-// 有两处注册源（虽然值一致，但语义重复）。
-//
-// 归 appkit 而非配置仓库：Bind 注册的 flag 进入 **App 的 FlagSet**，由
-// loadConfig 交给配置装载器合并——绑定动作与 App 生命周期同序。
-
-// 合并树落点：Bind 注册的 flag 默认全部进合并树，因此**键名必须能在配置树里落到
-// 契约段或应用自持的业务段**——否则严格契约校验按未知键终止启动（《设计判据》J9）。
-// 唯一的例外由框架自持：`--log.*`（顶层 `log` 不是契约路径，日志旋钮的实际形状是
-// `repeated logger.backends[i].slog`，没有等价的标量键名，见风险登记册 §7.39）由
-// loadConfig 从合并树摘出，改在校验之后按 Changed 写进契约 logger 段
-// （本包的 ApplyLogFlagOverrides，见 log_flags.go）。新增此类「契约外路由」的 flag 必须同时
-// 登记框架侧映射与理由，否则严格契约下表现为「一用即终止启动」。
-func Bind(prefix string, opt any) Option {
-	return optionFunc(func(a *Decl) { a.Binds = append(a.Binds, BindDecl{Prefix: prefix, Opt: opt}) })
-}
-
-// bindFlags 把一个 BindDecl 注册进给定 FlagSet（Bind 的落地步骤）。
-func bindFlags(fs *pflag.FlagSet, b BindDecl) error {
-	switch opt := b.Opt.(type) {
-	case proto.Message:
-		bconf.BindFlags(fs, opt, b.Prefix)
-	case PlainBinder:
-		if b.Prefix != "" {
-			return fmt.Errorf("appkit: Bind(%q): opt registers its own flag prefix, prefix must be empty", b.Prefix)
-		}
-		opt.AddFlags(fs)
-	case nil:
-		return fmt.Errorf("appkit: Bind(%q): opt is nil", b.Prefix)
-	default:
-		return fmt.Errorf("appkit: Bind(%q): opt %T is neither a proto.Message (BindFlags) nor a PlainBinder (AddFlags)", b.Prefix, b.Opt)
-	}
-	return nil
 }
 
 // Option 配置 App 的装配期声明。
@@ -438,94 +324,8 @@ func NewApp(opts ...Option) *App {
 	return newFromDecl(*d)
 }
 
-// loadConfig 在启动期加载配置：本地 --config 文件 + 环境变量 + 业务 flag + 可选远程配置中心。
-// 结果是 a.cfg.store（*config.Store），调用方经 Settings() 取快照并
-// Unmarshal 到业务 options。
-func (a *App) loadConfig() error {
-	fs := pflag.NewFlagSet("bald", pflag.ContinueOnError)
-	fs.StringVar(&a.cfg.cfgFile, "config", a.cfg.cfgFile,
-		"Read configuration from specified FILE (JSON/YAML); "+
-			"also supports remote provider if RemoteConfig is set.")
-	// 白名单忽略未知 flag，避免未注册的 flag 中断解析。
-	fs.ParseErrorsAllowlist.UnknownFlags = true
-
-	// 注册业务 flag：必须进入本 FlagSet（而非仅 pflag.CommandLine），
-	// 它才会被 config.Options.Flags 传入装载器落到 flag 层（仅 Changed 的 flag
-	// 参与合并），从而压过环境变量、本地文件与远程基准。
-	cfgFS := pflag.NewFlagSet("bald-config", pflag.ContinueOnError)
-	cfgFS.ParseErrorsAllowlist.UnknownFlags = true
-	// pflag 注册后无法摘除，故先注册到 scratch，再按落点白名单过滤进 cfgFS。
-	register := pflag.NewFlagSet("bald-config-register", pflag.ContinueOnError)
-	for _, b := range a.cfg.bindings {
-		if err := bindFlags(fs, b); err != nil {
-			return err
-		}
-		if err := bindFlags(register, b); err != nil {
-			return err
-		}
-	}
-	// 框架的日志 CLI 键摘出合并树：顶层 `log` 不是契约路径（repeated
-	// logger.backends[i].slog 没有任何等价的标量键名），进树必被严格契约
-	// 校验判成未知键（§7.39）。终值改由 syncBootstrap / hotReload 在校验之后
-	// 按 Changed 写进契约 logger 段。其余 flag（含业务 PlainBinder）照常进树，
-	// flag > 环境变量 > 文件 的优先级不变。
-	offTree := make(map[string]struct{}, 8)
-	for _, name := range LogFlagNames() {
-		offTree[name] = struct{}{}
-	}
-	register.VisitAll(func(f *pflag.Flag) {
-		if _, ok := offTree[f.Name]; !ok {
-			cfgFS.AddFlag(f)
-		}
-	})
-
-	if err := parseTolerantArgs(fs, os.Args[1:]); err != nil {
-		return err
-	}
-	if err := parseTolerantArgs(cfgFS, os.Args[1:]); err != nil {
-		return err
-	}
-	// flagSet 保留**全量**解析结果（含摘出合并树的 log.*）：不进树的 flag
-	// 由它提供 Changed 状态与取值，见 ApplyLogFlagOverrides。
-	a.cfg.flagSet = fs
-
-	s, err := config.Load(config.Options{
-		// Name 是配置命名空间（env 前缀 / 多环境文件名），非服务身份——
-		// 二者已在 App 内分字段（见 App.cfgNamespace 注释）。
-		Name:           a.cfgNamespace,
-		Env:            a.cfg.env,
-		ConfigFile:     a.cfg.cfgFile,
-		Flags:          cfgFS,
-		Layers:         a.cfg.layers,
-		Remote:         a.cfg.remote,
-		WatchLocalFile: a.cfg.watchFile,
-		OnChange:       a.wrapKeyWatch(a.cfg.onChange), // 包装全量回调，追加 key 级分发
-		// 严格契约校验（opt-in，见 StrictContract）：业务段经白名单整棵放行，
-		// 其余顶层段内的未知键 fail-fast。框架**不认识任何业务段名**——白名单由
-		// 应用传入，故此处只做透传，不引入业务概念。
-		StrictContract:        a.cfg.strictContract,
-		AllowBusinessSections: a.cfg.businessSections,
-	})
-	if err != nil {
-		return err
-	}
-	a.cfg.store = s
-	a.armKeyWatchers() // 以首次加载值为基线
-	return nil
-}
-
 // Done 返回应用结束信号通道，便于测试与嵌入。
 func (a *App) Done() <-chan struct{} { return a.done }
-
-// Settings 返回加载后的配置快照（深拷贝 map），供 bconf.UnmarshalMap /
-// baldconfig.Unmarshal 填充契约。仅在 Run 触发配置加载后才有有效内容；
-// 未加载时为 nil。热更新不影响已取出的快照（发布语义：快照稳定）。
-func (a *App) Settings() map[string]any {
-	if a.cfg.store == nil {
-		return nil
-	}
-	return a.cfg.store.Settings()
-}
 
 // HTTPHandler 返回 HTTP 面的业务 handler：[WithHTTP] 直接声明的值，或
 // [WithHTTPContract] 在契约装载后求值出的 handler（域 ApplyNode 挂路由的
@@ -850,112 +650,4 @@ func (a *App) runHook(parent context.Context, timeout time.Duration, name string
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	return fn(ctx)
-}
-
-// buildInstance 聚合所有 Server 的 Endpoint 构造 ServiceInstance。
-//
-// 只收集**可注册**的 endpoint（有 scheme 且 host 含端口）。
-// 进程内组件（如 cron 定时调度器）的 `Endpoint()` 返回描述性字符串
-// （`cron://scheduler`）——非空但**无端口**，注册中心 `net.SplitHostPort`
-// 会直接报错并致**启动失败**。故「非空」不足以过滤，须收紧为「可注册」。
-func (a *App) buildInstance() *registry.ServiceInstance {
-	var eps []string
-	for _, s := range a.servers {
-		if ep := s.Endpoint(); ep != "" && registrableEndpoint(ep) {
-			eps = append(eps, ep)
-		}
-	}
-	kind := "mixed"
-	if len(a.servers) == 1 {
-		kind = "single"
-	}
-	return &registry.ServiceInstance{
-		ID:        a.id,
-		Name:      a.name,
-		Version:   a.version,
-		Kind:      kind,
-		Metadata:  map[string]string{"scheme": kind},
-		Endpoints: eps,
-	}
-}
-
-// registrableEndpoint 判断 endpoint 是否为可注册地址（host 含端口）。
-//
-// 注册中心（nacos/etcd 等）对 endpoint 取 `url.Parse(ep).Host` 后调
-// `net.SplitHostPort`——无端口的地址（如 `cron://scheduler`）会返回
-// "missing port in address" 并中止注册。此处提前过滤，避免把进程内组件的
-// 描述性字符串当作服务地址注册。
-func registrableEndpoint(ep string) bool {
-	u, err := url.Parse(ep)
-	if err != nil || u.Host == "" {
-		return false
-	}
-	_, _, err = net.SplitHostPort(u.Host)
-	return err == nil
-}
-
-// waitForEndpoints 轮询直到所有 server 的 Endpoint 解析出真实端口（非 ":0"），
-// 或 ctx 取消/超时。这避免了把 ":0" 这样的未绑定地址注册到服务发现。
-// 对于显式绑定固定端口的 server，Endpoint 一开始就非 ":0"，会立即通过。
-//
-// 上界：调用方 ctx 带截止期时按它计（框架既不缩短调用方给的预算，也不越过它
-// 等待——更早的 ctx.Done 仍会立刻结束轮询）；无截止期时用阶段预算
-// （= stopTimeout/2，见 phaseBudgetFor）。
-func (a *App) waitForEndpoints(ctx context.Context) error {
-	const pollInterval = 10 * time.Millisecond
-	timeout := phaseBudgetFor(a.stopTimeout)
-	if dl, ok := ctx.Deadline(); ok {
-		if remain := time.Until(dl); remain > 0 {
-			timeout = remain
-		}
-	}
-	deadline := time.Now().Add(timeout)
-	for {
-		ready := true
-		for _, s := range a.servers {
-			ep := s.Endpoint()
-			// 未启动的 server 返回 "scheme://:0" 或空，视为未就绪。
-			if ep == "" || strings.HasSuffix(ep, ":0") {
-				ready = false
-				break
-			}
-		}
-		if ready {
-			return nil
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("appkit: servers not ready within %s (dynamic port not bound)", timeout)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Errorf("appkit: wait for endpoints canceled: %w", ctx.Err())
-		case <-time.After(pollInterval):
-		}
-	}
-}
-
-// register 将实例注册到服务发现（若有 Registrar）。
-func (a *App) register(ctx context.Context) error {
-	r := a.registrarValue()
-	if r == nil {
-		return nil
-	}
-	return r.Register(ctx, a.buildInstance())
-}
-
-// deregister 从服务发现注销实例（优先调用，避免流量打到已停服务）。
-func (a *App) deregister(ctx context.Context) error {
-	r := a.registrarValue()
-	if r == nil {
-		return nil
-	}
-	return r.Deregister(ctx, a.buildInstance())
-}
-
-// logDeregister 记录反注册失败：注册中心留有条目 = 流量继续打到已停实例，
-// 这正是反注册想避免的事。停机路径不改返回语义（失败不阻断停机），但必须可见。
-func logDeregister(ctx context.Context, err error) {
-	if err != nil {
-		log.Error(ctx, "appkit deregister failed", "error", err)
-	}
 }
