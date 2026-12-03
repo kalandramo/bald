@@ -344,13 +344,6 @@ func Registrar(r registry.Registrar) Option {
 	return optionFunc(func(d *Decl) { d.Registrar = r })
 }
 
-// configNamespaceOpt 写入配置命名空间（命名空间是内部派生值：Serve 由契约
-// app.name 派生、NewApp 回退 Name，无公开声明口）。保留为引擎与包内测试的
-// 写入面。
-func configNamespaceOpt(ns string) Option {
-	return optionFunc(func(d *Decl) { d.configNamespace = ns })
-}
-
 // SetRegistrar 运行期设置注册中心，供 NewApp 构造路径在配置装载后按契约构造
 // （Serve 路径由 registry 段 Provider 的产物赋值，无需此方法）。
 // 时序约束：须在 Run 进入 register 之前调用（BeforeStart 是安全窗口）——
@@ -453,13 +446,6 @@ func OnConfigChange(fn func(map[string]any)) Option {
 
 func Servers(servers ...transport.Server) Option {
 	return optionFunc(func(d *Decl) { d.Servers = append(d.Servers, servers...) })
-}
-
-// auditorOpt 注入运行期审计后端（审计器显式注入归应用——经
-// bundle.Audit / 中间件 AuditWithAuditor 等构造器注入；appkit 自身审计事件的
-// sink 缺省由契约 audit 段产物兜底，见 storeProduct，最终兜底 Nop）。
-func auditorOpt(a audit.Auditor) Option {
-	return optionFunc(func(d *Decl) { d.Auditor = a })
 }
 
 func StopTimeout(d time.Duration) Option {

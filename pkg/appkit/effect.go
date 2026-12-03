@@ -27,7 +27,6 @@ package appkit
 
 import (
 	"context"
-	"time"
 
 	"github.com/kalandramo/bald/log"
 )
@@ -40,33 +39,6 @@ type effectEntry struct {
 	name     string
 	undo     func(ctx context.Context) error
 	deferred bool
-}
-
-// effectOpt 登记一条可逆效应（mech.Effect 的引擎内部写入面，
-// appkit 侧不导出）。undo 在停机（stopAll 阶段 0，先于 BeforeStop 钩子）
-// 或启动失败回滚时**逆序**执行（后注册的先撤销，与依赖建立顺序对称）。
-//
-// 契约（由 effect_test.go 固化）：
-//   - undo 每条独立超时（effectTimeoutOpt，未声明时 = 阶段预算 stopTimeout/2）；
-//   - undo panic 被隔离，不拖垮其余撤销与整机停机；
-//   - 回放幂等：执行后账本清空，重复调用无副作用。
-func effectOpt(name string, undo func(ctx context.Context) error) Option {
-	return optionFunc(func(d *Decl) { d.Effects = append(d.Effects, EffectDecl{Name: name, Undo: undo}) })
-}
-
-// deferredEffectOpt 登记一条**资源回收类**效应（AR-1 分层）：它在 stopAll
-// 阶段 5（Dispose 之后、logger 恢复收尾）逆序回放，而不是阶段 0——provider
-// 的 DB/缓存/注册中心 cleanup 若在阶段 0 兑现，排空中的请求与 BeforeStop
-// 钩子拿到的就是已关闭的资源。回放超时/panic 隔离与 effectOpt 相同。
-func deferredEffectOpt(name string, undo func(ctx context.Context) error) Option {
-	return optionFunc(func(d *Decl) {
-		d.Effects = append(d.Effects, EffectDecl{Name: name, Undo: undo, Deferred: true})
-	})
-}
-
-// effectTimeoutOpt 设置效应撤销阶段的独立超时（每条 undo 各享此超时）。
-func effectTimeoutOpt(d time.Duration) Option {
-	return optionFunc(func(decl *Decl) { decl.EffectTimeout = d })
 }
 
 // addEffect 运行期登记一条逆操作（幂等追加，并发安全）。

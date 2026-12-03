@@ -41,14 +41,6 @@ type keyWatcher struct {
 	armed bool
 }
 
-// onKeyChangeOpt 订阅单个配置 key 的变更（mech.OnKeyChange 的引擎内部写入
-// 面）。仅当该 key 的新值与
-// 上次观测值不同才触发 fn(old, new)——同值刷新不触发，未订阅的 key 变更
-// 不波及。可与 OnConfigChange 叠加使用。key 为点路径（"http.addr"）。
-func onKeyChangeOpt(key string, fn func(old, new string)) Option {
-	return optionFunc(func(d *Decl) { d.KeyWatches = append(d.KeyWatches, KeyWatchDecl{Key: key, Fn: fn}) })
-}
-
 // armKeyWatchers 在配置首次加载完成后为全部订阅建立基线快照。
 func (a *App) armKeyWatchers() {
 	a.keyWatchMu.Lock()

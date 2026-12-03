@@ -125,13 +125,6 @@ func NewReconcileCtx(app *App, name string, settings map[string]any) *ReconcileC
 	return &ReconcileCtx{Settings: settings, Name: name, app: app}
 }
 
-// reconcileOpt 注册一个期望态协调器（mech.Reconcile 的引擎内部写入面）。
-// 多个协调器按注册序依次执行；单个协调器返回 error 时其余继续（隔离），
-// 错误仅记日志——协调是收敛过程，失败由下次协调补齐，不因单点失败阻断整机。
-func reconcileOpt(name string, fn ReconcileFunc) Option {
-	return optionFunc(func(d *Decl) { d.Reconciles = append(d.Reconciles, ReconcileDecl{Name: name, Fn: fn}) })
-}
-
 // ReconcileNow 立即执行一次全量协调（按注册序）。供测试与「配置变更后手动触发」
 // 使用；配置 watch 触发路径见 runReconcilers（经 OnConfigChange 包裹）。
 func (a *App) ReconcileNow(ctx context.Context) {

@@ -31,22 +31,6 @@ type requirement struct {
 	caps      []string // 依赖的能力列表
 }
 
-// providesOpt 声明本进程将提供的能力（mech.Provides 的引擎内部写入面；可多次
-// 调用，追加）。能力名建议用稳定短
-// 标识："db"、"cache-redis"、"mq"。只声明确定拥有的能力（可选依赖如缓存，
-// 降级运行时不声明）。同一能力重复声明视为装配笔误，Resolve 报错。
-func providesOpt(caps ...string) Option {
-	return optionFunc(func(d *Decl) { d.Provides = append(d.Provides, caps...) })
-}
-
-// requiresOpt 声明组件 component 依赖的能力（mech.Requires 的引擎内部写入
-// 面）。component 是依赖方标识（建议
-// "<domain>.<name>"，如 "audit.store"），仅用于缺失时的报错定位。
-// 同一组件可多次声明（合并）；同一 (component, cap) 重复声明幂等。
-func requiresOpt(component string, caps ...string) Option {
-	return optionFunc(func(d *Decl) { d.Requires = append(d.Requires, RequireDecl{Component: component, Caps: caps}) })
-}
-
 // Resolve 校验能力声明的一致性：
 //  1. 所有 Requires 的能力必须被 Provides 覆盖（缺失聚合报错，一次列全）；
 //  2. Provides 无重复声明；

@@ -27,7 +27,6 @@ package appkit
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/kalandramo/bald/log"
 )
@@ -44,18 +43,6 @@ type Component interface {
 	// Dispose 释放组件（stopAll 最后一阶段，AfterStop 之后，逆序执行）。
 	// 语义与效应账本的 undo 对称：调用后组件对共享环境的影响应完全撤销。
 	Dispose(ctx context.Context) error
-}
-
-// componentsOpt 注册进程内组件（mech.Components 的引擎内部写入面；可多次
-// 调用，追加）。
-func componentsOpt(comps ...Component) Option {
-	return optionFunc(func(d *Decl) { d.Components = append(d.Components, comps...) })
-}
-
-// componentTimeoutOpt 设置组件 Start/Dispose 的独立超时（未声明时 = 阶段预算
-// stopTimeout/2）。
-func componentTimeoutOpt(d time.Duration) Option {
-	return optionFunc(func(decl *Decl) { decl.ComponentTimeout = d })
 }
 
 // wrapComponentStartErr 统一组件启动失败的错误包裹（startComponents 与

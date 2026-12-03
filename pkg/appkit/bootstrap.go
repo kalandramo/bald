@@ -39,7 +39,6 @@ import (
 	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	baldbootstrap "github.com/kalandramo/bald/bootstrap"
 	log "github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/audit"
 	"github.com/kalandramo/bald/registry"
@@ -167,73 +166,26 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 	// Logger、契约预装载）之前 fail-fast；assemble 不重复检查（测试注入契约的
 	// 路径同样适用）。
 
-	kitOpts := []Option{
-		ID(cfg.GetApp().GetId()),
-		Name(orDefault(cfg.GetApp().GetName(), "bald-app")),
-		configNamespaceOpt(spec.configNamespace), // Serve 已按契约 app.name 派生
-		Version(orDefault(cfg.GetApp().GetVersion(), "v0.0.0")),
-		Env(cfg.GetApp().GetEnv()),
-		StopTimeout(orDuration(cfg.GetApp().GetStopTimeout().AsDuration(), 30*time.Second)),
-		// --log.* flag 定义：不进合并树（顶层键 log 不是契约路径，§7.39），终值由
-		// syncBootstrap / hotReload 在校验后按 Changed 写进契约 logger 段。
-		Bind("", baldbootstrap.LogOptions(nil)),
-		ConfigLayers(layers...),
-		Servers(spec.Servers...),
-		BeforeStart(func(ctx context.Context) error {
-			// 阶段 B 前置框架步骤：装载配置快照进契约 + 校验 + 按契约重建
-			// Logger（必须在校验后重建——构造用的契约值已含文件/env 覆盖；
-			// registry 段的注册中心构造已 Provider 化，在下方循环进行）。
-			if err := syncBootstrap(a, cfg, spec, logSrc, logSlot, true); err != nil {
-				return err
-			}
-			// 阶段 B Provider 循环：计划序（阶段内 Kahn 拓扑 + (Priority,
-			// Key)；机制见 provider.go）。显式 Registrar 实例接管 registry 段
-			// 时纯 registry Provider 已在计划期跳过（程序化接管 = 刻意覆盖）。
-			_, err := runProviderNodes(ctx, plan.stageB, ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a},
-				func(r buildResult) error { return storeProduct(a, r, slots) })
-			if err != nil {
-				return err
-			}
-			// L3 段覆盖检查（见 segment_coverage.go）：装配链
-			// 末尾、契约已装载定型——枚举实际出现的顶层段，减去本次装配真
-			// 实被消费的段与白名单，剩余即启动期 error（script 段零消费者的
-			// 静默失效由此拦截）。
-			return checkSegmentCoverage(cfg, spec, plan)
-		}),
-		// 框架热更新与用户全量回调共用单一槽位（Decl.OnConfigChange 后写覆盖）：
-		// 显式合成，否则 kitOpts 重建时漏掉 spec.OnConfigChange，业务回调在
-		// Serve 路径上静默失效。框架回调走启动闸门（dispatchFrameworkReload）：
-		// Run 的 beforeStart 完成前，watch 初始推送/早到变更折叠为待处理快照
-		// （热更按全量快照重建，中间态覆盖无损），不与装配序列并发改契约；
-		// 开门后 Run 补跑最新快照。
-		OnConfigChange(composeOnConfigChange(
-			func(m map[string]any) {
-				// 经变量 a 转发（闭包捕获变量本身，回调时 a 已是装配产物）；
-				// 不能写成 a.dispatchFrameworkReload 方法值——本字面量在 a 赋值
-				// 前求值，方法值会把 nil 接收者焊死进 Decl。
-				a.dispatchFrameworkReload(m)
-			},
-			spec.OnConfigChange,
-		)),
-	}
-	// 框架停机 Effect 与 Option 序列已收拢到 bootstrap_assemble.go：
-	// 块内注册序未换位（停机回放序依赖它）。
-	kitOpts = append(kitOpts, appendFrameworkTailOptions(spec, cfg, slots, logSlot,
-		httpCfg, grpcCfg, layersCleanup, faces)...)
-
-	// 业务透传：钩子/协调器/能力声明/订阅/效果——追加在框架装配之后
-	//（beforeStart 在内部装载链后执行，可读契约终值；Effect 逆序回放先于
-	// 框架 Effect——业务资源先收）。声明经 mech.* 等导出构造面写入 Decl，
-	// 引擎经未导出 *Opt 写入面透传（导出构造面归 mech）。
-	for _, fn := range spec.BeforeStart {
-		kitOpts = append(kitOpts, BeforeStart(fn))
-	}
-	// 域装配钩子（机制见 domain.go）：注册序在业务钩子之后
-	//（域可消费业务钩子建立的运行期资源）、迟后阶段之前（域的路由/服务注册
-	// 先于 server 构建生效）——「资源面已就绪」与「注册先于 server 构建」两
-	// 约束夹出的窗口。多域次序 = 声明序；域 Wire/Routes 失败 fail-fast。
+	// BeforeStart 执行序：框架阶段 B → 业务钩子 → 域装配 → server 段 Provider → 额外服务器工厂。
+	beforeStart := make([]func(context.Context) error, 0, 4+len(spec.BeforeStart))
+	beforeStart = append(beforeStart, func(ctx context.Context) error {
+		// 阶段 B 前置框架步骤：装载配置快照进契约 + 校验 + 按契约重建 Logger。
+		if err := syncBootstrap(a, cfg, spec, logSrc, logSlot, true); err != nil {
+			return err
+		}
+		// 阶段 B Provider 循环：计划序（阶段内 Kahn 拓扑 + (Priority, Key)）。
+		_, err := runProviderNodes(ctx, plan.stageB, ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a},
+			func(r buildResult) error { return storeProduct(a, r, slots) })
+		if err != nil {
+			return err
+		}
+		// L3 段覆盖检查（见 segment_coverage.go）。
+		return checkSegmentCoverage(cfg, spec, plan)
+	})
+	beforeStart = append(beforeStart, spec.BeforeStart...)
+	// 域装配钩子（机制见 domain.go）：在业务钩子之后、server 构建之前执行。
 	if len(spec.Domains) > 0 {
-		kitOpts = append(kitOpts, BeforeStart(func(ctx context.Context) error {
+		beforeStart = append(beforeStart, func(ctx context.Context) error {
 			if err := wireDomains(ctx, a, spec, plan.domainNodes, domainPlan); err != nil {
 				return err
 			}
@@ -243,26 +195,20 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 				a.markAppliedByKey(key)
 			}
 			return nil
-		}))
+		})
 	}
-	// 迟后阶段（server 段 Provider）：**追加在业务 beforeStart 之后**——注册序
-	// 即执行序，故本钩子在业务钩子后执行，此时业务已建成运行期资源（DB/
-	// 仓储/biz/handler），register 回调（gRPC service 注册）与 HTTP handler
-	// 消费它们即拿到真实依赖。构造失败的错误经 Run 的 beforeStart 失败路径
-	// 回滚（Effect 逆序回放配置层与阶段 A Logger）。
+	// 迟后阶段（server 段 Provider）：在业务钩子与域装配之后构建，消费已就绪的运行期资源。
 	if len(plan.late) > 0 {
-		kitOpts = append(kitOpts, BeforeStart(func(ctx context.Context) error {
+		beforeStart = append(beforeStart, func(ctx context.Context) error {
 			_, err := runProviderNodes(ctx, plan.late, ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a},
 				func(r buildResult) error { return storeServerProduct(a, r) })
 			return err
-		}))
+		})
 	}
-	// 运行期额外服务器（WithExtraServerFunc）：同样追加在业务 beforeStart 之后
-	//（注册序=执行序），故工厂可读业务建立的运行期资源。**独立于** server 段
-	// Provider 是否存在——只声明额外服务器（无主协议面）时本钩子仍生效。
+	// 运行期额外服务器（WithExtraServerFunc）：独立于 server 段 Provider 是否存在。
 	if len(spec.ServersFunc) > 0 {
 		fns := spec.ServersFunc
-		kitOpts = append(kitOpts, BeforeStart(func(ctx context.Context) error {
+		beforeStart = append(beforeStart, func(ctx context.Context) error {
 			for _, fn := range fns {
 				srv, err := fn(ctx)
 				if err != nil {
@@ -273,23 +219,27 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 				}
 			}
 			return nil
-		}))
+		})
 	}
-	// 业务声明面的尾部 Option（停机钩子、超时、身份/审计、Effects、协调器、
-	// flag 绑定、严格校验）已收拢到 bootstrap_assemble.go：它纯读 spec、零
-	// 前向捕获，块内 append 顺序仍是行为的一部分（见函数注释）。
-	kitOpts = append(kitOpts, appendBusinessTailOptions(spec)...)
 
-	a = NewApp(kitOpts...) // BeforeStart 闭包引用 a，执行时已赋值（Run 期才回调）
-	// 热更启动闸门的补跑闭包注入（接线审计 2026-11-29 F3）：cfg/spec/cleanup
-	// 是本作用域局部量，Run 无法自行构造；a 须已构造（dispatchFrameworkReload
-	// 经方法值引用它）。
+	onConfigChange := composeOnConfigChange(
+		func(m map[string]any) {
+			// 经变量 a 转发（闭包捕获变量本身，回调时 a 已是装配产物）；
+			// 不能写成 a.dispatchFrameworkReload 方法值——本字面量在 a 赋值
+			// 前求值，方法值会把 nil 接收者焊死进 Decl。
+			a.dispatchFrameworkReload(m)
+		},
+		spec.OnConfigChange,
+	)
+
+	// 直接基于 *spec 组装运行期 Decl 并实例化 App（消除 Decl → kitOpts → Decl 往返）。
+	a = newFromDecl(buildRuntimeDecl(spec, cfg, layers, slots, logSlot,
+		httpCfg, grpcCfg, layersCleanup, faces, onConfigChange, beforeStart))
+	// 热更启动闸门的补跑闭包注入（接线审计 2026-11-29 F3）：cfg/spec/logSlot
+	// 是本作用域局部量，Run 无法自行构造；a 须已构造。
 	a.hotReloadReplay = func(m map[string]any) {
 		hotReload(a, cfg, spec, logSrc, logSlot, m)
 	}
-	// kitOpts 不含业务能力声明（HTTP handler 只进 spec，见 WithHTTP 的消费面），
-	// 故 ApplyNode 域的路由挂载入口在此补上——与 provider 看同一份 spec。
-	a.httpHandler = spec.HTTPHandler
 
 	// 计划快照 + 节点协调器（含域协调键）已收拢到 bootstrap_assemble.go：
 	// a 此时已构造完成，按值传入的仍是同一指针；闭包读 domainPlan /

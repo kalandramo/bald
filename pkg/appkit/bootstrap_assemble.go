@@ -9,10 +9,13 @@ package appkit
 import (
 	"context"
 	"fmt"
+	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	baldbootstrap "github.com/kalandramo/bald/bootstrap"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	log "github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/transport"
 )
 
 // installBootLogger 装配阶段 A：装默认 Logger 并打印计划期诊断。
@@ -74,119 +77,84 @@ func buildConfigLayers(cfg *bootstrapv1.BootstrapConfig, spec *Decl, entries []p
 	return layers, layersCleanup, nil
 }
 
-// appendFrameworkTailOptions 框架停机 Effect 与框架 Option 序列。
+// buildRuntimeDecl 基于业务声明 *spec 直接拼装运行期 Decl（供 newFromDecl 实例化 App）。
 //
-// 本块顺序敏感：slots.effects 必须最先注册（其内部按 teardownOrder 逆序
-// 生成 Effect，回放序即停机序），config-layers 次之，middleware-chain 最后。
-func appendFrameworkTailOptions(spec *Decl, cfg *bootstrapv1.BootstrapConfig,
-	slots *cleanupSlots, logSlot *loggerSlot,
-	httpCfg *bootstrapv1.Server_Http, grpcCfg *bootstrapv1.Server_Grpc,
-	layersCleanup func(), faces contractFaces) []Option {
-	var opts []Option
-	// 框架停机 Effect：按计划推导的停机序逆序注册（I5）——回放即停机序
-	//（audit-restore 由 TeardownAfter ["*"] 排到最后：stream 尾批审计事件在
-	// 指标/span flush 之后收集；无「恢复装配前全局」步骤——全局审计器
-	// 已删除）。
-	opts = append(opts, slots.effects(logSlot)...)
+// 直接在 Decl 结构体上合成，消除原先「spec → kitOpts([]Option) → 第二份 Decl → App」
+// 的往返重序列化：业务声明的普通字段（AfterStart/BeforeStop/AfterStop/超时/审计/
+// 身份/协调器/键监听/能力/组件/注册中心/配置源等）通过值拷贝自动透传，不再存在
+// 「新增字段忘在尾部透传函数补一行即静默丢失」的隐患。
+//
+// 仅对需要与框架项合流且顺序敏感的切片字段显式拼新切片（不修改 spec 原切片）：
+//   - Binds：框架 --log.* / server.http / server.grpc 绑定在前，业务 spec.Binds 在后；
+//   - Effects：框架停机槽位（Deferred，逆停机序）→ config-layers → middleware-chain → 业务 spec.Effects；
+//   - BeforeStart：由 assemble 按「阶段 B → 业务 → 域 → server Provider → 额外服务器」排定传入。
+func buildRuntimeDecl(
+	spec *Decl,
+	cfg *bootstrapv1.BootstrapConfig,
+	layers []baldconfig.Layer,
+	slots *cleanupSlots,
+	logSlot *loggerSlot,
+	httpCfg *bootstrapv1.Server_Http,
+	grpcCfg *bootstrapv1.Server_Grpc,
+	layersCleanup func(),
+	faces contractFaces,
+	onConfigChange func(map[string]any),
+	beforeStart []func(context.Context) error,
+) Decl {
+	d := *spec
+	d.ID = cfg.GetApp().GetId()
+	d.Name = orDefault(cfg.GetApp().GetName(), "bald-app")
+	if d.configNamespace == "" {
+		d.configNamespace = d.Name
+	}
+	d.Version = orDefault(cfg.GetApp().GetVersion(), "v0.0.0")
+	d.Env = cfg.GetApp().GetEnv()
+	d.StopTimeout = orDuration(cfg.GetApp().GetStopTimeout().AsDuration(), 30*time.Second)
+	d.ConfigLayers = layers
+	d.Servers = append([]transport.Server(nil), spec.Servers...)
+	d.OnConfigChange = onConfigChange
+	d.BeforeStart = beforeStart
+	if !d.StrictContract {
+		d.BusinessSections = nil
+	}
+
+	// --log.* flag 定义不进合并树（顶层键 log 不是契约路径，§7.39），终值由
+	// syncBootstrap / hotReload 在校验后按 Changed 写进契约 logger 段。
+	binds := make([]BindDecl, 0, 3+len(spec.Binds))
+	binds = append(binds, BindDecl{Prefix: "", Opt: baldbootstrap.LogOptions(nil)})
 	if httpCfg != nil {
-		opts = append(opts, Bind("server.http", httpCfg))
+		binds = append(binds, BindDecl{Prefix: "server.http", Opt: httpCfg})
 	}
 	if grpcCfg != nil {
-		opts = append(opts, Bind("server.grpc", grpcCfg))
+		binds = append(binds, BindDecl{Prefix: "server.grpc", Opt: grpcCfg})
 	}
-	if spec.Registrar != nil {
-		opts = append(opts, Registrar(spec.Registrar))
-	}
-	if spec.RemoteConfig != nil {
-		opts = append(opts, RemoteConfig(spec.RemoteConfig))
-	}
-	for _, fn := range spec.AfterStart {
-		opts = append(opts, AfterStart(fn))
-	}
-	if spec.ConfigFile != "" {
-		opts = append(opts, ConfigFile(spec.ConfigFile))
-	}
-	if spec.WatchConfigFile {
-		opts = append(opts, WatchConfigFile(true))
-	}
-	if layersCleanup != nil {
-		opts = append(opts, effectOpt("appkit:config-layers", func(context.Context) error {
-			layersCleanup()
-			return nil
-		}))
-	}
-	// 契约钩子建的资源（桥新建的限流器等）：登记为框架 Effect——不进 spec.Effects
-	// （那是用户声明面，计划据此投影；框架自有 Effect 与 config-layers 同列）。
-	if faces.close != nil {
-		opts = append(opts, effectOpt("appkit:middleware-chain", func(context.Context) error {
-			return faces.close()
-		}))
-	}
-	return opts
-}
+	binds = append(binds, spec.Binds...)
+	d.Binds = binds
 
-// appendBusinessTailOptions 透传业务声明面的「尾部」Option：停机钩子、
-// 超时与身份/审计端口、Effects（含 Deferred 分层）、协调器、键监听、
-// 能力/组件声明、flag 绑定、严格契约校验。
-//
-// 纯读 spec、零前向捕获——这是它可整块搬出的前提。注册序即执行序，
-// 块内 append 的先后是行为的一部分，调整任何一项都要复核顺序断言。
-func appendBusinessTailOptions(spec *Decl) []Option {
-	var opts []Option
-	for _, fn := range spec.BeforeStop {
-		opts = append(opts, BeforeStop(fn))
+	// 框架停机 Effect 按停机序逆序注册（I5）：slots.effectDecls → config-layers →
+	// middleware-chain → 业务 spec.Effects（回放时业务先收、框架后收）。
+	effects := slots.effectDecls(logSlot)
+	if layersCleanup != nil {
+		effects = append(effects, EffectDecl{
+			Name: "appkit:config-layers",
+			Undo: func(context.Context) error {
+				layersCleanup()
+				return nil
+			},
+		})
 	}
-	for _, fn := range spec.AfterStop {
-		opts = append(opts, AfterStop(fn))
+	if faces.close != nil {
+		effects = append(effects, EffectDecl{
+			Name: "appkit:middleware-chain",
+			Undo: func(context.Context) error {
+				return faces.close()
+			},
+		})
 	}
-	// 机制超时与身份/审计端口同为 Decl 声明面：kitOpts 重建时逐项透传，
-	// 漏传即 Serve 路径静默丢声明（与 OnConfigChange 同类）。零值表示未声明，
-	// 保留 defaultDecl 的默认超时。
-	if spec.EffectTimeout > 0 {
-		opts = append(opts, effectTimeoutOpt(spec.EffectTimeout))
-	}
-	if spec.ComponentTimeout > 0 {
-		opts = append(opts, componentTimeoutOpt(spec.ComponentTimeout))
-	}
-	if spec.Identity != nil {
-		opts = append(opts, Identity(spec.Identity))
-	}
-	if spec.Auditor != nil {
-		opts = append(opts, auditorOpt(spec.Auditor))
-	}
-	for _, e := range spec.Effects {
-		// Deferred 分层随声明透传（AR-1）：资源回收类在阶段 5 回放，不回阶段 0。
-		if e.Deferred {
-			opts = append(opts, deferredEffectOpt(e.Name, e.Undo))
-			continue
-		}
-		opts = append(opts, effectOpt(e.Name, e.Undo))
-	}
-	for _, r := range spec.Reconciles {
-		opts = append(opts, reconcileOpt(r.Name, r.Fn))
-	}
-	for _, k := range spec.KeyWatches {
-		opts = append(opts, onKeyChangeOpt(k.Key, k.Fn))
-	}
-	if len(spec.Provides) > 0 {
-		opts = append(opts, providesOpt(spec.Provides...))
-	}
-	for _, r := range spec.Requires {
-		opts = append(opts, requiresOpt(r.Component, r.Caps...))
-	}
-	if len(spec.Components) > 0 {
-		opts = append(opts, componentsOpt(spec.Components...))
-	}
-	// 业务配置 flag 绑定：与框架自身的 server.http/server.grpc 绑定同层，
-	// 使业务 flag 进入装载 FlagSet 的 flag 层（最高优先级）。
-	for _, b := range spec.Binds {
-		opts = append(opts, Bind(b.Prefix, b.Opt))
-	}
-	// 严格契约校验（opt-in，见 StrictContract）：业务段白名单原样透传。
-	if spec.StrictContract {
-		opts = append(opts, StrictContract(spec.BusinessSections...))
-	}
-	return opts
+	effects = append(effects, spec.Effects...)
+	d.Effects = effects
+
+	return d
 }
 
 // finalizeAssembly 装配末期：计划快照、节点协调器与域协调键。
