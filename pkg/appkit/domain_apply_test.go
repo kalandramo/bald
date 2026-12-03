@@ -230,7 +230,7 @@ func TestDomain_ApplyNodeMarksReconcileApplied(t *testing.T) {
 		Reconcile: func(context.Context, *App, Node) error { return nil },
 	}
 	a := assembleForTest(t, bconf.NewBootstrap(), dom)
-	if a.nodeReconcilers["domain.greet.limiter"] == nil {
+	if a.plan.nodeReconcilers["domain.greet.limiter"] == nil {
 		t.Fatal("declared reconcile node has no registered reconciler")
 	}
 	runBriefly(t, a, 50*time.Millisecond)
@@ -238,9 +238,9 @@ func TestDomain_ApplyNodeMarksReconcileApplied(t *testing.T) {
 	if n := atomic.LoadInt32(&applied); n != 1 {
 		t.Fatalf("apply calls = %d, want 1", n)
 	}
-	a.planMu.RLock()
-	appliedHash := a.applied["domain.greet.limiter"]
-	a.planMu.RUnlock()
+	a.plan.mu.RLock()
+	appliedHash := a.plan.applied["domain.greet.limiter"]
+	a.plan.mu.RUnlock()
 	if appliedHash == "" {
 		t.Fatal("declared reconcile node not marked applied after ApplyNode")
 	}

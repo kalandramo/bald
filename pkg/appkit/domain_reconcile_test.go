@@ -110,22 +110,22 @@ func TestDomain_ReconcileRegisteredAndApplied(t *testing.T) {
 	var calls int32
 	cfg := bconf.NewBootstrap()
 	a := assembleForTest(t, cfg, reconcileDomain(&calls))
-	if a.nodeReconcilers["domain.greet.limiter"] == nil {
+	if a.plan.nodeReconcilers["domain.greet.limiter"] == nil {
 		t.Fatal("declared reconcile node has no registered reconciler")
 	}
 
 	runBriefly(t, a, 100*time.Millisecond)
 
-	a.planMu.RLock()
-	applied := a.applied["domain.greet.limiter"]
-	a.planMu.RUnlock()
+	a.plan.mu.RLock()
+	applied := a.plan.applied["domain.greet.limiter"]
+	a.plan.mu.RUnlock()
 	if applied == "" {
 		t.Fatal("declared reconcile node not marked applied after Wire")
 	}
 
-	a.planMu.RLock()
-	cur := a.plan
-	a.planMu.RUnlock()
+	a.plan.mu.RLock()
+	cur := a.plan.current
+	a.plan.mu.RUnlock()
 	next := &Plan{App: cur.App, Role: cur.Role, InputHash: cur.InputHash}
 	next.Nodes = append([]Node(nil), cur.Nodes...)
 	for i := range next.Nodes {
@@ -138,9 +138,9 @@ func TestDomain_ReconcileRegisteredAndApplied(t *testing.T) {
 	if n := atomic.LoadInt32(&calls); n != 1 {
 		t.Fatalf("domain reconcile calls = %d, want 1", n)
 	}
-	a.planMu.RLock()
-	applied = a.applied["domain.greet.limiter"]
-	a.planMu.RUnlock()
+	a.plan.mu.RLock()
+	applied = a.plan.applied["domain.greet.limiter"]
+	a.plan.mu.RUnlock()
 	if applied != "changed" {
 		t.Fatalf("applied hash = %q, want changed", applied)
 	}

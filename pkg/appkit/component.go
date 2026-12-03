@@ -27,9 +27,20 @@ package appkit
 import (
 	"context"
 	"fmt"
+	"sync"
+	"time"
 
 	"github.com/kalandramo/bald/log"
 )
+
+// componentState 封装 C1/A1 进程内组件的装配声明、已启动序列、停机销毁标记与独立超时。
+type componentState struct {
+	mu       sync.Mutex
+	declared []Component
+	started  []Component
+	disposed bool
+	timeout  time.Duration
+}
 
 // Component 是带生命周期的进程内基础设施（对照 transport.Server 的广义化：
 // Server = Component + Endpoint）。实现可为 tracing provider、metrics exporter、
@@ -54,13 +65,13 @@ func wrapComponentStartErr(name string, err error) error {
 // startComponents 顺序启动全部组件；任一失败则由调用方经 stopAll 逆序 Dispose
 // 已启动组件（started 跟踪保证只处理成功 Start 过的，幂等）。
 func (a *App) startComponents(ctx context.Context) error {
-	for _, c := range a.components {
-		if err := a.runHook(ctx, a.componentTimeout, "component:"+c.Name()+":start", c.Start); err != nil {
+	for _, c := range a.components.declared {
+		if err := a.runHook(ctx, a.components.timeout, "component:"+c.Name()+":start", c.Start); err != nil {
 			return wrapComponentStartErr(c.Name(), err)
 		}
-		a.startedMu.Lock()
-		a.started = append(a.started, c)
-		a.startedMu.Unlock()
+		a.components.mu.Lock()
+		a.components.started = append(a.components.started, c)
+		a.components.mu.Unlock()
 		a.markAppliedByKey(ResourceKey("component." + c.Name()))
 		log.Info(ctx, "appkit component started", "component", c.Name())
 	}
@@ -74,19 +85,19 @@ func (a *App) startComponents(ctx context.Context) error {
 // 运行期挂载的竞态闭环：置位 disposed（锁内）后才快照销毁——此后 MountComponent 被
 // 拒绝（并回滚其 Start），保证销毁后不再有组件逃逸出停机序列。
 func (a *App) disposeComponents(parent context.Context) {
-	a.startedMu.Lock()
-	if a.disposed {
-		a.startedMu.Unlock()
+	a.components.mu.Lock()
+	if a.components.disposed {
+		a.components.mu.Unlock()
 		return
 	}
-	a.disposed = true
-	started := a.started
-	a.started = nil
-	a.startedMu.Unlock()
+	a.components.disposed = true
+	started := a.components.started
+	a.components.started = nil
+	a.components.mu.Unlock()
 
 	for i := len(started) - 1; i >= 0; i-- {
 		c := started[i]
-		if err := a.runHook(parent, a.componentTimeout, "component:"+c.Name()+":dispose", c.Dispose); err != nil {
+		if err := a.runHook(parent, a.components.timeout, "component:"+c.Name()+":dispose", c.Dispose); err != nil {
 			log.Error(parent, "appkit component dispose failed", "component", c.Name(), "error", err)
 		}
 	}

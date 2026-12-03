@@ -240,30 +240,40 @@ func newFromDecl(d Decl) *App {
 	// stopTimeout 派生（见 phaseBudgetFor）。
 	budget := phaseBudgetFor(d.StopTimeout)
 	a := &App{
-		id:               d.ID,
-		name:             d.Name,
-		version:          d.Version,
-		cfgNamespace:     d.configNamespace,
-		stopTimeout:      d.StopTimeout,
-		registrar:        d.Registrar,
-		servers:          d.Servers,
-		beforeStart:      d.BeforeStart,
-		afterStart:       d.AfterStart,
-		beforeStop:       d.BeforeStop,
-		afterStop:        d.AfterStop,
-		effectTimeout:    orDuration(d.EffectTimeout, budget),
-		provides:         d.Provides,
-		components:       d.Components,
-		componentTimeout: orDuration(d.ComponentTimeout, budget),
-		auditor:          d.Auditor,
-		identity:         d.Identity,
-		httpHandler:      d.HTTPHandler,
-		reconItems:       make(map[string][]reconItem),
-		resources:        make(map[string]any),
-		applied:          make(map[ResourceKey]string),
-		nodeReconcilers:  make(map[ResourceKey]NodeReconciler),
-		done:             make(chan struct{}),
-		startedCh:        make(chan struct{}),
+		id:           d.ID,
+		name:         d.Name,
+		version:      d.Version,
+		cfgNamespace: d.configNamespace,
+		stopTimeout:  d.StopTimeout,
+		registrar:    d.Registrar,
+		servers:      d.Servers,
+		beforeStart:  d.BeforeStart,
+		afterStart:   d.AfterStart,
+		beforeStop:   d.BeforeStop,
+		afterStop:    d.AfterStop,
+		provides:     d.Provides,
+		identity:     d.Identity,
+		httpHandler:  d.HTTPHandler,
+		resources:    make(map[string]any),
+		done:         make(chan struct{}),
+		startedCh:    make(chan struct{}),
+		effects: effectLedger{
+			timeout: orDuration(d.EffectTimeout, budget),
+		},
+		components: componentState{
+			declared: d.Components,
+			timeout:  orDuration(d.ComponentTimeout, budget),
+		},
+		auditor: auditorSlot{
+			sink: d.Auditor,
+		},
+		reconcile: reconcileState{
+			items: make(map[string][]reconItem),
+		},
+		plan: planState{
+			applied:         make(map[ResourceKey]string),
+			nodeReconcilers: make(map[ResourceKey]NodeReconciler),
+		},
 		cfg: appConfig{
 			cfgFile:          d.ConfigFile,
 			remote:           d.RemoteConfig,
@@ -277,9 +287,9 @@ func newFromDecl(d Decl) *App {
 		},
 	}
 	if len(d.Effects) > 0 {
-		a.effects = make([]effectEntry, len(d.Effects))
+		a.effects.entries = make([]effectEntry, len(d.Effects))
 		for i, e := range d.Effects {
-			a.effects[i] = effectEntry{name: e.Name, undo: e.Undo, deferred: e.Deferred}
+			a.effects.entries[i] = effectEntry{name: e.Name, undo: e.Undo, deferred: e.Deferred}
 		}
 	}
 	if len(d.Requires) > 0 {
@@ -289,15 +299,15 @@ func newFromDecl(d Decl) *App {
 		}
 	}
 	if len(d.KeyWatches) > 0 {
-		a.keyWatchers = make([]keyWatcher, len(d.KeyWatches))
+		a.keyWatch.watchers = make([]keyWatcher, len(d.KeyWatches))
 		for i, w := range d.KeyWatches {
-			a.keyWatchers[i] = keyWatcher{key: w.Key, fn: w.Fn}
+			a.keyWatch.watchers[i] = keyWatcher{key: w.Key, fn: w.Fn}
 		}
 	}
 	if len(d.Reconciles) > 0 {
-		a.reconcilers = make([]reconciler, len(d.Reconciles))
+		a.reconcile.reconcilers = make([]reconciler, len(d.Reconciles))
 		for i, r := range d.Reconciles {
-			a.reconcilers[i] = reconciler{name: r.Name, fn: r.Fn}
+			a.reconcile.reconcilers[i] = reconciler{name: r.Name, fn: r.Fn}
 		}
 	}
 	return a

@@ -112,9 +112,9 @@ func (a *App) recordPlanCache(ctx context.Context, path string) {
 	if path == "" {
 		return
 	}
-	a.planMu.RLock()
-	p := a.plan
-	a.planMu.RUnlock()
+	a.plan.mu.RLock()
+	p := a.plan.current
+	a.plan.mu.RUnlock()
 	if p == nil {
 		return
 	}

@@ -44,11 +44,19 @@ package appkit
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/audit"
 )
+
+// reconcileState 封装 R1-2 期望态协调器的注册表与实际态归属跟踪。
+type reconcileState struct {
+	mu          sync.Mutex
+	reconcilers []reconciler
+	items       map[string][]reconItem // reconciler 名 → 其管理的组件（实际态）
+}
 
 // ReconcileFunc 执行一次协调：读期望态（经 r.Viper）、比对实际态（r.Mounted/r.Has）、
 // 调 r.Mount/r.Unmount 收敛。必须是幂等的：任意时刻重复调用都朝同一终态收敛，
@@ -144,9 +152,9 @@ func (a *App) runReconcilers(ctx context.Context) {
 // runReconcilersWith 以给定期望态快照执行协调（测试/手动注入用；正常路径走
 // runReconcilers 由配置仓库取快照）。
 func (a *App) runReconcilersWith(ctx context.Context, settings map[string]any) {
-	a.reconMu.Lock()
-	rs := append([]reconciler(nil), a.reconcilers...)
-	a.reconMu.Unlock()
+	a.reconcile.mu.Lock()
+	rs := append([]reconciler(nil), a.reconcile.reconcilers...)
+	a.reconcile.mu.Unlock()
 
 	for _, rc := range rs {
 		r := &ReconcileCtx{Settings: settings, Name: rc.name, app: a}
@@ -163,10 +171,10 @@ func (a *App) runReconcilersWith(ctx context.Context, settings map[string]any) {
 
 // reconMounted 返回协调器 name 名下已挂载的组件名（挂载序）。
 func (a *App) reconMounted(recon string) []string {
-	a.reconMu.Lock()
-	defer a.reconMu.Unlock()
-	names := make([]string, 0, len(a.reconItems[recon]))
-	for _, it := range a.reconItems[recon] {
+	a.reconcile.mu.Lock()
+	defer a.reconcile.mu.Unlock()
+	names := make([]string, 0, len(a.reconcile.items[recon]))
+	for _, it := range a.reconcile.items[recon] {
 		names = append(names, it.name)
 	}
 	return names
@@ -174,9 +182,9 @@ func (a *App) reconMounted(recon string) []string {
 
 // reconGet 取协调器名下的组件实例。
 func (a *App) reconGet(recon, name string) (Component, bool) {
-	a.reconMu.Lock()
-	defer a.reconMu.Unlock()
-	for _, it := range a.reconItems[recon] {
+	a.reconcile.mu.Lock()
+	defer a.reconcile.mu.Unlock()
+	for _, it := range a.reconcile.items[recon] {
 		if it.name == name {
 			return it.comp, true
 		}
@@ -193,16 +201,16 @@ func (a *App) reconMount(ctx context.Context, recon, name string, c Component) e
 	if err := a.MountComponent(ctx, c); err != nil {
 		return fmt.Errorf("appkit: reconcile mount %s: %w", name, err)
 	}
-	a.reconMu.Lock()
-	a.reconItems[recon] = append(a.reconItems[recon], reconItem{name: name, comp: c})
-	a.reconMu.Unlock()
+	a.reconcile.mu.Lock()
+	a.reconcile.items[recon] = append(a.reconcile.items[recon], reconItem{name: name, comp: c})
+	a.reconcile.mu.Unlock()
 	return nil
 }
 
 // reconUnmount 卸载并移除归属（幂等：不存在返回错误）。
 func (a *App) reconUnmount(ctx context.Context, recon, name string) error {
-	a.reconMu.Lock()
-	items := a.reconItems[recon]
+	a.reconcile.mu.Lock()
+	items := a.reconcile.items[recon]
 	idx := -1
 	for i, it := range items {
 		if it.name == name {
@@ -211,11 +219,11 @@ func (a *App) reconUnmount(ctx context.Context, recon, name string) error {
 		}
 	}
 	if idx < 0 {
-		a.reconMu.Unlock()
+		a.reconcile.mu.Unlock()
 		return fmt.Errorf("appkit: reconcile unmount %s: not mounted", name)
 	}
-	a.reconItems[recon] = append(items[:idx:idx], items[idx+1:]...)
-	a.reconMu.Unlock()
+	a.reconcile.items[recon] = append(items[:idx:idx], items[idx+1:]...)
+	a.reconcile.mu.Unlock()
 
 	// 卸载失败不恢复归属（组件已 Dispose 或未挂载）；下次协调按实际态重新判定。
 	return a.UnmountComponent(ctx, name)

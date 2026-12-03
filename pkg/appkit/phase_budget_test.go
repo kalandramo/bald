@@ -122,9 +122,9 @@ func TestStopAllHookBudgetDerivedFromStopTimeout(t *testing.T) {
 // 未显式声明的 EffectTimeout/ComponentTimeout 从 stopTimeout 派生；显式声明优先。
 func TestNewFromDeclPhaseTimeouts(t *testing.T) {
 	derived := newFromDecl(Decl{StopTimeout: time.Minute})
-	if derived.effectTimeout != 30*time.Second || derived.componentTimeout != 30*time.Second {
+	if derived.effects.timeout != 30*time.Second || derived.components.timeout != 30*time.Second {
 		t.Fatalf("未声明时未派生自 stopTimeout：effect=%s component=%s",
-			derived.effectTimeout, derived.componentTimeout)
+			derived.effects.timeout, derived.components.timeout)
 	}
 
 	explicit := newFromDecl(Decl{
@@ -132,8 +132,8 @@ func TestNewFromDeclPhaseTimeouts(t *testing.T) {
 		EffectTimeout:    2 * time.Second,
 		ComponentTimeout: 3 * time.Second,
 	})
-	if explicit.effectTimeout != 2*time.Second || explicit.componentTimeout != 3*time.Second {
+	if explicit.effects.timeout != 2*time.Second || explicit.components.timeout != 3*time.Second {
 		t.Fatalf("显式声明被派生值覆盖：effect=%s component=%s",
-			explicit.effectTimeout, explicit.componentTimeout)
+			explicit.effects.timeout, explicit.components.timeout)
 	}
 }

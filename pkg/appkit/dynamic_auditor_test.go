@@ -122,7 +122,7 @@ func TestInstallContractAuditor_RefreshesDynamicAuditor(t *testing.T) {
 	if app.auditorValue() != d {
 		t.Fatal("installContractAuditor must keep the DynamicAuditor handle, not replace it")
 	}
-	if app.auditorFromContract {
+	if app.auditor.fromContract {
 		t.Fatal("explicit injection flag must remain false when refreshing a DynamicAuditor")
 	}
 

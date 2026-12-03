@@ -26,11 +26,11 @@ func TestAssemble_ForwardsDeclMechanismFields(t *testing.T) {
 	if len(a.afterStop) != 1 {
 		t.Fatalf("afterStop hooks = %d, want 1", len(a.afterStop))
 	}
-	if a.effectTimeout != 3*time.Second {
-		t.Fatalf("effectTimeout = %v, want 3s", a.effectTimeout)
+	if a.effects.timeout != 3*time.Second {
+		t.Fatalf("effectTimeout = %v, want 3s", a.effects.timeout)
 	}
-	if a.componentTimeout != 4*time.Second {
-		t.Fatalf("componentTimeout = %v, want 4s", a.componentTimeout)
+	if a.components.timeout != 4*time.Second {
+		t.Fatalf("componentTimeout = %v, want 4s", a.components.timeout)
 	}
 	if a.identity == nil {
 		t.Fatal("identity port was dropped by assemble")
@@ -106,8 +106,8 @@ func TestAssemble_ForwardsRemainingDeclSurfaces(t *testing.T) {
 	if len(a.requires) != 1 || a.requires[0].component != "db" {
 		t.Fatalf("requires = %v, want db->cap.a", a.requires)
 	}
-	if len(a.components) != 1 || a.components[0].Name() != "c1" {
-		t.Fatalf("components = %v, want [c1]", a.components)
+	if len(a.components.declared) != 1 || a.components.declared[0].Name() != "c1" {
+		t.Fatalf("components = %v, want [c1]", a.components.declared)
 	}
 	if !a.cfg.strictContract || len(a.cfg.businessSections) != 1 || a.cfg.businessSections[0] != "biz" {
 		t.Fatalf("strict contract dropped: on=%v sections=%v", a.cfg.strictContract, a.cfg.businessSections)

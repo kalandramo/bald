@@ -39,8 +39,8 @@ func TestAddEffectRuntime(t *testing.T) {
 	a := NewHarness()
 	var undone bool
 	a.addEffect("e1", func(context.Context) error { undone = true; return nil })
-	if len(a.effects) != 1 {
-		t.Fatalf("addEffect 应入账一条: got %d", len(a.effects))
+	if len(a.effects.entries) != 1 {
+		t.Fatalf("addEffect 应入账一条: got %d", len(a.effects.entries))
 	}
 	a.UndoEffects(context.Background())
 	if !undone {
@@ -88,7 +88,7 @@ func TestRecordPlanCacheBranches(t *testing.T) {
 	a.recordPlanCache(ctx, filepath.Join(t.TempDir(), "cache.json"))
 
 	// 分支3：有效计划 → 写成功（含自动建目录）。
-	a.plan = &Plan{Role: "api", InputHash: "h1"}
+	a.plan.current = &Plan{Role: "api", InputHash: "h1"}
 	good := filepath.Join(t.TempDir(), "sub", "cache.json")
 	a.recordPlanCache(ctx, good)
 	if _, err := os.Stat(good); err != nil {
@@ -125,7 +125,7 @@ func TestReconcileExportedWrappers(t *testing.T) {
 	}
 
 	// ReconcileNow 走 runReconcilers（harness 无配置仓库 → settings 快照为 nil）。
-	a.reconcilers = []reconciler{{name: "audit.backends", fn: func(context.Context, *ReconcileCtx) error {
+	a.reconcile.reconcilers = []reconciler{{name: "audit.backends", fn: func(context.Context, *ReconcileCtx) error {
 		return nil
 	}}}
 	a.ReconcileNow(ctx)

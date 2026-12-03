@@ -176,7 +176,7 @@ func benchWatchApp(b *testing.B) (*App, func()) {
 	}
 	a := &App{cfg: appConfig{store: st}}
 	for i := 0; i < 64; i++ {
-		a.keyWatchers = append(a.keyWatchers, keyWatcher{
+		a.keyWatch.watchers = append(a.keyWatch.watchers, keyWatcher{
 			key: fmt.Sprintf("k.%03d", i),
 			fn:  func(string, string) {},
 		})
@@ -203,7 +203,7 @@ func BenchmarkKeyWatch_Dispatch(b *testing.B) {
 		a, done := benchWatchApp(b)
 		defer done()
 		a.armKeyWatchers()
-		w := &a.keyWatchers[10]
+		w := &a.keyWatch.watchers[10]
 		b.ReportAllocs()
 		for b.Loop() {
 			w.last = "stale-baseline" // 制造单键变更；一次字段赋值，远小于扫描成本
@@ -251,7 +251,7 @@ func benchReconFn(key string) ReconcileFunc {
 // 审计旁路 Nop.Record)。这是配置每次热更（wrapKeyWatch 尾部）固定支付的
 // 成本；Mount/Unmount 的漂移路径含组件 Start/Dispose（业务成本），不入本口径。
 func BenchmarkReconcile_DiffApply(b *testing.B) {
-	a := &App{reconItems: map[string][]reconItem{}}
+	a := &App{reconcile: reconcileState{items: map[string][]reconItem{}}}
 	wants := map[string][]string{
 		"reconcile-cache":   {"cache.warm", "cache.gc"},
 		"reconcile-audit":   {"audit.sink"},
@@ -260,10 +260,10 @@ func BenchmarkReconcile_DiffApply(b *testing.B) {
 	reconSettings := map[string]any{}
 	for rname, comps := range wants {
 		for _, c := range comps {
-			a.reconItems[rname] = append(a.reconItems[rname], reconItem{name: c, comp: &benchComponent{name: c}})
+			a.reconcile.items[rname] = append(a.reconcile.items[rname], reconItem{name: c, comp: &benchComponent{name: c}})
 		}
 		reconSettings[rname] = comps
-		a.reconcilers = append(a.reconcilers, reconciler{name: rname, fn: benchReconFn(rname)})
+		a.reconcile.reconcilers = append(a.reconcile.reconcilers, reconciler{name: rname, fn: benchReconFn(rname)})
 	}
 	settings := map[string]any{"recon": reconSettings}
 	ctx := context.Background()
@@ -281,7 +281,7 @@ func BenchmarkEffectUndo_Ledger(b *testing.B) {
 	ctx := context.Background()
 	b.ReportAllocs()
 	for b.Loop() {
-		a := &App{effectTimeout: phaseBudgetFor(defaultStopTimeout)}
+		a := &App{effects: effectLedger{timeout: phaseBudgetFor(defaultStopTimeout)}}
 		for i := 0; i < 32; i++ {
 			a.addEffect("bench-effect", func(context.Context) error { return nil })
 		}

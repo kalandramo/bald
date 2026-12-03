@@ -121,7 +121,7 @@ func TestDiffPlan(t *testing.T) {
 func TestApplyPlanChange_ReconcileAndRestart(t *testing.T) {
 	a := NewHarness()
 	var calls int32
-	a.nodeReconcilers["audit"] = func(context.Context, *Plan) error {
+	a.plan.nodeReconcilers["audit"] = func(context.Context, *Plan) error {
 		atomic.AddInt32(&calls, 1)
 		return nil
 	}
@@ -145,9 +145,9 @@ func TestApplyPlanChange_ReconcileAndRestart(t *testing.T) {
 	if len(change.Restart) != 1 || change.Restart[0] != "database.sql" {
 		t.Fatalf("restart list = %v, want [database.sql]", change.Restart)
 	}
-	a.planMu.RLock()
-	got := a.applied["audit"]
-	a.planMu.RUnlock()
+	a.plan.mu.RLock()
+	got := a.plan.applied["audit"]
+	a.plan.mu.RUnlock()
 	if got != "a2" {
 		t.Fatalf("applied audit hash = %q, want a2", got)
 	}
@@ -170,9 +170,9 @@ func TestApplyPlanChange_RemovedReconcileNodeRequiresRestart(t *testing.T) {
 	if len(change.Restart) != 1 || change.Restart[0] != "audit" {
 		t.Fatalf("restart list = %v, want [audit]", change.Restart)
 	}
-	a.planMu.RLock()
-	_, stillApplied := a.applied["audit"]
-	a.planMu.RUnlock()
+	a.plan.mu.RLock()
+	_, stillApplied := a.plan.applied["audit"]
+	a.plan.mu.RUnlock()
 	if stillApplied {
 		t.Fatal("removed node kept its applied hash")
 	}
@@ -203,9 +203,9 @@ func TestDrift_DetectsMissing(t *testing.T) {
 	// 落账 + 组件启动后漂移消失。
 	a.setAppliedHash("logger", "h1")
 	a.setAppliedHash("component.job", "c1")
-	a.startedMu.Lock()
-	a.started = append(a.started, planComponent{name: "job"})
-	a.startedMu.Unlock()
+	a.components.mu.Lock()
+	a.components.started = append(a.components.started, planComponent{name: "job"})
+	a.components.mu.Unlock()
 	if drift, _ := a.Drift(context.Background()); len(drift) != 0 {
 		t.Fatalf("drift after apply = %+v, want none", drift)
 	}
@@ -219,7 +219,7 @@ func TestDrift_DetectsMissing(t *testing.T) {
 
 	// 协调器挂载的计划外组件 = Unexpected。
 	a.setAppliedHash("logger", "h1")
-	a.reconItems["recon"] = append(a.reconItems["recon"], reconItem{name: "ghost"})
+	a.reconcile.items["recon"] = append(a.reconcile.items["recon"], reconItem{name: "ghost"})
 	drift, _ = a.Drift(context.Background())
 	if len(drift) != 1 || drift[0].Kind != DriftUnexpected || drift[0].Key != "component.ghost" {
 		t.Fatalf("drift = %+v, want unexpected component.ghost", drift)

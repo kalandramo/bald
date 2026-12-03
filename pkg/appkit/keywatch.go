@@ -30,7 +30,14 @@ package appkit
 
 import (
 	"context"
+	"sync"
 )
+
+// keyWatchState 封装 key 级配置订阅的状态与互斥锁。
+type keyWatchState struct {
+	mu       sync.Mutex
+	watchers []keyWatcher
+}
 
 // keyWatcher 记录一个 key 级订阅：fn 是回调，last 是上次观测值，armed 表示
 // 已建立基线（首次加载后置位，未武装前只建快照不触发）。
@@ -43,10 +50,10 @@ type keyWatcher struct {
 
 // armKeyWatchers 在配置首次加载完成后为全部订阅建立基线快照。
 func (a *App) armKeyWatchers() {
-	a.keyWatchMu.Lock()
-	defer a.keyWatchMu.Unlock()
-	for i := range a.keyWatchers {
-		w := &a.keyWatchers[i]
+	a.keyWatch.mu.Lock()
+	defer a.keyWatch.mu.Unlock()
+	for i := range a.keyWatch.watchers {
+		w := &a.keyWatch.watchers[i]
 		w.last = a.cfg.store.GetString(w.key)
 		w.armed = true
 	}
@@ -82,10 +89,10 @@ func (a *App) dispatchKeyWatch() {
 		old string
 		new string
 	}
-	a.keyWatchMu.Lock()
+	a.keyWatch.mu.Lock()
 	var fires []keyFire
-	for i := range a.keyWatchers {
-		w := &a.keyWatchers[i]
+	for i := range a.keyWatch.watchers {
+		w := &a.keyWatch.watchers[i]
 		if !w.armed {
 			continue // 未武装（loadConfig 未完成）不触发
 		}
@@ -96,20 +103,20 @@ func (a *App) dispatchKeyWatch() {
 		fires = append(fires, keyFire{key: w.key, fn: w.fn, old: w.last, new: cur})
 		w.last = cur
 	}
-	a.keyWatchMu.Unlock()
+	a.keyWatch.mu.Unlock()
 
 	for _, f := range fires {
 		// per-fire 复核：fire 间隙里若有 armKeyWatchers（重入回调）重置了
 		// 基线且当前值已离开 f.new，这条触发视为过期直接丢弃（防陈旧）。
-		a.keyWatchMu.Lock()
+		a.keyWatch.mu.Lock()
 		skip := false
-		for i := range a.keyWatchers {
-			if a.keyWatchers[i].key == f.key && a.keyWatchers[i].armed {
-				skip = a.keyWatchers[i].last != f.new
+		for i := range a.keyWatch.watchers {
+			if a.keyWatch.watchers[i].key == f.key && a.keyWatch.watchers[i].armed {
+				skip = a.keyWatch.watchers[i].last != f.new
 				break
 			}
 		}
-		a.keyWatchMu.Unlock()
+		a.keyWatch.mu.Unlock()
 		if skip {
 			continue
 		}

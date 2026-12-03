@@ -27,9 +27,18 @@ package appkit
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"github.com/kalandramo/bald/log"
 )
+
+// effectLedger 封装 T1 效应账本的状态与并发同步。
+type effectLedger struct {
+	mu      sync.Mutex
+	entries []effectEntry
+	timeout time.Duration
+}
 
 // effectEntry 是账本中的一条可逆效应：name 用于日志定位，undo 是逆操作。
 // deferred 标记分层（AR-1）：false = 全局写入撤销（stopAll 阶段 0，先于
@@ -48,9 +57,9 @@ type effectEntry struct {
 // （cleanup）只能在构造发生的同一时刻入账，否则「构造成功但注册失败」的
 // 窗口会泄漏资源。
 func (a *App) addEffect(name string, undo func(ctx context.Context) error) {
-	a.effectsMu.Lock()
-	a.effects = append(a.effects, effectEntry{name: name, undo: undo})
-	a.effectsMu.Unlock()
+	a.effects.mu.Lock()
+	a.effects.entries = append(a.effects.entries, effectEntry{name: name, undo: undo})
+	a.effects.mu.Unlock()
 }
 
 // UndoEffects 立即逆序回放全部已登记效应（跨层保持账本序——依赖对称的
@@ -64,17 +73,17 @@ func (a *App) addEffect(name string, undo func(ctx context.Context) error) {
 // 完整回滚不分区——若用户经导出字段声明跨层交错的 Deferred 效应，分区回放
 // 会颠倒依赖对称序，全量回滚必须保持账本原序。
 func (a *App) UndoEffects(parent context.Context) {
-	a.effectsMu.Lock()
-	entries := a.effects
-	a.effects = nil
-	a.effectsMu.Unlock()
+	a.effects.mu.Lock()
+	entries := a.effects.entries
+	a.effects.entries = nil
+	a.effects.mu.Unlock()
 
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
 		if e.undo == nil {
 			continue
 		}
-		if err := a.runHook(parent, a.effectTimeout, "effect:"+e.name, e.undo); err != nil {
+		if err := a.runHook(parent, a.effects.timeout, "effect:"+e.name, e.undo); err != nil {
 			log.Error(parent, "appkit effect undo failed", "effect", e.name, "error", err)
 		}
 	}
@@ -84,9 +93,9 @@ func (a *App) UndoEffects(parent context.Context) {
 // 典型场景是 server 段 Provider 在建流/连接后登记 cleanup——它属于阶段 5 的
 // 资源回收，不能进阶段 0 的全局撤销层。
 func (a *App) addDeferredEffect(name string, undo func(ctx context.Context) error) {
-	a.effectsMu.Lock()
-	a.effects = append(a.effects, effectEntry{name: name, undo: undo, deferred: true})
-	a.effectsMu.Unlock()
+	a.effects.mu.Lock()
+	a.effects.entries = append(a.effects.entries, effectEntry{name: name, undo: undo, deferred: true})
+	a.effects.mu.Unlock()
 }
 
 // undoGlobalEffects 只回放全局写入类效应（stopAll 阶段 0，AR-1 分层）：
@@ -104,25 +113,25 @@ func (a *App) undoDeferredEffects(parent context.Context) {
 // undoEffectsWhere 回放账本中 deferred 标记匹配的条目（逆序），其余保留。
 // 分区回放保持各层内部相对顺序不变（与旧单层全量回放的同层顺序一致）。
 func (a *App) undoEffectsWhere(parent context.Context, deferred bool) {
-	a.effectsMu.Lock()
+	a.effects.mu.Lock()
 	var run []effectEntry
-	kept := a.effects[:0]
-	for _, e := range a.effects {
+	kept := a.effects.entries[:0]
+	for _, e := range a.effects.entries {
 		if e.deferred == deferred {
 			run = append(run, e)
 		} else {
 			kept = append(kept, e)
 		}
 	}
-	a.effects = kept
-	a.effectsMu.Unlock()
+	a.effects.entries = kept
+	a.effects.mu.Unlock()
 
 	for i := len(run) - 1; i >= 0; i-- {
 		e := run[i]
 		if e.undo == nil {
 			continue
 		}
-		if err := a.runHook(parent, a.effectTimeout, "effect:"+e.name, e.undo); err != nil {
+		if err := a.runHook(parent, a.effects.timeout, "effect:"+e.name, e.undo); err != nil {
 			log.Error(parent, "appkit effect undo failed", "effect", e.name, "error", err)
 		}
 	}

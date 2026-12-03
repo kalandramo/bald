@@ -41,7 +41,6 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/audit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/transport"
 )
@@ -50,129 +49,56 @@ import (
 var ErrAlreadyRunning = errors.New("appkit: Run already in progress")
 
 // App 自研应用编排层。
+//
+// 结构分层：顶层保留身份、服务器、钩子、资源面与运行态信号；七个正交运行期子系统
+// （配置、效应账本、键监听、热更闸门、协调器、计划/漂移、组件、审计器）各自以值组合
+// 封装状态与互斥锁，实现位于对应同名文件（effect.go/keywatch.go/hotreload.go/
+// reconcile.go/drift.go/component.go/mount.go）。
 type App struct {
-	id      string
-	name    string
-	version string
+	id           string
+	name         string
+	version      string
+	cfgNamespace string        // 配置命名空间（Serve 派生自契约 app.name，NewApp 回退 Name）
+	stopTimeout  time.Duration // 优雅停机总预算；各阶段预算由 phaseBudgetFor 派生
 
-	// cfgNamespace 是**配置命名空间**——派生 env 前缀（BALD_DEMO_*）与多环境
-	// 文件名（bald-demo-prod.yaml）的稳定标识（见 loadConfig 的 config.Options.Name）。
-	//
-	// 取值（两遍合并）：Serve 路径由契约 app.name 派生
-	// （先装载文件/远程层解析 app.name，再按它挂 env 层——自指由两遍顺序消解，
-	// env 名不变）；NewApp 路径回退 Name（代码层稳定源，无自指）。
-	cfgNamespace string
-
-	// 优雅停机总预算（契约 app.stop_timeout / StopTimeout Option）。其余生命周期
-	// 阶段（钩子、效应回放、组件启停、端点等待）的预算由 phaseBudgetFor 从它派生。
-	stopTimeout time.Duration
-
-	// registrar 可由 SetRegistrar/契约 registry 段在运行期写入，register/
-	// deregister 并发读取，故由 registrarMu 保护。
+	// registrar 可由 SetRegistrar/契约 registry 段在运行期写入，由 registrarMu 保护。
 	registrarMu sync.RWMutex
-	registrar   registry.Registrar // 注册中心
-	servers     []transport.Server // 服务协议
+	registrar   registry.Registrar
+	servers     []transport.Server
+	httpHandler http.Handler // WithHTTP 声明的业务 handler（声明期值，运行期只读）
 
-	// httpHandler 是 WithHTTP 声明的业务 handler（ApplyNode 域挂路由的入口；
-	// 网关转码面或未声明时为 nil）。声明期值，运行期只读。
-	httpHandler http.Handler
-
-	// resources 是统一资源面：段驱动 Provider 的产物
-	// 按契约段路径存取（键=段路径，见 Resource 与 storeProduct）。启动期
-	// （阶段 B）与运行期配置协调（storeProductReplacing）都会写入，读方
-	// 可能在请求路径上——统一用 resourcesMu 同步，不能假定「写后只读」。
+	// resources 是段驱动 Provider 的统一资源面（键=段路径），由 resourcesMu 同步。
 	resources   map[string]any
 	resourcesMu sync.RWMutex
 
-	// 钩子（可选）。
+	// 生命周期钩子（可选）。
 	beforeStart []func(context.Context) error
 	afterStart  []func(context.Context) error
 	beforeStop  []func(context.Context) error
 	afterStop   []func(context.Context) error
 
-	// T1 效应账本：全局注册的逆操作登记处，停机/失败回滚时逆序回放（见 effect.go）。
-	// 与钩子的边界：钩子是「时机回调」，账本登记的是「逆操作」——见 doc.go
-	// 「扩展机制的职责边界」。
-	effects       []effectEntry
-	effectsMu     sync.Mutex
-	effectTimeout time.Duration
-
-	// S1 能力声明：Provides/Requires 装配声明，Run 启动早期 Resolve 校验（见 capability.go）。
-	// 与 Server 协议的区别：能力是**依赖声明符号**（校验装配一致性），不建实例、
-	// 不关监听——见 doc.go「扩展机制的职责边界」。
+	// S1 能力声明（Resolve 校验，见 capability.go）与审计身份端口（见 mount.go）。
 	provides []string
 	requires []requirement
-
-	// key 级配置订阅：细粒度变更分发（见 keywatch.go）。
-	// 与配置仓库的分工：Store 管装载与快照，本字段只存「订阅者」——变更分发
-	// 在 wrapKeyWatch 内，见 doc.go「扩展机制的职责边界」。
-	keyWatchers []keyWatcher
-	keyWatchMu  sync.Mutex
-
-	// 热更启动闸门（接线审计 2026-11-29 F3）：Run 的 beforeStart 全部完成前，
-	// watch 初始推送/早到变更折叠为待处理快照，不与 syncBootstrap/计划编译
-	// 并发改契约（hotReload 的 Reset+Merge 与装配期读竞争同一契约对象）；
-	// 开门后按最新快照补跑，启动窗口内的变更不丢终值。持锁串行所有热更。
-	// replay 由装配期注入（契约/spec/cleanup 闭包在 bootstrap 作用域）。
-	hotReloadMu      sync.Mutex
-	hotReloadOpen    bool
-	hotReloadPending map[string]any
-	hotReloadReplay  func(m map[string]any)
-
-	// R1-2 期望态协调器：配置声明期望态，框架 diff 实际态后收敛（见 reconcile.go）。
-	// 典型场景：审计后端热切换（见 doc.go「扩展机制的职责边界」与 Reconcile 注释）。
-	reconcilers []reconciler
-	reconItems  map[string][]reconItem // reconciler 名 → 其管理的组件（实际态）
-	reconMu     sync.Mutex
-
-	// 计划快照与实际态：当前生效计划（配置变更时整体替换）、可协调节点的
-	// 已应用期望态摘要（启动落账、Drift 依据），以及节点级协调器（引擎内置，
-	// 如 audit 重建）。
-	plan            *Plan
-	planMu          sync.RWMutex
-	applied         map[ResourceKey]string
-	nodeReconcilers map[ResourceKey]NodeReconciler
-
-	// C1 进程内组件：统一生命周期的基础设施（见 component.go）。
-	// 与钩子的区别：组件有 name 与 Start/Dispose 对，进入停机序列、可观测、
-	// 可运行期热插拔；钩子只是一次性时机回调——见 doc.go「扩展机制的职责边界」。
-	components       []Component
-	componentTimeout time.Duration
-	started          []Component // 已成功 Start 的组件（Dispose 幂等跟踪）
-	startedMu        sync.Mutex
-	disposed         bool // 组件系统已销毁（置位后拒绝运行期挂载，见 mount.go）
-
-	// 身份端口：appkit 审计事件的 Subject/TenantID 取值函数；
-	// nil = 空身份（与今日 claims 为 nil 时一致）。适配由应用侧注入。
 	identity IdentityFunc
 
-	// 审计后端：运行期重组/协调审计事件（mount/reconcile）的显式注入点，
-	// 契约 audit 段产物在阶段 B 兜底写入（见 storeProduct）。nil 时
-	// resolveAuditor 返回 Nop。协调可在运行期替换契约 sink，故由
-	// auditorMu 保护（读方含请求路径上的审计事件）。
-	auditorMu           sync.RWMutex
-	auditor             audit.Auditor
-	auditorFromContract bool // 当前 auditor 来自契约 audit 段产物（可被协调替换）
+	// 正交运行期子系统（各子系统自持互斥锁与状态不变量）。
+	cfg        appConfig
+	effects    effectLedger   // T1 效应账本（effect.go）
+	keyWatch   keyWatchState  // R1 key 级配置订阅（keywatch.go）
+	hotReload  hotReloadGate  // 启动期热更闸门（hotreload.go）
+	reconcile  reconcileState // R1-2 期望态协调器（reconcile.go）
+	plan       planState      // 计划快照、已应用摘要与节点协调器（drift.go）
+	components componentState // C1/A1 进程内组件生命周期与热插拔（component.go/mount.go）
+	auditor    auditorSlot    // 运行期审计器槽位（mount.go）
 
-	// 配置对象
-	cfg appConfig
-
-	// 可观察性。
-	running  atomic.Bool
-	done     chan struct{}
-	doneOnce sync.Once // 防「成功后重试」double-close（fail-safe，见 Run 内 defer）
-
-	// startedCh 在启动完成（afterStart 与首次协调之后、进入主等待之前）关闭，
-	// 供测试与内部协调判断「已进入运行态」——固定短延迟在慢机器上会落在
-	// waitForEndpoints 窗口内（真实 gRPC server 在 net.Listen 完成前
-	// Endpoint() 为空，慢机器上这个窗口可以到几百毫秒）。
-	// 该窗口内的取消按正常停机退出（见 startupOutcome）。本通道未导出：外部
-	// 消费者的运行态信号是 AfterStart 钩子（注册已完成、端点已定型，只早于
-	// 首次协调一步），不需要再开一个只能靠句柄读取的通道。
+	// 运行态可观察性信号。
+	running     atomic.Bool
+	done        chan struct{}
+	doneOnce    sync.Once
 	startedCh   chan struct{}
 	startedOnce sync.Once
-
-	runErr atomic.Value // error
+	runErr      atomic.Value // error
 }
 
 // appConfig 收敛 App 的配置装配输入与加载结果。

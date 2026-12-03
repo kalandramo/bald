@@ -221,9 +221,9 @@ func TestReconcile_PartialFailureThenConverges(t *testing.T) {
 
 	// 故障消失（换成不失败的工厂）→ 再次协调补齐 stream。
 	// 注意：替换协调器须在锁内改、锁外跑协调（持锁调协调会自锁）。
-	app.reconMu.Lock()
-	app.reconcilers = []reconciler{{name: "audit.backends", fn: convergeFn("", comps)}}
-	app.reconMu.Unlock()
+	app.reconcile.mu.Lock()
+	app.reconcile.reconcilers = []reconciler{{name: "audit.backends", fn: convergeFn("", comps)}}
+	app.reconcile.mu.Unlock()
 	app.runReconcilersWith(context.Background(), desired)
 
 	if got := app.reconMounted("audit.backends"); len(got) != 3 {

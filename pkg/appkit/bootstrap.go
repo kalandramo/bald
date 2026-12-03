@@ -237,7 +237,7 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 		httpCfg, grpcCfg, layersCleanup, faces, onConfigChange, beforeStart))
 	// 热更启动闸门的补跑闭包注入（接线审计 2026-11-29 F3）：cfg/spec/logSlot
 	// 是本作用域局部量，Run 无法自行构造；a 须已构造。
-	a.hotReloadReplay = func(m map[string]any) {
+	a.hotReload.replay = func(m map[string]any) {
 		hotReload(a, cfg, spec, logSrc, logSlot, m)
 	}
 
@@ -265,7 +265,7 @@ func registerDomainReconcilers(a *App, plan *providerPlan, fullPlan *Plan) []Res
 			continue
 		}
 		key, hook, want := n.Key, dom.Reconcile, n
-		a.nodeReconcilers[key] = func(ctx context.Context, next *Plan) error {
+		a.plan.nodeReconcilers[key] = func(ctx context.Context, next *Plan) error {
 			node := want
 			if cur := lookupPlanNode(next, key); cur != nil {
 				node = *cur

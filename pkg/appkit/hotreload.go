@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
@@ -14,6 +15,15 @@ import (
 	"github.com/kalandramo/bald/log"
 	"google.golang.org/protobuf/proto"
 )
+
+// hotReloadGate 封装启动期热更闸门（接线审计 2026-11-29 F3）：Run 的 beforeStart
+// 完成前折叠早到快照，开门后按最新快照串行补跑。
+type hotReloadGate struct {
+	mu      sync.Mutex
+	open    bool
+	pending map[string]any
+	replay  func(m map[string]any)
+}
 
 // syncBootstrap 装载配置快照进契约、校验并重建 Logger（阶段 B 前置框架步骤
 // ——必须在校验后重建，构造用的契约值已含文件/env 覆盖；registry 段的注册
@@ -144,15 +154,15 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc logg
 // 插队触发半成品重建；开门后持锁执行，与启动补跑严格串行。
 // replay 由装配期注入（cfg/spec/cleanup 闭包在 bootstrap 作用域）。
 func (a *App) dispatchFrameworkReload(m map[string]any) {
-	a.hotReloadMu.Lock()
-	defer a.hotReloadMu.Unlock()
-	if !a.hotReloadOpen {
+	a.hotReload.mu.Lock()
+	defer a.hotReload.mu.Unlock()
+	if !a.hotReload.open {
 		// 热更按全量快照重建，折叠为最新快照不丢终值（中间态覆盖无损）。
-		a.hotReloadPending = m
+		a.hotReload.pending = m
 		return
 	}
-	if a.hotReloadReplay != nil {
-		a.hotReloadReplay(m)
+	if a.hotReload.replay != nil {
+		a.hotReload.replay(m)
 	}
 }
 
@@ -160,15 +170,15 @@ func (a *App) dispatchFrameworkReload(m map[string]any) {
 // 折叠的待处理快照在锁内补跑——补跑与后续推送触发的热更严格串行。
 // Run 在 beforeStart 全部完成后调用。
 func (a *App) openHotReloadGate(ctx context.Context) {
-	a.hotReloadMu.Lock()
-	a.hotReloadOpen = true
-	pending := a.hotReloadPending
-	a.hotReloadPending = nil
-	if pending != nil && a.hotReloadReplay != nil {
+	a.hotReload.mu.Lock()
+	a.hotReload.open = true
+	pending := a.hotReload.pending
+	a.hotReload.pending = nil
+	if pending != nil && a.hotReload.replay != nil {
 		log.Info(ctx, "appkit: replaying config change captured during startup")
-		a.hotReloadReplay(pending)
+		a.hotReload.replay(pending)
 	}
-	a.hotReloadMu.Unlock()
+	a.hotReload.mu.Unlock()
 }
 
 // rebuildLogger 按契约 logger 段重建全局 Logger，并原子替换释放钩子。

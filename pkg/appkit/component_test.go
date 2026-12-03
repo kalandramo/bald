@@ -135,8 +135,8 @@ func TestComponent_DisposeTimeout(t *testing.T) {
 		componentTimeoutOpt(50 * time.Millisecond),
 	)
 	// slow 的 Dispose 卡到 ctx 超时（独立于 fakeComp 的可编程行为）。
-	app.components = append(app.components, slowComp{log: l})
-	app.components = append(app.components, &fakeComp{name: "quick", log: l})
+	app.components.declared = append(app.components.declared, slowComp{log: l})
+	app.components.declared = append(app.components.declared, &fakeComp{name: "quick", log: l})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { _ = app.Run(ctx) }()

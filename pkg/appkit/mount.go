@@ -29,10 +29,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/audit"
 )
+
+// auditorSlot 封装 appkit 自身审计事件 sink 及来源标记（显式注入优先于契约产物）。
+type auditorSlot struct {
+	mu           sync.RWMutex
+	sink         audit.Auditor
+	fromContract bool
+}
 
 // ErrNotRunning 表示 App 尚未运行（Run 之前）或已退出——运行期原语仅可在
 // Run 存活期间使用。
@@ -60,19 +68,19 @@ func (a *App) MountComponent(ctx context.Context, c Component) error {
 	if c == nil {
 		return errors.New("appkit: MountComponent: nil component")
 	}
-	if err := a.runHook(ctx, a.componentTimeout, "component:"+c.Name()+":start", c.Start); err != nil {
+	if err := a.runHook(ctx, a.components.timeout, "component:"+c.Name()+":start", c.Start); err != nil {
 		return wrapComponentStartErr(c.Name(), err)
 	}
 
-	a.startedMu.Lock()
-	if a.disposed {
-		a.startedMu.Unlock()
+	a.components.mu.Lock()
+	if a.components.disposed {
+		a.components.mu.Unlock()
 		// 组件系统已销毁：回滚本次 Start，保持挂载失败=无副作用。
-		_ = a.runHook(ctx, a.componentTimeout, "component:"+c.Name()+":rollback", c.Dispose)
+		_ = a.runHook(ctx, a.components.timeout, "component:"+c.Name()+":rollback", c.Dispose)
 		return errComponentsDisposed
 	}
-	a.started = append(a.started, c)
-	a.startedMu.Unlock()
+	a.components.started = append(a.components.started, c)
+	a.components.mu.Unlock()
 
 	log.Info(ctx, "appkit component mounted", "component", c.Name())
 	a.auditComponent(ctx, "mount", c.Name())
@@ -86,23 +94,23 @@ func (a *App) UnmountComponent(ctx context.Context, name string) error {
 	if !a.running.Load() {
 		return ErrNotRunning
 	}
-	a.startedMu.Lock()
+	a.components.mu.Lock()
 	idx := -1
-	for i := len(a.started) - 1; i >= 0; i-- {
-		if a.started[i].Name() == name {
+	for i := len(a.components.started) - 1; i >= 0; i-- {
+		if a.components.started[i].Name() == name {
 			idx = i
 			break
 		}
 	}
 	if idx < 0 {
-		a.startedMu.Unlock()
+		a.components.mu.Unlock()
 		return fmt.Errorf("appkit: component %q not mounted", name)
 	}
-	c := a.started[idx]
-	a.started = append(a.started[:idx], a.started[idx+1:]...)
-	a.startedMu.Unlock()
+	c := a.components.started[idx]
+	a.components.started = append(a.components.started[:idx], a.components.started[idx+1:]...)
+	a.components.mu.Unlock()
 
-	if err := a.runHook(ctx, a.componentTimeout, "component:"+name+":dispose", c.Dispose); err != nil {
+	if err := a.runHook(ctx, a.components.timeout, "component:"+name+":dispose", c.Dispose); err != nil {
 		log.Error(ctx, "appkit component unmount dispose failed", "component", name, "error", err)
 	}
 	log.Info(ctx, "appkit component unmounted", "component", name)
@@ -113,10 +121,10 @@ func (a *App) UnmountComponent(ctx context.Context, name string) error {
 // ListComponents 返回当前纳入停机序列的组件名（装配期 + 运行期挂载的合集，
 // 按启动/挂载序排列），供管理面观测端点使用。
 func (a *App) ListComponents() []string {
-	a.startedMu.Lock()
-	defer a.startedMu.Unlock()
-	names := make([]string, 0, len(a.started))
-	for _, c := range a.started {
+	a.components.mu.Lock()
+	defer a.components.mu.Unlock()
+	names := make([]string, 0, len(a.components.started))
+	for _, c := range a.components.started {
 		names = append(names, c.Name())
 	}
 	return names
@@ -135,37 +143,37 @@ func (a *App) resolveAuditor() audit.Auditor {
 // auditorValue 是审计后端字段的内部读取口（测试断言类型/来源时使用；
 // 业务取 sink 请走 resolveAuditor，它保证永不返回 nil）。
 func (a *App) auditorValue() audit.Auditor {
-	a.auditorMu.RLock()
-	defer a.auditorMu.RUnlock()
-	return a.auditor
+	a.auditor.mu.RLock()
+	defer a.auditor.mu.RUnlock()
+	return a.auditor.sink
 }
 
-// installContractAuditor 写入契约 audit 段产物：显式注入（auditorFromContract
+// installContractAuditor 写入契约 audit 段产物：显式注入（fromContract
 // 为 false）优先，协调替换只在现有 sink 来自契约或尚未注入时生效。
 //
 // 例外：显式注入的是 *DynamicAuditor 时，代理本身是长期存活的句柄，契约产物的
 // 刷新应落到其当前目标（Store）而非替换指针——否则已构造期快照该代理的中间件
-// 会继续持有旧句柄，审计段热切换失效。保留 auditorFromContract=false 标记，
+// 会继续持有旧句柄，审计段热切换失效。保留 fromContract=false 标记，
 // 维持「显式注入优先」的语义（被刷新的只是代理目标，不是代理本身）。
 func (a *App) installContractAuditor(aud audit.Auditor) {
-	a.auditorMu.Lock()
-	defer a.auditorMu.Unlock()
-	if dyn, ok := a.auditor.(*DynamicAuditor); ok {
+	a.auditor.mu.Lock()
+	defer a.auditor.mu.Unlock()
+	if dyn, ok := a.auditor.sink.(*DynamicAuditor); ok {
 		dyn.Store(aud)
 		return
 	}
-	if a.auditor == nil || a.auditorFromContract {
-		a.auditor = aud
-		a.auditorFromContract = true
+	if a.auditor.sink == nil || a.auditor.fromContract {
+		a.auditor.sink = aud
+		a.auditor.fromContract = true
 	}
 }
 
 // setAuditor 直设 sink（装配期测试/显式注入路径），fromContract 标记来源。
 func (a *App) setAuditor(aud audit.Auditor, fromContract bool) {
-	a.auditorMu.Lock()
-	defer a.auditorMu.Unlock()
-	a.auditor = aud
-	a.auditorFromContract = fromContract
+	a.auditor.mu.Lock()
+	defer a.auditor.mu.Unlock()
+	a.auditor.sink = aud
+	a.auditor.fromContract = fromContract
 }
 
 // auditComponent 旁路发出一条运行时重组审计事件（§6.2 自修改审计原语）：

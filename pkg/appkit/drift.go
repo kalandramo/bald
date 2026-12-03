@@ -14,9 +14,18 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/kalandramo/bald/log"
 )
+
+// planState 封装当前生效计划、可协调节点的已应用摘要及节点级协调器。
+type planState struct {
+	mu              sync.RWMutex
+	current         *Plan
+	applied         map[ResourceKey]string
+	nodeReconcilers map[ResourceKey]NodeReconciler
+}
 
 // NodeReconciler 把一个可协调节点的实际态重建到 next 计划对应的期望态。
 // 必须幂等：重复调用朝同一终态收敛；失败时不更新已应用摘要（Drift 保持
@@ -155,14 +164,14 @@ func (a *App) applyPlanChange(ctx context.Context, next *Plan, settings map[stri
 	if next == nil {
 		return PlanChange{}
 	}
-	a.planMu.Lock()
-	change := diffPlan(a.plan, next)
-	a.plan = next
-	reconcilers := make(map[ResourceKey]NodeReconciler, len(a.nodeReconcilers))
-	for k, v := range a.nodeReconcilers {
+	a.plan.mu.Lock()
+	change := diffPlan(a.plan.current, next)
+	a.plan.current = next
+	reconcilers := make(map[ResourceKey]NodeReconciler, len(a.plan.nodeReconcilers))
+	for k, v := range a.plan.nodeReconcilers {
 		reconcilers[k] = v
 	}
-	a.planMu.Unlock()
+	a.plan.mu.Unlock()
 
 	for _, ch := range change.Changes {
 		switch ch.Policy {
@@ -242,13 +251,13 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 	if !a.running.Load() {
 		return nil, ErrNotRunning
 	}
-	a.planMu.RLock()
-	p := a.plan
-	applied := make(map[ResourceKey]string, len(a.applied))
-	for k, v := range a.applied {
+	a.plan.mu.RLock()
+	p := a.plan.current
+	applied := make(map[ResourceKey]string, len(a.plan.applied))
+	for k, v := range a.plan.applied {
 		applied[k] = v
 	}
-	a.planMu.RUnlock()
+	a.plan.mu.RUnlock()
 	if p == nil {
 		return nil, nil
 	}
@@ -277,8 +286,8 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 	}
 
 	// 协调器挂载的组件若不在计划里 = 逃逸出声明面（Unexpected）。
-	a.reconMu.Lock()
-	for recon, items := range a.reconItems {
+	a.reconcile.mu.Lock()
+	for recon, items := range a.reconcile.items {
 		for _, it := range items {
 			key := ResourceKey("component." + it.name)
 			if planned[key] {
@@ -290,7 +299,7 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 			})
 		}
 	}
-	a.reconMu.Unlock()
+	a.reconcile.mu.Unlock()
 
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Key != out[j].Key {
@@ -303,25 +312,25 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 
 // installPlan 记录装配计划快照（启动期）。
 func (a *App) installPlan(p *Plan) {
-	a.planMu.Lock()
-	a.plan = p
-	a.planMu.Unlock()
+	a.plan.mu.Lock()
+	a.plan.current = p
+	a.plan.mu.Unlock()
 }
 
 // markAppliedByKey 把当前计划中该节点的期望态摘要记为已应用（仅可协调节点）。
 // 节点不存在或非可协调节点时 no-op。
 func (a *App) markAppliedByKey(key ResourceKey) {
-	a.planMu.Lock()
-	defer a.planMu.Unlock()
-	if a.plan == nil {
+	a.plan.mu.Lock()
+	defer a.plan.mu.Unlock()
+	if a.plan.current == nil {
 		return
 	}
-	for _, n := range a.plan.Nodes {
+	for _, n := range a.plan.current.Nodes {
 		if n.Key != key {
 			continue
 		}
 		if n.Reload == ReloadReconcile && n.DesiredHash != "" {
-			a.applied[key] = n.DesiredHash
+			a.plan.applied[key] = n.DesiredHash
 		}
 		return
 	}
@@ -329,13 +338,13 @@ func (a *App) markAppliedByKey(key ResourceKey) {
 
 // setAppliedHash 更新节点已应用摘要（空 = 未应用）。
 func (a *App) setAppliedHash(key ResourceKey, hash string) {
-	a.planMu.Lock()
-	defer a.planMu.Unlock()
+	a.plan.mu.Lock()
+	defer a.plan.mu.Unlock()
 	if hash == "" {
-		delete(a.applied, key)
+		delete(a.plan.applied, key)
 		return
 	}
-	a.applied[key] = hash
+	a.plan.applied[key] = hash
 }
 
 // reconcileNodePresent 报告可协调节点的运行态是否存在（组件看已启动集合；
@@ -345,9 +354,9 @@ func (a *App) reconcileNodePresent(n Node) bool {
 		return true
 	}
 	name := strings.TrimPrefix(string(n.Key), "component.")
-	a.startedMu.Lock()
-	defer a.startedMu.Unlock()
-	for _, c := range a.started {
+	a.components.mu.Lock()
+	defer a.components.mu.Unlock()
+	for _, c := range a.components.started {
 		if c.Name() == name {
 			return true
 		}

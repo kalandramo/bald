@@ -175,7 +175,7 @@ func finalizeAssembly(a *App, spec *Decl, cfg *bootstrapv1.BootstrapConfig, sett
 			continue
 		}
 		prov, node := e.prov, e.node
-		a.nodeReconcilers[node.Key] = func(ctx context.Context, _ *Plan) error {
+		a.plan.nodeReconcilers[node.Key] = func(ctx context.Context, _ *Plan) error {
 			product, cleanup, err := prov.Build(ctx, ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a}, node)
 			if err != nil {
 				return fmt.Errorf("appkit: reconcile provider %v: %w", node.Segments, err)
