@@ -241,7 +241,7 @@ appkit: bootstrap config declares sections with no consumer:
 
 ## 5. cleanup 与停机：Effect 账本
 
-- Cleanup 签名统一为 `func(context.Context) error`（旧无参 func() 经 noopCleanup 适配——Provider 实现侧的便利件）。
+- Cleanup 签名统一为 `func(context.Context) error`（旧无参 `func()` 经 `appkit.CleanupFrom` 适配）。
 - 每个 Provider 的 cleanup 按计划推导的停机序**预登记 Effect**（槽位模式，Build 成功后填充）：audit-restore 注册最早 → 逆序回放时最后执行（stream 尾批审计事件在指标/span flush 之后收集）；未声明依赖的第三方 Provider 的 cleanup 追加在计划序之后——回放更早，业务资源先收、框架底座后收。
 - **Run 的回滚账本语义**：构建一个、入库一个（逐项即时落账——阶段 B 后段 Provider 依赖前段产物）；任一钩子/构建失败，Run 失败路径 UndoEffects 逆序回放已登记效应（幂等、清空账本），构建失败不在此重复回滚；优雅停机 stopAll 走同一账本逆序回放。
 

@@ -64,7 +64,7 @@ appkit: logger.backends[0] type "loki": default path supports only "slog";
 ### 两阶段：同一个 nil 的两种含义
 
 - **阶段 A**（`cfg == nil`）：契约还没装载。框架必须持有一个能用的 logger——否则配置源重试的 30 秒里终端一个字不出。Provider 的实现应在此分支返回可用默认值。
-- **阶段 B / 热更**（`cfg != nil`）：契约已校验，按声明重建。`loggerSource` 用 `curCleanup` 原子换槽：新 logger 先接管全局句柄，再冲刷旧后端（`rebuildLogger`）——带缓冲后端（loki 尾批）不因热切换丢日志。
+- **阶段 B / 热更**（`cfg != nil`）：契约已校验，按声明重建。`loggerSlot` 原子换槽：新 logger 先接管全局句柄，再冲刷旧后端（`rebuildLogger`）——带缓冲后端（loki 尾批）不因热切换丢日志。
 
 启动链任何一步失败，全局句柄恢复装配前的值——写全局被当作可逆效应处理。
 
