@@ -30,6 +30,7 @@ import (
 
 	"github.com/kalandramo/bald/health"
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/segment"
 	gateway "github.com/kalandramo/bald/transport/gateway"
 )
 
@@ -48,45 +49,19 @@ import (
 // 消费方只改一行配置（见 [discoveryScopeOption]）。派生要看 scope，故本
 // Provider 保存构造参数（register + opts）而不是预绑工厂。
 func AppProvider(register RegisterFunc, opts ...gateway.Option) appkit.Provider {
-	return appProvider{register: register, opts: opts}
-}
-
-// appProvider 消费 server.gateway 段。
-type appProvider struct {
-	register RegisterFunc
-	opts     []gateway.Option
-}
-
-func (appProvider) Segments() []string { return []string{"server.gateway"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-// 追加的是携带 register/opts 的接收者本身——构造参数经 AppProvider 变参收集，
-// 落声明时不能丢。
-func (p appProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
-
-// Plan 声明段节点（server.gateway；阶段由段族决定）。
-func (appProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:      "server.gateway",
-		Segments: []string{"server.gateway"},
-		Phase:    appkit.PhaseServe,
-	}}, nil
-}
-
-// Build 复用既有工厂构造 gateway 服务器；发现来源由当次 scope 补上，排在调用方
-// opts 之前（显式注入的 WithDiscovery 优先）。
-func (p appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	serverSec := s.Config.GetServer()
-	if serverSec == nil {
-		return nil, nil, fmt.Errorf("transport/gateway: server section is missing " +
-			"(provider matched by segment path; report this as a bug)")
-	}
-	opts := append([]gateway.Option{discoveryScopeOption(s)}, p.opts...)
-	srv, cleanup, err := Provider(p.register, opts...)(ctx, serverSec)
-	if err != nil {
-		return nil, nil, err
-	}
-	return srv, appkit.CleanupFrom(cleanup), nil
+	return segment.New("server.gateway", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		serverSec := s.Config.GetServer()
+		if serverSec == nil {
+			return nil, nil, fmt.Errorf("transport/gateway: server section is missing " +
+				"(provider matched by segment path; report this as a bug)")
+		}
+		allOpts := append([]gateway.Option{discoveryScopeOption(s)}, opts...)
+		srv, cleanup, err := Provider(register, allOpts...)(ctx, serverSec)
+		if err != nil {
+			return nil, nil, err
+		}
+		return srv, appkit.CleanupFrom(cleanup), nil
+	})
 }
 
 // ---------------------------------------------------------------------------
@@ -100,72 +75,35 @@ func (p appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.No
 // 覆盖 std 的 HTTP 面；gRPC 面由独立的 server.grpc Provider 承载，不受影响。
 //
 // register 必供（转码面是业务内容，契约段表达不了）；nil 时构造期 fail-fast。
-func HTTPProvider(register RegisterFunc, opts ...gateway.Option) appkit.Provider {
-	return httpProvider{register: register, opts: opts}
-}
-
-// httpProvider 消费 server.http 段（driver 必须为 grpc-gateway 或留空）。
-type httpProvider struct {
-	// register 转码注册回调；WithHealth 声明时在外层补探针。
-	register RegisterFunc
-	opts     []gateway.Option
-}
-
-func (httpProvider) Segments() []string { return []string{"server.http"} }
-
-// Apply 把自身追加进声明（Provider 即 Option）。
-func (p httpProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
-
-// Plan 声明 HTTP 服务器节点（同 std HTTP 面的阶段：业务 BeforeStart 之后）。
-//
 // Opaque 与 std 的 server 节点同理：转码路由是回调内容，计划只能看到边界。
-func (httpProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:      "server.http",
-		Kind:     "server",
-		Segments: []string{"server.http"},
-		Phase:    appkit.PhaseServe,
-		Reload:   appkit.ReloadStatic,
-		Opaque:   true,
-	}}, nil
-}
-
-// Build 按 server.http 段构造转码面服务器。
-//
-// driver 校验在此（显式 > 隐式）：非 grpc-gateway 的显式值说明业务把转码能力
-// 接到了不消费它的面上，属配置与能力不匹配，构造期失败而非静默降级。
-//
-// 上游地址取契约 server.grpc.addr（同进程 gRPC 面）——与原 bootstrap 的
-// gateway 模式同参：httpCfg 定面与 TLS、grpc 段定上游。
-//
-// 探针：WithHealth 声明时把双探针包在转码 handler 外层——协议实现不注册框架
-// 路由，探针由面 Provider 负责（与 appkit 的 HTTP 面同源）。
-func (p httpProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	serverSec := s.Config.GetServer()
-	if serverSec == nil {
-		return nil, nil, fmt.Errorf("transport/gateway: server section is missing " +
-			"(provider matched by segment path; report this as a bug)")
-	}
-	httpCfg := serverSec.GetHttp()
-	if httpCfg == nil {
-		return nil, nil, fmt.Errorf("gateway: HTTPProvider declared but contract server.http is nil")
-	}
-	if d := httpCfg.GetDriver(); d != "" && d != DriverGRPCGateway {
-		return nil, nil, fmt.Errorf("gateway: HTTPProvider declared but server.http.driver = %q, want %q or empty",
-			d, DriverGRPCGateway)
-	}
-	if p.register == nil {
-		return nil, nil, fmt.Errorf("gateway: HTTPProvider declared with a nil register func (transcoding face undefined)")
-	}
-	register := p.register
-	if h := s.Decl.Health; h != nil {
-		register = withProbes(register, h, s.Decl.ProbeLivePath, s.Decl.ProbeReadyPath)
-	}
-	srv, err := gateway.NewGatewayServer(httpCfg, serverSec.GetGrpc(), register, p.opts...)
-	if err != nil {
-		return nil, nil, fmt.Errorf("gateway: build: %w", err)
-	}
-	return srv, nil, nil
+func HTTPProvider(register RegisterFunc, opts ...gateway.Option) appkit.Provider {
+	return segment.New("server.http", func(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		serverSec := s.Config.GetServer()
+		if serverSec == nil {
+			return nil, nil, fmt.Errorf("transport/gateway: server section is missing " +
+				"(provider matched by segment path; report this as a bug)")
+		}
+		httpCfg := serverSec.GetHttp()
+		if httpCfg == nil {
+			return nil, nil, fmt.Errorf("gateway: HTTPProvider declared but contract server.http is nil")
+		}
+		if d := httpCfg.GetDriver(); d != "" && d != DriverGRPCGateway {
+			return nil, nil, fmt.Errorf("gateway: HTTPProvider declared but server.http.driver = %q, want %q or empty",
+				d, DriverGRPCGateway)
+		}
+		if register == nil {
+			return nil, nil, fmt.Errorf("gateway: HTTPProvider declared with a nil register func (transcoding face undefined)")
+		}
+		reg := register
+		if h := s.Decl.Health; h != nil {
+			reg = withProbes(reg, h, s.Decl.ProbeLivePath, s.Decl.ProbeReadyPath)
+		}
+		srv, err := gateway.NewGatewayServer(httpCfg, serverSec.GetGrpc(), reg, opts...)
+		if err != nil {
+			return nil, nil, fmt.Errorf("gateway: build: %w", err)
+		}
+		return srv, nil, nil
+	}, segment.Kind("server"), segment.Reload(appkit.ReloadStatic), segment.Opaque())
 }
 
 // withProbes 在转码 handler 外层挂双探针（liveness 常量 + readiness 取健康源）。

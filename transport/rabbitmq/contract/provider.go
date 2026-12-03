@@ -16,10 +16,8 @@ import (
 	"context"
 	"fmt"
 
-	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-
 	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/transport"
+	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // AppProvider 返回消费契约 server.rabbitmq 段的 appkit.Provider（段路径
@@ -29,39 +27,17 @@ import (
 // 即 fail-fast；codec 非空但未注册即报错）→ 产物 transport.Server 落服务器
 // 列表 → cleanup 透传（rabbitmq 工厂不产停机清理，服务器由 appkit 的 Stop 阶段回收）。
 func AppProvider(opts ...Option) appkit.Provider {
-	return appProvider{factory: Provider(opts...)}
-}
-
-// appProvider 消费 server.rabbitmq 段。
-type appProvider struct {
-	factory func(context.Context, *bootstrapv1.Server) (transport.Server, func(), error)
-}
-
-func (appProvider) Segments() []string { return []string{"server.rabbitmq"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 Serve 变参项）。
-// 追加的是携带工厂的接收者本身——工厂经 AppProvider 变参构造，落声明时不能丢。
-func (p appProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
-
-// Plan 声明段节点（server.rabbitmq；阶段由段族决定）。
-func (appProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:      "server.rabbitmq",
-		Segments: []string{"server.rabbitmq"},
-		Phase:    appkit.PhaseServe,
-	}}, nil
-}
-
-// Build 复用既有工厂构造 RabbitMQ 服务器。
-func (p appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	serverSec := s.Config.GetServer()
-	if serverSec == nil {
-		return nil, nil, fmt.Errorf("transport/rabbitmq: server section is missing " +
-			"(provider matched by segment path; report this as a bug)")
-	}
-	srv, cleanup, err := p.factory(ctx, serverSec)
-	if err != nil {
-		return nil, nil, err
-	}
-	return srv, appkit.CleanupFrom(cleanup), nil
+	factory := Provider(opts...)
+	return segment.New("server.rabbitmq", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		serverSec := s.Config.GetServer()
+		if serverSec == nil {
+			return nil, nil, fmt.Errorf("transport/rabbitmq: server section is missing " +
+				"(provider matched by segment path; report this as a bug)")
+		}
+		srv, cleanup, err := factory(ctx, serverSec)
+		if err != nil {
+			return nil, nil, err
+		}
+		return srv, appkit.CleanupFrom(cleanup), nil
+	})
 }

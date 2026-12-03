@@ -21,10 +21,8 @@ import (
 	"context"
 	"fmt"
 
-	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-
 	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/transport"
+	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // AppProvider 返回消费契约 server.asynq 段的 appkit.Provider（段路径
@@ -38,40 +36,16 @@ import (
 // 落服务器列表 → cleanup 透传（asynq 工厂当前不产停机清理，nil 合法）。
 func AppProvider(opts ...Option) appkit.Provider {
 	factory := Provider(opts...)
-	return appProvider{factory: factory}
-}
-
-// appProvider 消费 server.asynq 段。
-type appProvider struct {
-	factory func(context.Context, *bootstrapv1.Server) (transport.Server, func(), error)
-}
-
-func (appProvider) Segments() []string { return []string{"server.asynq"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-// 追加的是携带 factory 的接收者本身——工厂经 AppProvider 变参构造，落声明
-// 时不能丢。
-func (p appProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
-
-// Plan 声明段节点（server.asynq；阶段由段族决定）。
-func (appProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:      "server.asynq",
-		Segments: []string{"server.asynq"},
-		Phase:    appkit.PhaseServe,
-	}}, nil
-}
-
-// Build 复用既有工厂构造 asynq 服务器。
-func (p appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	serverSec := s.Config.GetServer()
-	if serverSec == nil {
-		return nil, nil, fmt.Errorf("transport/asynq: server section is missing " +
-			"(provider matched by segment path; report this as a bug)")
-	}
-	srv, cleanup, err := p.factory(ctx, serverSec)
-	if err != nil {
-		return nil, nil, err
-	}
-	return srv, appkit.CleanupFrom(cleanup), nil
+	return segment.New("server.asynq", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		serverSec := s.Config.GetServer()
+		if serverSec == nil {
+			return nil, nil, fmt.Errorf("transport/asynq: server section is missing " +
+				"(provider matched by segment path; report this as a bug)")
+		}
+		srv, cleanup, err := factory(ctx, serverSec)
+		if err != nil {
+			return nil, nil, err
+		}
+		return srv, appkit.CleanupFrom(cleanup), nil
+	})
 }

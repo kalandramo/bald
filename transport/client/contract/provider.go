@@ -41,6 +41,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bconf/tlsconf"
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/segment"
 	"github.com/kalandramo/bald/pkg/grpcdiscovery"
 	"github.com/kalandramo/bald/registry"
 	client "github.com/kalandramo/bald/transport/client"
@@ -122,35 +123,17 @@ func AppProvider(opts ...Option) appkit.Provider {
 	for _, o := range opts {
 		o(&c)
 	}
-	return appProvider{cfg: c}
+	return segment.New("client", func(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		return buildClients(s, c)
+	}, segment.Kind("client"))
 }
 
-// appProvider 消费 client 段。
-type appProvider struct{ cfg providerConfig }
-
-func (appProvider) Segments() []string { return []string{"client"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-func (p appProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
-
-// Plan 声明 client 节点（阶段 B；优先级紧跟 registry）。
-func (appProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:      "client",
-		Kind:     "client",
-		Segments: []string{"client"},
-		Phase:    appkit.PhaseBootstrap,
-		Priority: appkit.PriorityClient,
-		Reload:   appkit.ReloadStatic,
-	}}, nil
-}
-
-// Build 按契约构造全部出站连接。
+// buildClients 按契约构造全部出站连接。
 //
 // 产物是 map[string]any：键 "grpc.<name>" / "http.<name>"，由引擎按
 // "<顶层段>.<键>" 展开成资源面键。任一条目失败即整体失败（已建连接当场
 // 关闭）——半装配的连接不落 App，避免「配置说有三个、实际只有两个」。
-func (p appProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func buildClients(s appkit.ApplyScope, cfg providerConfig) (any, appkit.Cleanup, error) {
 	sec := s.Config.GetClient()
 	if sec == nil {
 		return nil, nil, nil // 段缺席：无产物
@@ -158,7 +141,7 @@ func (p appProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node
 
 	// 显式绑定的条目名必须真的出现在契约里——拼错静默失效会让韧性策略悄悄
 	// 不生效，故装配期 fail-fast（先于建连，失败路径无资源可释放）。
-	if err := validateEntryBindings(sec, p.cfg); err != nil {
+	if err := validateEntryBindings(sec, cfg); err != nil {
 		return nil, nil, err
 	}
 
@@ -186,7 +169,7 @@ func (p appProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node
 		if err := validateEntry("grpc", i, e, seenGRPC); err != nil {
 			return fail(err)
 		}
-		extra := append(append([]grpc.DialOption{}, p.cfg.grpcDialOpts...), p.cfg.grpcEntryDialOpts[e.GetName()]...)
+		extra := append(append([]grpc.DialOption{}, cfg.grpcDialOpts...), cfg.grpcEntryDialOpts[e.GetName()]...)
 		conn, err := buildGRPC(e, d, extra)
 		if err != nil {
 			return fail(err)
@@ -199,7 +182,7 @@ func (p appProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node
 		if err := validateEntry("http", i, e, seenHTTP); err != nil {
 			return fail(err)
 		}
-		extra := append(append([]client.HTTPOption{}, p.cfg.httpOpts...), p.cfg.httpEntryOpts[e.GetName()]...)
+		extra := append(append([]client.HTTPOption{}, cfg.httpOpts...), cfg.httpEntryOpts[e.GetName()]...)
 		hc, err := buildHTTP(e, extra)
 		if err != nil {
 			return fail(err)
