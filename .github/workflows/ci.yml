@@ -5,9 +5,6 @@
 #   时脚本自身非零退出，闸门不会静默失效。`_example` 是验证用独立 module
 #   （GOFLAGS=-mod=mod 特殊装载），由脚本排除；它不进四条主循环，但有自己的
 #   `example` 作业判执行证据（见下面那条作业的注释）。
-# - 根模块 vet 降级 -copylocks=false：appkit hotReload 的 `*cfg = *candidate`
-#   proto 顶层浅拷贝是既定设计（字段皆指针、无别名问题，见 bootstrap.go
-#   注释），MessageState 含 Mutex 属 vet 误报区。
 # - go test -short + -timeout 5m：-short 跳过集成测试（各模块
 #   testing.Short() 惯例）；超时防挂死测试拖垮整个 job。
 #   「-short 之外」不是没人管：integration 作业按套件点名注入 etcd/consul/redis/nacos
@@ -112,13 +109,8 @@ jobs:
             if ! (cd "$mod" && go mod tidy -diff); then failed="$failed $mod:tidy"; failed_count=$((failed_count+1)); continue; fi
             cov_i=$((cov_i+1))
             covf="/tmp/cov/short-m$cov_i.out"
-            if [ "$mod" = "." ]; then
-              ok=1
-              (cd . && go build ./... && go vet -copylocks=false ./... && go test -short -timeout 5m -covermode=atomic -coverprofile="$covf" ./... && go test -bench . -benchtime=1x -run '^$' ./...) || ok=0
-            else
-              ok=1
-              (cd "$mod" && go build ./... && go vet ./... && go test -short -timeout 5m -covermode=atomic -coverprofile="$covf" ./... && go test -bench . -benchtime=1x -run '^$' ./...) || ok=0
-            fi
+            ok=1
+            (cd "$mod" && go build ./... && go vet ./... && go test -short -timeout 5m -covermode=atomic -coverprofile="$covf" ./... && go test -bench . -benchtime=1x -run '^$' ./...) || ok=0
             if [ "$ok" -ne 1 ]; then failed="$failed $mod:build-vet-test"; failed_count=$((failed_count+1)); fi
           done
           if [ -n "$failed" ]; then

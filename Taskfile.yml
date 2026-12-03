@@ -426,12 +426,9 @@ tasks:
       - cmd: '"{{.GOBIN_DIR}}/govulncheck" ./...'
 
   # 逐模块验证，命令与 CI 的 test 作业同口径：tidy -diff（依赖面漂移）+ build +
-  # vet + go test -short。两处本地专属的差别：
-  # - build 的产物落到临时目录而不是源码树——派生清单里有 package main
-  #   （cli/cmd/bald、cobramcp/examples/*），CI 用的是用完即弃的 runner，本地会把
-  #   可执行文件直接吐进仓库（.gitignore 只挡 bald.exe）。
-  # - 根模块的 vet 同样带 -copylocks=false（见 ci.yml 文件头对 appkit 顶层浅拷贝
-  #   的说明），否则本地比 CI 更严、假红。
+  # vet + go test -short。本地专属差别：build 的产物落到临时目录而不是源码树——
+  # 派生清单里有 package main（cli/cmd/bald、cobramcp/examples/*），CI 用的是
+  # 用完即弃的 runner，本地会把可执行文件直接吐进仓库（.gitignore 只挡 bald.exe）。
   verify-module:
     desc: 验证单个 module（tidy -diff + build + vet + test -short；MOD=<dir>）
     dir: "{{.MOD}}"
@@ -448,12 +445,7 @@ tasks:
           else
             go build ./...
           fi
-      - cmd: |
-          if [ "{{.MOD}}" = "." ] || [ "{{.MOD}}" = "./" ]; then
-            go vet -copylocks=false ./...
-          else
-            go vet ./...
-          fi
+      - go vet ./...
       - go test -short -timeout 5m ./...
       # 基准冒烟腿（与 CI ci.yml:117/120 同口径）：`-run '^$'` 不跑任何用例，
       # 只编译并执行 bench 1 次。存在的理由不是测性能，是**让 bench 代码参与编译**
