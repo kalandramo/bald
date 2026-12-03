@@ -32,6 +32,28 @@ import (
 // 无行为可翻译）。
 // ---------------------------------------------------------------------------
 
+// closerGroup 聚合契约桥构造出的资源清理函数：逐项释放并保留首个错误，
+// 保证早退错误路径也能通过 close 释放此前已建资源。
+type closerGroup struct {
+	fns []func() error
+}
+
+func (g *closerGroup) add(fn func() error) {
+	if fn != nil {
+		g.fns = append(g.fns, fn)
+	}
+}
+
+func (g *closerGroup) closeAll() error {
+	var firstErr error
+	for _, fn := range g.fns {
+		if e := fn(); e != nil && firstErr == nil {
+			firstErr = e
+		}
+	}
+	return firstErr
+}
+
 // FromMiddleware 把契约 `server.http.middleware` 段翻译为一组 bundle Option。
 //
 // 返回：
@@ -52,16 +74,8 @@ import (
 //
 // mw 为 nil 时返回零 Option（等同未配置任何中间件段）。
 func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, close func() error, err error) {
-	closers := []func() error{}
-	close = func() error {
-		var firstErr error
-		for _, c := range closers {
-			if e := c(); e != nil && firstErr == nil {
-				firstErr = e
-			}
-		}
-		return firstErr
-	}
+	var closers closerGroup
+	close = closers.closeAll
 	if mw == nil {
 		return nil, close, nil
 	}
@@ -98,7 +112,7 @@ func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, clos
 		}
 		if lim != nil {
 			opts = append(opts, RateLimit(lim, wait))
-			closers = append(closers, lim.Close)
+			closers.add(lim.Close)
 		}
 	}
 
@@ -110,7 +124,7 @@ func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, clos
 		}
 		if br != nil {
 			opts = append(opts, CircuitBreaker(br))
-			closers = append(closers, br.Close)
+			closers.add(br.Close)
 		}
 	}
 
@@ -160,16 +174,8 @@ func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, clos
 // 挂 Recovery/RequestID，Observability 由 [NoLogging] 控制。写这四段目前不改变
 // 任何行为——这是登记在册的既有边界，别把它们当成配置面。
 func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware) (opts []Option, close func() error, err error) {
-	closers := []func() error{}
-	close = func() error {
-		var firstErr error
-		for _, c := range closers {
-			if e := c(); e != nil && firstErr == nil {
-				firstErr = e
-			}
-		}
-		return firstErr
-	}
+	var closers closerGroup
+	close = closers.closeAll
 	if mw == nil {
 		return nil, close, nil
 	}
@@ -181,7 +187,7 @@ func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware) (opts []Option, 
 		}
 		if lim != nil {
 			opts = append(opts, GRPCRateLimit(lim, wait))
-			closers = append(closers, lim.Close)
+			closers.add(lim.Close)
 		}
 	}
 
@@ -192,7 +198,7 @@ func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware) (opts []Option, 
 		}
 		if br != nil {
 			opts = append(opts, GRPCCircuitBreaker(br))
-			closers = append(closers, br.Close)
+			closers.add(br.Close)
 		}
 	}
 
