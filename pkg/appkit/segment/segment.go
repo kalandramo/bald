@@ -45,9 +45,12 @@ type familyDefaults struct {
 // 声明者身份位，由调用方经 Kind Opt 显式给）。
 var families = map[string]familyDefaults{
 	"server":          {phase: appkit.PhaseServe},
+	"config":          {phase: appkit.PhaseConfigure, reload: appkit.ReloadRestart},
+	"database":        {phase: appkit.PhaseBootstrap, priority: appkit.PriorityDatabase, reload: appkit.ReloadRestart, effect: "appkit:database-clients"},
 	"broker":          {phase: appkit.PhaseBootstrap, priority: appkit.PriorityBroker, reload: appkit.ReloadRestart, effect: "appkit:broker-clients"},
 	"cache":           {phase: appkit.PhaseBootstrap, priority: appkit.PriorityCache, reload: appkit.ReloadRestart, effect: "appkit:cache-clients"},
 	"registry":        {phase: appkit.PhaseBootstrap, priority: appkit.PriorityRegistry, reload: appkit.ReloadRestart, effect: "appkit:registrar-client"},
+	"metrics":         {phase: appkit.PhaseBootstrap, priority: appkit.PriorityMetrics, reload: appkit.ReloadRestart, effect: "appkit:metrics-server", teardown: []string{"logger"}},
 	"instrumentation": {phase: appkit.PhaseBootstrap, priority: appkit.PriorityMetrics, reload: appkit.ReloadRestart, effect: "appkit:instrumentation-%s"},
 	"storage":         {phase: appkit.PhaseBootstrap, priority: appkit.PriorityStorage, reload: appkit.ReloadRestart, effect: "appkit:storage-clients"},
 	"tracer":          {phase: appkit.PhaseBootstrap, priority: appkit.PriorityTracer, reload: appkit.ReloadRestart, effect: "appkit:tracer-shutdown"},

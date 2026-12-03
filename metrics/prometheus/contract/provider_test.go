@@ -34,7 +34,7 @@ func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
 }
 
 func TestAppProvider_PlanMatchesSegmentPath(t *testing.T) {
-	nodes, err := appProvider{}.Plan(context.Background(), appkit.PlanScope{})
+	nodes, err := AppProvider().Plan(context.Background(), appkit.PlanScope{})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestAppProvider_BuildProductLandsOnKeyPath(t *testing.T) {
 			Prometheus: &bootstrapv1.Instrumentation_Prometheus{Namespace: "built"},
 		},
 	}}
-	product, cleanup, err := appProvider{}.Build(context.Background(), scope, appkit.Node{})
+	product, cleanup, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestAppProvider_SubSectionMissingFailsFast(t *testing.T) {
 	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Instrumentation: &bootstrapv1.Instrumentation{},
 	}}
-	_, _, err := appProvider{}.Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
 	if err == nil {
 		t.Fatal("子段缺失应 fail-fast")
 	}

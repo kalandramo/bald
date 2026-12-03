@@ -24,6 +24,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // SQL 是 database.sql 资源的类型化句柄（消费侧经 SQL.Resource(app) 取 *gorm.DB）。
@@ -48,51 +49,26 @@ var SQL = appkit.NewKey[*gorm.DB]("database.sql")
 // 打开 *gorm.DB → 产物经引擎 storeProduct 的六资源域约定落资源面（Run 后经
 // SQL.Resource(app) 取用）→ cleanup 关闭连接池
 // （停机逆序回放：数据库最后关）。未注册的 driver 沿用 Open 的 fail-fast。
-func AppProvider(opts ...Option) appkit.Provider { return gormProvider{opts: opts} }
-
-// gormProvider 消费 database.sql 段；opts 为 AppProvider 透传的业务 Option。
-type gormProvider struct{ opts []Option }
-
-func (gormProvider) Segments() []string { return []string{"database.sql"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-// 追加的是携带 opts 的接收者本身——透传的 Option 经 AppProvider 变参构造，
-// 落声明时不能丢（transport/cron 同款处置）。
-func (p gormProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
-
-// Plan 声明段节点（database.sql；阶段由段族决定）。
-func (gormProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:        "database.sql",
-		Segments:   []string{"database.sql"},
-		Phase:      appkit.PhaseBootstrap,
-		Priority:   appkit.PriorityDatabase,
-		Reload:     appkit.ReloadRestart,
-		EffectName: "appkit:database-clients",
-	}}, nil
-}
-
-// Build 打开契约声明的 SQL 连接并落资源容器。
-func (p gormProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	sec := s.Config.GetDatabase().GetSql()
-	if sec == nil {
-		return nil, nil, fmt.Errorf("baldgorm: database.sql section is missing " +
-			"(provider matched by segment path; report this as a bug)")
-	}
-	// 透传序：WithConfig 在前、业务 opts 在后——沿 Open 的「后应用者覆盖」
-	// 语义，业务 Option 可覆盖契约段；零 opts 时退化为 Open(WithConfig(sec))，
-	// 与透传前逐字段等价。
-	db, err := Open(append([]Option{WithConfig(sec)}, p.opts...)...)
-	if err != nil {
-		return nil, nil, err
-	}
-	return map[string]any{"sql": db}, func(context.Context) error {
-		if sqlDB, err := db.DB(); err == nil {
-			return sqlDB.Close()
+func AppProvider(opts ...Option) appkit.Provider {
+	copied := append([]Option(nil), opts...)
+	return segment.New("database.sql", func(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		sec := s.Config.GetDatabase().GetSql()
+		if sec == nil {
+			return nil, nil, fmt.Errorf("baldgorm: database.sql section is missing " +
+				"(provider matched by segment path; report this as a bug)")
 		}
-		return nil
-	}, nil
+		// 透传序：WithConfig 在前、业务 opts 在后——沿 Open 的「后应用者覆盖」
+		// 语义，业务 Option 可覆盖契约段；零 opts 时退化为 Open(WithConfig(sec))，
+		// 与透传前逐字段等价。
+		db, err := Open(append([]Option{WithConfig(sec)}, copied...)...)
+		if err != nil {
+			return nil, nil, err
+		}
+		return map[string]any{"sql": db}, func(context.Context) error {
+			if sqlDB, err := db.DB(); err == nil {
+				return sqlDB.Close()
+			}
+			return nil
+		}, nil
+	})
 }
-
-// 编译期断言：gormProvider 满足 appkit.Provider（含 Option 嵌入面）。
-var _ appkit.Provider = gormProvider{}

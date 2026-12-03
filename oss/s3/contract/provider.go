@@ -15,6 +15,7 @@ import (
 
 	s3 "github.com/kalandramo/bald/oss/s3"
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // S3 是 storage.s3 资源的类型化句柄（消费侧经 S3.Resource(app) 取 *s3.Storage）。
@@ -30,41 +31,17 @@ var S3 = appkit.NewKey[*s3.Storage]("storage.s3")
 // 构造失败 fail-closed）→ 产物 map[string]any{"s3": storage} 落引擎
 // storage 资源面。cleanup 为 nil：aws-sdk 客户端无显式 Close 语义（与旧
 // 12 段流一致）。
-func AppProvider() appkit.Provider { return appProvider{} }
-
-// appProvider 消费 storage.s3 段。
-type appProvider struct{}
-
-func (appProvider) Segments() []string { return []string{"storage.s3"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-func (appProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, appProvider{}) }
-
-// Plan 声明段节点（storage.s3；阶段由段族决定）。
-func (appProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:        "storage.s3",
-		Segments:   []string{"storage.s3"},
-		Phase:      appkit.PhaseBootstrap,
-		Priority:   appkit.PriorityStorage,
-		Reload:     appkit.ReloadRestart,
-		EffectName: "appkit:storage-clients",
-	}}, nil
+func AppProvider() appkit.Provider {
+	return segment.New("storage.s3", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		storageSec := s.Config.GetStorage()
+		if storageSec == nil {
+			return nil, nil, fmt.Errorf("oss/s3: storage section is missing " +
+				"(provider matched by segment path; report this as a bug)")
+		}
+		st, cleanup, err := Provider(ctx, storageSec)
+		if err != nil {
+			return nil, nil, err
+		}
+		return map[string]any{"s3": st}, appkit.CleanupFrom(cleanup), nil
+	})
 }
-
-// Build 复用既有 Provider 构造 S3 兼容客户端并落资源容器。
-func (appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	storageSec := s.Config.GetStorage()
-	if storageSec == nil {
-		return nil, nil, fmt.Errorf("oss/s3: storage section is missing " +
-			"(provider matched by segment path; report this as a bug)")
-	}
-	st, cleanup, err := Provider(ctx, storageSec)
-	if err != nil {
-		return nil, nil, err
-	}
-	return map[string]any{"s3": st}, appkit.CleanupFrom(cleanup), nil
-}
-
-// 编译期断言：appProvider 满足 appkit.Provider（含 Option 嵌入面）。
-var _ appkit.Provider = appProvider{}

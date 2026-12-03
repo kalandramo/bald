@@ -14,6 +14,7 @@ import (
 
 	otelmetrics "github.com/kalandramo/bald/metrics/otel"
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // Otlp 是 instrumentation.otlp 资源的类型化句柄（具体类型，同时满足
@@ -22,37 +23,14 @@ var Otlp = appkit.NewKey[*otelmetrics.Provider]("instrumentation.otlp")
 
 // AppProvider 返回消费 instrumentation.otlp 段的 appkit.Provider：段缺失即被
 // 引擎跳过，段存在即构造并落资源面；cleanup 冲刷并关闭 exporter。
-func AppProvider() appkit.Provider { return appProvider{} }
-
-// appProvider 消费 instrumentation.otlp 子段。
-type appProvider struct{}
-
-func (appProvider) Segments() []string { return []string{"instrumentation.otlp"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-func (p appProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
-
-// Plan 声明段节点（Priority 沿用 PriorityMetrics）。
-func (appProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:        "instrumentation.otlp",
-		Segments:   []string{"instrumentation.otlp"},
-		Phase:      appkit.PhaseBootstrap,
-		Priority:   appkit.PriorityMetrics,
-		Reload:     appkit.ReloadRestart,
-		EffectName: "appkit:instrumentation-otlp",
-	}}, nil
+// service_name/service_version 留空时回落到 app.name/app.version，口径见 contract.go。
+func AppProvider() appkit.Provider {
+	return segment.New("instrumentation.otlp", func(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		sec := s.Config.GetInstrumentation().GetOtlp()
+		p, cleanup, err := Provider(sec, s.Config.GetApp().GetName(), s.Config.GetApp().GetVersion())
+		if err != nil {
+			return nil, nil, err
+		}
+		return map[string]any{"otlp": p}, appkit.CleanupFrom(cleanup), nil
+	})
 }
-
-// Build 按契约子段构造后端；service_name/service_version 留空时回落到
-// app.name/app.version，回落口径见 contract.go。
-func (appProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	sec := s.Config.GetInstrumentation().GetOtlp()
-	p, cleanup, err := Provider(sec, s.Config.GetApp().GetName(), s.Config.GetApp().GetVersion())
-	if err != nil {
-		return nil, nil, err
-	}
-	return map[string]any{"otlp": p}, appkit.CleanupFrom(cleanup), nil
-}
-
-var _ appkit.Provider = appProvider{}

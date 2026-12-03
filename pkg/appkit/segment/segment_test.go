@@ -29,6 +29,9 @@ func TestFamilyDefaultsMatchPilots(t *testing.T) {
 		// （不含 Kind/Origin 身份位——由声明者经 Opt 显式给，见迁移点）。
 		{"audit", appkit.Node{Key: "audit", Segments: []string{"audit"}, Phase: appkit.PhaseBootstrap, Priority: appkit.PriorityAudit, Reload: appkit.ReloadReconcile, TeardownAfter: []appkit.ResourceKey{"*"}, EffectName: "appkit:audit-restore"}},
 		{"app", appkit.Node{Key: "app", Segments: []string{"app"}, Phase: appkit.PhaseBootstrap}},
+		{"config", appkit.Node{Key: "config", Segments: []string{"config"}, Phase: appkit.PhaseConfigure, Reload: appkit.ReloadRestart}},
+		{"database.sql", appkit.Node{Key: "database.sql", Segments: []string{"database.sql"}, Phase: appkit.PhaseBootstrap, Priority: appkit.PriorityDatabase, Reload: appkit.ReloadRestart, EffectName: "appkit:database-clients"}},
+		{"metrics", appkit.Node{Key: "metrics", Segments: []string{"metrics"}, Phase: appkit.PhaseBootstrap, Priority: appkit.PriorityMetrics, Reload: appkit.ReloadRestart, TeardownAfter: []appkit.ResourceKey{"logger"}, EffectName: "appkit:metrics-server"}},
 	}
 	nop := func(context.Context, appkit.ApplyScope, appkit.Node) (any, appkit.Cleanup, error) {
 		return nil, nil, nil

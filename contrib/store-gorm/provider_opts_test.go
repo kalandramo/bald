@@ -89,11 +89,23 @@ func TestAppProvider_WithDSNPassthrough(t *testing.T) {
 
 // TestAppProvider_ApplyKeepsOpts Apply 落声明不丢透传的 Option（cron 同款钉子）。
 func TestAppProvider_ApplyKeepsOpts(t *testing.T) {
-	p := AppProvider(WithEnv("BALDGORM_TEST_APPLY"))
+	file := filepath.Join(t.TempDir(), "apply-env.db")
+	seed, err := Open(WithDSN(file), WithDriver("sqlite"))
+	require.NoError(t, err)
+	require.NoError(t, seed.AutoMigrate(&User{}))
+	require.NoError(t, seed.Create(&User{ID: "apply-1", Name: "kept-opt"}).Error)
+	sqlDB, err := seed.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	t.Setenv("BALDGORM_TEST_APPLY", file)
+	p := AppProvider(WithEnv("BALDGORM_TEST_APPLY"), WithDriver("sqlite"))
 	d := &appkit.Decl{}
 	p.Apply(d)
 	require.Len(t, d.Providers, 1)
-	gp, ok := d.Providers[0].(gormProvider)
-	require.True(t, ok, "decl provider type = %T, want gormProvider", d.Providers[0])
-	require.Len(t, gp.opts, 1)
+
+	db := buildAppProvider(t, d.Providers[0], &bootstrapv1.Database_SQL{Driver: "sqlite", Source: ":memory:"})
+	var got User
+	require.NoError(t, db.First(&got, "id = ?", "apply-1").Error)
+	assert.Equal(t, "kept-opt", got.Name)
 }

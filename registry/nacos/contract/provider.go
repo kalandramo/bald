@@ -14,6 +14,7 @@ import (
 	"fmt"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // AppProvider 返回消费契约 registry.nacos 段的 appkit.Provider（段路径
@@ -29,41 +30,17 @@ import (
 //
 // 启用的表达是**子段存在性**（registry.<backend> 段在即建），「不启用」即
 // 移除对应子段——与 registry.type 字段无关。
-func AppProvider() appkit.Provider { return appProvider{} }
-
-// appProvider 消费 registry.nacos 段。
-type appProvider struct{}
-
-func (appProvider) Segments() []string { return []string{"registry.nacos"} }
-
-// Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-func (appProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, appProvider{}) }
-
-// Plan 声明段节点（registry.nacos；阶段由段族决定）。
-func (appProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
-		Key:        "registry.nacos",
-		Segments:   []string{"registry.nacos"},
-		Phase:      appkit.PhaseBootstrap,
-		Priority:   appkit.PriorityRegistry,
-		Reload:     appkit.ReloadRestart,
-		EffectName: "appkit:registrar-client",
-	}}, nil
+func AppProvider() appkit.Provider {
+	return segment.New("registry.nacos", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		regSec := s.Config.GetRegistry()
+		if regSec == nil {
+			return nil, nil, fmt.Errorf("registry/nacos: registry section is missing " +
+				"(provider matched by segment path; report this as a bug)")
+		}
+		r, cleanup, err := Provider(ctx, regSec)
+		if err != nil {
+			return nil, nil, err
+		}
+		return r, appkit.CleanupFrom(cleanup), nil
+	})
 }
-
-// Build 复用既有 Provider 构造 nacos Registrar。
-func (appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-	regSec := s.Config.GetRegistry()
-	if regSec == nil {
-		return nil, nil, fmt.Errorf("registry/nacos: registry section is missing " +
-			"(provider matched by segment path; report this as a bug)")
-	}
-	r, cleanup, err := Provider(ctx, regSec)
-	if err != nil {
-		return nil, nil, err
-	}
-	return r, appkit.CleanupFrom(cleanup), nil
-}
-
-// 编译期断言：appProvider 满足 appkit.Provider（含 Option 嵌入面）。
-var _ appkit.Provider = appProvider{}
