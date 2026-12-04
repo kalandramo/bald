@@ -70,7 +70,7 @@ func (stdHTTPProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) 
 	}
 	handler := d.HTTPHandler
 	if d.Health != nil {
-		handler = api.WithProbes(handler, d.Health, d.ProbeLivePath, d.ProbeReadyPath)
+		handler = api.WithProbes(handler, d.Health, d.ProbeLive.Value(), d.ProbeReady.Value())
 	}
 	// 探针包装在词汇层（api.WithProbes），契约段→实现的映射在 transport/http/contract。
 	srv, closer, err := httpcontract.Provider(
@@ -129,7 +129,7 @@ func (stdGRPCProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) 
 		grpcOpts = append(grpcOpts, grpccontract.WithUnaryFunc(fn))
 	}
 	if d.Health != nil {
-		grpcOpts = append(grpcOpts, grpccontract.WithHealth(d.Health, d.HealthInterval))
+		grpcOpts = append(grpcOpts, grpccontract.WithHealth(d.Health, d.HealthPoll.Value()))
 	}
 	srv, closer, err := grpccontract.Provider(grpcOpts...)(ctx, s.Config.GetServer())
 	if err != nil {

@@ -184,12 +184,10 @@ func WithVariantImpl(impl VariantImpl) Option {
 func WithProbePaths(live, ready string) Option {
 	return optionFunc(func(d *Decl) {
 		if live != "" {
-			d.ProbeLivePath = live
-			d.ProbeLiveSet = true
+			d.ProbeLive.Set(live)
 		}
 		if ready != "" {
-			d.ProbeReadyPath = ready
-			d.ProbeReadySet = true
+			d.ProbeReady.Set(ready)
 		}
 	})
 }
@@ -199,8 +197,7 @@ func WithProbePaths(live, ready string) Option {
 func WithHealthPollInterval(d time.Duration) Option {
 	return optionFunc(func(s *Decl) {
 		if d > 0 {
-			s.HealthInterval = d
-			s.HealthIntervalSet = true
+			s.HealthPoll.Set(d)
 		}
 	})
 }
@@ -214,9 +211,9 @@ func WithHealthPollInterval(d time.Duration) Option {
 func WithHealth(h *health.Health, opts ...Option) Option {
 	return optionFunc(func(s *Decl) {
 		s.Health = h
-		// 默认值不是业务表态：不置 ProbeLiveSet/ProbeReadySet，契约才能改路径。
-		s.ProbeLivePath = DefaultHealthPath
-		s.ProbeReadyPath = DefaultReadyPath
+		// 默认值不是业务表态（Fill 而非 Set），契约才能改路径。
+		s.ProbeLive.Fill(DefaultHealthPath)
+		s.ProbeReady.Fill(DefaultReadyPath)
 		for _, o := range opts {
 			if o != nil {
 				o.Apply(s)

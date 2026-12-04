@@ -250,7 +250,7 @@ func TestHTTPProvider_MissingSectionGates(t *testing.T) {
 func TestHTTPProvider_ProbesWrappedOnTranscodingFace(t *testing.T) {
 	h := health.New()
 	srv, _, err := HTTPProvider(stubRegister).Build(context.Background(),
-		httpScope(httpServerCfg(""), &api.Decl{Health: h, ProbeLivePath: "/healthz", ProbeReadyPath: "/readyz"}),
+		httpScope(httpServerCfg(""), declWithProbes(h, "/healthz", "/readyz")),
 		api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
@@ -355,4 +355,12 @@ func httpStatus(t *testing.T, url string) int {
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode
+}
+
+// declWithProbes 构造带显式探针表态的 Decl（Setting 需方法写入，字面量装不进）。
+func declWithProbes(h *health.Health, live, ready string) *api.Decl {
+	d := &api.Decl{Health: h}
+	d.ProbeLive.Set(live)
+	d.ProbeReady.Set(ready)
+	return d
 }

@@ -37,6 +37,12 @@ import (
 type keyWatchState struct {
 	mu       sync.Mutex
 	watchers []keyWatcher
+	// dispatchMu 是**显式**的分发串行锁（A-9 收口）：整轮 fire 期间持有，
+	// 订阅回调彼此互斥、按变更序执行。此前串行性借「bootstrap/config 的
+	// apply 持 notifyMu 跨越用户回调」这条隐式上游不变量成立——上游一旦
+	// 改成「先放锁再回调」，本层静默失去串行保证；现在不变量由本层自持，
+	// 与上游持锁策略无关。
+	dispatchMu sync.Mutex
 }
 
 // keyWatcher 记录一个 key 级订阅：fn 是回调，last 是上次观测值，armed 表示
@@ -72,17 +78,19 @@ func (a *App) wrapKeyWatch(user func(map[string]any)) func(map[string]any) {
 }
 
 // dispatchKeyWatch 逐 key 比对新值，仅对确实变化的订阅触发 fn。
-// 状态比对与 last 提交在锁内完成（与 armKeyWatchers 互斥，并发 dispatch 不会
-// 双触发）；fn 在锁外分发——回调里触碰任何持同一把锁的订阅面（armKeyWatchers
-// 等）此前就是 Unlock 自死锁，config 变更分发链会永久挂起。
+// 状态比对与 last 提交在 mu 内完成（与 armKeyWatchers 互斥，并发 dispatch
+// 不会双触发）；fn 在 mu 外分发——回调里触碰订阅面（armKeyWatchers 等）
+// 不会自死锁。
 //
-// 分发串行性的真正上游不变量：bootstrap/config 的 apply 持 notifyMu **跨越**
-// 用户回调（remerge→snapshot→onChange 全程），本函数只被 onChange 链调用——
-// 因此锁外 fire 期间不会有下一次 remerge 进来，fire 天然互斥且按变更序。若
-// config.go 未来改成「先放 notifyMu 再调 onChange」，两次 dispatch 可能并发：
-// per-fire 复核（w.last != f.new 则丢弃）兜住 armKeyWatchers 插队导致的过期
-// 触发，但同 watcher 并发 fire 仍可能——那时需要把串行化显式搬回本层。
+// 串行性由本层的 dispatchMu **显式**保证（A-9）：整轮 fire 持锁，两轮变更
+// 的分发不交错、同 watcher 不并发回调。此前该保证借「bootstrap/config 的
+// apply 持 notifyMu 跨越用户回调」的隐式上游不变量成立——上游策略一改
+// （先放锁再回调）本层静默失去串行；现在不变量住在本层，与上游无关。
+// 代价与旧行为一致：回调里再触发 config 重载属重入，两条路径下都会阻塞，
+// 文档要求回调轻量（见包注释）。
 func (a *App) dispatchKeyWatch() {
+	a.keyWatch.dispatchMu.Lock()
+	defer a.keyWatch.dispatchMu.Unlock()
 	type keyFire struct {
 		key string
 		fn  func(old, new string)

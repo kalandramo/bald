@@ -2175,3 +2175,27 @@ bool 旁路记录「业务是否显式表态」，值字段本身零值即缺省
 - **顺带关闭 §11 A-7（`open-items.md` 的 SEG9-A7 行同批移除）**：`Plan.Hash` 吞错改上抛 error，空串不再进计划缓存键与 doctor 对比（J4）。变体基线 `variantState` 从 Decl 搬入 `App.variantBase`（纯数据声明不携带运行期状态）。
 
 行为等价证据：根模块 143+ 包、cli 7 包、`_example` 真实进程 e2e 全绿；`task acceptance`（33 腿 232 判据）、`task lint/race/vuln/convention`、docscheck、`check_cites --strict` 阻断 0；`gen app/domain --check` 零差异。破坏面：`appkit.Decl/Provider/With*` 等词汇符号迁移至 `pkg/appkit/api`、`Build` 返回类型、`bconfig/<x>/contract` 新增、`bootstrap.XxxProvider` 移除——消费方（bald-admin/bald-crud）升级时自行迁移 import。§11 其余待修项（A-5 双份排序、A-6 os.Args 多读、A-8 三态建模、A-9 锁序、A-10 段族表缺口）保留在 `open-items.md`，不在本轮「挂账收口」指令内。
+
+### 12.2 待修五项收口（2026-12-05 同日追加，用户指令「不留尾巴」）
+
+- **A-5 复核排除**：两次排序不是重复税——`newProviderPlan` 排的是 provider 子集
+  （决定 Apply 组与 teardown 输入），`planFrom → orderNodes` 排的是全量节点集
+  （provider + 域声明/兼容 + 组件 + app，跨集 DependsOn 要求全局 Kahn 拓扑，
+  子集序不可复用）。不变量的实现份数始终为一（orderNodes 单函数），登记时把
+  「跑两遍」误判为「两份实现」。open-items 行移除，判据关闭。
+- **A-6 收口**：框架 flag 的 argv 读取点收敛为 `declArgs`（Serve/Doctor 各调一次、
+  快照存 `api.Decl.Args`），`config_load` 的两遍 FlagSet 解析改消费 `App.argv()`
+  （构造期快照，零值回退 os.Args[1:]）——新增框架 flag 不再存在「记得喂齐四处」
+  的隐性契约。
+- **A-8 收口**：Decl 三态（未表态/默认/显式）改显式值对象 `api.Setting[T]`
+  （Set=显式表态、Fill=仅未表态时写入、IsSet/Value）：ProbeLive/ProbeReady/
+  HealthPoll/ConfigNamespace 四位的影子 bool 删除，「谁能覆盖谁」进类型系统；
+  gateway contract/backends 消费点同步。contract_health_test 原样全绿作为
+  语义等价证据（含「业务表态扛住契约显式零值」判据）。
+- **A-9 收口**：keywatch 分发串行性不再借 `bootstrap/config` 持 notifyMu 跨回调的
+  隐式上游不变量——`keyWatchState.dispatchMu` 显式整轮持锁，并发 dispatch 不交错；
+  `TestDispatchKeyWatch_SerializedInLayer`（-race）钉住「回调从不交叠」。
+- **A-10 收口**：段族表补 `workflow`（资源域口径）与 `logger`（stdLoggerProvider
+  字面量口径）两行，`segment_test` 钉逐字段形状；Provider 接入指南撤
+  「workflow.argo 需先补表」与「远端日志不走 segment」两条例外说明
+  （logger 保留两阶段协议的警示文字）。

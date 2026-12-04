@@ -32,6 +32,9 @@ func TestFamilyDefaultsMatchPilots(t *testing.T) {
 		{"config", api.Node{Key: "config", Segments: []string{"config"}, Phase: api.PhaseConfigure, Reload: api.ReloadRestart}},
 		{"database.sql", api.Node{Key: "database.sql", Segments: []string{"database.sql"}, Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase, Reload: api.ReloadRestart, EffectName: "appkit:database-clients"}},
 		{"metrics", api.Node{Key: "metrics", Segments: []string{"metrics"}, Phase: api.PhaseBootstrap, Priority: api.PriorityMetrics, Reload: api.ReloadRestart, TeardownAfter: []api.ResourceKey{"logger"}, EffectName: "appkit:metrics-server"}},
+		// A-10 补族：workflow 与资源域同口径；logger = stdLoggerProvider 手写字面量。
+		{"workflow.argo", api.Node{Key: "workflow.argo", Segments: []string{"workflow.argo"}, Phase: api.PhaseBootstrap, Priority: api.PriorityWorkflow, Reload: api.ReloadRestart, EffectName: "appkit:workflow-clients"}},
+		{"logger", api.Node{Key: "logger", Segments: []string{"logger"}, Phase: api.PhaseBootstrap, Priority: api.PriorityLogger, Reload: api.ReloadReconcile, EffectName: "appkit:bootstrap-logger"}},
 	}
 	nop := func(context.Context, api.ApplyScope, api.Node) (api.Products, api.Cleanup, error) {
 		return api.Products{}, nil, nil

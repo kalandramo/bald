@@ -2,9 +2,14 @@ package appkit
 
 import (
 	"context"
+	"encoding/json"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/bootstrap/config"
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
 )
@@ -246,5 +251,53 @@ func TestKeyWatchDispatch_ReArmMidDispatch_NoDupNoMiss(t *testing.T) {
 	evs := col.waitN(t, 2, 2*time.Second)
 	if len(evs) != 2 || evs[0].old != ":8080" || evs[0].new != ":9090" || evs[1].old != ":9090" || evs[1].new != ":7070" {
 		t.Fatalf("events = %+v, want [{:8080 :9090} {:9090 :7070}]（恰好一次、无陈旧）", evs)
+	}
+}
+
+// TestDispatchKeyWatch_SerializedInLayer 钉 A-9：分发串行性由 appkit 层
+// dispatchMu 显式保证——直接并发调 dispatchKeyWatch（模拟上游不再持
+// notifyMu 跨回调的场景），回调绝不交错。
+func TestDispatchKeyWatch_SerializedInLayer(t *testing.T) {
+	doc, err := json.Marshal(map[string]any{"k": "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := config.Load(config.Options{
+		Name:   "kw-serial",
+		Layers: []config.Layer{{Name: "fixture", Reader: benchConfigReader{data: doc}, Format: "json"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	var inside, maxInside atomic.Int32
+	a := &App{cfg: appConfig{store: st}}
+	a.keyWatch.watchers = []keyWatcher{{key: "k", armed: true, last: "0", fn: func(old, new string) {
+		cur := inside.Add(1)
+		for {
+			m := maxInside.Load()
+			if cur <= m || maxInside.CompareAndSwap(m, cur) {
+				break
+			}
+		}
+		runtime.Gosched()
+		inside.Add(-1)
+	}}}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.dispatchKeyWatch()
+		}()
+	}
+	wg.Wait()
+	// 首轮回灌 last 后其余轮 no-op——并发下至多一轮 fire；判据是「从不交叠」。
+	if n := maxInside.Load(); n > 1 {
+		t.Fatalf("并发 dispatch 交错：max inside = %d, want <=1（dispatchMu 串行化失效）", n)
+	}
+	if inside.Load() != 0 {
+		t.Fatalf("回调泄漏计数 inside = %d, want 0", inside.Load())
 	}
 }

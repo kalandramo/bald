@@ -57,6 +57,14 @@ var families = map[string]familyDefaults{
 	"client":          {phase: api.PhaseBootstrap, priority: api.PriorityClient, reload: api.ReloadStatic},
 	"audit":           {phase: api.PhaseBootstrap, priority: api.PriorityAudit, reload: api.ReloadReconcile, effect: "appkit:audit-restore", teardown: []string{"*"}},
 	"app":             {phase: api.PhaseBootstrap},
+	// workflow 族（A-10 补行）：与其余资源域同口径（阶段 B、Restart、族共用
+	// 停机 Effect 名）。
+	"workflow": {phase: api.PhaseBootstrap, priority: api.PriorityWorkflow, reload: api.ReloadRestart, effect: "appkit:workflow-clients"},
+	// logger 族（A-10 补行）：值取自 pkg/appkit/standard.go stdLoggerProvider
+	// 手写字面量。注意 logger 走引擎两阶段 + 热更专用通道（阶段 A 的 Build
+	// 收到 Config=nil，产物须是单条 log.Logger——
+	// api.Put(api.NewKey[log.Logger]("logger"), lg)），经本表接线前须理解该协议。
+	"logger": {phase: api.PhaseBootstrap, priority: api.PriorityLogger, reload: api.ReloadReconcile, effect: "appkit:bootstrap-logger"},
 }
 
 // Opt 单字段覆盖派生值（例外族/接管语义用；能派生就不要覆盖）。

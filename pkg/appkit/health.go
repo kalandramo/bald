@@ -26,19 +26,19 @@ func applyContractHealth(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) {
 		return
 	}
 	app := cfg.GetApp()
-	if !d.ProbeLiveSet {
+	if !d.ProbeLive.IsSet() {
 		if v := app.GetProbeLivePath(); v != "" {
-			d.ProbeLivePath = v
+			d.ProbeLive.Fill(v)
 		}
 	}
-	if !d.ProbeReadySet {
+	if !d.ProbeReady.IsSet() {
 		if v := app.GetProbeReadyPath(); v != "" {
-			d.ProbeReadyPath = v
+			d.ProbeReady.Fill(v)
 		}
 	}
-	if !d.HealthIntervalSet {
+	if !d.HealthPoll.IsSet() {
 		if v := app.GetHealthPollInterval(); v != nil {
-			d.HealthInterval = v.AsDuration()
+			d.HealthPoll.Fill(v.AsDuration())
 		}
 	}
 }
@@ -70,13 +70,13 @@ func validateHealthContract(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) error
 	if interval != nil && interval.AsDuration() <= 0 {
 		return fmt.Errorf("appkit: app.health_poll_interval must be positive, got %s", interval.AsDuration())
 	}
-	if d.ProbeLivePath == d.ProbeReadyPath {
+	if d.ProbeLive.Value() == d.ProbeReady.Value() {
 		return fmt.Errorf("appkit: WithHealth probe paths must differ, got %q twice "+
-			"(app.probe_live_path/app.probe_ready_path or appkit.WithProbePaths)", d.ProbeLivePath)
+			"(app.probe_live_path/app.probe_ready_path or appkit.WithProbePaths)", d.ProbeLive.Value())
 	}
 	for _, p := range []struct{ field, value string }{
-		{"probe_live_path", d.ProbeLivePath},
-		{"probe_ready_path", d.ProbeReadyPath},
+		{"probe_live_path", d.ProbeLive.Value()},
+		{"probe_ready_path", d.ProbeReady.Value()},
 	} {
 		if !strings.HasPrefix(p.value, "/") {
 			return fmt.Errorf("appkit: probe path %q must start with \"/\" (http.ServeMux pattern); "+

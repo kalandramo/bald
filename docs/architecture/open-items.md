@@ -26,11 +26,6 @@
 | ADR-PKG | `pkg/` 改名 | 挂账 | 同上；ADR-16 永久挂账，不重开 |
 | NACOS-SNAPSHOT | §7.13 第二面：快照把限流静默成「配置没变」 | 挂账 | `risk-review.md` §7.13；唯一开关 `DisableUseSnapShot` 会删离线快照能力，owner-gated |
 | CHECK-ARCH-SYNC | `globMatch` 段边界与仓外 `check-arch.py` 的裸前缀语义差异 | 待同步 | `.arch.json meta.glob_match` + R-8 实施记录；脚本在用户技能目录不在本仓，同步前以 Go 判据为准 |
-| SEG9-A5 | 一次计划编译做两遍冲突裁决 + 拓扑排序（J2 重复执行） | 待修 | 同上 A-5；判据：compile 路径复用 `newProviderPlan` 已序结果，`plan_compile.go` 无第二次 `orderNodes` 调用 |
-| SEG9-A6 | `os.Args` 在装配路径被读四处，新增框架 flag 要记得喂齐所有扫描点 | 待修 | 同上 A-6；判据：入口单次扫描产出 args 值对象，`grep -c os.Args pkg/appkit/serve.go pkg/appkit/config_load.go` 归一 |
-| SEG9-A8 | Decl 用「值 + 旁路 set 位」表达三态（probe 路径/健康间隔） | 待修 | 同上 A-8；判据：改显式可选值对象，包内改动非破坏，新增可覆盖字段不再配影子 bool |
-| SEG9-A9 | keywatch 分发串行性依赖 `bootstrap/config` 持锁跨回调的隐式上游不变量 | 待修 | 同上 A-9；判据：串行化显式搬回 appkit 分发层，或加静态守卫/测试钉住上游持锁语义 |
-| SEG9-A10 | 段族表无 `logger`/`workflow` 行，接远端日志后端与 argo 仍须手写四件套 | 待修 | 同上 A-10；判据：补 `segment.families` 行 + `segment_test` 用例，指南 §2.2 与 assembly-r11 同步撤例外说明 |
 
 ## 维护纪律
 

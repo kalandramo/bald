@@ -55,10 +55,13 @@ import (
 // 运行期行为（信号处理、优雅停机、防重入）与 App.Run 一致。
 func Serve(ctx context.Context, opts ...api.Option) error {
 	d := newDecl(opts...)
+	// A-6：os.Args 在装配路径上只在这里读一次，快照进声明；预扫与 Run 期
+	// 装载（config_load.argv）共用同一份。
+	d.Args = declArgs(d)
 
 	// --config 解析：内化业务侧手写 pflag 扫描（见文件头）。解析结果写回
 	// ConfigFile，使 Run 期 loadConfig 的 --config 注册与预装载同源。
-	cfgFile, err := parseConfigFlag(d.ConfigFile, os.Args[1:])
+	cfgFile, err := parseConfigFlag(d.ConfigFile, d.Args)
 	if err != nil {
 		return err
 	}
@@ -67,7 +70,7 @@ func Serve(ctx context.Context, opts ...api.Option) error {
 	// --plan：在任何副作用（阶段 A Logger、Provider Build、钩子）之前打印
 	// 装配计划并返回 nil（MustServe 路径据此以 0 退出）。编译复用 compileDecl
 	// ——与真实启动同一份声明/契约，预检错误在启动前暴露。
-	out, err := parsePlanFlag(os.Args[1:])
+	out, err := parsePlanFlag(d.Args)
 	if err != nil {
 		return err
 	}
@@ -89,7 +92,7 @@ func Serve(ctx context.Context, opts ...api.Option) error {
 	if err != nil {
 		return err
 	}
-	d.ConfigNamespace = ns
+	d.ConfigNamespace.Set(ns)
 	// AR-3：两遍装载同源。pin 仅在「正式装载按自己的规则发现不到文件」时
 	// 生效（name ≠ 命名空间的场景——探针读到 bald-app.yaml，正式按 mybiz
 	// 什么都找不到）；Name-Env 多环境文件布局（bald-app.yaml + bald-app-prod.yaml）
@@ -243,4 +246,14 @@ func preloadContract(cfg *bootstrapv1.BootstrapConfig, name, cfgFile string, str
 		return "", "", nil, fmt.Errorf("appkit: preload bootstrap config: %w", err)
 	}
 	return ns, s.LocalFile(), s.Settings(), nil
+}
+
+// declArgs 是框架 flag 的唯一 argv 读取点（A-6）：声明携带快照时用快照
+// （Serve 已 pin，测试可注入），否则回退 os.Args[1:]。Serve 与 Doctor
+// 共用，装配路径不再各读各的。
+func declArgs(d *api.Decl) []string {
+	if len(d.Args) > 0 {
+		return d.Args
+	}
+	return os.Args[1:]
 }

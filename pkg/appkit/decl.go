@@ -37,7 +37,7 @@ func newFromDecl(d api.Decl) *App {
 		id:           d.ID,
 		name:         d.Name,
 		version:      d.Version,
-		cfgNamespace: d.ConfigNamespace,
+		cfgNamespace: d.ConfigNamespace.Value(),
 		stopTimeout:  d.StopTimeout,
 		registrar:    d.Registrar,
 		servers:      d.Servers,
@@ -70,6 +70,7 @@ func newFromDecl(d api.Decl) *App {
 			applied:         make(map[api.ResourceKey]string),
 			nodeReconcilers: make(map[api.ResourceKey]NodeReconciler),
 		},
+		args: append([]string(nil), d.Args...),
 		cfg: appConfig{
 			cfgFile:          d.ConfigFile,
 			remote:           d.RemoteConfig,

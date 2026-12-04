@@ -127,14 +127,14 @@ func TestContractHealth_Mapping(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			d := newDecl(tc.opts...)
 			applyContractHealth(d, healthContractCfg(tc.live, tc.ready, tc.interval))
-			if d.ProbeLivePath != tc.wantLive {
-				t.Errorf("ProbeLivePath = %q, want %q", d.ProbeLivePath, tc.wantLive)
+			if d.ProbeLive.Value() != tc.wantLive {
+				t.Errorf("ProbeLive = %q, want %q", d.ProbeLive.Value(), tc.wantLive)
 			}
-			if d.ProbeReadyPath != tc.wantReady {
-				t.Errorf("ProbeReadyPath = %q, want %q", d.ProbeReadyPath, tc.wantReady)
+			if d.ProbeReady.Value() != tc.wantReady {
+				t.Errorf("ProbeReady = %q, want %q", d.ProbeReady.Value(), tc.wantReady)
 			}
-			if d.HealthInterval != tc.wantInterval {
-				t.Errorf("HealthInterval = %s, want %s", d.HealthInterval, tc.wantInterval)
+			if d.HealthPoll.Value() != tc.wantInterval {
+				t.Errorf("HealthPoll = %s, want %s", d.HealthPoll.Value(), tc.wantInterval)
 			}
 		})
 	}
@@ -146,14 +146,14 @@ func TestContractHealth_Mapping(t *testing.T) {
 func TestContractHealth_MappingIsPerField(t *testing.T) {
 	d := newDecl(api.WithHealth(health.New(), api.WithHealthPollInterval(5*time.Second)))
 	applyContractHealth(d, healthContractCfg("", "", durationpb.New(0)))
-	if d.HealthInterval != 5*time.Second {
-		t.Fatalf("business stance must survive an explicit zero in the contract, got %s", d.HealthInterval)
+	if d.HealthPoll.Value() != 5*time.Second {
+		t.Fatalf("business stance must survive an explicit zero in the contract, got %s", d.HealthPoll.Value())
 	}
 
 	d2 := newDecl(api.WithHealth(health.New()))
 	applyContractHealth(d2, healthContractCfg("", "", durationpb.New(0)))
-	if d2.HealthInterval != 0 {
-		t.Fatalf("explicit zero must map to 0 (presence), got %s", d2.HealthInterval)
+	if d2.HealthPoll.Value() != 0 {
+		t.Fatalf("explicit zero must map to 0 (presence), got %s", d2.HealthPoll.Value())
 	}
 	if err := validateHealthContract(d2, healthContractCfg("", "", durationpb.New(0))); err == nil {
 		t.Fatal("explicit zero interval must be rejected, not silently fall back to the 2s default")
@@ -249,7 +249,7 @@ func TestContractHealth_CompileSharesVerdict(t *testing.T) {
 	opts := []api.Option{stdFaces(), api.WithHTTP(http.NewServeMux()), api.WithHealth(health.New())}
 
 	d := newDecl(opts...)
-	beforeLive, beforeReady := d.ProbeLivePath, d.ProbeReadyPath
+	beforeLive, beforeReady := d.ProbeLive.Value(), d.ProbeReady.Value()
 	_, err := compilePlan(context.Background(), d, cfg, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "probe paths must differ") {
 		t.Fatalf("compile must reject what assemble rejects, got %v", err)
@@ -257,9 +257,9 @@ func TestContractHealth_CompileSharesVerdict(t *testing.T) {
 	if _, aerr := assemble(newDecl(opts...), cfg, nil); aerr == nil || aerr.Error() != err.Error() {
 		t.Fatalf("assemble/compile verdicts differ: assemble=%v compile=%v", aerr, err)
 	}
-	if d.ProbeLivePath != beforeLive || d.ProbeReadyPath != beforeReady {
+	if d.ProbeLive.Value() != beforeLive || d.ProbeReady.Value() != beforeReady {
 		t.Fatalf("compile mutated the caller's Decl: %q/%q (was %q/%q)",
-			d.ProbeLivePath, d.ProbeReadyPath, beforeLive, beforeReady)
+			d.ProbeLive.Value(), d.ProbeReady.Value(), beforeLive, beforeReady)
 	}
 }
 
@@ -272,8 +272,8 @@ func TestContractHealth_CompileMapsOnCopy(t *testing.T) {
 	if _, err := compilePlan(context.Background(), d, cfg, nil, nil); err != nil {
 		t.Fatalf("compile: %v", err)
 	}
-	if d.ProbeLivePath != api.DefaultHealthPath {
-		t.Fatalf("caller Decl must stay untouched, got %q", d.ProbeLivePath)
+	if d.ProbeLive.Value() != api.DefaultHealthPath {
+		t.Fatalf("caller Decl must stay untouched, got %q", d.ProbeLive.Value())
 	}
 }
 
@@ -314,12 +314,12 @@ func TestContractHealth_ProviderSeesResolvedDecl(t *testing.T) {
 	runThenStop(t, a, func() {
 		select {
 		case d := <-seen:
-			if d.ProbeLivePath != "/livez" || d.ProbeReadyPath != "/readyz-custom" {
+			if d.ProbeLive.Value() != "/livez" || d.ProbeReady.Value() != "/readyz-custom" {
 				t.Fatalf("provider saw %q/%q, want the contract values /livez//readyz-custom",
-					d.ProbeLivePath, d.ProbeReadyPath)
+					d.ProbeLive.Value(), d.ProbeReady.Value())
 			}
-			if d.HealthInterval != 250*time.Millisecond {
-				t.Fatalf("provider saw interval %s, want 250ms", d.HealthInterval)
+			if d.HealthPoll.Value() != 250*time.Millisecond {
+				t.Fatalf("provider saw interval %s, want 250ms", d.HealthPoll.Value())
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("capture provider was never built")

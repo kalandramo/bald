@@ -96,7 +96,7 @@ func HTTPProvider(register RegisterFunc, opts ...gateway.Option) api.Provider {
 		}
 		reg := register
 		if h := s.Decl.Health; h != nil {
-			reg = withProbes(reg, h, s.Decl.ProbeLivePath, s.Decl.ProbeReadyPath)
+			reg = withProbes(reg, h, s.Decl.ProbeLive.Value(), s.Decl.ProbeReady.Value())
 		}
 		srv, err := gateway.NewGatewayServer(httpCfg, serverSec.GetGrpc(), reg, opts...)
 		if err != nil {

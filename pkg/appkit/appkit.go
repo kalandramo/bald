@@ -76,6 +76,10 @@ type App struct {
 	requires []requirement
 	identity api.IdentityFunc
 
+	// args 是入口 argv 快照（newFromDecl 拷贝；空则 loadConfig 回退 os.Args[1:]，
+	// A-6 的单一读取点约定）。
+	args []string
+
 	// 正交运行期子系统（各子系统自持互斥锁与状态不变量）。
 	cfg        appConfig
 	effects    effectLedger   // T1 效应账本（effect.go）
@@ -176,8 +180,8 @@ func NewApp(opts ...api.Option) *App {
 	d := newDecl(opts...)
 	// 配置命名空间回退（声明口已删，回退即唯一来源）：取 d.Name——
 	// 本路径下由调用方源码提供，代码层稳定值，无自指。
-	if d.ConfigNamespace == "" {
-		d.ConfigNamespace = d.Name
+	if !d.ConfigNamespace.IsSet() {
+		d.ConfigNamespace.Fill(d.Name)
 	}
 	return newFromDecl(*d)
 }

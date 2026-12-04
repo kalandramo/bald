@@ -37,7 +37,7 @@ func compileDecl(ctx context.Context, d *api.Decl) (*api.Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.ConfigNamespace = ns
+	d.ConfigNamespace.Set(ns)
 	return compilePlan(ctx, d, cfg, settings, nil)
 }
 

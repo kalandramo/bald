@@ -170,9 +170,9 @@ func cacheLocalProvider() api.Provider {
 }
 ```
 
-段族表（`pkg/appkit/segment/segment.go` 的 `families`）是节点元数据的唯一事实源：新后端属于已有段族时零配置；属于新段族则先补表再接线——`segment.New` 遇到表外段名会在接线期 panic 并点名「未知段族」，不会带着错排的节点进入运行期。`workflow.argo` 目前在表里没有行，要接它得先补 `workflow` 族，或按 §2.3 手写。
+段族表（`pkg/appkit/segment/segment.go` 的 `families`）是节点元数据的唯一事实源：新后端属于已有段族时零配置（`workflow.argo` 即走 `segment.New("workflow.argo", …)`，产物键 `workflow.argo`）；属于新段族则先补表再接线——`segment.New` 遇到表外段名会在接线期 panic 并点名「未知段族」，不会带着错排的节点进入运行期。
 
-远端日志后端不走这条：`logger` 段由引擎按两阶段协议调用（见 §2.3），在那个 Provider 的 `Build` 里按 `logger.backends[i].type` 分派到对应 `log/*/contract.Provider`。
+远端日志后端也可经 `segment.New("logger", …)` 接线（段族表已含 `logger` 行）：但注意 `logger` 段走引擎两阶段协议——阶段 A（`Config=nil`）就要产出引导 logger，产物必须是单条 `log.Logger`（`api.Put(api.NewKey[log.Logger]("logger"), lg)`），且 Build 可能被热更 goroutine 并发调用；不理解该协议就按 §2.3 手写并在注释里写明原因。
 
 审计两行的姿势见 `bald-admin` 的 `cmd/bald-admin/app/audit_wiring.go`：`audit.NamedBackend` 的 `New` 闭包里调用 provider——`NewStreamProvider(rdb)` 的入参取自资源面（`storegorm.SQL.Resource(app)` / Redis 契约客户端），返回的 `api.AuditProvider` 再用 `p(ctx, acfg, app)` 构造后端。
 

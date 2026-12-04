@@ -159,10 +159,10 @@ func (a *App) loadConfig() error {
 		}
 	})
 
-	if err := parseTolerantArgs(fs, os.Args[1:]); err != nil {
+	if err := parseTolerantArgs(fs, a.argv()); err != nil {
 		return err
 	}
-	if err := parseTolerantArgs(cfgFS, os.Args[1:]); err != nil {
+	if err := parseTolerantArgs(cfgFS, a.argv()); err != nil {
 		return err
 	}
 	// flagSet 保留**全量**解析结果（含摘出合并树的 log.*）：不进树的 flag
@@ -202,4 +202,13 @@ func (a *App) Settings() map[string]any {
 		return nil
 	}
 	return a.cfg.store.Settings()
+}
+
+// argv 返回入口参数视图：装配期快照优先，未设置（NewApp 直构、测试）回退
+// os.Args[1:]——框架 flag 的读取点因此只有 Serve 一处 + 本回退。
+func (a *App) argv() []string {
+	if a.args != nil {
+		return a.args
+	}
+	return os.Args[1:]
 }

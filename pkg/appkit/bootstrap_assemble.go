@@ -108,8 +108,8 @@ func buildRuntimeDecl(
 	d := *spec
 	d.ID = cfg.GetApp().GetId()
 	d.Name = orDefault(cfg.GetApp().GetName(), "bald-app")
-	if d.ConfigNamespace == "" {
-		d.ConfigNamespace = d.Name
+	if !d.ConfigNamespace.IsSet() {
+		d.ConfigNamespace.Fill(d.Name)
 	}
 	d.Version = orDefault(cfg.GetApp().GetVersion(), "v0.0.0")
 	d.Env = cfg.GetApp().GetEnv()

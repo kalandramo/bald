@@ -55,9 +55,9 @@ type Decl struct {
 	// ---- 配置源（ConfigFile/RemoteConfig/ConfigLayers/Env/WatchConfigFile/
 	// StrictContract/OnConfigChange/Bind Option） ----
 	// ConfigNamespace 配置命名空间（env 前缀 / 多环境文件名来源）——**框架派生
-	// 值**：Serve 路径由契约 app.name 两遍合并派生，NewApp 路径回退 Name。
-	// 没有公开声明口。
-	ConfigNamespace string
+	// 位**：Serve 路径由契约 app.name 两遍合并派生（Fill），NewApp 路径回退
+	// Name。没有公开声明口。
+	ConfigNamespace Setting[string]
 	ConfigFile      string
 	WatchConfigFile bool
 	RemoteConfig    config.RemoteSource
@@ -70,6 +70,10 @@ type Decl struct {
 	BusinessSections []string
 	// OnConfigChange 热更新全量回调（单槽，后写覆盖——与原写入路径一致）。
 	OnConfigChange func(map[string]any)
+	// Args 是入口 argv（os.Args[1:] 快照）——A-6：框架 CLI 面只在 Serve 读一次、
+	// 随声明传递，装载与预扫共用同一份；零值时引擎回退 os.Args[1:]（NewApp
+	// 路径与测试装置）。
+	Args []string
 	// Binds 业务配置对象的 flag 绑定（Bind 追加）。
 	Binds []BindDecl
 
@@ -160,20 +164,15 @@ type Decl struct {
 	GRPCOptionFuncs       []func() []grpc.ServerOption
 	GRPCOptionContractFns []GRPCOptionsContractFunc
 
-	// ---- 健康检查（WithHealth/WithProbePaths/WithHealthPollInterval 声明；
-	// 探针路径仅 WithHealth 置默认值，空值 = 未声明） ----
-	Health         *health.Health
-	ProbeLivePath  string
-	ProbeReadyPath string
-	// HealthInterval gRPC 侧就绪状态同步间隔（0 = 未覆盖，用默认）。
-	HealthInterval time.Duration
-	// ProbeLiveSet/ProbeReadySet/HealthIntervalSet 记录业务 Option 是否显式
-	// 表态（框架派生位，勿手设）。契约 app 段的三个健康字段只填未表态的位
-	// （业务优先）；WithHealth 写的默认路径不算表态，否则「只声明 WithHealth」
-	// 时契约永远改不动路径。
-	ProbeLiveSet      bool
-	ProbeReadySet     bool
-	HealthIntervalSet bool
+	// ---- 健康检查（WithHealth/WithProbePaths/WithHealthPollInterval 声明） ----
+	Health *health.Health
+	// ProbeLive/ProbeReady 探针路径：Setting 表达「业务显式表态 vs 默认/契约
+	// 填充」三态（A-8）。WithHealth 写默认值走 Fill（契约可覆写），
+	// WithProbePaths 走 Set（契约不可覆写）。
+	ProbeLive  Setting[string]
+	ProbeReady Setting[string]
+	// HealthPoll gRPC 侧就绪状态同步间隔（未表态 = 用 transport/grpc 默认）。
+	HealthPoll Setting[time.Duration]
 }
 
 // EffectDecl 是一条可逆效应声明（mech.Effect 的写入面；
