@@ -70,6 +70,7 @@ mqtt/pulsar/activemq/azuresb/nsq/sqs/nats/machinery/hptimer/udp/webtransport
 （tools/coverage-merge），可测试、docscheck 同款基建。代价：0.5–1 人日。挂账。
 
 ### ADR-8 ✅（登记项已落，余量转观察）`pkg/appkit` 引擎单体（登记时 bootstrap.go 1022 / appkit.go 980 / 41 个非测试文件）——两阶段拆分 hotreload.go + cleanup_slots.go + bootstrap_options.go，再叠 2026-11-26 的 `bootstrap_assemble.go` 五块提取（assemble 358 → 214 行）；现值 bootstrap.go **502** 行、非测试 **46** 个文件（`wc -l pkg/appkit/*.go | rg -v _test`）。同包零 API 变化，-race 绿。**余量没消完**：`appkit.go` 反涨到 1035 行（诊断/选项/Plan 主线挤在一个文件），下轮按同法切。
+**余量已收口（2026-12-04）**：`appkit.go` 按职责切出 `config_load.go`（配置装载与 flag 绑定）与 `registry_lifecycle.go`（端点就绪与注册/反注册），现值 653 行；同批移除 `assemble` 对 kitOpts 的往返重序列化（运行期 Decl 由 `buildRuntimeDecl` 基于 `*spec` 直接合成，`appendFrameworkTailOptions`/`appendBusinessTailOptions` 不再存在），`App` 的运行期状态按 7 个子系统值组合收拢（直接互斥锁 9 → 2）。同包零公开 API 变化。
 
 ### ADR-9 ✅（核查后部分达成）Taskfile（登记时 555 行，2026-11-29 实测 586 行）与 CI 双源
 
