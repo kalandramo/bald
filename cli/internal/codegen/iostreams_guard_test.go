@@ -21,7 +21,7 @@ func TestGuardWithinRoot(t *testing.T) {
 	for _, bad := range []string{
 		"../escape.go",
 		filepath.Join("a", "..", "..", "escape.go"),
-		`..\..\escape.go`,  // Windows 分隔符不得绕过
+		`..\..\escape.go`,   // Windows 分隔符不得绕过
 		`a\..\..\escape.go`, // 混合分隔符同样归一后判越界
 	} {
 		if err := guardWithinRoot(root, bad); err == nil || !strings.Contains(err.Error(), "escapes output root") {
