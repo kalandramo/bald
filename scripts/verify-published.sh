@@ -54,6 +54,15 @@ fi
 failed=""
 for mod in $mods; do
   echo "=== published-form: $mod ==="
+  # 无 replace 副本里先 tidy 一遍：入库 go.sum 在 replace 形态下 tidy 不出
+  # 发布版条目（tidy 认为其冗余），要求人工预置又会让 test 门的 tidy -diff
+  # 判红——两条门禁此前互斥（cobramcp published 红的根因）。副本内补齐，
+  # 发布形态解析与 sum 校验自洽，仓库 go.sum 保持 replace 形态的 tidy 结果。
+  if ! (cd "$tmp/$mod" && GOWORK=off go mod tidy); then
+    echo "verify-published: $mod 发布形态 tidy 失败（声明版本不可解析？）" >&2
+    failed="$failed $mod:tidy"
+    continue
+  fi
   # 下载瞬断与判据失败分开记账（与 ci.yml 其余作业同口径）。
   n=0
   downloaded=0
