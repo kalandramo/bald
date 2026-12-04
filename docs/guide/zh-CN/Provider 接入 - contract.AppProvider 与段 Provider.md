@@ -47,7 +47,7 @@ type Provider interface {
 | `contrib/store-gorm` | `storegorm.AppProvider(opts ...Option)` | `database.sql`（Option 透传） |
 | `contrib/observability-otlp` | `otlpcontract.AppProviders(serviceName)` | `tracer` / `metrics` |
 | `contrib/config-nacos` | `confignacos.AppProvider()` | `config`（nacos 源） |
-| `cache/local`、`contrib/database/gorm`、`workflow/argo`、`log/{loki,aliyun,tencent}`、`contrib/audit-{gorm,stream}` | 只有 `Provider(ctx, *段)` 段映射函数，**没有 `AppProvider`**——要接进装配得自己包一层 Option（`log` / `audit` 两组由 std 按后端列表代劳） | `cache.local` / `database.sql` / `workflow.argo` / `logger.backends[]` / `audit.backends[]` |
+| `cache/local`、`contrib/database/gorm`、`workflow/argo`、`log/{loki,aliyun,tencent}`、`contrib/audit-{gorm,stream}` | 只有 `Provider(ctx, *段)` 段映射函数，**没有 `AppProvider`**——要接进装配得自己包一层 Provider（§2.2 的 `segment.New`；`log` / `audit` 两组由 std 按后端列表代劳） | `cache.local` / `database.sql` / `workflow.argo` / `logger.backends[]` / `audit.backends[]` |
 
 > **退役面别再照抄**（2026-11 精简）：`broker/redis`、`transport/{tcp,http3,graphql,webrtc,redis}`、
 > `oss/minio`、`metrics/datadog`、`registry/{consul,kubernetes}` 都不在仓内。坑在这里：除
@@ -142,29 +142,34 @@ server:
 | `cache.local` | `cache/local/contract` | `Provider` | `func(ctx, *bootstrapv1.Cache) (any, func(), error)` |
 | `database.sql` | `contrib/database/gorm/contract` | `Provider` | `func(ctx, *bootstrapv1.Database) (any, func(), error)`（`contrib/store-mongo` 与 `database.mongodb` 段已随 2026-11 精简退役） |
 | `workflow.argo` | `workflow/argo/contract` | `Provider` | `func(ctx, *bootstrapv1.Workflow) (any, func(), error)` |
-| `broker.kafka` / `broker.rabbitmq` | `broker/{kafka,rabbitmq}/contract` | `Provider` | `func(ctx, *bootstrapv1.Broker) (any, func(), error)` |
 | `logger.backends[i]`（三个远端后端；`charm`/`sentry` 已退役） | `log/{aliyun,loki,tencent}/contract` | `Provider` | `func(ctx, *bootstrapv1.Logger_Backend) (log.Logger, func(), error)` |
 | `audit.store` | `contrib/audit-gorm/contract` | `NewStoreProvider` | `func(*gorm.DB) appkit.AuditProvider` |
 | `audit.stream` | `contrib/audit-stream/contract` | `NewStreamProvider` | `func(redis.UniversalClient) appkit.AuditProvider` |
 
-前六行的写法一样，只是段名与工厂不同。`Segments`/`Apply`/`Plan` 按 §2.3 的范本写，`Build` 里调工厂：
+这些包本身只做「段 → 构造」映射，接进装配要在外面包一层段驱动 Provider。**用 `pkg/appkit/segment` 的 `segment.New`，不要手写四件套**：节点的阶段、优先级、热更策略与停机 Effect 名按段路径的顶层段名从段族表派生，你只写 `Build` 主体（以 `cache.local` 为例，与 `cache/redis/contract` 的 `AppProvider` 同构）：
 
 ```go
-func (p kafkaProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-    b, closeFn, err := kafkacontract.Provider(ctx, s.Config.GetBroker())
-    if err != nil {
-        return nil, nil, err
-    }
-    return b, appkit.Cleanup(func(context.Context) error {
-        if closeFn != nil {
-            closeFn()
+import (
+    localcontract "github.com/kalandramo/bald/cache/local/contract"
+    "github.com/kalandramo/bald/pkg/appkit"
+    "github.com/kalandramo/bald/pkg/appkit/segment"
+)
+
+func cacheLocalProvider() appkit.Provider {
+    return segment.New("cache.local", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+        c, closeFn, err := localcontract.Provider(ctx, s.Config.GetCache())
+        if err != nil {
+            return nil, nil, err
         }
-        return nil
-    }), nil
+        // map 产物按「<顶层段>.<子段>」展开，落资源面 cache.local。
+        return map[string]any{"local": c}, appkit.CleanupFrom(closeFn), nil
+    })
 }
 ```
 
-远端日志后端不走这条：`logger` 段由引擎按两阶段协议调用（§2.3 的 loggerProvider 是范本），在那个 Provider 的 `Build` 里按 `logger.backends[i].type` 分派到对应 `log/*/contract.Provider`。
+段族表（`pkg/appkit/segment/segment.go` 的 `families`）是节点元数据的唯一事实源：新后端属于已有段族时零配置；属于新段族则先补表再接线——`segment.New` 遇到表外段名会在接线期 panic 并点名「未知段族」，不会带着错排的节点进入运行期。`workflow.argo` 目前在表里没有行，要接它得先补 `workflow` 族，或按 §2.3 手写。
+
+远端日志后端不走这条：`logger` 段由引擎按两阶段协议调用（见 §2.3），在那个 Provider 的 `Build` 里按 `logger.backends[i].type` 分派到对应 `log/*/contract.Provider`。
 
 审计两行的姿势见 `bald-admin` 的 `cmd/bald-admin/app/audit_wiring.go`：`audit.NamedBackend` 的 `New` 闭包里调用 provider——`NewStreamProvider(rdb)` 的入参取自资源面（`storegorm.SQL.Resource(app)` / Redis 契约客户端），返回的 `appkit.AuditProvider` 再用 `p(ctx, acfg, app)` 构造后端。
 
@@ -172,20 +177,20 @@ func (p kafkaProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.
 
 ### 2.3 整段自持：自己实现 Provider
 
-范本 `_example/bald/internal/bootstrap/providers.go` 的 loggerProvider（覆盖 std 默认日志通道，行为测试钉住掩码语义）——三件套逐条对账：
+多数场景到不了这里：契约包已导出 `AppProvider()` 的直接声明（§2.1），只有映射函数的用 `segment.New` 包一层（§2.2）。手写完整的 `Segments`/`Apply`/`Plan`/`Build` 只留给两种情况——节点元数据无法由段族表表达，或代码就在 `pkg/appkit` 内部（它不能 import `segment`）。仓内的在役范本是 `pkg/appkit/standard.go` 的 `stdLoggerProvider`，四件套逐条对账（内置件另带 `Origin: OriginStd` 身份位，第三方不设）：
 
 ```go
-func (p loggerProvider) Segments() []string { return []string{"logger"} }              // 段路径
+func (stdLoggerProvider) Segments() []string { return []string{"logger"} }              // 段路径
 
-func (p loggerProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) } // Option 同款 Apply
+func (p stdLoggerProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) } // Option 同款 Apply
 
-func (p loggerProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
+func (stdLoggerProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
     return []appkit.Node{{Key: "logger", Kind: "logger", Segments: []string{"logger"},
         Phase: appkit.PhaseBootstrap, Priority: appkit.PriorityLogger,
         Reload: appkit.ReloadReconcile, EffectName: "appkit:bootstrap-logger"}}, nil
 }
 
-func (p loggerProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func (p stdLoggerProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
     l := s.Config.GetLogger()
     if l == nil { // 阶段 A（契约装载前）：引导 bslog——启动期日志仍带脱敏
         return bslog.New(baldbootstrap.LogOptions(nil), p.deco...), nil, nil
@@ -194,11 +199,13 @@ func (p loggerProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.N
     // 多项经 log.NewMultiLogger 合并、契约 filter_keys 出口再包一层 log.NewFilterLogger。
     ...
     return log.NewFilterLogger(out, l.GetFilterKeys()...),
-        appkit.Cleanup(func(context.Context) error { merged(); return nil }), nil // cleanup 聚合
+        appkit.CleanupFrom(merged), nil // cleanup 聚合
 }
 ```
 
-声明序在 std.Standard() 之后 → 段路径末者胜，std 默认被整体接管。没有 init() 自注册——接入必须显式出现在你的代码里。
+`Plan` 必须是纯函数（阶段、优先级、依赖、停机约束都在这里声明），`Build` 是唯一允许副作用的入口，且只在声明的段出现于契约时才被调用（`config` 段除外，它无条件构建）。声明序在 std.Standard() 之后 → 段路径末者胜，std 默认被整体接管。没有 init() 自注册——接入必须显式出现在你的代码里。
+
+只想给日志加装饰（脱敏、固定属性）不必手写：`appkit.StandardLoggerProvider(deco...)` 传入 `bslog.Option` 即可，`_example/bald/internal/bootstrap/providers.go` 就是这个用法。
 
 ### 2.4 组合：多后端组装用 audit.Compose
 
@@ -257,7 +264,7 @@ appkit: bootstrap config declares sections with no consumer:
 
 其余各段（registry/database/cache/storage/workflow/broker/tracer/metrics/config）无默认接线：段存在而无 Provider = L3 启动期报错（§3）。
 
-**顶替方式即末者胜**：声明同段路径的 Provider 写在 std.Standard() 之后即整体接管——audit 段被用户 audit Provider 接管后，store/stream 等第三方后端按自己的语义装配；logger 段特殊：不在 Provider 循环里、由引擎按两阶段 + 热更协议调用，但覆盖仍是同一条末者胜规则（§2.3 的 loggerProvider 即范本——阶段 A 引导日志也带你的装饰）。server.http/server.grpc 按能力声明装配（单轨口径自 S3 起对全部协议族成立：段工厂一律在各族 `contract` 包，bootstrap 不含任何服务器构造），行为细节见各能力使用页。
+**顶替方式即末者胜**：声明同段路径的 Provider 写在 std.Standard() 之后即整体接管——audit 段被用户 audit Provider 接管后，store/stream 等第三方后端按自己的语义装配；logger 段特殊：不在 Provider 循环里、由引擎按两阶段 + 热更协议调用，但覆盖仍是同一条末者胜规则（§2.3 的 stdLoggerProvider 即范本——阶段 A 引导日志也带你的装饰）。server.http/server.grpc 按能力声明装配（单轨口径自 S3 起对全部协议族成立：段工厂一律在各族 `contract` 包，bootstrap 不含任何服务器构造），行为细节见各能力使用页。
 
 ## 报错速查
 
