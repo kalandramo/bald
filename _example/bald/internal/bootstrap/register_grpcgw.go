@@ -11,7 +11,7 @@ import (
 
 	gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 
 	baldv1 "github.com/kalandramo/bald/example/bald/api/gen"
 )
@@ -20,9 +20,9 @@ import (
 // 服务 server.http 端口（接管该段的 Provider，声明在 std.Standard() 之后
 // = 段归属末者胜）。契约 server.http.driver 留空即可。
 func init() {
-	variantOpts["grpcgw"] = []appkit.Option{
-		appkit.OnRole(RoleAPI,
-			appkit.WithHTTP(nil),
+	variantOpts["grpcgw"] = []api.Option{
+		api.OnRole(RoleAPI,
+			api.WithHTTP(nil),
 			gatewaycontract.HTTPProvider(registerGateway),
 		),
 	}

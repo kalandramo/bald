@@ -17,7 +17,7 @@ import (
 
 	"github.com/kalandramo/bald/broker"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // KafkaBroker 是 broker.kafka 段产物的资源键（ADR-16：标准键由
@@ -34,7 +34,7 @@ type DemoEvent struct {
 }
 
 // Domain 是 mqdemo 域的装配声明值。
-var Domain = appkit.Domain{
+var Domain = api.Domain{
 	Name:      "mqdemo",
 	Declare:   declare,
 	ApplyNode: applyNode,
@@ -43,16 +43,16 @@ var Domain = appkit.Domain{
 
 // declare 声明域拓扑：订阅节点挂在 broker.kafka 段上——段缺席（未来裁剪）
 // 计划期即无此节点，消费面随声明走，不靠运行期猜测。
-func declare(_ context.Context, _ appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
+func declare(_ context.Context, _ api.PlanScope) ([]api.Node, error) {
+	return []api.Node{{
 		Key:      "domain.mqdemo.sub",
 		Segments: []string{"broker.kafka"},
-		Phase:    appkit.PhaseWire,
+		Phase:    api.PhaseWire,
 		Priority: 10,
 	}}, nil
 }
 
-func applyNode(ctx context.Context, app *appkit.App, node appkit.Node) error {
+func applyNode(ctx context.Context, app api.Runtime, node api.Node) error {
 	switch node.Key {
 	case "domain.mqdemo.sub":
 		return wire(ctx, app)
@@ -60,7 +60,7 @@ func applyNode(ctx context.Context, app *appkit.App, node appkit.Node) error {
 	return fmt.Errorf("mqdemo: unknown declared node %q", node.Key)
 }
 
-func reconcileNode(ctx context.Context, app *appkit.App, node appkit.Node) error {
+func reconcileNode(ctx context.Context, app api.Runtime, node api.Node) error {
 	switch node.Key {
 	case "domain.mqdemo.sub":
 		return wire(ctx, app)
@@ -70,7 +70,7 @@ func reconcileNode(ctx context.Context, app *appkit.App, node appkit.Node) error
 
 // wire 取用阶段 B 产物并订阅。资源缺席时域保持惰性——订阅面是可选能力，
 // 段驱动 Provider 只在段存在时装配，这里同样不硬性要求。
-func wire(ctx context.Context, app *appkit.App) error {
+func wire(ctx context.Context, app api.Runtime) error {
 	b, ok := KafkaBroker.Resource(app)
 	if !ok {
 		log.Info(ctx, "mqdemo: broker resource absent, subscription skipped")

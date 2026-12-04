@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/testkit"
 	"github.com/kalandramo/bald/registry/inmemory"
 
@@ -27,7 +28,7 @@ func startRole(t *testing.T, role string) (grpcAddr, httpAddr string, stop func(
 }
 
 // startRoleWithConfig 与 startRole 同构，额外接受一份契约文件覆盖
-// （appkit.ConfigFile 追加在 Options(role) 之后：同名单值字段末者胜）；
+// （api.ConfigFile 追加在 Options(role) 之后：同名单值字段末者胜）；
 // cfg 为空则用角色自己的 configs/<app>-<role>.yaml。
 func startRoleWithConfig(t *testing.T, role, cfg string) (grpcAddr, httpAddr string, stop func()) {
 	t.Helper()
@@ -36,7 +37,7 @@ func startRoleWithConfig(t *testing.T, role, cfg string) (grpcAddr, httpAddr str
 	// nacos，那是 [TestNacosAssemblyRegistersIntoBackend] 专门判的事；把每条用例
 	// 都变成「要一个活的 nacos」既测错了对象，也让共用本机 nacos 的用例互相留残渣。
 	// 后端语义本身由 discovery_registry_e2e_test.go 那三条按契约段构造的用例覆盖。
-	return startRoleWithOptions(t, role, cfg, appkit.Registrar(inmemory.New()))
+	return startRoleWithOptions(t, role, cfg, api.Registrar(inmemory.New()))
 }
 
 // startRoleWithOptions 是上面两个入口的共同实现，追加一个覆盖项
@@ -46,7 +47,7 @@ func startRoleWithConfig(t *testing.T, role, cfg string) (grpcAddr, httpAddr str
 // 为什么要「不覆盖」这条腿：注册中心到底按不按契约接后端，只有在不钉显式实例
 // 时才判得出来——钉一次，该构建形态的后端接线就再没有用例覆盖（§7.10 的空洞
 // 正是这样形成的）。
-func startRoleWithOptions(t *testing.T, role, cfg string, extra appkit.Option) (grpcAddr, httpAddr string, stop func()) {
+func startRoleWithOptions(t *testing.T, role, cfg string, extra api.Option) (grpcAddr, httpAddr string, stop func()) {
 	t.Helper()
 
 	t.Chdir(filepath.Join("..", ".."))
@@ -72,7 +73,7 @@ func startRoleWithOptions(t *testing.T, role, cfg string, extra appkit.Option) (
 
 	opts := Options(role)
 	if cfg != "" {
-		opts = append(opts, appkit.ConfigFile(cfg))
+		opts = append(opts, api.ConfigFile(cfg))
 	}
 	if extra != nil {
 		opts = append(opts, extra)

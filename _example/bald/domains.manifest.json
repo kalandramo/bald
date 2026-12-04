@@ -16,17 +16,17 @@
     {
       "path": "internal/apiserver/handler/gin/greet.bind.gen.go",
       "ownership": "owned",
-      "hash": "26bac764bac7698c248295921068b1a7bfd77cffabd76b48afb60667dbe22651"
+      "hash": "ea2bb64a3c8452a667e7cfc6a40593ec081cc8fc8e77baa5c0326402e612d5f2"
     },
     {
       "path": "internal/apiserver/routes/greet.gen.go",
       "ownership": "owned",
-      "hash": "481486319d2990fea90d3b7deed2c74356f4918329de14f77ff063b4ecb2eb56"
+      "hash": "122cb22db140b4ea4d224484356712ba056059872274ebeb44873e3f6a1147cc"
     },
     {
       "path": "internal/bootstrap/domains.gen.go",
       "ownership": "owned",
-      "hash": "db0138b48e45e4d8f5cad85195abbe84fe943bb1b25121ed4b7eea1ac0234eb7"
+      "hash": "13084ea051f4b1bb054cad15f24849973b218f3c642803c289201daf826db8da"
     }
   ]
 }

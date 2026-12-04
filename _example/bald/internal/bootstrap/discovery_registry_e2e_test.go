@@ -35,13 +35,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kalandramo/bald/pkg/testkit"
 	"net"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/testkit"
 
 	"google.golang.org/grpc"
 

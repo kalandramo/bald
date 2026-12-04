@@ -4,7 +4,7 @@
 // 由**同一次装配**注册进内存注册中心的 gRPC 端点解析出地址——业务代码一行不改，
 // 只改配置。这条链把 §2 的「会注册、不会解析」合上：
 //
-//	appkit.register → inmemory 注册（端点带 grpc:// scheme）
+//	api.register → inmemory 注册（端点带 grpc:// scheme）
 //	  → gatewaycontract.AppProvider 的 scope 取到同一个注册中心
 //	  → resolver 剥 scheme、丢弃同实例的 http 面
 //	  → REST 请求经转码面打到 gRPC 面
@@ -29,6 +29,7 @@ import (
 	gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/testkit"
 	"github.com/kalandramo/bald/registry/inmemory"
 
@@ -73,8 +74,8 @@ func TestGatewayBackendViaDiscovery(t *testing.T) {
 	// TestNacosDiscoveryNameCarriesSchemeSuffix），discovery:///bald-demo 就一个实例
 	// 也拿不到。后端本身由 discovery_registry_e2e_test.go 按契约段那三条判。
 	opts := append(Options(RoleAPI),
-		appkit.ConfigFile(cfg),
-		appkit.Registrar(inmemory.New()),
+		api.ConfigFile(cfg),
+		api.Registrar(inmemory.New()),
 		gatewaycontract.AppProvider(registerGreet),
 	)
 	go func() { errCh <- appkit.Serve(ctx, opts...) }()

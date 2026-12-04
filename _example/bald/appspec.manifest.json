@@ -81,7 +81,7 @@
     {
       "path": "internal/bootstrap/assemble.gen.go",
       "ownership": "owned",
-      "hash": "f3503e37dd278e98e17a3c5846ab94026f5d949f8cf6c485e6dde72b28e80ac0"
+      "hash": "7b98153b491fb5862813d401ddd707e4adeb57f99c330b2f77c106ad3ebce371"
     },
     {
       "path": "internal/bootstrap/custom.go",
@@ -91,7 +91,7 @@
     {
       "path": "internal/bootstrap/domains.gen.go",
       "ownership": "owned",
-      "hash": "db0138b48e45e4d8f5cad85195abbe84fe943bb1b25121ed4b7eea1ac0234eb7"
+      "hash": "13084ea051f4b1bb054cad15f24849973b218f3c642803c289201daf826db8da"
     },
     {
       "path": "internal/bootstrap/seed/policies.go",
@@ -106,17 +106,17 @@
     {
       "path": "internal/bootstrap/variant_grpcgw.gen.go",
       "ownership": "owned",
-      "hash": "6e0f64e007adc3c271b9bf6b845dcbf4832da8e735a4ac65de336459e2a1df41"
+      "hash": "ece9771bd4360b733469b8295c885244f7fda169960c615560dfc9061195d04c"
     },
     {
       "path": "internal/bootstrap/variant_nacos.gen.go",
       "ownership": "owned",
-      "hash": "5b337becc7415f7dc95bbb292e4be7d008891248ea04ff578708352915e21999"
+      "hash": "422ad2214dd61233a42889b2df793818060863ec0f87df433f07e9ea8edd2889"
     },
     {
       "path": "internal/bootstrap/variants.gen.go",
       "ownership": "owned",
-      "hash": "506bc8c7e07f167b07c7c868a5d410a39671badf12db39a09a05db75ec7215b6"
+      "hash": "51abf73349d55bcc2c786c55dc822b4ff589053d1aeee8ae201479384e38cf5e"
     },
     {
       "path": "taskfile.yml",

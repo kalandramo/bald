@@ -7,10 +7,10 @@
 
 package bootstrap
 
-import "github.com/kalandramo/bald/pkg/appkit"
+import "github.com/kalandramo/bald/pkg/appkit/api"
 
 func init() {
-	variantImpls = append(variantImpls, appkit.VariantImpl{
+	variantImpls = append(variantImpls, api.VariantImpl{
 		Name: "grpcgw",
 	})
 }

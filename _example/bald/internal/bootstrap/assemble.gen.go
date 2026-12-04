@@ -14,7 +14,7 @@ import (
 
 	brokerkafkacontract "github.com/kalandramo/bald/broker/kafka/contract"
 	"github.com/kalandramo/bald/health"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/std"
 	asynq "github.com/kalandramo/bald/transport/asynq"
 	asynqcontract "github.com/kalandramo/bald/transport/asynq/contract"
@@ -27,46 +27,46 @@ import (
 
 // Options 返回指定角色的装配声明（每个角色一个 cmd，main 路径上唯一
 // MustServe 的实参）。
-func Options(role string) []appkit.Option {
-	opts := []appkit.Option{
+func Options(role string) []api.Option {
+	opts := []api.Option{
 		// 框架自有后端的段驱动 Provider 集合：server.http/grpc 服务器构造
 		// （按下方能力声明）、audit 的 log 后端与 logger（契约段驱动）。
 		std.Standard(),
 		// 配置文件由 AppSpec.bootstrap 派生（显式路径缺失启动即报错）。
 		// 多角色：每个角色一份契约（configs/<app>-<role>.yaml）。
-		appkit.ConfigFile(configFileForRole(role)),
-		appkit.WatchConfigFile(true),
+		api.ConfigFile(configFileForRole(role)),
+		api.WatchConfigFile(true),
 		// Gate3（运行期契约门）：未知契约键启动即报——配置键笔误（含 env/flag
 		// 来源）在启动期失败，不在运行期静默回退到默认值。
-		appkit.StrictContract(),
+		api.StrictContract(),
 	}
 	// 消息代理资源（契约 broker.kafka 段）：全局段随 bootstrap 原样继承进每个
 	// 角色的契约 YAML——L3 段覆盖要求消费，接线在公共区（不分角色、只装一次）。
 	opts = append(opts, brokerkafkacontract.AppProvider())
 	// 角色进计划与计划缓存键：doctor 的报告与基线对比按角色分核。
-	opts = append(opts, appkit.WithRole(role))
+	opts = append(opts, api.WithRole(role))
 	// 角色分支：传输面与域清单都按角色选择——这是「一份 AppSpec 两个进程」
 	// 的全部差异点（域清单见 domains.gen.go 的 domainOptionsForRole）。
 	switch role {
 	case "api":
-		opts = append(opts, appkit.WithGRPC(registerGRPCService))
+		opts = append(opts, api.WithGRPC(registerGRPCService))
 		// HTTP 面按契约钩子出（apiserver.NewRouter 读 server.http.middleware 段）。
-		opts = append(opts, appkit.WithHTTPContract(apiserver.NewRouter))
+		opts = append(opts, api.WithHTTPContract(apiserver.NewRouter))
 		// 该角色的 MCP 服务面（契约 server.mcp 段随角色投影进其 YAML）。
 		opts = append(opts, mcpcontract.AppProvider())
 		// 该角色的 SSE 服务面（契约 server.sse 段随角色投影进其 YAML）。
 		opts = append(opts, ssecontract.AppProvider())
 		// 该角色的 WebSocket 服务面（契约 server.websocket 段随角色投影）。
 		opts = append(opts, wscontract.AppProvider())
-		opts = append(opts, appkit.WithHealth(healthChecker))
+		opts = append(opts, api.WithHealth(healthChecker))
 		opts = append(opts, domainOptionsForRole(role)...)
 	case "worker":
-		opts = append(opts, appkit.WithGRPC(registerGRPCService))
+		opts = append(opts, api.WithGRPC(registerGRPCService))
 		// 该角色的定时任务面（契约 server.cron 段随角色投影进其 YAML）。
 		opts = append(opts, croncontract.AppProvider(croncontract.WithJobs(cronJobs)))
 		// 该角色的异步任务面（契约 server.asynq 段随角色投影进其 YAML）。
 		opts = append(opts, asynqcontract.AppProvider(asynqcontract.WithHandlers(asynqHandlers)))
-		opts = append(opts, appkit.WithHealth(healthChecker))
+		opts = append(opts, api.WithHealth(healthChecker))
 		opts = append(opts, domainOptionsForRole(role)...)
 	default:
 		// 未知角色返回 nil：MustServe 以空装配失败。角色名写错必须是启动期
@@ -75,7 +75,7 @@ func Options(role string) []appkit.Option {
 	}
 	// 计划缓存：启动期把计划按 (role, input) 记为基线，doctor 据此报告装配
 	// 变更（本地文件，非执行依据；读写失败只告警）。
-	opts = append(opts, appkit.WithPlanCache(".bald/plan-cache.json"))
+	opts = append(opts, api.WithPlanCache(".bald/plan-cache.json"))
 	// 构建期变体（AppSpec.variants）：声明与命中增量的实现同源（见
 	// variants.gen.go / variant_<name>.gen.go；生成期不猜 tag 组合）。
 	opts = append(opts, variantOptions()...)

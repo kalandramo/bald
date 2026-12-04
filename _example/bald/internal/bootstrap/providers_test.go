@@ -12,7 +12,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func TestLoggerProviderMasksAttrAndTagsServiceName(t *testing.T) {
@@ -25,16 +25,19 @@ func TestLoggerProviderMasksAttrAndTagsServiceName(t *testing.T) {
 	}}
 
 	p := newLoggerProvider()
-	product, cleanup, err := p.Build(context.Background(), appkit.ApplyScope{Config: cfg, Decl: &appkit.Decl{}}, appkit.Node{})
+	product, cleanup, err := p.Build(context.Background(), api.ApplyScope{Config: cfg, Decl: &api.Decl{}}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup == nil {
 		t.Fatal("expected non-nil cleanup (file handle release)")
 	}
-	lg, ok := product.(log.Logger)
+	if product.Entries() != 1 {
+		t.Fatalf("Build products = %d entries, want 1", product.Entries())
+	}
+	lg, ok := api.ProductValue(product.List()[0]).(log.Logger)
 	if !ok {
-		t.Fatalf("Build product = %T, want log.Logger", product)
+		t.Fatalf("Build product = %T, want log.Logger", api.ProductValue(product.List()[0]))
 	}
 
 	// 本 Provider 只覆盖 slog.Attr 形态；位置参数与 ctx 属性由 filter_keys 覆盖。

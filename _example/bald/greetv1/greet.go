@@ -17,7 +17,7 @@ import (
 	"github.com/kalandramo/bald/berrors"
 	baldv1 "github.com/kalandramo/bald/example/bald/api/gen"
 	ginhandler "github.com/kalandramo/bald/example/bald/internal/apiserver/handler/gin"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	mid "github.com/kalandramo/bald/pkg/middleware/gin"
 	"github.com/kalandramo/bald/pkg/validation"
 )
@@ -54,7 +54,7 @@ type domainConfig struct {
 	delay    time.Duration
 }
 
-func readOwnConfig(app *appkit.App) (domainConfig, error) {
+func readOwnConfig(app api.Runtime) (domainConfig, error) {
 	c := domainConfig{greeting: "hello"}
 	biz, ok := app.Settings()["biz"].(map[string]any)
 	if !ok {
@@ -81,7 +81,7 @@ func readOwnConfig(app *appkit.App) (domainConfig, error) {
 }
 
 // wire 是 biz 节点（domain.greet.biz）的执行体，同时是热更协调体。
-func wire(_ context.Context, app *appkit.App) error {
+func wire(_ context.Context, app api.Runtime) error {
 	cfg, err := readOwnConfig(app)
 	if err != nil {
 		return err

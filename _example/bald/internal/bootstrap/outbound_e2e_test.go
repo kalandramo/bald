@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/testkit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/registry/inmemory"
@@ -75,8 +76,8 @@ func TestOutboundCircuitBreakerTripsAndHeals(t *testing.T) {
 
 	probe := &clientProbe{conns: make(chan *grpc.ClientConn, 1)}
 	opts := append(Options(RoleAPI),
-		appkit.ConfigFile(cfg),
-		appkit.Registrar(reg),
+		api.ConfigFile(cfg),
+		api.Registrar(reg),
 		probe,
 	)
 

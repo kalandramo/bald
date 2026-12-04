@@ -3,11 +3,12 @@
 package user
 
 import (
-	baldgorm "github.com/kalandramo/bald/contrib/store-gorm"
-	"github.com/kalandramo/bald/pkg/store"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
+
+	baldgorm "github.com/kalandramo/bald/contrib/store-gorm"
+	"github.com/kalandramo/bald/pkg/store"
 )
 
 // backendName 返回当前后端名（演示打印用）。

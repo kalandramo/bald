@@ -80,20 +80,20 @@ func TestNacosAssemblyRegistersIntoBackend(t *testing.T) {
 	}
 	_ = probe.Close()
 
-// 服务名唯一化：共用一台本机 nacos 时，多次运行/别的用例的残留不该互相干扰；
-// 停机摘除那条判据尤其依赖「只有本进程在这个名字下注册过」。
-// 前缀仍是 BALD_DEMO_：env 前缀由契约文件的 app.name 先探后挂（serve.go），
-// 覆盖 app.name 不改前缀。
-appName := fmt.Sprintf("bald-demo-asm-%d", time.Now().UnixNano())
-t.Setenv("BALD_DEMO_APP_NAME", appName)
+	// 服务名唯一化：共用一台本机 nacos 时，多次运行/别的用例的残留不该互相干扰；
+	// 停机摘除那条判据尤其依赖「只有本进程在这个名字下注册过」。
+	// 前缀仍是 BALD_DEMO_：env 前缀由契约文件的 app.name 先探后挂（serve.go），
+	// 覆盖 app.name 不改前缀。
+	appName := fmt.Sprintf("bald-demo-asm-%d", time.Now().UnixNano())
+	t.Setenv("BALD_DEMO_APP_NAME", appName)
 
-// 播种示例的远程配置层（接线审计 2026-11-29 F15 裁决从严后必需）：nacos
-// 变体给应用挂了 bald-demo.yaml 远程层（register_nacos.go，演示性声明），
-// 动态层装载到空文档现在 fail-fast——「先有配置再起应用」与真部署同构。
-// 播的是示例自己的 dataID、幂等发布，CI 容器与本地 docker 都零额外仪式；
-// namespaceId 必须传空串（默认租户，bconfig/nacos 的 namespaceID 把
-// "public" 折成 ""，SDK 读的是同一份）。
-seedNacosDemoConfig(t)
+	// 播种示例的远程配置层（接线审计 2026-11-29 F15 裁决从严后必需）：nacos
+	// 变体给应用挂了 bald-demo.yaml 远程层（register_nacos.go，演示性声明），
+	// 动态层装载到空文档现在 fail-fast——「先有配置再起应用」与真部署同构。
+	// 播的是示例自己的 dataID、幂等发布，CI 容器与本地 docker 都零额外仪式；
+	// namespaceId 必须传空串（默认租户，bconfig/nacos 的 namespaceID 把
+	// "public" 折成 ""，SDK 读的是同一份）。
+	seedNacosDemoConfig(t)
 
 	// extra=nil：不钉显式 Registrar，注册中心完全按 Options(RoleAPI) 在这个构建
 	// 形态下的实际接线走——这正是与 startRole/startRoleWithConfig 的唯一区别。
@@ -139,8 +139,8 @@ func seedNacosDemoConfig(t *testing.T) {
 		"namespaceId": {""}, // 默认租户：SDK 侧 "public" 折成 ""，两侧必须同租户
 		// 种子内容必须落在契约键上（严格未知键防护）：app.version 是现成的
 		// 合法路径，值与契约文件一致，不改任何用例判据。
-		"content":     {"app:\n    version: v0.1.0\n"},
-		"type":        {"yaml"},
+		"content": {"app:\n    version: v0.1.0\n"},
+		"type":    {"yaml"},
 	}
 	u := "http://" + nacosConfigAddr + "/nacos/v1/cs/configs"
 	for attempt := 1; ; attempt++ {

@@ -9,7 +9,7 @@
 //     本文件 import 其 go_package）；
 //   - 消费者 module 依赖 github.com/kalandramo/bald/transport/web。
 //
-// 本文件是 appkit.Domain.Routes 的生成替代：把每个 Bind 函数挂进装配即可；
+// 本文件是 api.Domain.Routes 的生成替代：把每个 Bind 函数挂进装配即可；
 // 同时保留手写 Domain.Routes 会把同一路由注册两次。
 // 计划可见的路由清单在同批生成的 github.com/kalandramo/bald/example/bald/internal/apiserver/routes（RouteTable: routes.Greet）。
 package gin

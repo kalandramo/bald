@@ -12,26 +12,26 @@
 package bootstrap
 
 import (
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 
 	greetv1 "github.com/kalandramo/bald/example/bald/greetv1"
 )
 
 // domainOptionsApi 是角色 api 承载的业务域（meta.roles.domains
 // 驱动；清单序 = 域装配次序 = AppSpec.domains 声明序）。
-var domainOptionsApi = []appkit.Option{
+var domainOptionsApi = []api.Option{
 	greetv1.Domain,
 }
 
 // domainOptionsWorker 是角色 worker 承载的业务域（meta.roles.domains
 // 驱动；清单序 = 域装配次序 = AppSpec.domains 声明序）。
-var domainOptionsWorker = []appkit.Option{
+var domainOptionsWorker = []api.Option{
 	// （该角色不承载业务域。）
 }
 
 // domainOptionsForRole 按角色选域清单；未知角色返回 nil，由 Options 的
 // default 分支拒绝启动（角色名写错必须是启动期错误）。
-func domainOptionsForRole(role string) []appkit.Option {
+func domainOptionsForRole(role string) []api.Option {
 	switch role {
 	case "api":
 		return domainOptionsApi

@@ -6,23 +6,23 @@
 // （//go:build 文件，与本文件同一 spec 派生）。
 package bootstrap
 
-import "github.com/kalandramo/bald/pkg/appkit"
+import "github.com/kalandramo/bald/pkg/appkit/api"
 
 // variantImpls 由 variant_<name>.gen.go 的 init() 追加：只有 //go:build 命中
 // 才编译进来的实现集合。appkit 在计划期对账「实现必须已声明且命中」，
 // 条件漂移会让启动失败而不是静默偏差。
-var variantImpls []appkit.VariantImpl
+var variantImpls []api.VariantImpl
 
 // variantOptions 返回 AppSpec.variants 的运行期投影（声明按 spec 序；命中由
 // appkit 求值，实现按编译进来的文件注册）。
-func variantOptions() []appkit.Option {
-	opts := []appkit.Option{appkit.WithVariantDecls(
-		appkit.VariantDecl{
+func variantOptions() []api.Option {
+	opts := []api.Option{api.WithVariantDecls(
+		api.VariantDecl{
 			Name:   "grpcgw",
 			When:   "grpcgw",
 			Detail: "server.http 改由 grpc-gateway 转码面服务（接线见 internal/bootstrap/register_grpcgw.go）",
 		},
-		appkit.VariantDecl{
+		api.VariantDecl{
 			Name:   "nacos",
 			When:   "nacos",
 			Detail: "注册中心与远程配置改由 nacos 后端提供（接线见 internal/bootstrap/register_nacos.go）",
@@ -36,7 +36,7 @@ func variantOptions() []appkit.Option {
 		if len(variantImpls[i].Opts) == 0 {
 			variantImpls[i].Opts = customVariantOpts(variantImpls[i].Name)
 		}
-		opts = append(opts, appkit.WithVariantImpl(variantImpls[i]))
+		opts = append(opts, api.WithVariantImpl(variantImpls[i]))
 	}
 	return opts
 }

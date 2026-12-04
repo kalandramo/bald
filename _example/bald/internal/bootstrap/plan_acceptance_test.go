@@ -120,7 +120,7 @@ func TestPlan_ReferenceProject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compile(api) rerun: %v", err)
 	}
-	if p.Hash() != p2.Hash() {
-		t.Errorf("plan hash unstable: %s != %s", p.Hash(), p2.Hash())
+	if hashPlanT(t, p) != hashPlanT(t, p2) {
+		t.Errorf("plan hash unstable: %s != %s", hashPlanT(t, p), hashPlanT(t, p2))
 	}
 }

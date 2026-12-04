@@ -8,13 +8,13 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 
 	routes "github.com/kalandramo/bald/example/bald/internal/apiserver/routes"
 )
 
 // Domain 是 greet 域的装配声明值。
-var Domain = appkit.Domain{
+var Domain = api.Domain{
 	Name:      "greet",
 	Declare:   declare,
 	ApplyNode: applyNode,
@@ -28,27 +28,27 @@ var Domain = appkit.Domain{
 
 // declare 声明域拓扑：biz 节点恒有；HTTP 面存在（非网关让位）才有路由节点。
 // biz.greet 标 ReloadReconcile：该子树变化即触发协调。
-func declare(_ context.Context, s appkit.PlanScope) ([]appkit.Node, error) {
-	nodes := []appkit.Node{{
+func declare(_ context.Context, s api.PlanScope) ([]api.Node, error) {
+	nodes := []api.Node{{
 		Key:      "domain.greet.biz",
 		Segments: []string{"biz.greet"},
-		Phase:    appkit.PhaseWire,
+		Phase:    api.PhaseWire,
 		Priority: 10,
-		Reload:   appkit.ReloadReconcile,
+		Reload:   api.ReloadReconcile,
 	}}
 	if s.Decl.HasHTTPFace() {
-		nodes = append(nodes, appkit.Node{
+		nodes = append(nodes, api.Node{
 			Key:       "domain.greet.routes",
 			Segments:  []string{"server.http"},
-			Phase:     appkit.PhaseServe,
+			Phase:     api.PhaseServe,
 			Priority:  10,
-			DependsOn: []appkit.ResourceKey{"domain.greet.biz"},
+			DependsOn: []api.ResourceKey{"domain.greet.biz"},
 		})
 	}
 	return nodes, nil
 }
 
-func applyNode(ctx context.Context, app *appkit.App, node appkit.Node) error {
+func applyNode(ctx context.Context, app api.Runtime, node api.Node) error {
 	switch node.Key {
 	case "domain.greet.biz":
 		return wire(ctx, app)
@@ -58,7 +58,7 @@ func applyNode(ctx context.Context, app *appkit.App, node appkit.Node) error {
 	return fmt.Errorf("greetv1: unknown declared node %q", node.Key)
 }
 
-func reconcileNode(ctx context.Context, app *appkit.App, node appkit.Node) error {
+func reconcileNode(ctx context.Context, app api.Runtime, node api.Node) error {
 	switch node.Key {
 	case "domain.greet.biz":
 		return wire(ctx, app)

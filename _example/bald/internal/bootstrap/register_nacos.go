@@ -8,7 +8,7 @@ import (
 
 	"github.com/kalandramo/bald/bconfig/nacos"
 	"github.com/kalandramo/bald/bootstrap/config"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 
 	nacoscontract "github.com/kalandramo/bald/registry/nacos/contract"
@@ -29,7 +29,7 @@ const (
 // 为什么留空而不是钉一个 nacos 实例：显式 Registrar 会把该段判成「已消费」，段驱
 // 动 Provider 于是计划期跳过——那样这个构建形态里「用了 nacos」只是契约上写着，
 // 实际注册进的是内存实例，而停机/发现/心跳全都不经后端。留空才是「变体生效」。
-func registrarOptions() []appkit.Option { return nil }
+func registrarOptions() []api.Option { return nil }
 
 // nacos 变体：注册中心段驱动 Provider + 配置中心远程源。两角色都生效。
 func init() {
@@ -42,7 +42,7 @@ func init() {
 // 节点形状（registry 族：Bootstrap/PriorityRegistry/ReloadRestart/effect
 // appkit:registrar-client）由段族表派生，与迁移前手写四件套逐字段一致；
 // Kind 是本项目计划断言的既有标注，显式保留。
-var nacosRegistrarProvider = segment.New("registry", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+var nacosRegistrarProvider = segment.New("registry", func(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
 	rcfg := s.Config.GetRegistry()
 	if rcfg == nil {
 		return nil, nil, nil
@@ -90,9 +90,9 @@ func nacosConfigLayer() config.Layer {
 	return config.Layer{Name: "nacos", Reader: src, Format: "yaml", Watch: true}
 }
 
-func nacosBootstrapOptions() []appkit.Option {
-	return []appkit.Option{
+func nacosBootstrapOptions() []api.Option {
+	return []api.Option{
 		nacosRegistrarProvider,
-		appkit.ConfigLayers(nacosConfigLayer()),
+		api.ConfigLayers(nacosConfigLayer()),
 	}
 }

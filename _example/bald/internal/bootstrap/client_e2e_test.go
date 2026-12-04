@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/testkit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/registry/inmemory"
@@ -59,8 +60,8 @@ func TestClientGRPCSegmentReachesSelf(t *testing.T) {
 	// 资源面上永远不会有 client 产物。
 	probe := &clientProbe{conns: make(chan *grpc.ClientConn, 1)}
 	opts := append(Options(RoleAPI),
-		appkit.ConfigFile(cfg),
-		appkit.Registrar(reg),
+		api.ConfigFile(cfg),
+		api.Registrar(reg),
 		probe,
 	)
 
@@ -118,28 +119,28 @@ func TestClientGRPCSegmentReachesSelf(t *testing.T) {
 // 同一句柄——连接本身仍是 Provider 构造的那一条。
 type clientProbe struct{ conns chan *grpc.ClientConn }
 
-func (p *clientProbe) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
+func (p *clientProbe) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) }
 
 func (p *clientProbe) Segments() []string { return []string{"client.grpc"} }
 
-func (p *clientProbe) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
+func (p *clientProbe) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+	return []api.Node{{
 		Key:      "test.client.probe",
 		Kind:     "test",
 		Segments: []string{"client.grpc"},
-		Phase:    appkit.PhaseBootstrap,
-		Priority: appkit.PriorityClient + 1,
-		Reload:   appkit.ReloadStatic,
+		Phase:    api.PhaseBootstrap,
+		Priority: api.PriorityClient + 1,
+		Reload:   api.ReloadStatic,
 	}}, nil
 }
 
-func (p *clientProbe) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func (p *clientProbe) Build(_ context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 	conn, ok := clientcontract.GRPC(s.App, "self")
 	if !ok {
-		return nil, nil, fmt.Errorf("client.grpc.self is not on the resource face")
+		return api.Products{}, nil, fmt.Errorf("client.grpc.self is not on the resource face")
 	}
 	p.conns <- conn
-	return nil, nil, nil
+	return api.Products{}, nil, nil
 }
 
 // roleConfigWithClient 复制角色契约并在末尾追加顶层 client 段（一条 grpc 出站）。
