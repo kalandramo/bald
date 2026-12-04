@@ -62,7 +62,7 @@
 `undo effects → BeforeStop → 并发 Stop（各自独立预算）→ AfterStop → components Dispose 反序`。
 - gRPC：`GracefulStop` + 超时兜底（`transport/grpc`）
 - HTTP：`Shutdown`（`transport/http`）
-- `runHook` 会 recover panic（`pkg/appkit/appkit.go:674-707`）
+- `runHook` 会 recover panic（`pkg/appkit/appkit.go:532-565`）
 
 健壮性上这是全仓最成熟的一块（CAS 重入保护、逐阶段独立预算派生）。曾经的裂缝 `_ = a.deregister(...)` 吞错与「5s 端点上界/hook 超时不可配」均已修：反注册失败经 `logDeregister` 上报（`pkg/appkit/registry_lifecycle.go`），端点等待与钩子预算统一由 `phaseBudgetFor`（`pkg/appkit/types.go:11`）从 `app.stop_timeout` 派生，调用方 ctx 带截止期时以它为准（`waitForEndpoints`）。启动窗口内「调用方取消」与「某个 server 启动崩溃」也不再共用一条 `wait for endpoints canceled` 文案：`startupOutcome` 一条判据（调用方已取消**且**这一步的错误就是这条取消本身 → 正常停机退出 `nil`）挂在全部五处启动分支上——`beforeStart` 钩子、组件顺序启动、端点等待、服务注册、afterStart 钩子；errgroup 之后的三处先取 servers 的非取消启动错误，崩溃优先返回真实错误。见 `risk-review.md` §4.4。
 
@@ -107,9 +107,9 @@
 
 | 面 | 挂在哪 | 证据 |
 |---|---|---|
-| span | **中间件层，不是 transport 层**：gin `tracer.Start`（`pkg/middleware/gin/observability.go:154`，`otel.Tracer("bald/gin")` `:28`，SpanKindServer）；gRPC `UnaryObservability`/`StreamObservability`（`pkg/middleware/grpc/observability.go:108,120`） | 无全局 TracerProvider 时 otel 为 no-op（安全默认，`pkg/appkit/observability.go:23`） |
+| span | **中间件层，不是 transport 层**：gin `tracer.Start`（`pkg/middleware/gin/observability.go:154`，`otel.Tracer("bald/gin")` `:28`，SpanKindServer）；gRPC `UnaryObservability`/`StreamObservability`（`pkg/middleware/grpc/observability.go:108,120`） | 无全局 TracerProvider 时 otel 为 no-op（安全默认，`pkg/appkit/api/vocab.go:95`） |
 | metrics | 契约 `metrics.Metrics`（`metrics/metrics.go:15-19`）；**请求路径上的发射点在 Audit 中间件里**（`pkg/middleware/audit.go:128,204` `emitMetricsSafely`，recorder 由 `bundle.Metrics` 注入） | 后端：`metrics/prometheus`（含 `promhttp.Handler()`）、`metrics/otel`（OTLP grpc/http）、`metrics/datadog` 已随 2026-11 精简退役，statsd 面走 otel 的 exporter |
-| 暴露 | 独立端口 `:9091`（`pkg/metricshttp/metricshttp.go:36-53`），由 contrib provider 的 Build 启动（`contrib/observability-otlp/contract/contract.go:73-85,91-111`），以 `appkit.MetricsExposure` 返回（`pkg/appkit/observability.go:44-55`） | 停机顺序「先停暴露 → 再 flush」由引擎保证（`metricshttp.go:55-56` 注释、`pkg/appkit/observability.go:19-20`） |
+| 暴露 | 独立端口 `:9091`（`pkg/metricshttp/metricshttp.go:36-53`），由 contrib provider 的 Build 启动（`contrib/observability-otlp/contract/contract.go:73-85,91-111`），以 `api.MetricsExposure` 返回（`pkg/appkit/api/vocab.go:101-117`） | 停机顺序「先停暴露 → 再 flush」由引擎保证（`metricshttp.go:55-56` 注释、`pkg/appkit/api/vocab.go:103-106`） |
 
 ---
 
