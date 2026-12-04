@@ -73,7 +73,9 @@ func runThenStop(t *testing.T, a *App, fn func()) {
 
 // stdFaces 是测试用的最小框架 Provider 集：assemble 不自动注入内置默认，真实
 // 应用在生成物 Options() 里给 std.Standard()。
-func stdFaces() api.Option { return api.Providers(StandardHTTPProvider(), StandardGRPCProvider()) }
+func stdFaces() api.Option {
+	return api.Providers(stubStandardHTTPProvider(), stubStandardGRPCProvider())
+}
 
 // TestContractFace_HTTPSeesLoadedSegment 是「契约段有真消费者」的判据：钩子拿到
 // 的就是装载后的 server.http.middleware，不是零值、也不是调用方自拼的副本。

@@ -1,4 +1,7 @@
-package bootstrap
+package contract
+
+// 契约 config.env 段 → env 配置源的工厂（SEG9-A1 的 kernel 半边：
+// 驱动实例化知识归驱动包自己，bootstrap 内核不再 import bconfig 实现）。
 
 import (
 	"context"
@@ -9,7 +12,7 @@ import (
 	"github.com/kalandramo/bald/bootstrap/config"
 )
 
-// EnvProvider 返回环境变量配置源的初始化器。
+// Provider 返回环境变量配置源的初始化器。
 //
 // 它知道「契约里 Config.GetEnv() 返回什么字段」与「env.New 接受什么 Option」，
 // 因此 bconfig/env 包无需 import bconf，保持源层零契约依赖。
@@ -20,7 +23,7 @@ import (
 //
 // 契约 Env.separator 字段暂无对应 provider Option（env 源只按整变量名读取），
 // 该字段留给上层的 Decoder / key 归一化职责，此处忽略。
-func EnvProvider() ConfigProvider {
+func Provider() config.ConfigProvider {
 	return func(_ context.Context, cfg *bootstrapv1.BootstrapConfig) (*config.Layer, func(), error) {
 		c := cfg.GetConfig().GetEnv()
 		if c == nil {

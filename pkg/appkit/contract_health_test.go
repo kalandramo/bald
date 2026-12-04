@@ -302,7 +302,7 @@ func TestContractHealth_ProviderSeesResolvedDecl(t *testing.T) {
 	dynamicAddr(cfg)
 	seen := make(chan *api.Decl, 1)
 	opts := []api.Option{
-		api.Providers(StandardHTTPProvider(), declCaptureProvider{seen: seen}),
+		api.Providers(stubStandardHTTPProvider(), declCaptureProvider{seen: seen}),
 		api.WithHTTP(http.NewServeMux()),
 		api.WithHealth(health.New()),
 	}
@@ -563,7 +563,7 @@ func TestContractHealth_EnvRoute(t *testing.T) {
 	errCh := make(chan error, 1)
 	started := make(chan struct{})
 	go func() {
-		errCh <- Serve(ctx, StandardHTTPProvider(), StandardGRPCProvider(),
+		errCh <- Serve(ctx, stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 			api.ConfigFile(yamlPath), api.WithHTTP(http.NewServeMux()), api.WithHealth(health.New()),
 			api.AfterStart(func(context.Context) error { close(started); return nil }))
 	}()

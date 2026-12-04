@@ -1,4 +1,7 @@
-package bootstrap
+package contract
+
+// 契约 config.etcd 段 → etcd 配置源的工厂（SEG9-A1 的 kernel 半边：
+// 驱动实例化知识归驱动包自己，bootstrap 内核不再 import bconfig 实现）。
 
 import (
 	"context"
@@ -9,14 +12,14 @@ import (
 	"github.com/kalandramo/bald/bootstrap/config"
 )
 
-// EtcdProvider 返回 etcd 配置源的初始化器。
+// Provider 返回 etcd 配置源的初始化器。
 //
 // 它知道「契约里 Config.GetEtcd() 返回什么字段」与「etcd.New 接受什么 Option」，
 // 因此 bconfig/etcd 包无需 import bconf，保持源层零契约依赖。
 //
 // 层语义：etcd 源自带原生 watch 推送，层默认参与热更新（Watch=true）；
 // client 自建模式（契约 endpoints → 惰性建连），资源归层 cleanup 释放。
-func EtcdProvider() ConfigProvider {
+func Provider() config.ConfigProvider {
 	return func(ctx context.Context, cfg *bootstrapv1.BootstrapConfig) (*config.Layer, func(), error) {
 		c := cfg.GetConfig().GetEtcd()
 		if c == nil {

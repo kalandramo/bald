@@ -66,7 +66,7 @@ func TestServe_NamespaceDerivedFromContractAndEnvWorks(t *testing.T) {
 	errCh := make(chan error, 1)
 	started := make(chan struct{})
 	go func() {
-		errCh <- Serve(ctx, StandardHTTPProvider(), StandardGRPCProvider(), api.ConfigFile(yamlPath), api.WithHTTP(new(http.ServeMux)),
+		errCh <- Serve(ctx, stubStandardHTTPProvider(), stubStandardGRPCProvider(), api.ConfigFile(yamlPath), api.WithHTTP(new(http.ServeMux)),
 			api.AfterStart(func(context.Context) error {
 				close(started)
 				return nil

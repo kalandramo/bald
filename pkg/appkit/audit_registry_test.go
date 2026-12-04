@@ -141,7 +141,7 @@ func TestAssemble_AuditProviderSeesDatabases(t *testing.T) {
 	})
 
 	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)),
-		StandardHTTPProvider(), StandardGRPCProvider(), dbProv, prov)
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(), dbProv, prov)
 	runBriefly(t, a, 50*time.Millisecond)
 
 	if !sawDB {

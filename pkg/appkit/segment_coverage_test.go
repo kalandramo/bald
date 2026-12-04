@@ -67,7 +67,7 @@ func TestAssemble_ErrorsUnconsumedScript(t *testing.T) {
 
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)),
-		StandardHTTPProvider(), StandardGRPCProvider())
+		stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	runExpectErr(t, a, "no consumer", "script", "WithUnimplementedSegments")
 }
 
@@ -84,7 +84,7 @@ func TestAssemble_WhitelistExemptsScript(t *testing.T) {
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)),
 		api.WithUnimplementedSegments("script"),
-		StandardHTTPProvider(), StandardGRPCProvider())
+		stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	runBriefly(t, a, 30*time.Millisecond) // Run 无错 = 白名单豁免生效
 }
 
@@ -104,7 +104,7 @@ func TestAssemble_NoErrorWhenAllConsumed(t *testing.T) {
 		"db", nil)
 
 	a := assembleForTest(t, cfg,
-		prov, StandardHTTPProvider(), StandardGRPCProvider())
+		prov, stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	runBriefly(t, a, 50*time.Millisecond)
 }
 
@@ -124,7 +124,7 @@ func TestAssemble_ErrorsScriptFromConfigLayer(t *testing.T) {
 
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)),
-		prov, StandardHTTPProvider(), StandardGRPCProvider())
+		prov, stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	runExpectErr(t, a, "no consumer", "script")
 }
 
@@ -167,7 +167,7 @@ func TestAssemble_ServerSubSegmentWithoutProvider(t *testing.T) {
 	cfg.Server.Asynq = &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"}
 
 	a := assembleForTest(t, cfg,
-		api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
+		api.WithHTTP(new(http.ServeMux)), stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	runExpectErr(t, a, "server.asynq is configured but has no implementation")
 }
 
@@ -183,7 +183,7 @@ func TestAssemble_WhitelistExemptsServerSubSegment(t *testing.T) {
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)),
 		api.WithUnimplementedSegments("server.asynq"),
-		StandardHTTPProvider(), StandardGRPCProvider())
+		stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	runBriefly(t, a, 30*time.Millisecond)
 }
 
@@ -206,7 +206,7 @@ func TestAssemble_ServerSubSegmentWithCoProvider(t *testing.T) {
 
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)),
-		StandardHTTPProvider(), StandardGRPCProvider(), asynq)
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(), asynq)
 	runBriefly(t, a, 50*time.Millisecond)
 
 	if !buildCalled.Load() {
@@ -313,7 +313,7 @@ func TestAssemble_SiblingSubSegmentWithoutProviderErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.family+"/未接管的影子子段判红", func(t *testing.T) {
 			a := assembleForTest(t, tc.newCfg(), api.WithHTTP(new(http.ServeMux)),
-				tc.factory, StandardHTTPProvider(), StandardGRPCProvider())
+				tc.factory, stubStandardHTTPProvider(), stubStandardGRPCProvider())
 			msg := runExpectErr(t, a, tc.family+"."+tc.shadow+" is configured but has no implementation")
 			if strings.Contains(msg, "top-level sections with no consumer") {
 				t.Fatalf("error %q reported the family as unconsumed; the factory sub-segment should cover the top level", msg)
@@ -322,7 +322,7 @@ func TestAssemble_SiblingSubSegmentWithoutProviderErrors(t *testing.T) {
 
 		t.Run(tc.family+"/活性对照：撤掉唯一该族 Provider 则顶层判红", func(t *testing.T) {
 			a := assembleForTest(t, tc.newCfg(),
-				api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
+				api.WithHTTP(new(http.ServeMux)), stubStandardHTTPProvider(), stubStandardGRPCProvider())
 			runExpectErr(t, a, "no consumer", tc.family)
 		})
 	}
@@ -346,7 +346,7 @@ func TestAssemble_TopLevelOwnerCoversFamilyChildren(t *testing.T) {
 	}}
 
 	a := assembleForTest(t, cfg,
-		api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(), owner)
+		api.WithHTTP(new(http.ServeMux)), stubStandardHTTPProvider(), stubStandardGRPCProvider(), owner)
 	runBriefly(t, a, 30*time.Millisecond)
 }
 
@@ -365,7 +365,7 @@ func TestAssemble_AuditOwnerCoversStoreAndStreamSections(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(), StandardAuditProvider())
+		api.WithHTTP(new(http.ServeMux)), stubStandardHTTPProvider(), stubStandardGRPCProvider(), StandardAuditProvider())
 	runBriefly(t, a, 30*time.Millisecond)
 }
 
@@ -384,7 +384,7 @@ func TestAssemble_WhitelistedFamilyCoversChildren(t *testing.T) {
 
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)), api.WithUnimplementedSegments("cache"),
-		StandardHTTPProvider(), StandardGRPCProvider())
+		stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	runBriefly(t, a, 30*time.Millisecond)
 }
 
@@ -405,7 +405,7 @@ func TestAssemble_WhitelistedChildIsNarrow(t *testing.T) {
 
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)), api.WithUnimplementedSegments("broker.kafka"),
-		prov, StandardHTTPProvider(), StandardGRPCProvider())
+		prov, stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	msg := runExpectErr(t, a, "broker.rabbitmq is configured but has no implementation")
 	if strings.Contains(msg, "broker.kafka") {
 		t.Fatalf("whitelisted child %q still named in error: %s", "broker.kafka", msg)
@@ -426,7 +426,7 @@ func TestAssemble_RegistrarCoversRegistryChildren(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(),
+		api.WithHTTP(new(http.ServeMux)), stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 		api.Registrar(testRegistrar{}))
 	runBriefly(t, a, 30*time.Millisecond)
 }

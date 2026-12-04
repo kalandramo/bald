@@ -1,4 +1,7 @@
-package bootstrap
+package contract
+
+// 契约 config.nacos 段 → nacos 配置源的工厂（SEG9-A1 的 kernel 半边：
+// 驱动实例化知识归驱动包自己，bootstrap 内核不再 import bconfig 实现）。
 
 import (
 	"context"
@@ -9,7 +12,7 @@ import (
 	"github.com/kalandramo/bald/bootstrap/config"
 )
 
-// NacosProvider 返回 nacos 配置源的初始化器。
+// Provider 返回 nacos 配置源的初始化器。
 //
 // 它知道「契约里 Config.GetNacos() 返回什么字段」与「nacos.New 接受什么
 // Option」，因此 bconfig/nacos 包无需 import bconf，保持源层零契约依赖。
@@ -18,7 +21,7 @@ import (
 // client 自建模式（契约 server_addrs → 惰性建连，namespace 进 ClientConfig），
 // nacos-sdk-go 无显式关闭接口，cleanup 为 nil。
 // 契约 format 字段透传层 Format（配置内容格式声明）。
-func NacosProvider() ConfigProvider {
+func Provider() config.ConfigProvider {
 	return func(_ context.Context, cfg *bootstrapv1.BootstrapConfig) (*config.Layer, func(), error) {
 		c := cfg.GetConfig().GetNacos()
 		if c == nil {

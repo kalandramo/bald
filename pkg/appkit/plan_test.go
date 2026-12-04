@@ -24,7 +24,7 @@ import (
 // standardProviders 等价于 std.Standard()，但避免包内测试 import std
 // （std import appkit，包内测试再 import std 即环）。
 func standardProviders() api.Option {
-	return api.Providers(StandardHTTPProvider(), StandardGRPCProvider(), StandardAuditProvider(), StandardLoggerProvider())
+	return api.Providers(stubStandardHTTPProvider(), stubStandardGRPCProvider(), StandardAuditProvider(), StandardLoggerProvider())
 }
 
 // TestStandardProviders_OpaqueBoundary 钉住 std 四 Provider 的逃逸舱边界：

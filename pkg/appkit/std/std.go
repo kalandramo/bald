@@ -5,7 +5,7 @@
 //
 //   - server（server.http / server.grpc 两个成员）：协议服务器构造——能力声明在
 //     代码（WithHTTP/WithGRPC），契约段驱动地址/TLS
-//     （appkit.StandardHTTPProvider / appkit.StandardGRPCProvider；分成两个成员
+//     （backends.StandardHTTPProvider / StandardGRPCProvider；分成两个成员
 //     是为了让接管 server.http 的第三方转码面不挤掉 gRPC 面）；
 //   - audit（audit.backends 中的 "log" 项）：结构化日志审计后端，核心包
 //     零依赖开箱即用（appkit.StandardAuditProvider；store/stream 属第三方
@@ -44,6 +44,7 @@ package std
 import (
 	"github.com/kalandramo/bald/pkg/appkit"
 	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/pkg/appkit/backends"
 )
 
 // Standard 返回框架自有后端的默认 Provider 集合（一个 Option；成员可被
@@ -53,8 +54,8 @@ import (
 // gRPC 面照旧（单成员同时声明两段会让接管把两面一起挤掉）。
 func Standard() api.Option {
 	return api.Providers(
-		appkit.StandardHTTPProvider(),
-		appkit.StandardGRPCProvider(),
+		backends.StandardHTTPProvider(),
+		backends.StandardGRPCProvider(),
 		appkit.StandardAuditProvider(),
 		appkit.StandardLoggerProvider(),
 	)

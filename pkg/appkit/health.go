@@ -86,27 +86,8 @@ func validateHealthContract(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) error
 	return nil
 }
 
-// WithProbes 在业务 handler 外层包一层探针 mux（精确路径给探针，其余交给业务），
-// 导出给手工装配（NewApp + Servers）场景复用：CLI 生成的 app、不走 Serve 的
-// 装配代码。live/ready 传空串时用默认路径（/healthz、/readyz）。
+// WithProbes 在业务 handler 外层包一层探针 mux——薄委托 api.WithProbes
+// （包装语义住在词汇层：引擎手工装配与 std 内置 server 装配共用一份）。
 func WithProbes(business http.Handler, h *health.Health, live, ready string) http.Handler {
-	if live == "" {
-		live = api.DefaultHealthPath
-	}
-	if ready == "" {
-		ready = api.DefaultReadyPath
-	}
-	return withProbes(business, h, live, ready)
-}
-
-// withProbes 在业务 handler 外层包一层探针 mux：精确路径给探针（存活恒 200、
-// 就绪按依赖 503），其余路径交给业务。
-func withProbes(business http.Handler, h *health.Health, live, ready string) http.Handler {
-	mux := http.NewServeMux()
-	mux.Handle(live, health.NewLivenessHandler())
-	mux.Handle(ready, health.NewHandler(h))
-	if business != nil {
-		mux.Handle("/", business)
-	}
-	return mux
+	return api.WithProbes(business, h, live, ready)
 }

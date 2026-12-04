@@ -1,4 +1,7 @@
-package bootstrap
+package contract
+
+// 契约 config.http 段 → http 配置源的工厂（SEG9-A1 的 kernel 半边：
+// 驱动实例化知识归驱动包自己，bootstrap 内核不再 import bconfig 实现）。
 
 import (
 	"context"
@@ -10,7 +13,7 @@ import (
 	"github.com/kalandramo/bald/bootstrap/config"
 )
 
-// HttpProvider 返回 HTTP 配置源的初始化器。
+// Provider 返回 HTTP 配置源的初始化器。
 //
 // 它知道「契约里 Config.GetHttp() 返回什么字段」与「http.New 接受什么 Option」，
 // 因此 bconfig/http 包无需 import bconf，保持源层零契约依赖。
@@ -18,7 +21,7 @@ import (
 // 层语义：HTTP 源无推送能力，以 ETag 条件轮询模拟 watch，层默认参与热更新
 // （Watch=true，轮询间隔契约 poll_interval 毫秒，缺省 30s）。层格式取契约
 // format 字段；自建 client 的空闲连接归层 cleanup 释放。
-func HttpProvider() ConfigProvider {
+func Provider() config.ConfigProvider {
 	return func(_ context.Context, cfg *bootstrapv1.BootstrapConfig) (*config.Layer, func(), error) {
 		c := cfg.GetConfig().GetHttp()
 		if c == nil {

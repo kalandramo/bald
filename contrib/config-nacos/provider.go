@@ -16,7 +16,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/bootstrap"
+	nacoscontract "github.com/kalandramo/bald/bconfig/nacos/contract"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
@@ -25,7 +25,7 @@ import (
 // AppProvider 返回 nacos 配置源 Provider（config 段）。
 func AppProvider() api.Provider {
 	return segment.New("config", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
-		l, closer, err := bootstrap.NacosProvider()(ctx, s.Config)
+		l, closer, err := nacoscontract.Provider()(ctx, s.Config)
 		if err != nil {
 			return api.Products{}, nil, fmt.Errorf("config source nacos: %w", err)
 		}

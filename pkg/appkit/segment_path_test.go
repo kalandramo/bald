@@ -118,7 +118,7 @@ func TestSegmentPath_RepeatedMessageFieldIsNotASegment(t *testing.T) {
 				return wrapLogger(log.GetLogger()), nil, nil
 			}}
 		a := assembleForTest(t, newRepeatedFieldCfg(t), api.WithUnimplementedSegments("server.asynq"),
-			api.WithHTTP(new(http.ServeMux)), prov, StandardHTTPProvider(), StandardGRPCProvider())
+			api.WithHTTP(new(http.ServeMux)), prov, stubStandardHTTPProvider(), stubStandardGRPCProvider())
 		runBriefly(t, a, 30*time.Millisecond)
 		if !built {
 			t.Fatal("logger-phase Provider was not built — the phaseLogger channel no longer reaches repeated paths")

@@ -1,4 +1,7 @@
-package bootstrap
+package contract
+
+// 契约 config.vault 段 → vault 配置源的工厂（SEG9-A1 的 kernel 半边：
+// 驱动实例化知识归驱动包自己，bootstrap 内核不再 import bconfig 实现）。
 
 import (
 	"context"
@@ -10,7 +13,7 @@ import (
 	"github.com/kalandramo/bald/bootstrap/config"
 )
 
-// VaultProvider 返回 HashiCorp Vault 配置源的初始化器。
+// Provider 返回 HashiCorp Vault 配置源的初始化器。
 //
 // 它知道「契约里 Config.GetVault() 返回什么字段」与「vault.New 接受什么
 // Option」，因此 bconfig/vault 包无需 import bconf，保持源层零契约依赖。
@@ -19,7 +22,7 @@ import (
 // 缺省 30s），层默认参与热更新（Watch=true）；client 自建模式（契约
 // address/token，缺省回退 VAULT_ADDR/VAULT_TOKEN 环境变量），api.Client
 // 无显式关闭接口，cleanup 为 nil。
-func VaultProvider() ConfigProvider {
+func Provider() config.ConfigProvider {
 	return func(_ context.Context, cfg *bootstrapv1.BootstrapConfig) (*config.Layer, func(), error) {
 		c := cfg.GetConfig().GetVault()
 		if c == nil {

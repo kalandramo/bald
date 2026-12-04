@@ -95,7 +95,7 @@ func TestDomain_WireWindow(t *testing.T) {
 
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)),
-		StandardHTTPProvider(), StandardGRPCProvider(),
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 		stubScriptProvider{rec: rec},
 		api.WithGRPC(func(*grpc.Server) {
 			rec.mark("register")
@@ -229,7 +229,7 @@ func TestDomain_ServicesComposed(t *testing.T) {
 	rec := &recorder{}
 	var wired bool
 	a := assembleForTest(t, cfg,
-		StandardHTTPProvider(), StandardGRPCProvider(),
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 		api.WithGRPC(func(*grpc.Server) { rec.mark("register:business") }),
 		api.Domain{
 			Name: "svc",
@@ -260,7 +260,7 @@ func TestDomain_ServicesAloneBuildsGRPC(t *testing.T) {
 
 	rec := &recorder{}
 	a := assembleForTest(t, cfg,
-		StandardHTTPProvider(), StandardGRPCProvider(),
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 		api.Domain{Name: "svc", Services: func(*grpc.Server) { rec.mark("register:domain") }},
 	)
 	runBriefly(t, a, 50*time.Millisecond)

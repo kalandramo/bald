@@ -50,7 +50,7 @@ func TestAssemble_ServerConstructionAfterBeforeStart(t *testing.T) {
 		api.WithHTTP(new(http.ServeMux)),
 		api.WithGRPC(func(*grpc.Server) { mark("register") }),
 		api.BeforeStart(func(context.Context) error { mark("beforeStart"); return nil }),
-		StandardHTTPProvider(), StandardGRPCProvider(),
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 	)
 
 	if got := snapshot(); strings.Contains(got, "register") {

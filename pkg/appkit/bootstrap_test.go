@@ -449,7 +449,7 @@ func TestAssemble_ServersConstructed(t *testing.T) {
 	a := assembleForTest(t, cfg,
 		api.WithHTTP(new(http.ServeMux)),
 		api.WithGRPC(func(*grpc.Server) {}),
-		StandardHTTPProvider(), StandardGRPCProvider(),
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 	)
 	// 构造期未构建（语义：延后到 Run）。
 	if len(a.servers) != 0 {
@@ -462,13 +462,13 @@ func TestAssemble_ServersConstructed(t *testing.T) {
 
 	cfg2 := bconf.NewBootstrap()
 	dynamicAddr(cfg2)
-	a2 := assembleForTest(t, cfg2, api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
+	a2 := assembleForTest(t, cfg2, api.WithHTTP(new(http.ServeMux)), stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	runBriefly(t, a2, 50*time.Millisecond)
 	if len(a2.servers) != 1 {
 		t.Fatalf("servers = %d, want 1", len(a2.servers))
 	}
 
-	a3 := assembleForTest(t, bconf.NewBootstrap(), StandardHTTPProvider(), StandardGRPCProvider())
+	a3 := assembleForTest(t, bconf.NewBootstrap(), stubStandardHTTPProvider(), stubStandardGRPCProvider())
 	// 零能力声明：运行前后都无 server（合法：纯后台进程）。
 	runBriefly(t, a3, 30*time.Millisecond)
 	if len(a3.servers) != 0 {
@@ -492,7 +492,7 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 	// ① WithHTTP 与接管 Provider 同时声明、driver 留空 → fail-fast：两个面竞争
 	//    同一端口，必须由配置显式表态（显式 > 隐式）。
 	_, err := assembleForTestErr(bconf.NewBootstrap(),
-		StandardHTTPProvider(), StandardGRPCProvider(),
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 		api.WithHTTP(new(http.ServeMux)), gwLike)
 	if err == nil || !strings.Contains(err.Error(), "driver") {
 		t.Fatalf("expected driver fail-fast, got %v", err)
@@ -507,7 +507,7 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 	dynamicAddr(cfg2)
 	cfg2.GetServer().GetHttp().Driver = api.DriverGRPCGateway
 	a2 := assembleForTest(t, cfg2,
-		StandardHTTPProvider(), StandardGRPCProvider(),
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 		api.WithHTTP(new(http.ServeMux)), gwLike)
 	runBriefly(t, a2, 50*time.Millisecond)
 	if got := builds.Load(); got != 1 {
@@ -524,7 +524,7 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 	//    域路由的 HTTP 面判据同源于此。
 	cfg3 := bconf.NewBootstrap()
 	dynamicAddr(cfg3)
-	a3 := assembleForTest(t, cfg3, StandardHTTPProvider(), StandardGRPCProvider(), gwLike)
+	a3 := assembleForTest(t, cfg3, stubStandardHTTPProvider(), stubStandardGRPCProvider(), gwLike)
 	runBriefly(t, a3, 50*time.Millisecond)
 	if len(a3.servers) != 1 {
 		t.Fatalf("servers = %d, want 1", len(a3.servers))
