@@ -227,7 +227,7 @@ mux.Handle("/readyz", health.NewHandler(h))
 | gRPC 标准健康服务注册 | `transport/grpc` | 只注册不判断（`grpc.health.v1` 是生态标配，见《设计判据》J6） |
 | 状态推送（`health.Check` → `SetServingStatus`） | `transport/grpc/contract` 的 `NewHealthServer` 叠加器（S3 起，此前住 `bootstrap` 组合服务器） | 需要 import grpc，故不进 `health` |
 | gRPC reflection 注册 | `transport/grpc/contract` | 按契约 `Server.Grpc.reflection` 注册，业务勿重复注册 |
-| HTTP 双探针路由 | `appkit.WithHealth` 或业务 | 用 `ServeMux` 包住业务 handler |
+| HTTP 双探针路由 | `api.WithHealth` 或业务 | 用 `ServeMux` 包住业务 handler |
 | 探针/聚合/明细 | `health` | 本文前述能力 + `Health.Readiness(ctx) error` 适配 |
 
 ### HTTP：包装而非内嵌
@@ -260,9 +260,9 @@ router.GET("/readyz",  gin.WrapH(health.NewHandler(h)))
 ### 一行装配
 
 ```go
-appkit.WithHealth(h)                              // /healthz + /readyz + gRPC 联动
-appkit.WithHealth(h, appkit.WithProbePaths("/livez", "/readyz"),
-	appkit.WithHealthPollInterval(2*time.Second))
+api.WithHealth(h)                              // /healthz + /readyz + gRPC 联动
+api.WithHealth(h, api.WithProbePaths("/livez", "/readyz"),
+	api.WithHealthPollInterval(2*time.Second))
 ```
 
 同样的三个值可以不写代码、只在 YAML 里表态——它们是契约 `app` 段的字段：

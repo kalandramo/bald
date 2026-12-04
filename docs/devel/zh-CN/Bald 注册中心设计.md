@@ -196,7 +196,7 @@ Provider」。
 ```go
 appkit.MustServe(ctx, append(std.Standard(),
 	etcdcontract.AppProvider(), // registry.etcd 段 → registry.Registrar
-	)..., appkit.WithHTTP(handler))
+	)..., api.WithHTTP(handler))
 ```
 
 契约形状（`registry.type` 是描述字段，不参与分发）：
@@ -214,7 +214,7 @@ registry:
 | --- | --- |
 | **消费由子段存在性决定** | `registry.etcd` 段在即建；`type` 写什么都只影响描述（`type` 与子段不一致属配置错误，但不改变装配对象） |
 | **段在而无 Provider 接管 = 启动期报错** | L3 段覆盖检查把顶层 `registry` 判为「无消费者」并列出修复提示——配置意图无法兑现不静默 |
-| **程序化实例优先** | `appkit.Registrar(impl)` 声明显式实例时，registry 节点以 Override 进计划、纯 registry Provider 被跳过（程序化接管 = 刻意覆盖，计划里可见理由） |
+| **程序化实例优先** | `api.Registrar(impl)` 声明显式实例时，registry 节点以 Override 进计划、纯 registry Provider 被跳过（程序化接管 = 刻意覆盖，计划里可见理由） |
 
 `AppProvider` 的 `Plan` 节点固定为 `PhaseBootstrap` / `PriorityRegistry` /
 `ReloadRestart` / `EffectName: "appkit:registrar-client"`：注册中心在日志之后、
@@ -236,7 +236,7 @@ registry/<backend>/contract/  import bconf + appkit（段驱动 Provider 的实�
 
 **import `registry/etcd`（根包）不会拉入主模块**；只有 import
 `registry/etcd/contract` 才会——因为 `AppProvider` 的类型签名是
-`appkit.Provider`。这是段驱动装配的既定代价（全仓同款：`cache/redis`、
+`api.Provider`。这是段驱动装配的既定代价（全仓同款：`cache/redis`、
 `oss/*`、`transport/*` 的 contract 包同样 import appkit），换来的是业务侧
 零样板：一行 `AppProvider()` 替代一段装配代码。只要 SDK 直构，依赖图保持
 干净。
@@ -367,7 +367,7 @@ Discovery / Watcher 目前没有消费方、注册只在 `_example` 里跑通，
 
 契约处于 0.x，接口形状随首个 client-side LB 消费方仍可能调整。
 
-**装配面**：不存在进程级全局 `RegistrarRegistry` / `WithRegistrarRegistry`。注册中心经各后端 `contract.AppProvider()`（`appkit.Providers(...)`）+ 契约 `registry.<backend>` 段装配；`registry.type` 仅作描述，装配看子段存在性。
+**装配面**：不存在进程级全局 `RegistrarRegistry` / `WithRegistrarRegistry`。注册中心经各后端 `contract.AppProvider()`（`api.Providers(...)`）+ 契约 `registry.<backend>` 段装配；`registry.type` 仅作描述，装配看子段存在性。
 
 后端模块与 tag：
 
@@ -401,7 +401,7 @@ Discovery / Watcher 目前没有消费方、注册只在 `_example` 里跑通，
 - [x] 段驱动装配：每个后端 `contract/` 同时导出契约映射 `Provider` 与
       `AppProvider`（`registry.<backend>` 段 → `registry.Registrar`）。
 - [x] 生命周期编排：register 在端口就绪后、deregister 在停机前、cleanup 挂
-      `appkit:registrar-client` Effect；程序化 `appkit.Registrar(impl)` 接管。
+      `appkit:registrar-client` Effect；程序化 `api.Registrar(impl)` 接管。
 - [x] registry 单选在计划期强制（双 Provider 触发即编译错误）。
 - [x] 契约瘦身：四个无实现预留段删除，号与名 reserved。
 - [ ] **Discovery / Watcher 无消费方**：实现已在，等 client-side LB 需求。
@@ -446,9 +446,9 @@ watch 事件序列）已在真 kind 集群上取证，CI 里每次推送都复�
 `contract/contract.go` 写契约段 → options 映射 + `Provider` + `const Type`，
 `contract/provider.go` 写 `AppProvider`（段路径 `registry.<backend>`，节点固定
 `PhaseBootstrap` / `PriorityRegistry` / `ReloadRestart`，EffectName
-`appkit:registrar-client`）；③业务 main() 一行——`appkit.Providers(
+`appkit:registrar-client`）；③业务 main() 一行——`api.Providers(
 <backend>contract.AppProvider())`。只想注册、不想发现的实现，也可以跳过契约
-装配，直接 `appkit.Registrar(impl)` 注入。
+装配，直接 `api.Registrar(impl)` 注入。
 
 **主模块还要不要 require registry？**
 要。`pkg/appkit` 是注册生命周期的驱动方，必须认识 `registry.Registrar`；方向

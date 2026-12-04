@@ -144,7 +144,7 @@ Get 关键路径四步：
 
 ### 装配层：后端走段 Provider，组合器不进（cache/{local,redis}/contract）
 
-local 与 redis 各有 `contract/` 子包：bconf 契约段（`cache.local` / `cache.redis`）→ `Provider(ctx, *bootstrapv1.Cache) (any, func(), error)`，再由 `contract.AppProvider()` 包成消费 `cache` 段的 `appkit.Provider`。单独成包的原因是实现包保持零契约依赖（local 纯 SDK、redis 纯适配），只有 contract 包 import bconf，依赖图全程可见。redis 的 contract 自建 client 并在 cleanup 中负责关闭；复用已有 client 的场景绕过 contract 直接用 redis 包的 `New`。
+local 与 redis 各有 `contract/` 子包：bconf 契约段（`cache.local` / `cache.redis`）→ `Provider(ctx, *bootstrapv1.Cache) (any, func(), error)`，再由 `contract.AppProvider()` 包成消费 `cache` 段的 `api.Provider`。单独成包的原因是实现包保持零契约依赖（local 纯 SDK、redis 纯适配），只有 contract 包 import bconf，依赖图全程可见。redis 的 contract 自建 client 并在 cleanup 中负责关闭；复用已有 client 的场景绕过 contract 直接用 redis 包的 `New`。
 
 loadable **不进契约装配**。装配的是后端实例（配置驱动），组合器由业务代码显式构造（代码声明能力）——loader 是业务函数，框架无法从配置里变出它。分工原则是「配置驱动参数，代码声明能力」。
 

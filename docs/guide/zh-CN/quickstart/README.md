@@ -66,7 +66,7 @@ demo-svc/
 - **生成一次**（`internal/bootstrap/seed/`、`internal/apiserver/apiserver.go`、两个 `custom.go` 接线钩子）：只在该文件不存在时落盘，重生成输出 `kept:` 跳过（`--adopt` 也不覆盖）——此后归你维护。
 - **用户物**：`appspec.json` 与你的业务代码，生成器永不读写。
 
-入口链只有三跳：`main.go`（行数硬预算 ≤25）→ `app.Execute()`（cobra 根）→ `appkit.MustServe(context.Background(), bootstrap.Options()...)`。装配知识全部在 `internal/bootstrap/assemble.gen.go` 的 `Options()`：`std.Standard()`（server/audit/logger 三类框架自有后端的段驱动 Provider）+ `ConfigFile`/`WatchConfigFile` + `appkit.StrictContract()`（生成物默认开启，见 §6）+ 传输面能力声明（HTTP 是 `WithHTTPContract(apiserver.NewRouter)`；gRPC 面由 `WithGRPC` 注册服务，链钩子 `WithGRPCOptionsContract(newGRPCChain)` 在 seeded 的 `customOptions` 里登记）+ 探针装配。地址、日志、TLS 等可配置项不写死在代码里——由 `configs/demo-svc.yaml` 按契约键驱动。`server.http.middleware` / `server.grpc.middleware` 两段同样是真的会被读的：钩子在契约装载后求值，段经 `bundle.FromMiddleware` / `bundle.FromGRPCMiddleware` 进链，改 YAML 里的 `rate_limit` 当场能测出来，写一段 `circuit_breaker` 则多一层下游持续 5xx 时的拒绝（见[用 bald CLI 起步新服务](../用%20bald%20CLI%20起步新服务.md) §4.2）。
+入口链只有三跳：`main.go`（行数硬预算 ≤25）→ `app.Execute()`（cobra 根）→ `appkit.MustServe(context.Background(), bootstrap.Options()...)`。装配知识全部在 `internal/bootstrap/assemble.gen.go` 的 `Options()`：`std.Standard()`（server/audit/logger 三类框架自有后端的段驱动 Provider）+ `ConfigFile`/`WatchConfigFile` + `api.StrictContract()`（生成物默认开启，见 §6）+ 传输面能力声明（HTTP 是 `WithHTTPContract(apiserver.NewRouter)`；gRPC 面由 `WithGRPC` 注册服务，链钩子 `WithGRPCOptionsContract(newGRPCChain)` 在 seeded 的 `customOptions` 里登记）+ 探针装配。地址、日志、TLS 等可配置项不写死在代码里——由 `configs/demo-svc.yaml` 按契约键驱动。`server.http.middleware` / `server.grpc.middleware` 两段同样是真的会被读的：钩子在契约装载后求值，段经 `bundle.FromMiddleware` / `bundle.FromGRPCMiddleware` 进链，改 YAML 里的 `rate_limit` 当场能测出来，写一段 `circuit_breaker` 则多一层下游持续 5xx 时的拒绝（见[用 bald CLI 起步新服务](../用%20bald%20CLI%20起步新服务.md) §4.2）。
 
 ### 4. 拉依赖、起服务
 
@@ -134,13 +134,13 @@ server:
 config: unknown contract keys (typo? or declare in AllowBusinessSections): server.http.greeting
 ```
 
-这是生成物默认 emit 的 `appkit.StrictContract()` 在起作用：未知键（含 env/flag 来源的笔误）启动期 fail-fast，而不是静默落零值。手写应用建议显式加上这个 Option；业务自持的顶层段（不属于契约的段）经 `appkit.StrictContract("<业务段名>")` 整棵放行。配置文件热更新已随 `WatchConfigFile(true)` 开启，热更回调形态是 `appkit.OnConfigChange(func(map[string]any))`（形参为重新合并后的配置快照）。
+这是生成物默认 emit 的 `api.StrictContract()` 在起作用：未知键（含 env/flag 来源的笔误）启动期 fail-fast，而不是静默落零值。手写应用建议显式加上这个 Option；业务自持的顶层段（不属于契约的段）经 `api.StrictContract("<业务段名>")` 整棵放行。配置文件热更新已随 `WatchConfigFile(true)` 开启，热更回调形态是 `api.OnConfigChange(func(map[string]any))`（形参为重新合并后的配置快照）。
 
 ### 7. 可选：服务注册中心
 
 默认无注册中心。需要服务发现时二选一：
 
-- 开发/测试（零外部依赖）：在装配声明里注入内存实现 `appkit.Registrar(inmemory.New())`（示例见 `_example/bald/internal/bootstrap/assemble.go`）——启动自动 Register、停机自动 Deregister；注册中心生效时启动日志会出现 `appkit registered`（含最终 endpoints）。
+- 开发/测试（零外部依赖）：在装配声明里注入内存实现 `api.Registrar(inmemory.New())`（示例见 `_example/bald/internal/bootstrap/assemble.go`）——启动自动 Register、停机自动 Deregister；注册中心生效时启动日志会出现 `appkit registered`（含最终 endpoints）。
 - 生产：yaml `registry` 段声明后端与连接参数（如 `type: "nacos"` + `nacos: { server_addrs: [...] }`），后端 Provider 由 contrib 包加法式提供（接入范本见 `_example/bald/internal/bootstrap/register_nacos.go`）。registry 段不支持热更新，变更需重启。
 
 ### 下一步

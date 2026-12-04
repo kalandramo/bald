@@ -17,7 +17,7 @@
 
 1. **门面 + SDK 双出口**。每个后端既提供类型化的 `Storage` 门面（`PutObject`/`GetObject`），也通过 `SDK()` 暴露底层客户端——业务需要高级特性（分片上传、预签名 URL、生命周期）时不必等门面补齐。
 2. **契约映射单独成包**。`contract/` 子包是唯一 import `bconf` 的地方，`oss/minio` 与 `oss/s3` 本体保持**零契约依赖**（纯 SDK 封装）。依赖图因此全程可见：业务按需 import 契约包，不引就不进依赖图。
-3. **显式装配**。每个后端在 `contract/` 子包导出 `AppProvider()`（消费 `storage.<backend>` 段），应用以 `appkit.Providers(...)` 显式声明；段存在而无 Provider 时由 L3 覆盖检查在启动期报错。
+3. **显式装配**。每个后端在 `contract/` 子包导出 `AppProvider()`（消费 `storage.<backend>` 段），应用以 `api.Providers(...)` 显式声明；段存在而无 Provider 时由 L3 覆盖检查在启动期报错。
 
 ## 背景与动机
 
@@ -42,12 +42,12 @@ flowchart TB
     end
 
     subgraph bootstrap["装配层（阶段 B）"]
-        R["appkit.Providers(...)<br/>按段路径登记节点"]
+        R["api.Providers(...)<br/>按段路径登记节点"]
         B["Plan 定序 → Build(ctx, scope, node)<br/>段存在 → 构造 → 失败回滚"]
     end
 
     subgraph appkit["运行期胶水"]
-        W["资源面 contract.MinIO = appkit.NewKey[*minio.Storage](&quot;storage.minio&quot;)"]
+        W["资源面 contract.MinIO = api.NewKey[*minio.Storage](&quot;storage.minio&quot;)"]
         E["停机 Effect（逆序回放 cleanup）"]
     end
 

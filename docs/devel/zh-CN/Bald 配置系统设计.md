@@ -312,20 +312,20 @@ bconfig（源）  bootstrap（初始化）
 ### 3.3 模块布局
 
 ```text
-bald/bootstrap/                  module github.com/kalandramo/bald/bootstrap
-├── go.mod                       依赖 bconf（契约）+ bconfig（源）+ bootstrap/config
-├── config.go                    ConfigProvider 类型——唯一的配置源工厂签名
-├── env.go / file.go / etcd.go / consul.go / nacos.go
-├── apollo.go / kubernetes.go / vault.go / http.go   ← 9 个契约适配器全部落地
-├── log.go / server.go / health.go   日志 Options、协议服务器 Provider、gRPC 健康服务
-├── config/                      Store 内核
+bald/bootstrap/                  根 module 内的装配桥（2026-11 扁平化后无独立 go.mod）
+├── config.go                    契约装载与默认值入口
+├── log.go                       日志 Options 映射（logger.backends 项 → bslog.Options）
+├── config/                      Store 内核 + 工厂签名
 │   ├── config.go                Layer / Options / Load / Store（校验与优先级都在此）
+│   ├── provider.go              ConfigProvider 类型——唯一的配置源工厂签名
 │   ├── merge.go                 层合并与格式推断（FormatOf）
 │   └── source.go                远程源桥（FromKratosSource）
-└── providers_test.go / providers_remote_test.go     构造参数校验与装配
+└── bconfig/<x>/contract/        九个契约适配器（env/file/etcd/consul/nacos/
+                                 apollo/kubernetes/vault/http）——工厂住驱动包，
+                                 内核不 import 实现（SEG9-A1，2026-12-05）
 ```
 
-> 状态：**全部落地**。9 个契约适配器（env / file / etcd / consul / nacos / apollo / kubernetes / vault / http）、`ConfigProvider` 工厂签名与 `bootstrap/config` Store 内核均已实现（fs 走代码 API，无契约适配器，见 §1.6 瘦身记录）；远程 provider 的构造参数校验与装配由 `providers_remote_test.go` 覆盖。
+> 状态：**全部落地**。9 个契约适配器（env / file / etcd / consul / nacos / apollo / kubernetes / vault / http）、`ConfigProvider` 工厂签名与 `bootstrap/config` Store 内核均已实现（fs 走代码 API，无契约适配器，见 §1.6 瘦身记录）；工厂从 `bootstrap/<x>.go` 归位到 `bconfig/<x>/contract` 后，构造参数校验与装配测试随迁各 contract 包。
 >
 > **配置面没有 `Registry`**（本仓另有 `registry/` 服务发现 module，其 etcd/consul/nacos/kubernetes 四个后端各自导出 `Registry` 结构体——那是注册中心实现，与配置装配无关，别混）。§3.4 曾写过 `ConfigRegistry`/`Register`/`MustRegister`/`Build`（配套 `registry.go`/`build.go` 两个文件），那是 §3.2 刚否掉的「全局 map + 注册序」换了个名字的变体，从未落地：层列表由**消费方**自己按序拼装（§3.7）。文档里凡是「注册序」处，现在都读作「列表序」。
 
@@ -420,7 +420,7 @@ func EnvProvider() ConfigProvider {
 
 ### 3.6 层优先级 = 列表序
 
-`[]config.Layer` 的下标序即层优先级：**列表首元素优先级最高**（`Store` 逆序 append 进内部 `layerM`，索引 0 最低，合并时从尾向头叠加，首元素最后合并、覆盖其余层）。消费者按想要的顺序 append 即得到想要的优先级——契约源层与显式 `appkit.ConfigLayers` 合流时也是同一规则（契约源层居首，见 §3.7）。
+`[]config.Layer` 的下标序即层优先级：**列表首元素优先级最高**（`Store` 逆序 append 进内部 `layerM`，索引 0 最低，合并时从尾向头叠加，首元素最后合并、覆盖其余层）。消费者按想要的顺序 append 即得到想要的优先级——契约源层与显式 `api.ConfigLayers` 合流时也是同一规则（契约源层居首，见 §3.7）。
 
 选列表序而非给 `Provider` 加 `Priority int` 字段的理由：列表序已能表达全部场景（调用方自己排），引入 `Priority` 字段只会在「同优先级又需排第二序」时再加一层规则，徒增复杂度。同理不设 `Registry`：一旦把「注册序」当成优先级载体，就得再造一个数据结构去维护它，而调用方的切片本来就是那个结构。
 
@@ -435,8 +435,8 @@ func EnvProvider() ConfigProvider {
 
 ```go
 // contrib/config-nacos/provider.go（节选）：config 段 Provider 的 Build
-func (appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-    l, closer, err := bootstrap.NacosProvider()(ctx, s.Config)
+func (appProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
+    l, closer, err := nacoscontract.Provider()(ctx, s.Config)
     if err != nil {
         return nil, nil, fmt.Errorf("config source nacos: %w", err)
     }
@@ -449,7 +449,7 @@ func (appProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node
 }
 ```
 
-   appkit 在 `assemble` 里把段产物断言成 `[]config.Layer`——错型即 `appkit: config provider ... returned %T, want []config.Layer` 并回滚已构造节点；然后把契约源层与显式 `appkit.ConfigLayers` 合流（契约源层居首，声明追加在后）。
+   appkit 在 `assemble` 里把段产物断言成 `[]config.Layer`——错型即 `appkit: config provider ... returned %T, want []config.Layer` 并回滚已构造节点；然后把契约源层与显式 `api.ConfigLayers` 合流（契约源层居首，声明追加在后）。
 3. **Store**（`bootstrap/config` 的 `Load`）：拿到层列表后做兜底校验与优先级落地，全部 fail-fast——`Reader` 为空报 `config: layer %q: Reader is required`；`Name` 为空回填 `layer-N`（层名只用于日志/错误定位）；`Watch=true` 而 `Reader` 未实现 `bconfig.ValueWatcher` 报错，不做静默降级。
 
 层职责划分因此是：**provider 填** `Reader`（整文档源，`Load(ctx, "")` 返回整份文档）、`Format`（契约 format 字段或扩展名推断）、`Watch`（契约 watch 字段）；**Store 校验** reader 契约与 watch 能力、**回填** `Name`。谁都不维护第二份优先级。
@@ -471,10 +471,10 @@ func main() {
             closers[i]()
         }
     }()
-    for _, p := range []bootstrap.ConfigProvider{
-        bootstrap.EnvProvider(),
-        bootstrap.FileProvider(),
-        // bootstrap.NacosProvider(), // 按需追加
+    for _, p := range []config.ConfigProvider{
+        envcontract.Provider(),
+        filecontract.Provider(),
+        // nacoscontract.Provider(), // 按需追加
     } {
         l, closer, err := p(ctx, bootCfg)
         if err != nil {
@@ -491,9 +491,9 @@ func main() {
     // 层接入 Store：整体位于本地文件/env/flag 之下、RemoteConfig 远程桥之上
     appkit.MustServe(ctx,
         appkit.Name("demo"),
-        appkit.ConfigLayers(layers...),
-        appkit.WatchConfigFile(true),
-        appkit.OnConfigChange(func(m map[string]any) { /* 重新 Unmarshal */ }),
+        api.ConfigLayers(layers...),
+        api.WatchConfigFile(true),
+        api.OnConfigChange(func(m map[string]any) { /* 重新 Unmarshal */ }),
     )
 }
 ```

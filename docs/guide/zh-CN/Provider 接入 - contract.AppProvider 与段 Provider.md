@@ -15,15 +15,15 @@ type Provider interface {
     Option                        // Apply 把自身追加到声明——Provider 值可直接作为变参项
     Segments() []string           // 声明消费的契约段路径（非空；空路径装配期报错）
     Plan(ctx context.Context, s PlanScope) ([]Node, error) // 纯函数：阶段/优先级/依赖/停机约束
-    Build(ctx context.Context, s ApplyScope, n Node) (any, Cleanup, error)
+    Build(ctx context.Context, s ApplyScope, n Node) (Products, Cleanup, error)
 }
 ```
 
 - **Segments：段路径即契约段**。顶层段名（"database"、"audit"）或子段路径（"database.sql"、"server.http"），精确匹配；段存在性由 protobuf 反射逐级判定（消息型字段非 nil 即 present）。契约共 17 个顶层段。
-- **Option 同款 Apply**：Provider 嵌入 Option——与 `std.Standard()`、业务域声明值并列传入 MustServe（域声明的传入姿势见[代码生成工具设计（新增业务域）](../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md)，同一手法）。`appkit.Providers(ps ...Provider)` 可把多个 Provider 打包为一个 Option。
-- **Plan 必须纯**：只读契约与声明，不写文件、不发网络、不改全局、不构造实例；返回的节点须带 `Key`/`Phase`（`Segments` 缺省取 `Segments()`，`Kind`/`Origin`/`Reload`/`EffectName` 由引擎补齐）。M1 起每个 Provider 恰好一个节点；`Priority` 用 `appkit.Priority*` 常量声明同阶段次序。
+- **Option 同款 Apply**：Provider 嵌入 Option——与 `std.Standard()`、业务域声明值并列传入 MustServe（域声明的传入姿势见[代码生成工具设计（新增业务域）](../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md)，同一手法）。`api.Providers(ps ...Provider)` 可把多个 Provider 打包为一个 Option。
+- **Plan 必须纯**：只读契约与声明，不写文件、不发网络、不改全局、不构造实例；返回的节点须带 `Key`/`Phase`（`Segments` 缺省取 `Segments()`，`Kind`/`Origin`/`Reload`/`EffectName` 由引擎补齐）。M1 起每个 Provider 恰好一个节点；`Priority` 用 `api.Priority*` 常量声明同阶段次序。
 - **Build 输入 ApplyScope**：Config（阶段 B / server 阶段为已装载定型的完整契约；config 段构造期与 logger 阶段 A 可为 nil）、Decl（只读约定）、App（阶段 B 起非 nil，**前序段产物已填充**——audit 后端经 `storegorm.SQL.Resource(app)` 取连接即依赖此序）、Node（正在应用的节点）。
-- **Build 产物形状按顶层段约定**：registry 段为 registry.Registrar；资源域（database/cache/storage/workflow/broker）与 instrumentation 段为 map[string]any（键=子段名，instrumentation 的键即后端名 prometheus/otlp/datadog，落 `instrumentation.<后端>`）；audit 段为 audit.Auditor；server 段为 []transport.Server；config 段为 []config.Layer；表外段同构（client 段的键是 `<面>.<名字>`，落 `client.grpc.<名字>` / `client.http.<名字>`，消费侧经 `appkit.NewKey` 句柄按名字取）；无产物可返回 nil。
+- **Build 产物是类型化 `api.Products`**（SEG9-A3 起；旧 map[string]any 约定已废除）：每条产物用契约包自己导出的 `api.Key[T]` 经 `api.Put(key, value)` 显式登记，server 段用 `api.ServersProduct(srv...)`。键即消费侧取用键（如 `Redis = NewKey[*rediscache.Cache]("cache.redis")`、`KafkaKey = NewKey[broker.Broker]("broker.kafka.kafka")`）；引擎校验键必须落在本段族之下，写错键是装配期报错而不是静默落错。无产物返回零值 `api.Products{}`。
 
 ## 2. 三种接入粒度
 
@@ -143,26 +143,29 @@ server:
 | `database.sql` | `contrib/database/gorm/contract` | `Provider` | `func(ctx, *bootstrapv1.Database) (any, func(), error)`（`contrib/store-mongo` 与 `database.mongodb` 段已随 2026-11 精简退役） |
 | `workflow.argo` | `workflow/argo/contract` | `Provider` | `func(ctx, *bootstrapv1.Workflow) (any, func(), error)` |
 | `logger.backends[i]`（三个远端后端；`charm`/`sentry` 已退役） | `log/{aliyun,loki,tencent}/contract` | `Provider` | `func(ctx, *bootstrapv1.Logger_Backend) (log.Logger, func(), error)` |
-| `audit.store` | `contrib/audit-gorm/contract` | `NewStoreProvider` | `func(*gorm.DB) appkit.AuditProvider` |
-| `audit.stream` | `contrib/audit-stream/contract` | `NewStreamProvider` | `func(redis.UniversalClient) appkit.AuditProvider` |
+| `audit.store` | `contrib/audit-gorm/contract` | `NewStoreProvider` | `func(*gorm.DB) api.AuditProvider` |
+| `audit.stream` | `contrib/audit-stream/contract` | `NewStreamProvider` | `func(redis.UniversalClient) api.AuditProvider` |
 
 这些包本身只做「段 → 构造」映射，接进装配要在外面包一层段驱动 Provider。**用 `pkg/appkit/segment` 的 `segment.New`，不要手写四件套**：节点的阶段、优先级、热更策略与停机 Effect 名按段路径的顶层段名从段族表派生，你只写 `Build` 主体（以 `cache.local` 为例，与 `cache/redis/contract` 的 `AppProvider` 同构）：
 
 ```go
 import (
     localcontract "github.com/kalandramo/bald/cache/local/contract"
-    "github.com/kalandramo/bald/pkg/appkit"
+    "github.com/kalandramo/bald/pkg/appkit/api"
     "github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
-func cacheLocalProvider() appkit.Provider {
-    return segment.New("cache.local", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+// Local 是 cache.local 产物的标准资源键（契约包导出 Key，消费侧不写魔法串）。
+var Local = api.NewKey[any]("cache.local")
+
+func cacheLocalProvider() api.Provider {
+    return segment.New("cache.local", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
         c, closeFn, err := localcontract.Provider(ctx, s.Config.GetCache())
         if err != nil {
-            return nil, nil, err
+            return api.Products{}, nil, err
         }
-        // map 产物按「<顶层段>.<子段>」展开，落资源面 cache.local。
-        return map[string]any{"local": c}, appkit.CleanupFrom(closeFn), nil
+        // 产物用类型化句柄显式登记（键 = 消费侧 NewKey 同源）。
+        return api.NewProducts(api.Put[any](Local, c)), api.CleanupFrom(closeFn), nil
     })
 }
 ```
@@ -171,9 +174,9 @@ func cacheLocalProvider() appkit.Provider {
 
 远端日志后端不走这条：`logger` 段由引擎按两阶段协议调用（见 §2.3），在那个 Provider 的 `Build` 里按 `logger.backends[i].type` 分派到对应 `log/*/contract.Provider`。
 
-审计两行的姿势见 `bald-admin` 的 `cmd/bald-admin/app/audit_wiring.go`：`audit.NamedBackend` 的 `New` 闭包里调用 provider——`NewStreamProvider(rdb)` 的入参取自资源面（`storegorm.SQL.Resource(app)` / Redis 契约客户端），返回的 `appkit.AuditProvider` 再用 `p(ctx, acfg, app)` 构造后端。
+审计两行的姿势见 `bald-admin` 的 `cmd/bald-admin/app/audit_wiring.go`：`audit.NamedBackend` 的 `New` 闭包里调用 provider——`NewStreamProvider(rdb)` 的入参取自资源面（`storegorm.SQL.Resource(app)` / Redis 契约客户端），返回的 `api.AuditProvider` 再用 `p(ctx, acfg, app)` 构造后端。
 
-**同族子段漏接现在会报错**：`pkg/appkit` 的 `familySubSegmentProblems` 把「同族只点亮一个子段、其余子段静默」的判据从 `server` 推广到了全部非 server 族（`broker`/`cache`/`database`/`workflow`/`audit`/`config`/`log` 等）。例如只接了 `broker.kafka` 却写了 `broker.rabbitmq:`，计划期就会点名 `broker.rabbitmq is configured but has no implementation`；写了 `broker.nats:` 同理（契约有段、仓内无实现——`broker.redis`/`broker.rocketmq` 那两段已连字段一起 `reserved`，写上去是 Gate3 未知键，不是这条判据）。确实尚未实现的子段，用 `appkit.WithUnimplementedSegments("broker.nats", …)` 显式声明豁免，别靠「反正会被忽略」活着。
+**同族子段漏接现在会报错**：`pkg/appkit` 的 `familySubSegmentProblems` 把「同族只点亮一个子段、其余子段静默」的判据从 `server` 推广到了全部非 server 族（`broker`/`cache`/`database`/`workflow`/`audit`/`config`/`log` 等）。例如只接了 `broker.kafka` 却写了 `broker.rabbitmq:`，计划期就会点名 `broker.rabbitmq is configured but has no implementation`；写了 `broker.nats:` 同理（契约有段、仓内无实现——`broker.redis`/`broker.rocketmq` 那两段已连字段一起 `reserved`，写上去是 Gate3 未知键，不是这条判据）。确实尚未实现的子段，用 `api.WithUnimplementedSegments("broker.nats", …)` 显式声明豁免，别靠「反正会被忽略」活着。
 
 ### 2.3 整段自持：自己实现 Provider
 
@@ -182,15 +185,15 @@ func cacheLocalProvider() appkit.Provider {
 ```go
 func (stdLoggerProvider) Segments() []string { return []string{"logger"} }              // 段路径
 
-func (p stdLoggerProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) } // Option 同款 Apply
+func (p stdLoggerProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) } // Option 同款 Apply
 
-func (stdLoggerProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-    return []appkit.Node{{Key: "logger", Kind: "logger", Segments: []string{"logger"},
-        Phase: appkit.PhaseBootstrap, Priority: appkit.PriorityLogger,
-        Reload: appkit.ReloadReconcile, EffectName: "appkit:bootstrap-logger"}}, nil
+func (stdLoggerProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+    return []api.Node{{Key: "logger", Kind: "logger", Segments: []string{"logger"},
+        Phase: api.PhaseBootstrap, Priority: api.PriorityLogger,
+        Reload: api.ReloadReconcile, EffectName: "appkit:bootstrap-logger"}}, nil
 }
 
-func (p stdLoggerProvider) Build(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func (p stdLoggerProvider) Build(_ context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
     l := s.Config.GetLogger()
     if l == nil { // 阶段 A（契约装载前）：引导 bslog——启动期日志仍带脱敏
         return bslog.New(baldbootstrap.LogOptions(nil), p.deco...), nil, nil
@@ -199,13 +202,13 @@ func (p stdLoggerProvider) Build(_ context.Context, s appkit.ApplyScope, _ appki
     // 多项经 log.NewMultiLogger 合并、契约 filter_keys 出口再包一层 log.NewFilterLogger。
     ...
     return log.NewFilterLogger(out, l.GetFilterKeys()...),
-        appkit.CleanupFrom(merged), nil // cleanup 聚合
+        api.CleanupFrom(merged), nil // cleanup 聚合
 }
 ```
 
 `Plan` 必须是纯函数（阶段、优先级、依赖、停机约束都在这里声明），`Build` 是唯一允许副作用的入口，且只在声明的段出现于契约时才被调用（`config` 段除外，它无条件构建）。声明序在 std.Standard() 之后 → 段路径末者胜，std 默认被整体接管。没有 init() 自注册——接入必须显式出现在你的代码里。
 
-只想给日志加装饰（脱敏、固定属性）不必手写：`appkit.StandardLoggerProvider(deco...)` 传入 `bslog.Option` 即可，`_example/bald/internal/bootstrap/providers.go` 就是这个用法。
+只想给日志加装饰（脱敏、固定属性）不必手写：`api.StandardLoggerProvider(deco...)` 传入 `bslog.Option` 即可，`_example/bald/internal/bootstrap/providers.go` 就是这个用法。
 
 ### 2.4 组合：多后端组装用 audit.Compose
 
@@ -221,11 +224,11 @@ Provider 的 Build 里要组装多个后端时，用 `audit.Compose`（`pkg/audi
 ```text
 appkit: bootstrap config declares sections with no consumer:
   top-level sections with no consumer: script
-  hint: 该段无消费者，配置不会生效；引入对应 Provider、经 appkit.WithUnimplementedSegments 显式豁免，或从契约移除该段
+  hint: 该段无消费者，配置不会生效；引入对应 Provider、经 api.WithUnimplementedSegments 显式豁免，或从契约移除该段
 ```
 
   server 段双层判定：非内置子段（http/grpc 之外）无 Provider 接管同样报错；用户改过 server 子字段却零能力声明也报错（与 bconf 预填默认深相等则豁免——框架自填非用户意图）。段名拼错由同一次检查覆盖：拼错 ⇒ 该段无人覆盖。这条检查的由来是 script 段教训——全仓零消费者，用户配置静默失效。
-- **白名单出口**：`appkit.WithUnimplementedSegments("script", "server.asynq")`——契约先行的工位显式承认「该段暂不生效」，多次调用追加；条目为顶层段名或 server 子段路径，**必须是 `BootstrapConfig` 里真实存在的消息型字段链**（拼错在计划期报错，不会静默制造一个不存在的豁免）。它是唯一豁免出口。
+- **白名单出口**：`api.WithUnimplementedSegments("script", "server.asynq")`——契约先行的工位显式承认「该段暂不生效」，多次调用追加；条目为顶层段名或 server 子段路径，**必须是 `BootstrapConfig` 里真实存在的消息型字段链**（拼错在计划期报错，不会静默制造一个不存在的豁免）。它是唯一豁免出口。
 
 ### 3.1 生成树里给某个服务面加业务装饰
 
@@ -237,10 +240,10 @@ appkit: bootstrap config declares sections with no consumer:
 
 ## 4. 产物落资源面
 
-引擎把 Build 产物按段路径落进统一资源面（`bootstrap.go`）：map[string]any 产物按 `<顶层段>.<子段>` 逐键展开（nil 值跳过），非 map 产物整体落 `<顶层段>`；仅阶段 B 单线程写入，Run 后只读。取用走类型化句柄 `Key[T].Resource(app)`（字符串入口 `App.Resource(string)` 已按 B2 删除）：
+引擎把 Build 的 `api.Products` 按**显式登记的键**落进统一资源面（`bootstrap.go` 的 storeProduct：键段族不符即装配期报错）；仅阶段 B 单线程写入，Run 后只读。取用走类型化句柄 `Key[T].Resource(app)`（字符串入口 `App.Resource(string)` 已按 B2 删除）：
 
 - **子段精确路径直返实例**：`storegorm.SQL.Resource(app)` → `*gorm.DB`（类型在句柄上静态确定，无断言）；
-- 顶层段（"cache"）→ map[string]any 副本快照（键=子段名，可安全遍历/留存）；用 `appkit.NewKey[map[string]any]("cache").Resource(app)` 取；
+- 顶层段（"cache"）→ map[string]any 副本快照（键=子段名，可安全遍历/留存）；用 `api.NewKey[map[string]any]("cache").Resource(app)` 取；
 - registry/audit 等整产物段 → 产物本身；
 - 未装配或段缺失 → `(nil, false)`；装配构造期恒 `(nil, false)`。
 
@@ -248,7 +251,7 @@ appkit: bootstrap config declares sections with no consumer:
 
 ## 5. cleanup 与停机：Effect 账本
 
-- Cleanup 签名统一为 `func(context.Context) error`（旧无参 `func()` 经 `appkit.CleanupFrom` 适配）。
+- Cleanup 签名统一为 `func(context.Context) error`（旧无参 `func()` 经 `api.CleanupFrom` 适配）。
 - 每个 Provider 的 cleanup 按计划推导的停机序**预登记 Effect**（槽位模式，Build 成功后填充）：audit-restore 注册最早 → 逆序回放时最后执行（stream 尾批审计事件在指标/span flush 之后收集）；未声明依赖的第三方 Provider 的 cleanup 追加在计划序之后——回放更早，业务资源先收、框架底座后收。
 - **Run 的回滚账本语义**：构建一个、入库一个（逐项即时落账——阶段 B 后段 Provider 依赖前段产物）；任一钩子/构建失败，Run 失败路径 UndoEffects 逆序回放已登记效应（幂等、清空账本），构建失败不在此重复回滚；优雅停机 stopAll 走同一账本逆序回放。
 
@@ -275,8 +278,8 @@ appkit: bootstrap config declares sections with no consumer:
 | `appkit: provider [logger server.http] declares segments across build phases … — split it into one Provider per phase` | 同一 Provider 声明了跨构建时机的段路径——按阶段拆成多个 Provider |
 | `appkit: 2 providers declare logger segments ([logger logger]); only one logger provider may be declared` | logger 段至多一个 Provider（专用通道） |
 | `appkit: bootstrap config declares sections with no consumer: …` | 顶层段无消费者——引 Provider / 白名单 / 移除段（§3） |
-| `server.asynq is configured but has no implementation in this repo (remove the section, provide a Provider for "server.asynq", or whitelist it via appkit.WithUnimplementedSegments)` | server 非内置子段无接管 |
-| `appkit: provider [cache.redis] returned *T, want map[string]any` | 六资源域段产物必须是 map[string]any（键=子段名） |
+| `server.asynq is configured but has no implementation in this repo (remove the section, provide a Provider for "server.asynq", or whitelist it via api.WithUnimplementedSegments)` | server 非内置子段无接管 |
+| `appkit: provider product key "x" must start with its segment family "cache."` | Put 的键不在本段族下——用契约包导出的 Key 常量登记 |
 
 ## 边界与注意事项
 
@@ -289,5 +292,5 @@ appkit: bootstrap config declares sections with no consumer:
 - **Provider 和 Option 什么关系？** Provider 嵌入 Option，Apply 把自身追加进声明——Provider 值就是 Option，可直接作为 MustServe 变参项。
 - **同一段两个 Provider 谁生效？** 精确路径末者胜，后声明者接管；被顶替者不参与构建。
 - **怎么临时豁免框架还没实现的段？** WithUnimplementedSegments 白名单（§3）。
-- **表外（第三方）段产物怎么取？** 同一约定：map 产物按 `<顶层段>.<子段>` 展开、非 map 产物落 `<顶层段>`；取用走类型化句柄 `appkit.NewKey[T](path).Resource(app)`（§4）。
+- **表外（第三方）段产物怎么取？** 同一约定：map 产物按 `<顶层段>.<子段>` 展开、非 map 产物落 `<顶层段>`；取用走类型化句柄 `api.NewKey[T](path).Resource(app)`（§4）。
 

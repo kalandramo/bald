@@ -26,7 +26,7 @@
 | 计划 | `Compile` 纯函数产出 `Plan`；`--plan` / `bald doctor` 打印节点、依赖、段覆盖、imperative 槽位、路由、变体 | `appkit.Compile` |
 | 顺序 | 拓扑序由 `Priority`/`DependsOn` 推导，停机序由 `TeardownAfter` 推导；声明置换不改 `Plan.Hash()` | 节点字段 |
 | 冲突 | 重复资源键报错；覆盖需 `Override` + `Reason` | `Node.Override` |
-| 资源面 | `Key[T]` 类型化访问；段路径即资源键 | `appkit.NewKey` |
+| 资源面 | `Key[T]` 类型化访问；段路径即资源键 | `api.NewKey` |
 | 收敛 | 节点 `ReloadPolicy`（`ReloadStatic`/`ReloadRestart`/`ReloadReconcile`）+ `Drift` | `App.Drift` |
 | 生成 | `gen app`/`gen domain` 输出仅依赖 `AppSpec + proto`；`--check` 零写入、退出码可判；`_example/bald` 已迁入生成树且 `--check` 零 diff | `bald gen` |
 | 逃逸舱 | `Opaque` 节点、白名单段、build tag 接线进入计划 `Warnings` 与 `doctor`；`WithOpaqueBudget` 可设预算 | `Plan.Warnings` |
@@ -319,7 +319,7 @@ Provider 侧导出自己的 Key，消费侧只依赖 Key 而不是字符串：
 
 ```go
 // contrib/store-gorm
-var SQL = appkit.NewKey[*gormcrud.Client]("database.sql")
+var SQL = api.NewKey[*gormcrud.Client]("database.sql")
 
 // 业务
 cli, ok := storegorm.SQL.Resource(app)
@@ -369,7 +369,7 @@ type Domain struct {
 目标形态示例（`_example/bald/greetv1` 的真实形态）：
 
 ```go
-var Domain = appkit.Domain{
+var Domain = api.Domain{
 	Name:      "greet",
 	Declare:   declare,
 	ApplyNode: applyNode,
@@ -377,27 +377,27 @@ var Domain = appkit.Domain{
 	Services:  registerService, // 延迟注册回调：server 构建时执行
 }
 
-func declare(_ context.Context, s appkit.PlanScope) ([]appkit.Node, error) {
-	nodes := []appkit.Node{{
+func declare(_ context.Context, s api.PlanScope) ([]api.Node, error) {
+	nodes := []api.Node{{
 		Key:      "domain.greet.biz",
 		Segments: []string{"biz.greet"}, // 业务配置进期望态（Q8）
-		Phase:    appkit.PhaseWire,
+		Phase:    api.PhaseWire,
 		Priority: 10,
-		Reload:   appkit.ReloadReconcile,
+		Reload:   api.ReloadReconcile,
 	}}
 	if s.Decl.HTTPHandler != nil { // 网关让位时不声明路由节点
-		nodes = append(nodes, appkit.Node{
+		nodes = append(nodes, api.Node{
 			Key:       "domain.greet.routes",
 			Segments:  []string{"server.http"},
-			Phase:     appkit.PhaseServe,
+			Phase:     api.PhaseServe,
 			Priority:  10,
-			DependsOn: []appkit.ResourceKey{"domain.greet.biz"},
+			DependsOn: []api.ResourceKey{"domain.greet.biz"},
 		})
 	}
 	return nodes, nil
 }
 
-func applyNode(ctx context.Context, app *appkit.App, node appkit.Node) error {
+func applyNode(ctx context.Context, app *appkit.App, node api.Node) error {
 	switch node.Key {
 	case "domain.greet.biz":
 		return wire(ctx, app) // 读 biz.greet.* 配置 → 构造能力 → 持有端口
@@ -447,7 +447,7 @@ func (a *App) Drift(ctx context.Context) ([]Drift, error)
 - `bald doctor`（新子命令）输出：计划摘要、`Opaque` 节点数、域迁移进度（`domains:` 的 `declared`/`legacy` 计数与名单）、白名单段、被覆盖的段、build tag 分叉、`gen --check` 结果。
   - **实现偏差**：`gen --check` 结果以「出口提示」呈现而非代跑——运行期二进制不 import `cli/internal/codegen`（生成器是另一个执行体）；`doctor` 保持只读，CI 里两条命令并列执行。
   - **build tag 分叉**：`doctor` 的 `build tags:` 行来自 `debug.ReadBuildInfo`（构建事实）；应用侧语义由变体声明（`WithVariantDecls` / `AppSpec.variants`）承担——条件按 `go/build/constraint` 求值，声明与增量恒进计划（未命中可审计），命中即并入装配（Q7 终态，§8.3）；已声明变体不再走 `ambient`。尚未迁移的手写分叉仍可用 `WithAmbient` 显式登记，进 `Plan.Warnings` 的 `ambient` 诊断——计划不嗅探 build tag，只记录声明者告诉它的事实。重名裁决在计划期完成：同 `Name` 同 `Detail` 合并为一条诊断（与声明序无关），同 `Name` 不同 `Detail` 报错，避免同一身份出现两种描述。
-- 计划缓存：按 `(Role, InputHash)` 写入 `.bald/plan-cache.json`，仅作对比基线，不作为执行依据。**已实现**：`appkit.WithPlanCache(path)` 声明路径（生成物 `bootstrap.Options()` 默认声明 `.bald/plan-cache.json`），`Serve` 装配成功后记录、`doctor` 只读对比（无缓存整行省略；缺失/损坏只提示）；写入按 16 条上限去重裁剪，原子 rename。对比的「plan unchanged」判据限定为装配声明投影（节点 + `Plan.Imperative` 槽位 + `Plan.Routes` 路由清单 + `Plan.Variants` 变体声明，报告行显式标注这一范围，不断言整份 `Plan.Hash` 相等）：节点身份对比为空但 effect/keyWatch/reconcile 槽位变了时逐条报增删（`imperative slots changed`）；路由清单变化单列 `routes changed`（逐条 + / -——路由是声明面的一部分，「节点没变」不再掩盖换路径）；变体声明的增删、`tags` 改写与命中态翻转单列 `variants changed`（Q7 对账口径——未命中的变体不产诊断，只有进装配判据才不被「节点没变」掩盖）；节点属性变化报 `plan changed: node attributes (...)`（路由/变体已单列时不再冒用），不谎报未变；诊断（`Plan.Warnings`，含 `ambient`）按身份 diff 单列 `diagnostics changed`；InputHash/段视图各有独立报告行。
+- 计划缓存：按 `(Role, InputHash)` 写入 `.bald/plan-cache.json`，仅作对比基线，不作为执行依据。**已实现**：`api.WithPlanCache(path)` 声明路径（生成物 `bootstrap.Options()` 默认声明 `.bald/plan-cache.json`），`Serve` 装配成功后记录、`doctor` 只读对比（无缓存整行省略；缺失/损坏只提示）；写入按 16 条上限去重裁剪，原子 rename。对比的「plan unchanged」判据限定为装配声明投影（节点 + `Plan.Imperative` 槽位 + `Plan.Routes` 路由清单 + `Plan.Variants` 变体声明，报告行显式标注这一范围，不断言整份 `Plan.Hash` 相等）：节点身份对比为空但 effect/keyWatch/reconcile 槽位变了时逐条报增删（`imperative slots changed`）；路由清单变化单列 `routes changed`（逐条 + / -——路由是声明面的一部分，「节点没变」不再掩盖换路径）；变体声明的增删、`tags` 改写与命中态翻转单列 `variants changed`（Q7 对账口径——未命中的变体不产诊断，只有进装配判据才不被「节点没变」掩盖）；节点属性变化报 `plan changed: node attributes (...)`（路由/变体已单列时不再冒用），不谎报未变；诊断（`Plan.Warnings`，含 `ambient`）按身份 diff 单列 `diagnostics changed`；InputHash/段视图各有独立报告行。
 
 ### 4.10 代码生成：从脚手架到纯函数
 
@@ -489,7 +489,7 @@ func Routes(h http.Handler) error {
 
 业务只实现生成的 interface（`GreetService`），路由与授权策略从 proto 派生。既有自定义路由保留 `--no-routes` 逃逸（计划中标记 `Opaque`）。
 
-> **现状**：**可见性**已落——`Domain.RouteTable []appkit.Route` 进 `Plan.Routes`（`--plan`/`doctor` 打印、参与计划哈希且置换不变），同一 `(方法, 路径)` 跨域在计划期报错，gin 挂不上去的形态（同位置通配参数名不一致、段内通配（`x:id` 与 `x:name`）重名、catch-all 与更长路径并存、未命名或位置非法的通配符）同样在计划期报错，声明 `Routes` 闭包却无清单的域给 `custom-routes` 警告（手写路由不假装可分析）；示例 greet 域的 `RouteTable` 引用生成清单 `routes.Greet`。**绑定生成默认开启（Q5 D1）**：`gen domain` 从 `google.api.http` 注解生成 `handler/gin/<d>.bind.gen.go`（`<Name>Service` 接口 + `Bind<Name>(gin.IRouter, <Name>Service)`），路由/路径变量/查询与 body 由 `transport/web.BindProtoRequest` 装入 protojson、响应经 `WriteProtoResponse` 编码，实现只需实现接口。绑定层只做编解码、不跑 `Validator`：校验放在实现里，或像示例那样加一层适配器复用域 `Validator`，REST 与 gRPC 才不会出现「换个协议就能绕过校验」。两条流水线前置由生成期把关：proto 的 Go 类型缺失时先按 `--proto-cmd`（默认 `buf generate`）在 `--out` 根编排 proto 阶段并复查产物，命令失败或仍无产物即硬错误（点名命令、缺失包、`--proto-cmd`/`--no-bind` 两条修法）；`transport/web` 缺失给 `go get` 修法。`--check` 零写入，不执行外部命令，前置缺失只报修法。`--no-bind` 是显式逃生口（REST 面完全手写／proto 阶段不归本命令管）；`--rest-bind` 退役为兼容开关（deprecated，等价于不给）。注解的 `additional_bindings` 逐条生成别名路由（同一 RPC 只实现一次）；带 REST 注解的流式 RPC 在生成期报错（gin/网关无法转码）；注解里的 `custom` 动词与 `response_body` 不在支持面内，生成期同样报错并点名 RPC 与字段（静默丢弃 `custom` 或忽略 `response_body` 会让 REST 面偏离注解契约——作者应手写该路由）；路径变量的跨段 pattern（如 `{name=projects/*/locations/*}`）与归一化后重名的变量同样生成期报错（gin 无法表达多段变量，静默退化成单段会让匹配语义偏离注解）。绑定读的是 proto 里 `option go_package` 的**字面值**：buf managed mode 的 `go_package_prefix` 若覆盖它，两者必须指向同一个 Go 包（示例 proto 已对齐到 `.../example/bald/api/gen`，与 `api/buf.gen.yaml` 的 `go_package_prefix` 同源）。**计划可见性随绑定一起生成**：同一批注解同时产出 `internal/<apiserver_dir>/routes/<d>.gen.go`（`appkit.Route` 清单，叶子包只 import `appkit`），域声明值引用 `RouteTable: routes.<Name>` 即让 `--plan`/`doctor` 列出注解派生路由、跨域冲突在计划期报错——注解仍是唯一真相源，不重复维护。清单放独立叶子包（只 import `appkit`）：域包引用它不会引入对传输实现的依赖。同一域同时保留手写 `RouteTable` 与生成清单会得到计划期错误（同名重复登记，点名处置方式）。**清单逃逸面**：`--no-routes` 与绑定生成连用只产 handler 绑定、不产路由清单，域保留手写 `RouteTable`（生成执行、清单自持）；与 `--no-bind` 连用是空操作，生成期拒绝。决策依据与两态验收见 §8.4。
+> **现状**：**可见性**已落——`Domain.RouteTable []api.Route` 进 `Plan.Routes`（`--plan`/`doctor` 打印、参与计划哈希且置换不变），同一 `(方法, 路径)` 跨域在计划期报错，gin 挂不上去的形态（同位置通配参数名不一致、段内通配（`x:id` 与 `x:name`）重名、catch-all 与更长路径并存、未命名或位置非法的通配符）同样在计划期报错，声明 `Routes` 闭包却无清单的域给 `custom-routes` 警告（手写路由不假装可分析）；示例 greet 域的 `RouteTable` 引用生成清单 `routes.Greet`。**绑定生成默认开启（Q5 D1）**：`gen domain` 从 `google.api.http` 注解生成 `handler/gin/<d>.bind.gen.go`（`<Name>Service` 接口 + `Bind<Name>(gin.IRouter, <Name>Service)`），路由/路径变量/查询与 body 由 `transport/web.BindProtoRequest` 装入 protojson、响应经 `WriteProtoResponse` 编码，实现只需实现接口。绑定层只做编解码、不跑 `Validator`：校验放在实现里，或像示例那样加一层适配器复用域 `Validator`，REST 与 gRPC 才不会出现「换个协议就能绕过校验」。两条流水线前置由生成期把关：proto 的 Go 类型缺失时先按 `--proto-cmd`（默认 `buf generate`）在 `--out` 根编排 proto 阶段并复查产物，命令失败或仍无产物即硬错误（点名命令、缺失包、`--proto-cmd`/`--no-bind` 两条修法）；`transport/web` 缺失给 `go get` 修法。`--check` 零写入，不执行外部命令，前置缺失只报修法。`--no-bind` 是显式逃生口（REST 面完全手写／proto 阶段不归本命令管）；`--rest-bind` 退役为兼容开关（deprecated，等价于不给）。注解的 `additional_bindings` 逐条生成别名路由（同一 RPC 只实现一次）；带 REST 注解的流式 RPC 在生成期报错（gin/网关无法转码）；注解里的 `custom` 动词与 `response_body` 不在支持面内，生成期同样报错并点名 RPC 与字段（静默丢弃 `custom` 或忽略 `response_body` 会让 REST 面偏离注解契约——作者应手写该路由）；路径变量的跨段 pattern（如 `{name=projects/*/locations/*}`）与归一化后重名的变量同样生成期报错（gin 无法表达多段变量，静默退化成单段会让匹配语义偏离注解）。绑定读的是 proto 里 `option go_package` 的**字面值**：buf managed mode 的 `go_package_prefix` 若覆盖它，两者必须指向同一个 Go 包（示例 proto 已对齐到 `.../example/bald/api/gen`，与 `api/buf.gen.yaml` 的 `go_package_prefix` 同源）。**计划可见性随绑定一起生成**：同一批注解同时产出 `internal/<apiserver_dir>/routes/<d>.gen.go`（`api.Route` 清单，叶子包只 import `appkit`），域声明值引用 `RouteTable: routes.<Name>` 即让 `--plan`/`doctor` 列出注解派生路由、跨域冲突在计划期报错——注解仍是唯一真相源，不重复维护。清单放独立叶子包（只 import `appkit`）：域包引用它不会引入对传输实现的依赖。同一域同时保留手写 `RouteTable` 与生成清单会得到计划期错误（同名重复登记，点名处置方式）。**清单逃逸面**：`--no-routes` 与绑定生成连用只产 handler 绑定、不产路由清单，域保留手写 `RouteTable`（生成执行、清单自持）；与 `--no-bind` 连用是空操作，生成期拒绝。决策依据与两态验收见 §8.4。
 
 ---
 
@@ -609,7 +609,7 @@ bash scripts/acceptance-gate.sh ci    # CI 的 acceptance 作业跑的就是这�
 | Q2 | `Plan` 纯度如何强制？ | 首版契约 + canary 测试；不引入沙箱 |
 | Q3 | `Key[T]` 落 `pkg/appkit` 还是另起 module？ | 先 `pkg/appkit`；S2 扁平化后「另起 module」这条备选**已关闭**——仓内不再新增发布单元，包间边界改由 `.arch.json` + `internal/archgate` 守 |
 | Q4 | 收敛首版覆盖哪些资源？ | logger/audit/组件；DB/cache/storage 仅 `ReloadRestart` |
-| Q5 | 路由是否由生成器接管？ | 是，默认生成；`--no-routes` 保留自定义。**可见性已落**：`Domain.RouteTable` → `Plan.Routes`（`--plan`/`doctor` 可见、置换不变、跨域同路由计划期报错、gin 挂不上去的形态——通配参数名不一致、catch-all 与更长路径并存、未命名/位置非法的通配符——同样计划期报错、手写 `Routes` 无清单给 `custom-routes` 警告）；**绑定生成默认开启**（Q5 D1：`gen domain` 注解 → gin 路由 + 服务接口 + protojson 编解码；同批注解另出 `internal/<apiserver_dir>/routes/<d>.gen.go` 的 `appkit.Route` 清单，域引用 `RouteTable: routes.<Name>` 即获计划可见性）；**proto 阶段编排已落**（proto Go 类型缺失时按 `--proto-cmd`（默认 `buf generate`）在 `--out` 根执行并复查产物，失败即硬错误；`--check` 零写入不执行外部命令）；**前置校验已落**（缺 `github.com/kalandramo/bald/transport/web` 给 `go get` 修法，不再产出编译不过的树）；**逃逸面**：`--no-bind` 跳过绑定与清单、`--no-routes` 只跳过清单（域保留手写 `RouteTable`），二者连同生成期拒绝都在 `TestGenDomain_*` 两态里钉住；`--rest-bind` 退役为兼容开关。决策记录见 §8.4。可见性口径：清单一域自持 REST 面，非域路由不在其中 |
+| Q5 | 路由是否由生成器接管？ | 是，默认生成；`--no-routes` 保留自定义。**可见性已落**：`Domain.RouteTable` → `Plan.Routes`（`--plan`/`doctor` 可见、置换不变、跨域同路由计划期报错、gin 挂不上去的形态——通配参数名不一致、catch-all 与更长路径并存、未命名/位置非法的通配符——同样计划期报错、手写 `Routes` 无清单给 `custom-routes` 警告）；**绑定生成默认开启**（Q5 D1：`gen domain` 注解 → gin 路由 + 服务接口 + protojson 编解码；同批注解另出 `internal/<apiserver_dir>/routes/<d>.gen.go` 的 `api.Route` 清单，域引用 `RouteTable: routes.<Name>` 即获计划可见性）；**proto 阶段编排已落**（proto Go 类型缺失时按 `--proto-cmd`（默认 `buf generate`）在 `--out` 根执行并复查产物，失败即硬错误；`--check` 零写入不执行外部命令）；**前置校验已落**（缺 `github.com/kalandramo/bald/transport/web` 给 `go get` 修法，不再产出编译不过的树）；**逃逸面**：`--no-bind` 跳过绑定与清单、`--no-routes` 只跳过清单（域保留手写 `RouteTable`），二者连同生成期拒绝都在 `TestGenDomain_*` 两态里钉住；`--rest-bind` 退役为兼容开关。决策记录见 §8.4。可见性口径：清单一域自持 REST 面，非域路由不在其中 |
 | Q6 | `AppSpec` 快捷方式何时移除？ | **已移除**（见 §6）：proto 删除字段 2/5/6 并 `reserved` 号与名；Gate1 投影一致性校验与 `normalizeBootstrap` 归一化随之删除（契约段唯一真相源 = `bootstrap`，未声明时按空配置派生默认键）；`RoleSpec.server` 作为角色级覆盖保留。验收：`TestGate1_RemovedShortcutFieldsRejected`（旧字段 protojson 拒绝）、`TestContractBootstrap`、`bconf` 的 `TestGeneratedMatchesProto` |
 | Q7 | build tag 分叉如何进入声明？ | **终态**：`AppSpec.variants` 声明 `when`（`go/build/constraint` 表达式）、`build_tags`（&& 糖，与 `when` 互斥）与 `effects`（组件 + bootstrap 补丁）；声明恒进 `Plan.Variants`（未命中可审计），命中的变体把增量并入真实装配、不产 `ambient`（I11）；`//go:build` 实现经 `variantImpls` 注册，与声明在计划期对账（I12），漂移即启动失败；生成物拆「声明/数据文件不分叉 + 每变体一份 tag 文件」；缓存对账沿用 `variants changed`。未声明为变体的环境注入走 `WithAmbient` 显式登记（产诊断，不进计划节点）。口径见 §8.3 |
 | Q8 | 域自有业务配置（`biz` 段）如何进入可协调节点的期望态？ | **已落**（按草案实现）：`Node.Segments` 接受 `biz.<path>`，计划期从合并 Settings 快照按完整点路径取子树、JSON 确定性序列化算 `DesiredHash`（段缺失/有值可区分）；`Domain.Declare` 校验纳入 biz 段，`Domain.Reconcile` 在热更时按新快照协调。快照口径：`Compile`/`--plan` 为文件 + env，真实启动/热更为含 flag 的完整合并 |
@@ -648,13 +648,13 @@ message VariantPatch { string path = 1; string value = 2; string reason = 3; }
 
 **生成产物（双文件，清单驱动剪枝）**：
 - `internal/bootstrap/variants.gen.go`（不随 tag 分叉）：全部声明 + 增量数据进 `variantOptions()`，并遍历 `variantImpls` 注册实现——任何构建都能审计声明面。
-- 每个变体一份 `internal/bootstrap/variant_<name>.gen.go`：`//go:build <when>` 头 + `init()` 向 `variantImpls` 追加 `appkit.VariantImpl`（按 `effects.components` 逐个 `buildComponent`）。
+- 每个变体一份 `internal/bootstrap/variant_<name>.gen.go`：`//go:build <when>` 头 + `init()` 向 `variantImpls` 追加 `api.VariantImpl`（按 `effects.components` 逐个 `buildComponent`）。
 - 两者纳入 `--check`/`--adopt`；声明删除后旧实现文件随 owned 清单剪枝；未声明 `variants` 的树不落任何变体文件。
 - Gate1：`name` 必填、匹配 `^[a-z][a-z0-9_]*$`、全应用唯一；条件二选一非空；`build_tags` 逐项单 tag、无空白、不重复；`effects.components.kind` 白名单、`name` 跨全局与变体唯一；`effects.patches.path` 非空、无首尾空白、单行（字段存在性与 `reason` 留给 appkit 对默认契约校验——AppSpec 的 `bootstrap` 段是部分声明）。
 
 **计划与 doctor 口径（I11）**：`Plan.Variants` 恒列全部声明（按 `Name` 排序），`--plan`/`doctor` 的 `variants:` 段列出 `declared`/`active` 并逐条展示增量（`component X (segment Y)` / `patch path=value (reason: …)`）——未命中的变体也能回答「命中会加什么」。已声明变体不产 `ambient`：增量以计划实体出现（节点来源、路由 Domain `variant:<name>`、补丁诊断），与 `WithAmbient` 描述同一身份是硬错误（删掉 WithAmbient 即可）。计划缓存对账口径不变：变体声明、条件、命中态进装配哈希投影，`doctor` 单列 `variants changed`。
 
-**多角色二进制**：角色过滤是装配语义，不是 build tag 的替代——`appkit.OnRole(role, opts...)` 把变体实现贡献的 Option 只落到服务该传输面的角色（示例：网关接线只落 API 角色，worker 契约没有 `server.http`）；nacos 这类与传输面无关的实现不限定角色。
+**多角色二进制**：角色过滤是装配语义，不是 build tag 的替代——`api.OnRole(role, opts...)` 把变体实现贡献的 Option 只落到服务该传输面的角色（示例：网关接线只落 API 角色，worker 契约没有 `server.http`）；nacos 这类与传输面无关的实现不限定角色。
 
 **关键取舍（必须读）**：
 1. 条件从「`build_tags` 全部命中」升级为 `go/build/constraint` 表达式（`grpcgw && !nacos`），`build_tags` 保留为 && 糖；构建 tag 列表不再是判据本体。
@@ -701,8 +701,8 @@ message VariantPatch { string path = 1; string value = 2; string reason = 3; }
 
 | 文件 | 钩子 | 生成物调用点 | 语义 |
 |---|---|---|---|
-| `internal/bootstrap/custom.go` | `customOptions(role string) []appkit.Option` | `Options(...)` 末尾（`variantOptions()` 之后） | 末尾追加 = 同名单值字段末者胜：可覆盖生成的面/健康检查/拦截器默认值；多角色树 `role` 为当前角色名，单角色为空串 |
-| 同上 | `customVariantOpts(name string) []appkit.Option`（读 `variantOpts` 表） | 每个 `variant_<name>.gen.go` 的 `init()` 把返回值填进 `VariantImpl.Opts` | 变体接线仍随 `//go:build` 编译：带 tag 的文件 `init()` 里登记 `variantOpts["grpcgw"] = ...`。实现登记与声明对账（I12）仍由生成物负责，杜绝「用户另登记一份 impl」造成的重复实现判错 |
+| `internal/bootstrap/custom.go` | `customOptions(role string) []api.Option` | `Options(...)` 末尾（`variantOptions()` 之后） | 末尾追加 = 同名单值字段末者胜：可覆盖生成的面/健康检查/拦截器默认值；多角色树 `role` 为当前角色名，单角色为空串 |
+| 同上 | `customVariantOpts(name string) []api.Option`（读 `variantOpts` 表） | 每个 `variant_<name>.gen.go` 的 `init()` 把返回值填进 `VariantImpl.Opts` | 变体接线仍随 `//go:build` 编译：带 tag 的文件 `init()` 里登记 `variantOpts["grpcgw"] = ...`。实现登记与声明对账（I12）仍由生成物负责，杜绝「用户另登记一份 impl」造成的重复实现判错 |
 | `cmd/<app>/app/custom.go` | `customSubcommands() []*cobra.Command` | `appcli.WithSubcommands(customSubcommands()...)` | 业务子命令与默认 serve 并存（每个角色一份，因每个 cmd 目录独立） |
 
 设计约束：

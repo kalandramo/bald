@@ -238,7 +238,7 @@ bconf 段 server.{http,grpc}.middleware.circuit_breaker
       （字段翻译成 ginmw.CircuitBreakerConfig，Config.Validate() 启动期 fail-fast）
   → ginmw.NewCircuitBreaker（四字段映射成 sentinel `ErrorRatio` 规则，经 `LoadRulesOfResource` 注册到实例独占的资源名，持有 sentinel 熔断器）
   → bundle.CircuitBreaker(cb) / GRPCCircuitBreaker(cb)
-  → appkit.WithHTTPContract / WithGRPCOptionsContract 消费；closer 由调用方在停流量后调
+  → api.WithHTTPContract / WithGRPCOptionsContract 消费；closer 由调用方在停流量后调
 ```
 
 四条口径各有判据，都不是装饰：

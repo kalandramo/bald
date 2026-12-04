@@ -103,9 +103,9 @@ transport module（自 pkg/server 迁入）提供两个载体：
 import gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
 
 func init() {
-	variantOpts["grpcgw"] = []appkit.Option{
-		appkit.OnRole(RoleAPI,
-			appkit.WithHTTP(nil),                        // 让出 gin 面
+	variantOpts["grpcgw"] = []api.Option{
+		api.OnRole(RoleAPI,
+			api.WithHTTP(nil),                        // 让出 gin 面
 			gatewaycontract.HTTPProvider(registerGateway), // 接管 server.http 段
 		),
 	}
@@ -128,7 +128,7 @@ func registerGateway(ctx context.Context, conn *grpc.ClientConn) (http.Handler, 
 
 ## 5. 启用示例
 
-默认构建走 gin 业务面（`appkit.WithHTTPContract(apiserver.NewRouter)` + 域自持 REST 路由，横切链按契约 `server.http.middleware` 段构造）。启用完整
+默认构建走 gin 业务面（`api.WithHTTPContract(apiserver.NewRouter)` + 域自持 REST 路由，横切链按契约 `server.http.middleware` 段构造）。启用完整
 transcoding 只需 `-tags grpcgw`：`variant_grpcgw.gen.go` 编入实现，`register_grpcgw.go`
 把增量登记到 `variantOpts["grpcgw"]`，`assemble.gen.go` 的 `variantOptions()` 在
 `Options()` 调用期展开——API 角色经 `WithHTTP(nil)` 让出 gin 面，`HTTPProvider`

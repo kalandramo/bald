@@ -162,19 +162,19 @@ type myLoggerProvider struct{}
 
 func (myLoggerProvider) Segments() []string { return []string{"logger"} }
 
-func (myLoggerProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{
+func (myLoggerProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+	return []api.Node{{
 		Key:        "logger",
 		Kind:       "logger",
 		Segments:   []string{"logger"},
-		Phase:      appkit.PhaseBootstrap,
-		Priority:   appkit.PriorityLogger,
-		Reload:     appkit.ReloadReconcile,
+		Phase:      api.PhaseBootstrap,
+		Priority:   api.PriorityLogger,
+		Reload:     api.ReloadReconcile,
 		EffectName: "appkit:bootstrap-logger",
 	}}, nil
 }
 
-func (myLoggerProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func (myLoggerProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
 	l := s.Config.GetLogger()
 	if l == nil { // 阶段 A：契约尚未装载
 		return bslog.New(baldbootstrap.LogOptions(nil)), nil, nil
@@ -187,7 +187,7 @@ func (myLoggerProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit
 		loggers  []log.Logger
 		cleanups []func()
 	)
-	fail := func(err error) (any, appkit.Cleanup, error) {
+	fail := func(err error) (any, api.Cleanup, error) {
 		for _, c := range cleanups { // 已构造项先回滚
 			c()
 		}
@@ -251,7 +251,7 @@ func (myLoggerProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit
 
 ```go
 // main.go 全部日志相关代码：没有。
-appkit.MustServe(ctx, std.Standard(), appkit.WithHTTP(handler))
+appkit.MustServe(ctx, std.Standard(), api.WithHTTP(handler))
 ```
 
 本地多输出 + 轮转（`configs/app.yaml`，flag > env > 本地文件 > 远程四源同构）：

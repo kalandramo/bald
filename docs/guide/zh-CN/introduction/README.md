@@ -82,7 +82,7 @@ appkit.MustServe(ctx, std.Standard(), storegorm.AppProvider(), loggerProvider{})
 
 ### Domain 一等公民
 
-**它是什么**：业务域包导出一个 `appkit.Domain` 值，三个槽位自持——Routes（HTTP 路由）、Services（gRPC 注册）、Wire（域自我接线：读自己的配置段、构造自己的能力、持有自己的端口）。引擎在 Wire 之后、server 构建之前消费域声明。域的生成物（域清单、逐域 gRPC 注册/REST 挂载/授权动作投影、授权别名表）由 `bald gen domain` 确定性重写。域导入清单必须由生成文件承载：Go 没有运行期包发现，这份清单总要有个家——从手写文件变成生成物，是「新增域装配改动 0」能成立的前提。域的授权动作投影也从 proto 的 service/method 派生，策略行不用手写。
+**它是什么**：业务域包导出一个 `api.Domain` 值，三个槽位自持——Routes（HTTP 路由）、Services（gRPC 注册）、Wire（域自我接线：读自己的配置段、构造自己的能力、持有自己的端口）。引擎在 Wire 之后、server 构建之前消费域声明。域的生成物（域清单、逐域 gRPC 注册/REST 挂载/授权动作投影、授权别名表）由 `bald gen domain` 确定性重写。域导入清单必须由生成文件承载：Go 没有运行期包发现，这份清单总要有个家——从手写文件变成生成物，是「新增域装配改动 0」能成立的前提。域的授权动作投影也从 proto 的 service/method 派生，策略行不用手写。
 
 **解决什么**：业务阈值与构造知识搬回域包，装配层不再出现业务配置段的知识；新增域 = 手写 proto、域包、域声明三个文件，装配改动 0（判据①）；装配面不随域数量增长（判据②）。
 

@@ -2163,3 +2163,15 @@ bool 旁路记录「业务是否显式表态」，值字段本身零值即缺省
 接远端日志后端与 `workflow.argo` 时 `segment.New` 直接 panic，只能按 §2.3 手写四件套
 （指南已如实标注）。补 workflow 行是纯增量；logger 行要先想清楚两阶段专用通道与
 段驱动循环的语义边界，别把特殊通道伪装成普通族。
+
+## 12. SEG9-A1…A4 挂账收口记录（2026-12-05，词汇下沉 + 层图无环化）
+
+用户裁决「挂账的设计按架构审美优化掉」（破坏公开契约授权、硬断不留别名、bald-admin 迁移不随批）。三个 phase 落地，提交栈见 git log（refactor(appkit) 词汇下沉 / refactor(cli) 模板 / chore(example) 重派生 / P2 驱动与 backends / P3 层矩阵与文档）：
+
+- **SEG9-A1 收口**：`.arch.json` 重划九层（leaf/spi/api/kernel/kit/engine/families/compose/tooling，允许严格嵌套、最长前缀胜；`TestPackagesFullyLayered` 歧义判据随之从「多命中」改为「同长度多命中」，forbid 评估不再被越界短路）。包级实测：families→engine **42→0**、kernel→families **13→0**（九个配置源工厂归位 `bconfig/<x>/contract`，`ConfigProvider` 类型落 `bootstrap/config`）、kit↔families 双向塌单方向（middleware 根+response 归 kit、桥子包归 families）。engine→families 仅剩 std 捆绑，已随 backends 拆包清零。
+- **SEG9-A2 收口**：装配词汇（Option/Decl/Provider/ApplyScope/Node/Plan 数据/Key/Domain/Component/审计与可观测接缝）下沉 `pkg/appkit/api`；`ApplyScope.App` 收窄为 `api.Runtime` 接口（LookupResource/Registrar/Settings/HTTPHandler），服务定位器面编译期封顶；api 包自带 `imports_guard_test` 依赖闭包守卫。20 个 contract 包 + contrib + broker 内核 + segment/mech 全部只 import api。
+- **SEG9-A3 收口**：`Provider.Build` 返回类型化 `api.Products`（`Put(Key[T], v)` / `ServersProduct(...)`），map[string]any 自动展开与写侧字符串键约定废除；引擎按段族校验键前缀，写错键从静默落错变装配期报错。`ServersProduct` 剔除 nil 元素（修正旧「nil 切片装产品」的隐性形状坑）。
+- **SEG9-A4 收口**：`driverGRPCGateway` 对偶常量收编 `api.DriverGRPCGateway` 单源；引擎不再 import `transport/{http,grpc}/contract`——内置 server 面拆到 `pkg/appkit/backends`（compose 层，引擎测试经它取真实服务器形状），探针包装下沉 `api.WithProbes`；`std.Standard()` 纯聚合。
+- **顺带关闭 §11 A-7（`open-items.md` 的 SEG9-A7 行同批移除）**：`Plan.Hash` 吞错改上抛 error，空串不再进计划缓存键与 doctor 对比（J4）。变体基线 `variantState` 从 Decl 搬入 `App.variantBase`（纯数据声明不携带运行期状态）。
+
+行为等价证据：根模块 143+ 包、cli 7 包、`_example` 真实进程 e2e 全绿；`task acceptance`（33 腿 232 判据）、`task lint/race/vuln/convention`、docscheck、`check_cites --strict` 阻断 0；`gen app/domain --check` 零差异。破坏面：`appkit.Decl/Provider/With*` 等词汇符号迁移至 `pkg/appkit/api`、`Build` 返回类型、`bconfig/<x>/contract` 新增、`bootstrap.XxxProvider` 移除——消费方（bald-admin/bald-crud）升级时自行迁移 import。§11 其余待修项（A-5 双份排序、A-6 os.Args 多读、A-8 三态建模、A-9 锁序、A-10 段族表缺口）保留在 `open-items.md`，不在本轮「挂账收口」指令内。

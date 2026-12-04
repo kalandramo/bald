@@ -75,7 +75,7 @@ type Auditor interface {
 
 实现契约写在接口注释里：**Record 必须非阻塞或快速失败，绝不向上游抛错；自身写入失败应内部降级**。`NopAuditor()` 提供零副作用默认。
 
-注入方式是**显式构造器注入**：中间件/拦截器/bundle 接收 `Auditor` 实例，缺省 `NopAuditor()`。契约 audit 段的产物落资源面（`appkit.NewKey[audit.Auditor]("audit").Resource(app)`），应用取用后注入；不经进程级全局句柄——需要运行期热切换的应用自持持有者。appkit 自身事件的解析顺序见 §6。
+注入方式是**显式构造器注入**：中间件/拦截器/bundle 接收 `Auditor` 实例，缺省 `NopAuditor()`。契约 audit 段的产物落资源面（`api.NewKey[audit.Auditor]("audit").Resource(app)`），应用取用后注入；不经进程级全局句柄——需要运行期热切换的应用自持持有者。appkit 自身事件的解析顺序见 §6。
 
 ### 2. 四类埋点来源（谁发事件）
 
@@ -152,13 +152,13 @@ type myAuditProvider struct {
 	rdb redis.UniversalClient
 }
 
-func (p myAuditProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func (p myAuditProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
 	cfg := s.Config.GetAudit()
 	backends := make([]audit.NamedBackend, 0, len(cfg.GetBackends()))
 	for _, typ := range cfg.GetBackends() {
-		var bp appkit.AuditProvider
+		var bp api.AuditProvider
 		switch typ {
-		case appkit.AuditTypeLog:
+		case api.AuditTypeLog:
 			bp = func(context.Context, *bootstrapv1.Audit, *appkit.App) (audit.Auditor, func(context.Context) error, error) {
 				return audit.NewLoggerAuditor(), nil, nil
 			}
@@ -213,7 +213,7 @@ func (p myAuditProvider) Build(ctx context.Context, s appkit.ApplyScope, _ appki
 对外契约四面：bconf `audit` 段、`Auditor` 接口、`AuditEvent` 字段、`AuditRecord` 表结构——破坏性变更需升版本；`MultiAuditor` 顺序（构造序）与 fallback 双写语义同属行为契约，已被测试锁定。
 
 - **配置**：`audit.backends` 列表多选；`audit.type` 已 reserved 废弃，旧配置 `type: store` 迁移为 `backends: [store]`（升级后旧键被 DiscardUnknown 丢弃，剩空段启动显式报错）。
-- **Go API**：审计器不经全局句柄。契约产物经资源面取用（`appkit.NewKey[audit.Auditor]("audit")`），或自行构造后端后传入中间件与 bundle。
+- **Go API**：审计器不经全局句柄。契约产物经资源面取用（`api.NewKey[audit.Auditor]("audit")`），或自行构造后端后传入中间件与 bundle。
 - **表结构**：`AuditRecord` 默认表结构是共用部署的兼容约束，结构变化必须走 `WithRecordMapper`。
 
 ### 已知边界

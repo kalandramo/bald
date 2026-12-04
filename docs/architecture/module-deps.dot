@@ -4,7 +4,7 @@ digraph bald_modules {
     edge [fontname="Helvetica", fontsize=9, color="#5b6b7f", arrowsize=0.6];
     graph [fontname="Helvetica", fontsize=12, ranksep=0.55, nodesep=0.35, labelloc=t,
            label="bald 模块拓扑（4 个 go.mod）— 2026-11-28 扁平化重核（原 95-module 图作废；\
-包级分层唯一事实源 = 仓根 .arch.json，六层互斥由 internal/archgate 原生门禁执行）\n\
+包级分层唯一事实源 = 仓根 .arch.json，九层归属（允许严格嵌套，最长前缀胜）由 internal/archgate 原生门禁执行）\n\
 实线 = 按已发布 tag 的 require；虚线 = 开发期本地 replace（发版前移除或仅联调环境生效）\n\
 （已用 dot -Tsvg 渲染校验，graphviz 16.x）"];
 

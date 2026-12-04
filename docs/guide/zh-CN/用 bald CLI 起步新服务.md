@@ -118,7 +118,7 @@ cd my-service && go mod tidy && go build ./...
 | `bootstrap.audit.backends[]` | string[] | 审计后端期望态（列表序即 MultiAuditor 广播序） |
 | `layout.root` | string | 产出根目录（默认 `.`） |
 | `layout.apiserverDir` | string | apiserver 目录名（默认 `apiserver`） |
-| `layout.strictContract` | bool | 生成物是否 emit `appkit.StrictContract()`（proto3 optional 保 presence：未声明 = **true**） |
+| `layout.strictContract` | bool | 生成物是否 emit `api.StrictContract()`（proto3 optional 保 presence：未声明 = **true**） |
 | `bundle.normalized` | bool | 装配期 bundle 归一化声明（audit object/action 双传输同源） |
 | `domains[]` | 数组 | 显式域清单 `{name, goPackage}` + 声明形态三选一：`service`（单数）/ `services`（复数，同域聚合多个 proto service）/ `httpOnly`（纯 HTTP 域，无 proto 派生）；`protoPackage` 可选（§6） |
 | `variants[]` | 数组 | 构建期变体 `{name, when, buildTags[], description, effects{components[], patches[]}}`：`when` 是 `go/build/constraint` 表达式（如 `grpcgw && !nacos`），`buildTags` 是 && 糖（与 `when` 互斥）；声明恒进计划（`--plan`/`doctor` 的 `variants:` 段按 `declared`/`active` 列出并展示增量），命中的变体把 `effects`（组件 + bootstrap 字段补丁）并入真实装配；`//go:build` 实现由独立 tag 文件注册，与声明计划期对账（漂移即启动失败），不再产 `ambient` |
@@ -171,7 +171,7 @@ flag：`--spec`（必填，AppSpec JSON 路径）、`--out`（产出根，默认
 
 - **Gate1（schema 门）**：`meta.name`/`meta.module` 必填、组件 kind 白名单、`requires[].caps ⊆ provides`、域 `name` 唯一 + `go_package` 必填 + import 别名不冲突、`meta.name` 与 `bootstrap.app.name` 只声明一处。报错逐条指明字段路径与非法值。
 - **Gate2（契约门）**：`configs/<app>.yaml` 的键由 proto 字段描述符派生（模板不写任何裸配置键）并回读复检——生成物配置键在结构上错不了。
-- **Gate3（运行期契约门）**：生成物 emit `appkit.StrictContract()`（`layout.strictContract` 默认 true），未知契约键启动即报。
+- **Gate3（运行期契约门）**：生成物 emit `api.StrictContract()`（`layout.strictContract` 默认 true），未知契约键启动即报。
 
 ### 4.2 生成物树与归属三态
 
@@ -197,7 +197,7 @@ my-service/
 └─ taskfile.yml                                    # 生成物：task run / verify / proto / image
 ```
 
-入口链只有三跳：`main.go`（≤25 行硬预算，预算表见 `cli/internal/codegen/appspec_budget_test.go`）→ `app.Execute()`（cobra 根）→ `appkit.MustServe(context.Background(), bootstrap.Options()...)`。装配知识全部在 `internal/bootstrap/assemble.gen.go` 的 `Options()`：`std.Standard()`（server/audit/logger 三类框架自有后端的段驱动 Provider）+ `ConfigFile`/`WatchConfigFile` + `appkit.StrictContract()` + 传输面能力声明（`WithGRPC` 注册服务、`WithHTTPContract(apiserver.NewRouter)` 出 HTTP 面，按声明裁剪）+ `WithHealth`（双探针 + gRPC health 联动）+ `mech.Provides/Requires`（能力）+ `mech.Components`（组件）+ `domainOptions(role)`（域清单变参直传）。
+入口链只有三跳：`main.go`（≤25 行硬预算，预算表见 `cli/internal/codegen/appspec_budget_test.go`）→ `app.Execute()`（cobra 根）→ `appkit.MustServe(context.Background(), bootstrap.Options()...)`。装配知识全部在 `internal/bootstrap/assemble.gen.go` 的 `Options()`：`std.Standard()`（server/audit/logger 三类框架自有后端的段驱动 Provider）+ `ConfigFile`/`WatchConfigFile` + `api.StrictContract()` + 传输面能力声明（`WithGRPC` 注册服务、`WithHTTPContract(apiserver.NewRouter)` 出 HTTP 面，按声明裁剪）+ `WithHealth`（双探针 + gRPC health 联动）+ `mech.Provides/Requires`（能力）+ `mech.Components`（组件）+ `domainOptions(role)`（域清单变参直传）。
 
 **HTTP 与 gRPC 两条横切链都是契约驱动的**，但登记点不同：HTTP 的 `WithHTTPContract(apiserver.NewRouter)` 由 owned 的 `Options()` 出，gRPC 的 `WithGRPCOptionsContract(newGRPCChain)` 由 seeded 的 `customOptions(role)` 出（按角色分叉，只给有 gRPC 面的角色）。两个钩子函数本身都在 seeded 文件里——`internal/apiserver/apiserver.go` 的 `NewRouter(mw)` 与 `internal/bootstrap/custom.go` 的 `newGRPCChain(mw)`，它们在契约装载后拿到 `server.{http,grpc}.middleware` 段并调 `bundle.FromMiddleware`/`FromGRPCMiddleware`，所以 `configs/<app>.yaml` 里写的 `rate_limit`/`timeout`/`circuit_breaker` 真的会挡请求、真的会给 handler 一个会到期的 ctx、真的会在下游持续 5xx 时把这一层开成拒绝（端到端判据 `_example/bald/internal/bootstrap/middleware_e2e_test.go`）。链序与认证姿态仍归你：改的是 seeded 那两个文件，契约里没有 `authn` 段，`bundle.Public()` 是显式的一行。
 
@@ -225,7 +225,7 @@ bald gen verify      # 只读：app 树 + 域产物逐字节对照声明，有�
 
 ### 4.4 从旧版 `NewRouter() *gin.Engine` 迁移
 
-链脚手架改成契约驱动后（《代码生成工具设计》§8），重跑 `bald gen app --adopt` 会让旧 seeded 文件编译失败——`assemble.gen.go` 现在按 `appkit.WithHTTPContract(apiserver.NewRouter)` 消费它，而 `WithHTTPContract` 要求钩子收契约段。改三处即可，业务路由本身不动：
+链脚手架改成契约驱动后（《代码生成工具设计》§8），重跑 `bald gen app --adopt` 会让旧 seeded 文件编译失败——`assemble.gen.go` 现在按 `api.WithHTTPContract(apiserver.NewRouter)` 消费它，而 `WithHTTPContract` 要求钩子收契约段。改三处即可，业务路由本身不动：
 
 ```go
 // 旧：func NewRouter() *gin.Engine { … return router }
@@ -243,7 +243,7 @@ func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() err
 }
 ```
 
-gRPC 侧把原来的 `appkit.WithGRPCOptions(自建链)` 搬进 seeded 的 `internal/bootstrap/custom.go`（新版脚手架就把 `newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware)` 生成在那里，落点随你），用 `bundle.FromGRPCMiddleware(mw)` 译 `server.grpc.middleware` 段，再在同一个文件的 `customOptions` 里登记 `appkit.WithGRPCOptionsContract(newGRPCChain)`；业务自持的 Defaulter/Validator 继续挂在 bundle 链内侧。
+gRPC 侧把原来的 `api.WithGRPCOptions(自建链)` 搬进 seeded 的 `internal/bootstrap/custom.go`（新版脚手架就把 `newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware)` 生成在那里，落点随你），用 `bundle.FromGRPCMiddleware(mw)` 译 `server.grpc.middleware` 段，再在同一个文件的 `customOptions` 里登记 `api.WithGRPCOptionsContract(newGRPCChain)`；业务自持的 Defaulter/Validator 继续挂在 bundle 链内侧。
 
 也可以不改：`WithHTTP`/`WithGRPCOptions` 仍在 API 面上，只是 `server.*.middleware` 段从此对你不生效（写了不报错，也不挡请求）。多角色工程还要确认角色的 `configs/<app>-<role>.yaml` 里有 middleware 段——新版生成器会从 `AppSpec.bootstrap.server` 继承，旧文件得重生成。
 
@@ -259,7 +259,7 @@ go run ./cmd/my-service
 - **业务端点**：加在 `internal/apiserver/apiserver.go` 的 `NewRouter`（生成一次、归你维护）。
 - **启动日志**：引擎打印 `appkit starting` → `appkit started`（声明组件后还有 `appkit component started`；注册中心生效时还有 `appkit registered`，含最终 endpoints）。
 - **启动前审阅**：`go run ./cmd/my-service --plan` 打印装配计划（节点/相位/依赖/段覆盖/hash）；`go run ./cmd/my-service doctor` 输出逃逸舱诊断。两者与真实启动同源、只读，详见[装配计划与 doctor](Bald%20装配计划与%20doctor.md)。
-- **计划基线**：生成物默认声明 `appkit.WithPlanCache(".bald/plan-cache.json")`——真实启动记录计划基线，`doctor` 报告相对上次的节点级差异。`.bald/` 是本地目录，记得进 `.gitignore`。
+- **计划基线**：生成物默认声明 `api.WithPlanCache(".bald/plan-cache.json")`——真实启动记录计划基线，`doctor` 报告相对上次的节点级差异。`.bald/` 是本地目录，记得进 `.gitignore`。
 
 端到端路径：gen → tidy → build → 起服务 → `GET /readyz` 200 → 优雅退出（`cli/internal/codegen/appspec_timed_test.go` 可复跑）。
 
@@ -268,7 +268,7 @@ go run ./cmd/my-service
 一个业务域 = 手写两样 + 一行声明：
 
 1. **域 proto**：落在 `api/proto`、`api/protos` 或 `proto` 任一候选根下（`google.api.http` 注解会被派生成 REST 路由表与授权动作投影）。
-2. **域包**：在 `domains[].goPackage` 指向的包里导出 `appkit.Domain` 声明值——钩子由引擎在既定时点消费：`Declare`/`ApplyNode`（声明节点并按计划执行：读自己的配置段、构造能力、挂 REST 路由）、`Reconcile`（热更协调）、`Services`（gRPC 注册自持）。逐行范本：[`_example/bald/greetv1/domain.go`](https://github.com/kalandramo/bald/blob/main/_example/bald/greetv1/domain.go)。
+2. **域包**：在 `domains[].goPackage` 指向的包里导出 `api.Domain` 声明值——钩子由引擎在既定时点消费：`Declare`/`ApplyNode`（声明节点并按计划执行：读自己的配置段、构造能力、挂 REST 路由）、`Reconcile`（热更协调）、`Services`（gRPC 注册自持）。逐行范本：[`_example/bald/greetv1/domain.go`](https://github.com/kalandramo/bald/blob/main/_example/bald/greetv1/domain.go)。
 3. **声明**：在 AppSpec 的 `domains[]` 加 `{name, protoPackage, service, goPackage}`，`service` 必须是实际 proto 的 `<package>.<Service>` 全名。一个域聚合多个 service 用 `services: [...]`（与 `service` 互斥）；没有 proto、REST 面纯手写的域用 `httpOnly: true`（与两者及 `protoPackage` 互斥）。
 
 然后生成：
@@ -282,11 +282,11 @@ bald gen domain --spec appspec.json --adopt # 重写域清单、授权投影与 
 
 | 产物 | 作用 |
 |---|---|
-| `internal/bootstrap/domains.gen.go` | 域清单聚合（`appkit.Domain` 值变参直传 MustServe；与 gen app 共用同一模板） |
+| `internal/bootstrap/domains.gen.go` | 域清单聚合（`api.Domain` 值变参直传 MustServe；与 gen app 共用同一模板） |
 | `internal/apiserver/handler/convert/<d>.gen.go` | 授权动作投影（Delete→delete、List→list、Create/Update/Set/Put→write、其余→get） |
 | `internal/apiserver/authz/alias.gen.go` | 授权别名表 + 默认动作聚合（proto service 派生） |
 | `internal/apiserver/handler/gin/<d>.bind.gen.go` | 注解派生的 gin 绑定（`<Name>Service` 接口 + `Bind<Name>`；**默认生成**） |
-| `internal/apiserver/routes/<d>.gen.go` | 同批注解的 `appkit.Route` 清单（域引用 `RouteTable: routes.<Name>` 即获计划可见性） |
+| `internal/apiserver/routes/<d>.gen.go` | 同批注解的 `api.Route` 清单（域引用 `RouteTable: routes.<Name>` 即获计划可见性） |
 | `<go_package>/domain.gen.go` | 域声明值骨架（**生成一次**：域包已有导出 `Domain` 时跳过——既有域包如 `_example/bald/greetv1` 不会被覆盖） |
 
 绑定生成（Q5 D1，默认开启）：`gen domain` 需要 proto 的 Go 类型（bind 文件 import 其 `go_package`）与 `transport/web` 依赖。Go 类型缺失时先按 `--proto-cmd` 执行 proto 阶段并复查产物——缺省值**按产出根的 buf 布局选**：树里有 `api/buf.gen.yaml`（gen app 播种的布局）时为 `cd api && buf generate`，否则裸 `buf generate`；命令失败或仍无产物即硬错误。`--check` 零写入、不执行外部命令。`--no-bind` 跳过绑定与路由清单（REST 面完全手写），`--no-routes` 只跳过清单（域保留手写 `RouteTable`）；`--rest-bind` 是已退役的兼容开关（等价于不给）。
@@ -397,7 +397,7 @@ router.Use(bundle.New(
 | `Gate1 (spec schema): meta.name is required ...` | AppSpec 缺必填字段；报错逐条列出（含字段路径），按条补齐 |
 | `components[0].kind "db" is not supported (whitelist: heartbeat)` | kind 白名单当前仅 `heartbeat`；db/redis 等经业务 Provider 接入（见[Provider 接入 - contract.AppProvider 与段 Provider](Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md)） |
 | `Gate2 (contract keys ...): contract keys unknown to bconf (typo? ...)` | `AppSpec.bootstrap` 里有契约外的键；改键名或删除 |
-| `config: unknown contract keys (typo? or declare in AllowBusinessSections): <keys>` | 运行期 StrictContract 拦到未知键（配置文件/env/flag 均在检查范围）；改键名，业务自持段经 `appkit.StrictContract("<段名>")` 白名单放行 |
+| `config: unknown contract keys (typo? or declare in AllowBusinessSections): <keys>` | 运行期 StrictContract 拦到未知键（配置文件/env/flag 均在检查范围）；改键名，业务自持段经 `api.StrictContract("<段名>")` 白名单放行 |
 | `unresolved capabilities: capability "db" (required by audit.store)` | `capability.requires` 声明的能力不在 `provides`；补齐声明 |
 | `<path> already exists, refusing to overwrite (pass --adopt ... --force ...)` | 生成物已存在；树生成器（gen app/domain）用 `--adopt` 收敛，单文件生成器（gen proto/store）确认手改已备份后加 `--force` |
 | 输出 `kept:` 但文件没更新 | 该文件是生成一次（`seed/`、`apiserver.go`、域骨架）——`--force` 也不覆盖，直接手改 |

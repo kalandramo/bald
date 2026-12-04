@@ -16,8 +16,8 @@
 ```go
 func main() {
     appkit.MustServe(context.Background(),
-        appkit.ConfigFile("configs/app.yaml"), // 本地文件源（留空则按 Name 规则发现，见 §3.2）
-        appkit.WithHTTP(router),               // 业务能力声明（配置表达不了的部分，见 §4.1）
+        api.ConfigFile("configs/app.yaml"), // 本地文件源（留空则按 Name 规则发现，见 §3.2）
+        api.WithHTTP(router),               // 业务能力声明（配置表达不了的部分，见 §4.1）
     )
 }
 ```
@@ -32,7 +32,7 @@ app:
 - 没有环境变量、没有 flag、没有远程源——**一份最小 yaml 即可运行**，这是开发期的默认形态。
 - 框架内化 `--config` flag（指定/覆盖本地配置文件路径），并内化 `Bind`
   `server.http` / `server.grpc` / `--log.*` 三组 flag（见 §4.1；**`--log.*` 的键不进配置合并树，改在契约校验后覆盖 `logger` 段，见风险登记册 §7.39**）。业务自定义配置段需自行
-  `appkit.Bind`（见 §4.3）。
+  `api.Bind`（见 §4.3）。
 
 关键语义：**proto 默认值是基线，可被四源任意一路覆盖**。默认 `server.http.addr` 之后，
 `--server.http.addr=:9090`、`MY_APP_SERVER_HTTP_ADDR=:9090`、配置文件里的 `server.http.addr`
@@ -171,7 +171,7 @@ BALD_DEMO_CACHE_REDIS_ADDR  →  cache.redis.addr
 两个必须知道的约束：
 
 - **前缀不可省**。没有 `BALD_DEMO_` 前缀的变量根本不会被读（枚举驱动，非查询驱动）。
-- **契约多词键（含下划线的字段名）经 env 直接写就行**。契约里 217 个字段名含下划线（分布于 82 个 message：`rate_limit` / `server_addrs` / `max_open_connections` …；口径＝从 `BootstrapConfig` 描述符递归遍历、按 message 身份去重），而 env 负载里的 `_` 一律先切成路径分隔符——`BALD_DEMO_SERVER_HTTP_MIDDLEWARE_RATE_LIMIT_BURST` 落树成 `server.http.middleware.rate.limit.burst`。`bootstrap/config` 的 `envLayer` 在**合树之前**用 `bconf.FoldEnvKeys` 按契约描述符把这条链折回规范键 `rate_limit.burst`，于是 env 与文件写的是同一个键：env 照常压过文件，生成物默认开启的严格门禁（`appkit.StrictContract`）看到的也是契约名。
+- **契约多词键（含下划线的字段名）经 env 直接写就行**。契约里 217 个字段名含下划线（分布于 82 个 message：`rate_limit` / `server_addrs` / `max_open_connections` …；口径＝从 `BootstrapConfig` 描述符递归遍历、按 message 身份去重），而 env 负载里的 `_` 一律先切成路径分隔符——`BALD_DEMO_SERVER_HTTP_MIDDLEWARE_RATE_LIMIT_BURST` 落树成 `server.http.middleware.rate.limit.burst`。`bootstrap/config` 的 `envLayer` 在**合树之前**用 `bconf.FoldEnvKeys` 按契约描述符把这条链折回规范键 `rate_limit.burst`，于是 env 与文件写的是同一个键：env 照常压过文件，生成物默认开启的严格门禁（`api.StrictContract`）看到的也是契约名。
 
   可复制即跑（前两行把角色文件里的 `{rate: 1000, burst: 200}` 压成 `{1, 1}`，第二个请求即被拒；第三行改的是 gRPC 面的超时；末行演示的是另一件事，与前三行不同场景——角色文件里**没有**熔断段，单写一个 env 键就能把这一层开出来，因为「段是否存在」也由分层合并决定。要看到它真的开窗，把限流两行去掉、再给 handler 加一次 5xx）：
 
@@ -185,7 +185,7 @@ BALD_DEMO_CACHE_REDIS_ADDR  →  cache.redis.addr
   端到端实证：`_example/bald/internal/bootstrap/middleware_e2e_test.go` 的 `TestE2E_EnvOverridesContractRateLimit` / `TestE2E_EnvOverridesContractGRPCRateLimit`（`429` / `RESOURCE_EXHAUSTED`）与 `TestE2E_EnvOverridesContractCircuitBreaker`——角色文件里**不写**熔断段，只靠 env 写 `min_requests`/`open_duration_ms`/`window_ms` 就把这一层开出来（多词键靠 §7.7 的折叠在合树前与规范键同名），一次 504 之后第二发即 `503`。
   - 折叠**逐分支**进行，平级规范名优先，且规范键已被另一种形状（proto 名或 JSON 名）占据时该分支不折——真嵌套键不会被抢走，笔误（如 `RAT_LIMIT`）折不出来就照旧由严格门禁指名。「逐分支」是指同一中间节点下的兄弟分支各自判命中：`BALD_DEMO_APP_PROBE_LIVE_PATH` 与 `BALD_DEMO_APP_PROBE_READY_PATH` 一起注入时，`app.probe` 节点下长出 `live`、`ready` 两个子键，两条各自折回 `probe_live_path`、`probe_ready_path`，只删被消费的叶子路径，折不出来的分支原样留下。
   - **业务自有键（`biz.*`）没有契约描述符可折**，含下划线仍会被切成嵌套路径：请用点路径命名或避免下划线——示例里 `greetv1.readOwnConfig` 用的是 `biz.greet.delay`，不是 `delay_ms`。
-  - 一次改整段配置仍可改契约文件并用 `appkit.ConfigFile` 追加覆盖（同名单值字段末者胜），姿势见示例的 `roleConfigOver`；文件面写整段比拼多个 env 更贴近配置的本来书写面，env 这条路现在只是**也可用**，不再是被迫绕行。
+  - 一次改整段配置仍可改契约文件并用 `api.ConfigFile` 追加覆盖（同名单值字段末者胜），姿势见示例的 `roleConfigOver`；文件面写整段比拼多个 env 更贴近配置的本来书写面，env 这条路现在只是**也可用**，不再是被迫绕行。
 
 > **没有 `${VAR}` 插值与 `.env` 自动加载**。配置值不做变量替换，也不读 `.env` 文件——
 > 环境变量经 `os.Environ()` 直接枚举（`merge.go` 的 `environMap`）。
@@ -199,8 +199,8 @@ BALD_DEMO_CACHE_REDIS_ADDR  →  cache.redis.addr
 appkit.MustServe(context.Background(),
     appkit.Name("my-app"),        // 文件发现名（configs/my-app*.yaml）
     appkit.Env("prod"),           // 多环境 → 优先找 my-app-prod.yaml
-    appkit.ConfigFile(""),        // 留空 = 按 Name-Env 规则发现；非空 = 显式指定
-    appkit.WatchConfigFile(true), // 本地文件热更新
+    api.ConfigFile(""),        // 留空 = 按 Name-Env 规则发现；非空 = 显式指定
+    api.WatchConfigFile(true), // 本地文件热更新
 )
 ```
 
@@ -248,13 +248,13 @@ configs/
 ```go
 func main() {
     appkit.MustServe(context.Background(),
-        appkit.ConfigFile("configs/app.yaml"),        // 本地文件源（也可省略，按 Name 规则发现）
-        appkit.WatchConfigFile(true),                 // 监听文件变更（热更新）
-        appkit.WithHTTP(router),                      // 声明 HTTP 能力
-        appkit.WithGRPC(registerGRPCService),         // 声明 gRPC 能力（服务注册回调）
+        api.ConfigFile("configs/app.yaml"),        // 本地文件源（也可省略，按 Name 规则发现）
+        api.WatchConfigFile(true),                 // 监听文件变更（热更新）
+        api.WithHTTP(router),                      // 声明 HTTP 能力
+        api.WithGRPC(registerGRPCService),         // 声明 gRPC 能力（服务注册回调）
         // 拦截器链等运行期选项：登记工厂，在 Run 期构造点求值（能看到 beforeStart
         // 建立的依赖）。多次登记按登记序累加。TLS 不在这里——见下方说明。
-        appkit.WithGRPCOptions(func() []grpc.ServerOption {
+        api.WithGRPCOptions(func() []grpc.ServerOption {
             return b.GRPCChain()
         }),
     )
@@ -264,8 +264,8 @@ func main() {
 上面是「业务自建链再交给框架」的形态。配置表达不了的只有链的**姿态**（认证/授权依赖注不注得进），链的**内容**如今也能由契约段驱动——把两个回调换成契约钩子，`server.http.middleware` / `server.grpc.middleware` 两段就在装配期被读：
 
 ```go
-appkit.WithHTTPContract(apiserver.NewRouter),        // NewRouter(mw) 内 bundle.FromMiddleware(mw)
-appkit.WithGRPCOptionsContract(newGRPCChain),         // newGRPCChain(mw) 内 bundle.FromGRPCMiddleware(mw)
+api.WithHTTPContract(apiserver.NewRouter),        // NewRouter(mw) 内 bundle.FromMiddleware(mw)
+api.WithGRPCOptionsContract(newGRPCChain),         // newGRPCChain(mw) 内 bundle.FromGRPCMiddleware(mw)
 ```
 
 钩子在契约装载后、变体与域接线之前求值一次（早于业务 `BeforeStart`，因此拿不到运行期资源——需要那类资源就继续用 `WithGRPCOptions(fn)`，两条可在同一工程并存）。`WithHTTP(handler)` 与 `WithHTTPContract` 互斥，双写报错。生成的树默认走钩子形态，口径详见[Bald 中间件设计](../../devel/zh-CN/Bald%20中间件设计.md)「契约段谁来读」。
@@ -283,7 +283,7 @@ flag 侧框架内化两件事：
 - **`server.http` / `server.grpc` / `--log.*` 三组 flag 由 Serve 内化 `Bind`**（前两组由契约描述符派生；`--log.*` 是手写的例外：顶层键 `log` 与契约段 `logger` 不同名、且旋钮在 `repeated` 下没有标量路径，故由框架摘出合并树、在契约校验后覆盖 `logger` 段——§7.39 已修）
   （现行范本见 `_example/bald/internal/bootstrap/assemble.go` 的装配注释）——这三块的 flag 覆盖开箱即用。
 
-**业务自己的 flag 经 `appkit.Bind` 声明**（§4.3）：`Bind` 把 proto 消息或 `PlainBinder`
+**业务自己的 flag 经 `api.Bind` 声明**（§4.3）：`Bind` 把 proto 消息或 `PlainBinder`
 注册进 App 的 FlagSet，装载时进入 flag 层参与四源合并。只注册进 `cobra` / 全局 flagset 的
 flag 走的是平行解析路径，**不参与**配置合并。
 唯一被框架摘出合并树的是 `--log.*` 那 8 个键（清单由 `pkg/appkit.LogFlagNames()` 从注册器本身派生）；
@@ -299,7 +299,7 @@ flag 走的是平行解析路径，**不参与**配置合并。
 
 ```go
 src := config.FromKratosSource(nacosconfig.NewConfigSource(cli))
-appkit.MustServe(ctx, appkit.RemoteConfig(src), /* 其余 Option */)
+appkit.MustServe(ctx, api.RemoteConfig(src), /* 其余 Option */)
 ```
 
 这条桥的代价是要引第三方 contrib module（nacos 那两个 contrib 各自拖一棵依赖树），
@@ -331,7 +331,7 @@ src, err := nacos.New(
     nacos.WithDataID("bald-demo.yaml"),
 )
 layer := config.Layer{Name: "nacos", Reader: src, Format: "yaml", Watch: true}
-appkit.MustServe(ctx, appkit.ConfigLayers(layer), /* 其余 Option */)
+appkit.MustServe(ctx, api.ConfigLayers(layer), /* 其余 Option */)
 ```
 
 下面的范本可直接跑：
@@ -354,7 +354,7 @@ curl -s http://127.0.0.1:8080/v1/greet/alice   # {"greet":"from-nacos, alice"}
 
 改一次 `content` 再 POST 同一坐标，响应跟着变——这就是 `Watch: true` 经 `ValueWatcher`
 走到的「变更 → 全量重合并」路径。`biz.*` 是业务自持段，必须在
-`appkit.StrictContract("biz")` 的白名单里（§7.1），否则严格校验把它当未知键拦下。
+`api.StrictContract("biz")` 的白名单里（§7.1），否则严格校验把它当未知键拦下。
 
 <details>
 <summary>验证证据：本机实测热更</summary>
@@ -364,14 +364,14 @@ curl -s http://127.0.0.1:8080/v1/greet/alice   # {"greet":"from-nacos, alice"}
 </details>
 
 契约 `config` 段一次产出多层的通用写法——**没有「注册表」这一层**，消费者按想要的优先级把
-`bootstrap.ConfigProvider` 工厂的返回值拼成一个切片：
+`config.ConfigProvider` 工厂的返回值拼成一个切片：
 
 ```go
 var layers []config.Layer
 var closers []func()
-for _, p := range []bootstrap.ConfigProvider{
-    bootstrap.EnvProvider(),   // 放前面 = 优先级高
-    bootstrap.FileProvider(),
+for _, p := range []config.ConfigProvider{
+    envcontract.Provider(),   // 放前面 = 优先级高
+    filecontract.Provider(),
 } {
     l, closer, err := p(ctx, cfg) // cfg 是 *bootstrapv1.BootstrapConfig
     if err != nil {
@@ -390,17 +390,17 @@ defer func() {
     }
 }()
 
-appkit.MustServe(ctx, appkit.ConfigLayers(layers...))
+appkit.MustServe(ctx, api.ConfigLayers(layers...))
 ```
 
 `layers` 就是这个 App 的全部契约源层，顺序即优先级；`closers` 是各源自建的资源（watch 协程、
 客户端连接），由装配方负责释放。契约字段 → provider Option 的翻译在 `bootstrap` 根包里，
 源层（`bconfig/*`）不认识 protobuf 契约。远程中心同理，仓内的现成消费者是
-`contrib/config-nacos` 的 `AppProvider()`——它在 `Build` 里调 `bootstrap.NacosProvider()`，
+`contrib/config-nacos` 的 `AppProvider()`——它在 `Build` 里调 `nacoscontract.Provider()`（import `github.com/kalandramo/bald/bconfig/nacos/contract`），
 产物同样是 `[]config.Layer`，不是往任何全局表里注册。
 
 **层序即优先级：列表首元素最高**，整体位于本地文件/env/flag 之下、`RemoteConfig` 远程桥之上
-（`appkit.ConfigLayers` 文档注释）。任一层 reader 实现 `bconfig.ValueWatcher` 即参与热更新
+（`api.ConfigLayers` 文档注释）。任一层 reader 实现 `bconfig.ValueWatcher` 即参与热更新
 （变更 → 全量重合并）。两类「没有这一层」都不是错误：契约里没配该类源时 `ConfigProvider`
 返回 nil 层（调用方跳过）；源配了但当前是空文档时 `decodeDocument` 直接把空字节读成 nil map，
 该层什么都不贡献。
@@ -408,23 +408,23 @@ appkit.MustServe(ctx, appkit.ConfigLayers(layers...))
 契约 `config` 段共 9 类源可混合（§9）；`std.Standard()` 自带的 config Provider
 覆盖本地 file + env 基线。
 
-### 4.3 业务配置段：`appkit.Bind` 接入 flag 层
+### 4.3 业务配置段：`api.Bind` 接入 flag 层
 
 业务自己的配置要参与 flag 覆盖，必须经 `Bind` 注册进 App 的 FlagSet：
 
 ```go
-appkit.Bind("mybiz", &bizCfg),  // proto.Message → bconf.BindFlags 按描述符生成 --mybiz.* 层级 flag
-appkit.Bind("", logOpts),       // PlainBinder（自带 --log.* 前缀，prefix 须传空）
+api.Bind("mybiz", &bizCfg),  // proto.Message → bconf.BindFlags 按描述符生成 --mybiz.* 层级 flag
+api.Bind("", logOpts),       // PlainBinder（自带 --log.* 前缀，prefix 须传空）
 ```
 
 两种形态：`proto.Message` 走 `bconf.BindFlags` 按描述符生成层级 flag；
 `PlainBinder`（实现 `AddFlags(fs)`）自注册无前缀 flag。生成脚手架对日志选项的接线
-就是第二种（`appkit.Bind("", logOpts)`）。
+就是第二种（`api.Bind("", logOpts)`）。
 
 > **不要**再自行 `AddFlags(pflag.CommandLine, ...)`。只注册到全局 flagset 的话
 > flag 值进不了四源合并——`Bind` 正是为此缺口而生。
 >
-> 自持顶层段（如上例 `mybiz`）记得同步传给 `appkit.StrictContract("mybiz")`
+> 自持顶层段（如上例 `mybiz`）记得同步传给 `api.StrictContract("mybiz")`
 > 做白名单（§7.1），否则严格契约校验会把它当未知键拦下。
 
 ### 4.4 配置相关 Option 一览
@@ -434,13 +434,13 @@ appkit.Bind("", logOpts),       // PlainBinder（自带 --log.* 前缀，prefix 
 
 | Option | 签名 | 作用 |
 |---|---|---|
-| `appkit.ConfigFile` | `ConfigFile(path string)` | 本地配置文件路径；留空按 Name-Env 规则发现（§3.2） |
-| `appkit.WatchConfigFile` | `WatchConfigFile(watch bool)` | 本地文件热更新（fsnotify） |
-| `appkit.RemoteConfig` | `RemoteConfig(src config.RemoteSource)` | 远程配置中心桥，最低优先级基准层（§4.2） |
-| `appkit.ConfigLayers` | `ConfigLayers(ls ...config.Layer)` | 契约源层，列表首优先级最高（§4.2） |
-| `appkit.StrictContract` | `StrictContract(businessSections ...string)` | 未知契约键 fail-fast；参数即业务自持顶层段白名单（§7.1） |
-| `appkit.OnConfigChange` | `OnConfigChange(fn func(map[string]any))` | 全量热更新回调（§6） |
-| `appkit.Bind` | `Bind(prefix string, opt any)` | 业务 flag 接入 flag 层（§4.3） |
+| `api.ConfigFile` | `ConfigFile(path string)` | 本地配置文件路径；留空按 Name-Env 规则发现（§3.2） |
+| `api.WatchConfigFile` | `WatchConfigFile(watch bool)` | 本地文件热更新（fsnotify） |
+| `api.RemoteConfig` | `RemoteConfig(src config.RemoteSource)` | 远程配置中心桥，最低优先级基准层（§4.2） |
+| `api.ConfigLayers` | `ConfigLayers(ls ...config.Layer)` | 契约源层，列表首优先级最高（§4.2） |
+| `api.StrictContract` | `StrictContract(businessSections ...string)` | 未知契约键 fail-fast；参数即业务自持顶层段白名单（§7.1） |
+| `api.OnConfigChange` | `OnConfigChange(fn func(map[string]any))` | 全量热更新回调（§6） |
+| `api.Bind` | `Bind(prefix string, opt any)` | 业务 flag 接入 flag 层（§4.3） |
 
 文件发现的 `Name` / `Env` 两个通用 Option 见 §3.2；单键订阅 `mech.OnKeyChange` 与
 期望态协调 `mech.Reconcile` 见 §6。
@@ -466,8 +466,8 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 
 | API | 粒度 | 说明 |
 |---|---|---|
-| `appkit.WatchConfigFile(true)` | 开关 | 监听本地文件变更（fsnotify）；远程源自身 watch |
-| `appkit.OnConfigChange(fn)` | 全量 | `fn(map[string]any)`，整份重载（快照深拷贝，见 §5） |
+| `api.WatchConfigFile(true)` | 开关 | 监听本地文件变更（fsnotify）；远程源自身 watch |
+| `api.OnConfigChange(fn)` | 全量 | `fn(map[string]any)`，整份重载（快照深拷贝，见 §5） |
 | `mech.OnKeyChange("http.addr", fn)` | 单键 | `fn(old, new string)`，仅值变化才触发 |
 | `mech.Reconcile("audit.backends", fn)` | 期望态 | K8s controller 式 diff：只增删变动部分 |
 
@@ -503,7 +503,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 |---|---|---|
 | `config: unsupported format "toml"` | 文件格式不在 yaml/json 内 | 转 yaml 或 json |
 | `appkit: bootstrap.app.name is required: the config namespace (env prefix NAME_* and multi-env file name) is derived from it; set app.name in the config file loaded via --config` | Serve 路径契约缺 `app.name`——env 前缀与多环境文件名都由它派生（§3.1） | 在 `--config` 装载的配置文件里设 `app.name` |
-| `appkit: bootstrap config declares sections with no consumer:`（明细 `top-level sections with no consumer: <段名>`，或 `server.<x> is configured but has no implementation in this repo (remove the section, provide a Provider for "server.<x>", or whitelist it via appkit.WithUnimplementedSegments)`） | L3 段覆盖检查：契约声明了但装配无消费者——**段名拼错也落在这里**（拼错即无人覆盖） | 引入对应 Provider；或 `appkit.WithUnimplementedSegments("<段>")` 显式豁免；或删该段 |
+| `appkit: bootstrap config declares sections with no consumer:`（明细 `top-level sections with no consumer: <段名>`，或 `server.<x> is configured but has no implementation in this repo (remove the section, provide a Provider for "server.<x>", or whitelist it via api.WithUnimplementedSegments)`） | L3 段覆盖检查：契约声明了但装配无消费者——**段名拼错也落在这里**（拼错即无人覆盖） | 引入对应 Provider；或 `api.WithUnimplementedSegments("<段>")` 显式豁免；或删该段 |
 | `config: unknown contract keys (typo? or declare in AllowBusinessSections): <keys>` | 开了 `StrictContract` 后出现契约未声明的键（§7.1） | 改键名；业务自持段加进 `StrictContract` 白名单 |
 | `config: layer "nacos": Watch=true but Reader does not implement bconfig.ValueWatcher` | 层声明了 watch 但源不支持 | 去掉该层 `watch: true` |
 | `bootstrap: no config source configured` | 契约 `config` 段一个源都没配，却走了 `Build` | 至少注册并配置一个源，或不用契约源层 |
@@ -511,7 +511,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 | `appkit: Bind("x"): opt is nil` | `Bind` 传了 nil | 检查绑定对象 |
 | `appkit: Bind("x"): opt registers its own flag prefix, prefix must be empty` | `PlainBinder` 配了非空 prefix | prefix 传 `""` |
 | 校验失败（`bconf.Validate`） | 值违反契约级校验规则（地址格式、必填段等） | 按错误信息修正取值 |
-| 键写错但**无报错**、值没生效 | 未开 `StrictContract` 的默认行为（`DiscardUnknown`，为业务自定义段放行） | 开 `appkit.StrictContract()`（§7.1）；或用 `bconf.Validate` + 契约 getter 核对键名拼写 |
+| 键写错但**无报错**、值没生效 | 未开 `StrictContract` 的默认行为（`DiscardUnknown`，为业务自定义段放行） | 开 `api.StrictContract()`（§7.1）；或用 `bconf.Validate` + 契约 getter 核对键名拼写 |
 
 「no consumer」一条值得展开：L3 段覆盖检查（`pkg/appkit/segment_coverage.go`）在启动期用
 protobuf 反射枚举契约里**实际出现**的顶层段，减去本次装配真实被消费的段与白名单，
@@ -524,7 +524,7 @@ proto 契约只约束**框架级**配置，业务自定义段允许自由键，�
 （`DiscardUnknown`）——写错框架级键名时的表现是「值没生效」而非报错。这是最阴的一类故障：
 照文档抄 `http.addr`，正确键是 `server.http.addr`，值静默回落默认值。
 
-`appkit.StrictContract(businessSections ...string)` 把它翻转成 fail-fast（`Serve` 与
+`api.StrictContract(businessSections ...string)` 把它翻转成 fail-fast（`Serve` 与
 `NewApp` 双入口共用同一写入面）：装载完成后对**合并后的树**（文件 + env + flag 全部参与）
 跑 `bconf.FindUnknownKeys`，契约未声明的键启动即报——只查文件会漏掉 env 的笔误，
 所以校验点刻意放在合并之后。
@@ -532,7 +532,7 @@ proto 契约只约束**框架级**配置，业务自定义段允许自由键，�
 - `businessSections` 是应用自持的**顶层段名白名单**（如业务自己的 `biz`/`mybiz` 段），
   命中者整棵子树放行；可多次调用追加。
 - **代码生成脚手架的产物默认开启**（appspec 未显式关闭即 emit `StrictContract()`）；
-  **手写应用建议显式加一行** `appkit.StrictContract()`——「键写错静默失效」正是
+  **手写应用建议显式加一行** `api.StrictContract()`——「键写错静默失效」正是
   批 1 复盘的直接教训：校验的门造好了，没接线等于没有。
 - 未开 StrictContract 时，段级拼错由 L3 段覆盖检查兜底（键级拼错仍静默）。
 

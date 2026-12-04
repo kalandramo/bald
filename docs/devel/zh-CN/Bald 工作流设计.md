@@ -90,7 +90,7 @@ func Provider(ctx context.Context, cfg *bootstrapv1.Workflow) (any, func(), erro
 
 ```go
 // 用户侧 Provider（示意）
-func WorkflowProvider() appkit.Provider {
+func WorkflowProvider() api.Provider {
     return workflowProvider{} // Segments() []string{"workflow"}
 }
 // Plan：cfg.GetWorkflow().GetArgo() != nil 时发节点 key="workflow.argo"
@@ -100,10 +100,10 @@ func WorkflowProvider() appkit.Provider {
 取实例用资源键：
 
 ```go
-cli, ok := appkit.NewKey[*argo.WorkflowClient]("workflow.argo").Resource(app)
+cli, ok := api.NewKey[*argo.WorkflowClient]("workflow.argo").Resource(app)
 ```
 
-未实现段不会静默跳过。配置里写了 `workflow.temporal` 而没有任何节点消费 `workflow` 段时，L3 段覆盖检查在启动期报错并点名段名；确需保留占位可用 `appkit.WithUnimplementedSegments("workflow")` 显式豁免。这比在每个后端里手写「未实现段清单」更省——新增后端只需实现 Provider，段名自动纳入检查。
+未实现段不会静默跳过。配置里写了 `workflow.temporal` 而没有任何节点消费 `workflow` 段时，L3 段覆盖检查在启动期报错并点名段名；确需保留占位可用 `api.WithUnimplementedSegments("workflow")` 显式豁免。这比在每个后端里手写「未实现段清单」更省——新增后端只需实现 Provider，段名自动纳入检查。
 
 ### 命名空间覆盖
 

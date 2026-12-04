@@ -129,9 +129,9 @@ stream 面只有这两层，四条都是口径而非疏漏：
 两座桥只负责「段 → Option」，它们本身不是装配环节——**框架侧此前没有读段的那一步**。`server.http.middleware` / `server.grpc.middleware` 长期是 write-only 配置：YAML 写了、契约解出来了、没有任何组件在启动时把段交给桥。「配置文件里写了限流」与「限流生效」之间缺一次调用，两面同病，所以两面同时补，形态对称：
 
 ```go
-appkit.WithHTTPContract(fn)
+api.WithHTTPContract(fn)
 //   fn(mw *bootstrapv1.Server_Http_Middleware)  (http.Handler, func() error, error)
-appkit.WithGRPCOptionsContract(fn)
+api.WithGRPCOptionsContract(fn)
 //   fn(mw *bootstrapv1.Server_Grpc_Middleware)  ([]grpc.ServerOption, func() error, error)
 ```
 
@@ -166,7 +166,7 @@ func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, 
 }
 ```
 
-owned 的 `assemble.gen.go` 登记 `appkit.WithHTTPContract(apiserver.NewRouter)`，`custom.go` 登记 `appkit.WithGRPCOptionsContract(newGRPCChain)`。角色的 `configs/<app>-<role>.yaml` 从 `AppSpec.bootstrap.server` 继承两段 middleware（codegen `inheritMiddleware`）——此前只继承地址段，角色文件里写限流没有任何路径到链上，是同一个缺陷在配置侧的形状。接管 `server.http` 的网关角色不挂 gin 链，因此**不**登记 HTTP 钩子、也不继承 http 段。
+owned 的 `assemble.gen.go` 登记 `api.WithHTTPContract(apiserver.NewRouter)`，`custom.go` 登记 `api.WithGRPCOptionsContract(newGRPCChain)`。角色的 `configs/<app>-<role>.yaml` 从 `AppSpec.bootstrap.server` 继承两段 middleware（codegen `inheritMiddleware`）——此前只继承地址段，角色文件里写限流没有任何路径到链上，是同一个缺陷在配置侧的形状。接管 `server.http` 的网关角色不挂 gin 链，因此**不**登记 HTTP 钩子、也不继承 http 段。
 
 **存量工程迁移（本轮是 breaking）**：旧的 `func NewRouter() *gin.Engine` 与新 `assemble.gen.go` 不兼容，重跑 `bald gen app` 后直接编译失败——有意如此，让「配置写了不生效」必须经过一次显式改写而不是静默降级。改法：签名收 `mw`、链改走 `bundle.FromMiddleware(mw)`、返回 `(http.Handler, func() error, error)`；gRPC 侧把原来的 `WithGRPCOptions(自建链)` 搬进 `newGRPCChain(mw)`，段用 `bundle.FromGRPCMiddleware(mw)` 译。
 

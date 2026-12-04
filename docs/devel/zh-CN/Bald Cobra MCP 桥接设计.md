@@ -169,7 +169,7 @@ flowchart TB
 
 ## 与宿主装配
 
-进程内模型满足 `transport.Server` 契约，可经 `appkit.WithExtraServerFunc` 交给宿主并行启停：
+进程内模型满足 `transport.Server` 契约，可经 `api.WithExtraServerFunc` 交给宿主并行启停：
 
 ```go
 srv, _ := cobramcp.NewMCPServer(cobramcp.MCPOptions{
@@ -177,7 +177,7 @@ srv, _ := cobramcp.NewMCPServer(cobramcp.MCPOptions{
 }, factory)
 
 appkit.NewApp(
-    appkit.WithExtraServerFunc(func(context.Context) (transport.Server, error) { return srv, nil }),
+    api.WithExtraServerFunc(func(context.Context) (transport.Server, error) { return srv, nil }),
     // ...
 )
 ```

@@ -182,7 +182,7 @@ appkit.MustServe(ctx, std.Standard(),
 	...)
 
 // Run 后取实例（资源键即段路径）：
-b, ok := appkit.NewKey[broker.Broker]("broker.redis").Resource(app)
+b, ok := api.NewKey[broker.Broker]("broker.redis").Resource(app)
 ```
 
 每个后端在 `contract/` 子包导出段驱动 Provider（当前 `broker/redis` 已具备 `AppProvider()`；kafka/rabbitmq 的既有 `contract.Provider` 可被用户 Provider 包装成同一形状）。**broker 是 optional 段集合**——多个 `broker.<backend>` 段可并存，「事件总线与任务队列分别落在不同 broker 上」是装配语义的一部分；段存在而无 Provider → L3 覆盖检查启动期报错，不静默跳过。

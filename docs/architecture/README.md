@@ -26,7 +26,7 @@
 | `flows.dot` | 上述主流程的图源 | **已渲染**：`dot -Tsvg` 退出码 0、stderr 为空（40 节点 / 39 边） |
 | `risk-review.md` | 哪里有风险、严重度、消解条件、动手顺序 | 含自评局限一节（§9） |
 | `architecture-debt-remediation.md` | ADR-1…18 架构债登记与排期：哪些已修、哪些立项、余量在哪 | 实登 17 条（`ADR-17` 号位空缺），标题状态全部 ✅；余量与挂账见文末「状态复核」——ADR-6 远期 proto 裁剪、`pkg/` 改名（永久挂账）、ADR-8 `appkit.go` 1035 行。2026-11-29 回填 ADR-8/9/12/15 现值 |
-| `onexai-gap-review.md` | 对照 OneX Harness AI Coding（onexai）的六层依赖清单，bald 有什么、缺什么；含规范蒸馏卡目录（§5）与 `bald convention` CLI + cobramcp 挂载落地设计（§6）、实战走查复核的 CLI 缺口清单（§7） | 2026-11-07 首版；P0 与 P1-4/5 已落地（§4 状态总览），P1-6…8 与 P2 未做；§7 复核于 2026-11-15 |
+| `onexai-gap-review.md` | 对照 OneX Harness AI Coding（onexai）的九层依赖清单，bald 有什么、缺什么；含规范蒸馏卡目录（§5）与 `bald convention` CLI + cobramcp 挂载落地设计（§6）、实战走查复核的 CLI 缺口清单（§7） | 2026-11-07 首版；P0 与 P1-4/5 已落地（§4 状态总览），P1-6…8 与 P2 未做；§7 复核于 2026-11-15 |
 | `developer-experience-review.md` | 用户视角的框架体检：四类用户旅程（新手/业务开发/维护者/AI 会话）的摩擦点清单（DX-1…17，实证采集），含快赢清单（7 项按性价比排序） | 2026-11-11 首版；留待优化，修复时逐条勾销 |
 | `architecture-review-20261128.md` | 增量评审（`main` @ `058f4756`，参照消费者 `bald-admin`）：新登 N-1 http/grpc 装配缝双轨与 bootstrap→transport 倒挂（附冻结收敛规格）；执行 N-2 `_example` logger 示范收口、N-3 Bind 注释失真修正、N-4 cobramcp 双引擎遍历收敛；核销 N-5 cli 原子写、降级 N-6 bconf 双折叠 | 2026-11-28 首版；N-1 已随 dx-flatten S3 执行（风险登记 #56），N-7 登记冻结归 bconf 窗口；S4 收口见风险登记 #57（2026-11-29） |
 | `architecture-review-20261130.md` | 独立复审（`main` @ `f0017d6f`）：R-1 MCP `Start` 假启动、R-2 `apiserver_dir` 穿越、R-3 broker.rabbitmq 零接线等 10 条发现 + 5 条次级观察，含证据等级与关闭判据 | 2026-11-30 首版（外部评审，本轮以新增文件登记入仓） |

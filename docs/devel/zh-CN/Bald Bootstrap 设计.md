@@ -14,7 +14,7 @@
 
 | 类别 | 内容 |
 |---|---|
-| 契约段 → 组件构造器 | 九个配置源工厂（`ConfigProvider`）、日志 Options 映射（协议服务器工厂与 gRPC health 叠加器已于 S3 归位 `transport/{http,grpc}/contract`） |
+| 契约段 → 组件构造器 | 日志 Options 映射；九个配置源工厂已于 SEG9-A1 归位各驱动包 `bconfig/<x>/contract`（`ConfigProvider` 类型在 `bootstrap/config`），协议服务器工厂与 gRPC health 叠加器已于 S3 归位 `transport/{http,grpc}/contract`——内核不再 import 任何实现族 |
 | 配置装载内核 | `bootstrap/config` 子包的命名层模型（`Layer` / `Load` / `Store`），负责层优先级、热更新与快照隔离 |
 | 契约 → 后端 Option 的薄适配 | 让 `bconfig/*`、`log/bslog` 等后端包保持**零契约依赖** |
 
@@ -39,10 +39,10 @@ type ConfigProvider func(ctx context.Context, cfg *bootstrapv1.BootstrapConfig) 
 
 「nil = 跳过」让「注册能力」与「启用能力」分离：代码声明支持哪些源，契约决定启用哪些。把「用户没配 nacos」当错误，等于强迫每个应用配置全部九个源。
 
-九个工厂同构（`env.go`/`file.go`/`http.go`/`apollo.go`/`consul.go`/`etcd.go`/`nacos.go`/`vault.go`/`kubernetes.go`）：
+九个工厂同构（`bconfig/<x>/contract/<x>.go`，x ∈ env/file/http/apollo/consul/etcd/nacos/vault/kubernetes）：
 
 ```go
-func XxxProvider() ConfigProvider {
+func Provider() config.ConfigProvider {
 	return func(_ context.Context, cfg *bootstrapv1.BootstrapConfig) (*config.Layer, func(), error) {
 		c := cfg.GetConfig().GetXxx()
 		if c == nil {
@@ -50,7 +50,7 @@ func XxxProvider() ConfigProvider {
 		}
 		src, err := xxx.New(opts...) // 契约字段 → 源 Option 逐项映射
 		if err != nil {
-			return nil, nil, fmt.Errorf("bootstrap: build xxx source: %w", err)
+			return nil, nil, fmt.Errorf("bconfig/xxx: build xxx source: %w", err)
 		}
 		return &config.Layer{Reader: src, Name: "xxx", Watch: true}, cleanup, nil
 	}
@@ -77,7 +77,7 @@ vault/http 的轮询模拟 watch 也是正经的 `ValueWatcher` 实现，只是�
 
 ### 日志：只有契约映射，没有构造
 
-`LogOptions(b *bootstrapv1.Logger_Backend) *bslog.Options`（`log.go`）把契约的单后端声明映射为 bslog 选项：多输出优先（`output_paths` 非空优先，否则单值 `output_path`）、轮转零值回退默认（100MB / 7 份 / 30 天 / gzip）。后端实例由 `appkit.StandardLoggerProvider` 构造（见《[AppKit 日志装配设计](./AppKit%20日志装配设计.md)》）。
+`LogOptions(b *bootstrapv1.Logger_Backend) *bslog.Options`（`log.go`）把契约的单后端声明映射为 bslog 选项：多输出优先（`output_paths` 非空优先，否则单值 `output_path`）、轮转零值回退默认（100MB / 7 份 / 30 天 / gzip）。后端实例由 `api.StandardLoggerProvider` 构造（见《[AppKit 日志装配设计](./AppKit%20日志装配设计.md)》）。
 
 ### 协议服务器：工厂已归位 transport 契约包（S3，N-1）
 
