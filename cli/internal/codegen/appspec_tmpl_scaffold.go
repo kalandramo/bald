@@ -25,27 +25,27 @@ import (
 	"github.com/kalandramo/bald/pkg/middleware/bundle"
 {{- end}}
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // customOptions 返回应用自定义接线，生成物在 Options() 末尾展开它：追加
 // 在末尾 = 同名单值字段末者胜，因此可以覆盖生成的面/健康检查/拦截器默认值。
 //
 // 多角色树里 role 是当前角色名（接线按角色分叉），单角色树为空串。
-func customOptions(role string) []appkit.Option {
+func customOptions(role string) []api.Option {
 {{- if .MultiRole}}
 	switch role {
 {{- range .Roles}}
 {{- if .HasGRPC}}
 	case {{ q .Name }}:
 		// 本角色有 gRPC 面：拦截器链按契约段构造（newGRPCChain）。
-		return []appkit.Option{appkit.WithGRPCOptionsContract(newGRPCChain)}
+		return []api.Option{api.WithGRPCOptionsContract(newGRPCChain)}
 {{- end}}
 {{- end}}
 	}
 {{- else if .HasGRPC}}
 	// gRPC 拦截器链按契约段构造（newGRPCChain）。
-	return []appkit.Option{appkit.WithGRPCOptionsContract(newGRPCChain)}
+	return []api.Option{api.WithGRPCOptionsContract(newGRPCChain)}
 {{- end}}
 	return nil
 }
@@ -78,14 +78,14 @@ func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, 
 // variantOpts 是构建期变体的应用级接线表（键 = AppSpec.variants.name）。
 // 变体实现随 //go:build 文件编入时，在带 tag 的文件里登记：
 //
-//	func init() { variantOpts["grpcgw"] = []appkit.Option{...} }
+//	func init() { variantOpts["grpcgw"] = []api.Option{...} }
 //
 // 生成物 variant_<name>.gen.go 的 init 经 customVariantOpts 取出——变体
 // 声明/实现对账仍由生成物负责，业务只在命中时提供接线。
-var variantOpts = map[string][]appkit.Option{}
+var variantOpts = map[string][]api.Option{}
 
 // customVariantOpts 返回变体 name 的自定义接线（未登记返回 nil）。
-func customVariantOpts(name string) []appkit.Option { return variantOpts[name] }
+func customVariantOpts(name string) []api.Option { return variantOpts[name] }
 `
 
 // appCustomTmpl 是 cmd/<app>/app/custom.go（生成一次，归用户维护）：CLI 侧
@@ -104,15 +104,15 @@ func customSubcommands() []*cobra.Command { return nil }
 // apiserverTmpl 是 internal/<apiserver_dir>/apiserver.go（生成一次，仅当
 // 声明 HTTP 面）：路由分组/中间件挂载点——业务唯一的 HTTP 装配钩子。
 //
-// 签名是 appkit.HTTPContractFunc：本函数在契约装载之后求值一次，入参就是
+// 签名是 api.HTTPContractFunc：本函数在契约装载之后求值一次，入参就是
 // server.http.middleware 段——配置面与链之间的那次调用在这里，固定发生。
 var apiserverTmpl = `// Package {{ .APIDir }} 是 HTTP 面的业务装配钩子（bald gen app 生成一次，
 // 此后归你维护——重生成跳过本文件；中间件链是安全策略，归业务自持）。
 //
-// 域路由经 appkit.Domain.Routes 挂到本 handler 上（域清单见
+// 域路由经 api.Domain.Routes 挂到本 handler 上（域清单见
 // internal/bootstrap/domains.gen.go；域自我接线、路由自持）。
 //
-// 本函数由 internal/bootstrap/assemble.gen.go 的 appkit.WithHTTPContract 消费：
+// 本函数由 internal/bootstrap/assemble.gen.go 的 api.WithHTTPContract 消费：
 // 求值点在契约装载之后、域接线与服务器构造之前，因此入参拿到的是装载后的
 // server.http.middleware 段——配置文件里写的限流/超时/CORS/日志跳过路径经
 // bundle.FromMiddleware 真的进链，不存在「写了不生效」的中间件段。
@@ -364,7 +364,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/app ./cmd/{{ .CmdName }}
 
 FROM gcr.io/distroless/static-debian12:nonroot
-# WORKDIR 与 configs 一起落到 /app：appkit.ConfigFile 的 "configs/<name>.yaml"
+# WORKDIR 与 configs 一起落到 /app：api.ConfigFile 的 "configs/<name>.yaml"
 # 是相对工作目录解析的，镜像里必须保持同样的相对位置。
 WORKDIR /app
 COPY --from=build /out/app /app/app

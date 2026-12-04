@@ -23,7 +23,7 @@ const customWiringSource = `package bootstrap
 import (
 	"context"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // customProvider 是第三方 Provider 的最小形态（段驱动 + 计划节点）。
@@ -31,23 +31,23 @@ type customProvider struct{}
 
 func (customProvider) Segments() []string { return []string{"database.sql"} }
 
-func (customProvider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, customProvider{}) }
+func (customProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, customProvider{}) }
 
-func (customProvider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{{Key: "custom.probe", Phase: appkit.PhaseBootstrap}}, nil
+func (customProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+	return []api.Node{{Key: "custom.probe", Phase: api.PhaseBootstrap}}, nil
 }
 
-func (customProvider) Build(context.Context, appkit.ApplyScope, appkit.Node) (any, appkit.Cleanup, error) {
-	return map[string]any{"probe": struct{}{}}, nil, nil
+func (customProvider) Build(context.Context, api.ApplyScope, api.Node) (api.Products, api.Cleanup, error) {
+	return api.NewProducts(api.Put[any](api.NewKey[any]("database.probe"), struct{}{})), nil, nil
 }
 
-var variantOpts = map[string][]appkit.Option{}
+var variantOpts = map[string][]api.Option{}
 
-func customVariantOpts(name string) []appkit.Option { return variantOpts[name] }
+func customVariantOpts(name string) []api.Option { return variantOpts[name] }
 
 // customOptions 在生成物的默认声明之后追加第三方 Provider（末者胜）。
-func customOptions(role string) []appkit.Option {
-	return []appkit.Option{customProvider{}}
+func customOptions(role string) []api.Option {
+	return []api.Option{customProvider{}}
 }
 `
 
@@ -178,10 +178,10 @@ func TestTree_ContractHookScaffold(t *testing.T) {
 		}
 	}
 	assemble := fileAt(t, files, "internal", "bootstrap", "assemble.gen.go")
-	if !strings.Contains(assemble, "appkit.WithHTTPContract(apiserver.NewRouter)") {
+	if !strings.Contains(assemble, "api.WithHTTPContract(apiserver.NewRouter)") {
 		t.Errorf("HTTP 面必须以契约钩子登记:\n%s", assemble)
 	}
-	if strings.Contains(assemble, "appkit.WithHTTP(apiserver.NewRouter())") {
+	if strings.Contains(assemble, "api.WithHTTP(apiserver.NewRouter())") {
 		t.Errorf("装配声明还停在旧形状（看不到契约段）:\n%s", assemble)
 	}
 	custom := fileAt(t, files, "internal", "bootstrap", "custom.go")
@@ -206,7 +206,7 @@ func TestTree_ContractHookScaffold(t *testing.T) {
 	for _, want := range []string{
 		"func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error)",
 		"bundle.FromGRPCMiddleware(mw)",
-		"appkit.WithGRPCOptionsContract(newGRPCChain)",
+		"api.WithGRPCOptionsContract(newGRPCChain)",
 		"bundle.Public()",
 	} {
 		if !strings.Contains(grpcCustom, want) {

@@ -101,7 +101,7 @@ import (
 	gatewayRuntime "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 {{- end}}
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/std"
 {{- if .HasGateway}}
 	gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
@@ -143,27 +143,27 @@ import (
 {{- if .MultiRole}}
 // Options 返回指定角色的装配声明（每个角色一个 cmd，main 路径上唯一
 // MustServe 的实参）。
-func Options(role string) []appkit.Option {
+func Options(role string) []api.Option {
 {{- else}}
 // Options 返回本应用的全部装配声明（main 路径上唯一 MustServe 的实参）。
-func Options() []appkit.Option {
+func Options() []api.Option {
 {{- end}}
-	opts := []appkit.Option{
+	opts := []api.Option{
 		// 框架自有后端的段驱动 Provider 集合：server.http/grpc 服务器构造
 		// （按下方能力声明）、audit 的 log 后端与 logger（契约段驱动）。
 		std.Standard(),
 		// 配置文件由 AppSpec.bootstrap 派生（显式路径缺失启动即报错）。
 {{- if .MultiRole}}
 		// 多角色：每个角色一份契约（configs/<app>-<role>.yaml）。
-		appkit.ConfigFile(configFileForRole(role)),
+		api.ConfigFile(configFileForRole(role)),
 {{- else}}
-		appkit.ConfigFile({{ q .ConfigFile }}),
+		api.ConfigFile({{ q .ConfigFile }}),
 {{- end}}
-		appkit.WatchConfigFile(true),
+		api.WatchConfigFile(true),
 {{- if .Strict}}
 		// Gate3（运行期契约门）：未知契约键启动即报——配置键笔误（含 env/flag
 		// 来源）在启动期失败，不在运行期静默回退到默认值。
-		appkit.StrictContract(),
+		api.StrictContract(),
 {{- end}}
 	}
 {{- if not .MultiRole}}
@@ -171,15 +171,15 @@ func Options() []appkit.Option {
 	// gRPC 能力声明：service 注册（业务 TODO；域 service 经 Domain.Services
 	// 并入注册回调——业务在前、域按声明序在后）。拦截器链与 TLS 不在这里：
 	// 链序是安全策略、归业务自持，写在 custom.go 的 newGRPCChain 里经
-	// appkit.WithGRPCOptionsContract 按契约 server.grpc.middleware 段构造
+	// api.WithGRPCOptionsContract 按契约 server.grpc.middleware 段构造
 	// （ErrorInterceptor 须挂最外层）；TLS 由框架从契约 server.grpc.tls 段出。
-	opts = append(opts, appkit.WithGRPC(registerGRPCService))
+	opts = append(opts, api.WithGRPC(registerGRPCService))
 {{- end}}
 {{- if .HasHTTP}}
 	// HTTP 能力声明：业务 handler 由 apiserver.NewRouter 提供（生成一次、归用户
 	// 维护的装配钩子，签名是契约钩子——按 server.http.middleware 段配链）；
-	// 域路由经 appkit.Domain.Routes 挂到同一 handler。
-	opts = append(opts, appkit.WithHTTPContract(apiserver.NewRouter))
+	// 域路由经 api.Domain.Routes 挂到同一 handler。
+	opts = append(opts, api.WithHTTPContract(apiserver.NewRouter))
 {{- end}}
 {{- if .HasGateway}}
 	// 网关转码面（契约 server.http.driver=grpc-gateway）：REST → gRPC。
@@ -223,7 +223,7 @@ func Options() []appkit.Option {
 {{- end}}
 {{- if .AnyFace}}
 	// 健康检查默认装配：HTTP 双探针 + gRPC health 状态对称联动。
-	opts = append(opts, appkit.WithHealth(healthChecker))
+	opts = append(opts, api.WithHealth(healthChecker))
 {{- end}}
 {{- end}}
 {{- if .Spec.Capability}}
@@ -242,7 +242,7 @@ func Options() []appkit.Option {
 {{- if .Spec.Components}}
 	// 组件：由 ComponentSpec 驱动（kind 白名单已在生成期 Gate1 校验，
 	// 生成物不携带 unknown-kind 分支）。
-	comps := []appkit.Component{
+	comps := []api.Component{
 {{- range .Spec.Components}}
 		buildComponent({{ q .Kind }}, {{ q .Name }}, {{ q .ConfigPrefix }}, map[string]string{ {{- range $k, $v := .Params }}{{ q $k }}: {{ q $v }}, {{ end -}} }),
 {{- end}}
@@ -262,18 +262,18 @@ func Options() []appkit.Option {
 {{- end}}
 {{- if .MultiRole}}
 	// 角色进计划与计划缓存键：doctor 的报告与基线对比按角色分核。
-	opts = append(opts, appkit.WithRole(role))
+	opts = append(opts, api.WithRole(role))
 	// 角色分支：传输面与域清单都按角色选择——这是「一份 AppSpec 两个进程」
 	// 的全部差异点（域清单见 domains.gen.go 的 domainOptionsForRole）。
 	switch role {
 {{- range .Roles}}
 	case {{ q .Name }}:
 {{- if .HasGRPC}}
-		opts = append(opts, appkit.WithGRPC(registerGRPCService))
+		opts = append(opts, api.WithGRPC(registerGRPCService))
 {{- end}}
 {{- if .HasHTTP}}
 		// HTTP 面按契约钩子出（apiserver.NewRouter 读 server.http.middleware 段）。
-		opts = append(opts, appkit.WithHTTPContract(apiserver.NewRouter))
+		opts = append(opts, api.WithHTTPContract(apiserver.NewRouter))
 {{- end}}
 {{- if .HasGateway}}
 		// 该角色的 HTTP 端口由转码面承载（接管 server.http 段，声明在
@@ -309,7 +309,7 @@ func Options() []appkit.Option {
 		opts = append(opts, rabbitmqcontract.AppProvider())
 {{- end}}
 {{- if .AnyFace}}
-		opts = append(opts, appkit.WithHealth(healthChecker))
+		opts = append(opts, api.WithHealth(healthChecker))
 {{- end}}
 		opts = append(opts, domainOptionsForRole(role)...)
 {{- end}}
@@ -326,7 +326,7 @@ func Options() []appkit.Option {
 {{- end}}
 	// 计划缓存：启动期把计划按 (role, input) 记为基线，doctor 据此报告装配
 	// 变更（本地文件，非执行依据；读写失败只告警）。
-	opts = append(opts, appkit.WithPlanCache(".bald/plan-cache.json"))
+	opts = append(opts, api.WithPlanCache(".bald/plan-cache.json"))
 {{- if .HasVariants}}
 	// 构建期变体（AppSpec.variants）：声明与命中增量的实现同源（见
 	// variants.gen.go / variant_<name>.gen.go；生成期不猜 tag 组合）。
@@ -358,7 +358,7 @@ func configFileForRole(role string) string {
 // buildComponent 按 kind 构造托管组件（kind 决定工厂；生命周期由五阶段停机
 // 管理，停机逆序 Dispose）。config_prefix 与 params 原样透传给组件——
 // 声明面不留未消费字段。
-func buildComponent(kind, name, prefix string, params map[string]string) appkit.Component {
+func buildComponent(kind, name, prefix string, params map[string]string) api.Component {
 	switch kind {
 	case "heartbeat":
 		return mech.ComponentFunc(name, func(ctx context.Context) error {

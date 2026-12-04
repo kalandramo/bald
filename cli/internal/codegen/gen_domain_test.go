@@ -41,7 +41,7 @@ func TestGenDomain_EndToEnd(t *testing.T) {
 	}
 
 	// 域清单（internal/bootstrap）形态对照 _example 手写件：import 域包 +
-	// appkit.Domain 声明值变参直传（“清单显式可 grep”）。
+	// api.Domain 声明值变参直传（“清单显式可 grep”）。
 	manifest, err := os.ReadFile(filepath.Join(dir, "internal", "bootstrap", "domains.gen.go"))
 	if err != nil {
 		t.Fatalf("read manifest: %v", err)
@@ -51,7 +51,7 @@ func TestGenDomain_EndToEnd(t *testing.T) {
 		"package bootstrap",
 		"greetv1 \"demo.example/app/internal/apiserver/greetv1\"",
 		"greetv1.Domain,",
-		"var domainOptions = []appkit.Option{",
+		"var domainOptions = []api.Option{",
 	} {
 		if !strings.Contains(string(manifest), want) {
 			t.Errorf("bootstrap manifest missing %q:\n%s", want, manifest)
@@ -92,7 +92,7 @@ func TestGenDomain_EndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read domain value: %v", err)
 	}
-	for _, want := range []string{"package greetv1", "var Domain = appkit.Domain{", "Name: \"greet\","} {
+	for _, want := range []string{"package greetv1", "var Domain = api.Domain{", "Name: \"greet\","} {
 		if !strings.Contains(string(dv), want) {
 			t.Errorf("domain value missing %q:\n%s", want, dv)
 		}
@@ -237,7 +237,7 @@ func TestGenDomain_ExistingDomainPackageSkipped(t *testing.T) {
 	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	handWritten := "// Package greetv1 手写域包（既有域包——gen domain 消费不覆盖）。\npackage greetv1\n\nimport \"github.com/kalandramo/bald/pkg/appkit\"\n\n// Domain 是 greet 域的声明值（含业务接线钩子）。\nvar Domain = appkit.Domain{Name: \"greet\"}\n"
+	handWritten := "// Package greetv1 手写域包（既有域包——gen domain 消费不覆盖）。\npackage greetv1\n\nimport \"github.com/kalandramo/bald/pkg/appkit\"\n\n// Domain 是 greet 域的声明值（含业务接线钩子）。\nvar Domain = api.Domain{Name: \"greet\"}\n"
 	if err := os.WriteFile(filepath.Join(pkgDir, "domain.go"), []byte(handWritten), 0o644); err != nil {
 		t.Fatalf("write domain.go: %v", err)
 	}
@@ -467,7 +467,7 @@ func TestLayering_AST_Guard(t *testing.T) {
 	}
 	// 反例：注入装配层 import（appkit）→ 守卫必须红。
 	writeAll(t, map[string]string{
-		"internal/apiserver/biz/v1/bad/bad.go": "package bad\n\nimport \"github.com/kalandramo/bald/pkg/appkit\"\n\n// violation biz 引装配层（AST 守卫必须捕获）。\nvar _ = appkit.Domain{}\n",
+		"internal/apiserver/biz/v1/bad/bad.go": "package bad\n\nimport \"github.com/kalandramo/bald/pkg/appkit\"\n\n// violation biz 引装配层（AST 守卫必须捕获）。\nvar _ = api.Domain{}\n",
 	})
 	out, err := run()
 	if err == nil {
@@ -554,7 +554,7 @@ func TestGenDomain_BindingsDefaultOn(t *testing.T) {
 		t.Fatalf("bind file is not valid Go: %v", err)
 	}
 
-	// 同一批注解派生 appkit.Route 清单（计划可见性）：域包引用它即可让
+	// 同一批注解派生 api.Route 清单（计划可见性）：域包引用它即可让
 	// --plan/doctor 列出路由，Annotation 仍是唯一真相源。
 	traw, err := os.ReadFile(tablePath)
 	if err != nil {
@@ -563,8 +563,8 @@ func TestGenDomain_BindingsDefaultOn(t *testing.T) {
 	tsrc := string(traw)
 	for _, want := range []string{
 		`package routes`,
-		`"github.com/kalandramo/bald/pkg/appkit"`,
-		`var Greet = []appkit.Route{`,
+		`"github.com/kalandramo/bald/pkg/appkit/api"`,
+		`var Greet = []api.Route{`,
 		`{Method: "POST", Path: "/v1/greets", RPC: "Greet"},`,
 		`{Method: "GET", Path: "/v1/greets/:name", RPC: "GreetGet"},`,
 		`RouteTable: routes.Greet,`,
@@ -733,7 +733,7 @@ service GreetService {
 }
 
 // TestGenDomain_NoRoutes --no-routes 是逃逸面：绑定照常生成，但不产
-// appkit.Route 清单（域保留手写 RouteTable）；与 --no-bind 连用是空操作，
+// api.Route 清单（域保留手写 RouteTable）；与 --no-bind 连用是空操作，
 // 必须拒绝而不是静默。
 func TestGenDomain_NoRoutes(t *testing.T) {
 	dir, specPath := runGenAppInTemp(t, guardFixture())

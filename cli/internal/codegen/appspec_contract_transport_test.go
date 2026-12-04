@@ -57,8 +57,8 @@ func TestImplementedServerFacesProjectable(t *testing.T) {
 
 // serverFaceMarkers 是 server 面接线标记的单一事实表（R-6 双向守卫的事实源）。
 var serverFaceMarkers = map[string]string{
-	"http":      "appkit.WithHTTPContract(",
-	"grpc":      "appkit.WithGRPC(",
+	"http":      "api.WithHTTPContract(",
+	"grpc":      "api.WithGRPC(",
 	"gateway":   "gatewaycontract.HTTPProvider(",
 	"cron":      "croncontract.AppProvider(",
 	"asynq":     "asynqcontract.AppProvider(",

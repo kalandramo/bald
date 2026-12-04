@@ -811,9 +811,9 @@ func TestGenApp_VariantsProjectedToPlan(t *testing.T) {
 	src := string(raw)
 	for _, want := range []string{
 		"package bootstrap",
-		"func variantOptions() []appkit.Option {",
-		"opts := []appkit.Option{appkit.WithVariantDecls(",
-		"var variantImpls []appkit.VariantImpl",
+		"func variantOptions() []api.Option {",
+		"opts := []api.Option{api.WithVariantDecls(",
+		"var variantImpls []api.VariantImpl",
 		"for i := range variantImpls {",
 		`Name:   "grpcgw",`,
 		`When:   "grpcgw",`,
@@ -835,7 +835,7 @@ func TestGenApp_VariantsProjectedToPlan(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", tc.file, err)
 		}
-		for _, want := range []string{tc.buildLine, "variantImpls = append(variantImpls, appkit.VariantImpl{", tc.name} {
+		for _, want := range []string{tc.buildLine, "variantImpls = append(variantImpls, api.VariantImpl{", tc.name} {
 			if !strings.Contains(string(impl), want) {
 				t.Errorf("%s missing %q:\n%s", tc.file, want, impl)
 			}
