@@ -1,7 +1,7 @@
 // Package confignacos 提供 nacos 配置源的契约装配：bootstrapv1 的 config.nacos
 // 段 → []config.Layer（经 appkit 段驱动 Provider 接入）。
 //
-//	appkit.MustServe(ctx, std.Standard(), confignacos.AppProvider())
+//	api.MustServe(ctx, std.Standard(), confignacos.AppProvider())
 //
 // 层语义与 bootstrap.NacosProvider 一致：nacos 源参与热更新（Watch=true），
 // format 透传层格式；未配置 config.nacos 时返回空层列表（config 段 Provider
@@ -18,21 +18,21 @@ import (
 
 	"github.com/kalandramo/bald/bootstrap"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // AppProvider 返回 nacos 配置源 Provider（config 段）。
-func AppProvider() appkit.Provider {
-	return segment.New("config", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func AppProvider() api.Provider {
+	return segment.New("config", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		l, closer, err := bootstrap.NacosProvider()(ctx, s.Config)
 		if err != nil {
-			return nil, nil, fmt.Errorf("config source nacos: %w", err)
+			return api.Products{}, nil, fmt.Errorf("config source nacos: %w", err)
 		}
 		var layers []baldconfig.Layer
 		if l != nil {
 			layers = append(layers, *l)
 		}
-		return layers, appkit.CleanupFrom(closer), nil
+		return api.NewProducts(api.Put(api.NewKey[[]baldconfig.Layer]("config"), layers)), api.CleanupFrom(closer), nil
 	}, segment.Kind("config"))
 }

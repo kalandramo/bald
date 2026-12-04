@@ -14,11 +14,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/registry"
 )
 
-// AppProvider 返回消费契约 registry.etcd 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 registry.etcd 段的 api.Provider（段路径
 // "registry.etcd"；段缺失即被引擎跳过，合法）。
 //
 // 命名说明（store-gorm 同例）：本包既有 Provider（契约段构造 func）占用
@@ -31,20 +32,20 @@ import (
 //
 // 启用的表达是**子段存在性**（registry.<backend> 段在即建），「不启用」即
 // 移除对应子段——与 registry.type 字段无关。
-func AppProvider() appkit.Provider {
+func AppProvider() api.Provider {
 	// 节点形状（registry 族：Bootstrap/PriorityRegistry/ReloadRestart/
 	// effect appkit:registrar-client）由段族表派生，与迁移前手写四件套
 	// 逐字段一致；Deregister 先于关 client 的回放序由家族 Effect 名保证。
-	return segment.New("registry.etcd", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+	return segment.New("registry.etcd", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		regSec := s.Config.GetRegistry()
 		if regSec == nil {
-			return nil, nil, fmt.Errorf("registry/etcd: registry section is missing " +
+			return api.Products{}, nil, fmt.Errorf("registry/etcd: registry section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		r, cleanup, err := Provider(ctx, regSec)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return r, appkit.CleanupFrom(cleanup), nil
+		return api.NewProducts(api.Put(api.NewKey[registry.Registrar]("registry"), r)), api.CleanupFrom(cleanup), nil
 	})
 }

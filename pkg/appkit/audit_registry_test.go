@@ -13,6 +13,7 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	log "github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/audit"
 )
 
@@ -33,39 +34,39 @@ func auditCfg(backends ...string) *bootstrapv1.Audit {
 // 退役，有意行为变更）。
 func TestStdAuditProvider_Build(t *testing.T) {
 	p := stdAuditProvider{}
-	scope := ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}
 
 	// 段缺省：不装配。
-	if a, _, err := p.Build(context.Background(), scope, Node{}); a != nil || err != nil {
-		t.Fatalf("nil section: a=%v err=%v", a, err)
+	if pr, _, err := p.Build(context.Background(), scope, api.Node{}); pr.Entries() != 0 || err != nil {
+		t.Fatalf("nil section: a=%v err=%v", pr, err)
 	}
 
 	// 空列表：fail-fast。
 	scope.Config.Audit = &bootstrapv1.Audit{}
-	if _, _, err := p.Build(context.Background(), scope, Node{}); err == nil {
+	if _, _, err := p.Build(context.Background(), scope, api.Node{}); err == nil {
 		t.Fatal("empty backends should fail")
 	}
 
 	// [log]：内置 LoggerAuditor。
 	scope.Config.Audit = auditCfg("log")
-	a, cleanup, err := p.Build(context.Background(), scope, Node{})
-	if err != nil || a == nil || cleanup != nil {
-		t.Fatalf("log builtin: a=%v cleanup-set=%v err=%v", a, cleanup != nil, err)
+	pr, cleanup, err := p.Build(context.Background(), scope, api.Node{})
+	if err != nil || pr.Entries() == 0 || cleanup != nil {
+		t.Fatalf("log builtin: a=%v cleanup-set=%v err=%v", pr, cleanup != nil, err)
 	}
-	if _, ok := a.(audit.LoggerAuditor); !ok {
-		t.Fatalf("log builtin should return LoggerAuditor, got %T", a)
+	if _, ok := mustOneProduct(t, pr).(audit.LoggerAuditor); !ok {
+		t.Fatalf("log builtin should return LoggerAuditor, got %T", mustOneProduct(t, pr))
 	}
 
 	// [store]：std 不含第三方后端，fail-fast 并指向 Provider 覆盖出口。
 	scope.Config.Audit = auditCfg("store")
-	_, _, err = p.Build(context.Background(), scope, Node{})
+	_, _, err = p.Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "declare an audit Provider") {
 		t.Fatalf("store should fail with provider guidance, got %v", err)
 	}
 
 	// 重复项：经 audit.Compose 重复检测 fail-fast。
 	scope.Config.Audit = auditCfg("log", "log")
-	if _, _, err = p.Build(context.Background(), scope, Node{}); err == nil {
+	if _, _, err = p.Build(context.Background(), scope, api.Node{}); err == nil {
 		t.Fatal("duplicate backend should fail")
 	}
 }
@@ -77,7 +78,7 @@ func TestStdAuditProvider_Build(t *testing.T) {
 // ——全局审计器已删除）。
 func TestAssemble_AuditProductBecomesAppAuditor(t *testing.T) {
 	var cleaned int
-	prov := auditTestProvider(func(_ context.Context, _ *bootstrapv1.Audit, _ *App) (audit.Auditor, func(context.Context) error, error) {
+	prov := auditTestProvider(func(_ context.Context, _ *bootstrapv1.Audit, _ api.Runtime) (audit.Auditor, func(context.Context) error, error) {
 		return taggedAuditor{Auditor: audit.NopAuditor(), tag: "contract"},
 			func(context.Context) error { cleaned++; return nil }, nil
 	})
@@ -129,17 +130,17 @@ func TestAssemble_AuditProviderSeesDatabases(t *testing.T) {
 		wantDB, nil)
 
 	var sawDB bool
-	prov := auditTestProvider(func(_ context.Context, _ *bootstrapv1.Audit, res *App) (audit.Auditor, func(context.Context) error, error) {
+	prov := auditTestProvider(func(_ context.Context, _ *bootstrapv1.Audit, res api.Runtime) (audit.Auditor, func(context.Context) error, error) {
 		if res == nil {
 			return nil, nil, errProbe("res is nil")
 		}
-		if v, ok := res.lookup("database.sql"); ok && v == wantDB {
+		if v, ok := res.LookupResource("database.sql"); ok && v == wantDB {
 			sawDB = true
 		}
 		return audit.NewLoggerAuditor(), nil, nil
 	})
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)),
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)),
 		StandardHTTPProvider(), StandardGRPCProvider(), dbProv, prov)
 	runBriefly(t, a, 50*time.Millisecond)
 

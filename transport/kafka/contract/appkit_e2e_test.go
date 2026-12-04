@@ -31,6 +31,7 @@ import (
 
 	"github.com/kalandramo/bald/broker"
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/transport/kafka"
 )
 
@@ -67,12 +68,12 @@ func TestAppProviderEndToEnd_ConfigFileToWire(t *testing.T) {
 
 	var wired atomic.Bool
 	var captured atomic.Pointer[kafka.Server]
-	opts := []appkit.Option{
-		appkit.WithRole("kafka-e2e"),
-		appkit.ConfigFile(cfgPath),
+	opts := []api.Option{
+		api.WithRole("kafka-e2e"),
+		api.ConfigFile(cfgPath),
 		// Gate3：未知契约键启动即报——这条腿同时在判「server.kafka 是契约内段」。
-		appkit.StrictContract(),
-		appkit.Providers(AppProvider(
+		api.StrictContract(),
+		api.Providers(AppProvider(
 			WithAfterBuild(func(ctx context.Context, s *kafka.Server) error {
 				// 消费者在 after-build 登记（deferred map 形状）：Start 的
 				// flush 若抛错，Serve 起不来，下面的轮询会拿「Serve 提前返回」。
@@ -144,10 +145,10 @@ func TestAppProviderEndToEnd_UnknownContractKeyFailsServe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	err := appkit.Serve(ctx,
-		appkit.WithRole("kafka-e2e"),
-		appkit.ConfigFile(cfgPath),
-		appkit.StrictContract(),
-		appkit.Providers(AppProvider()),
+		api.WithRole("kafka-e2e"),
+		api.ConfigFile(cfgPath),
+		api.StrictContract(),
+		api.Providers(AppProvider()),
 	)
 	if err == nil {
 		t.Fatal("Serve 成功，未知契约键没被契约门挡住（StrictContract 腿失效）")

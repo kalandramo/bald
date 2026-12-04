@@ -81,7 +81,7 @@ func runWs(t *testing.T, opts []Option, cfg *bootstrapv1.Server) (*ws.Server, st
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil")
 	}
-	wsrv, ok := srv.(*ws.Server)
+	wsrv, ok := firstServerAny(srv).(*ws.Server)
 	if !ok {
 		t.Fatalf("srv = %T, want *websocket.Server", srv)
 	}

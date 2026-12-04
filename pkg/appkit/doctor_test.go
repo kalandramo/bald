@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func TestDoctor_ReportsPlanFacts(t *testing.T) {
@@ -17,14 +19,14 @@ func TestDoctor_ReportsPlanFacts(t *testing.T) {
 			"script:\n  options:\n    enabled: true\n"+
 			"broker:\n  type: \"kafka\"\n")
 
-	winner := Node{Key: "shared", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
+	winner := api.Node{Key: "shared", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 	winner.Override, winner.Reason = true, "doctor test override"
 	// 逃逸舱清单需要至少一个 Opaque 节点；fixedNodeProvider 模拟 legacy
 	// 投影（std logger/audit 已由契约派生，不再贡献逃逸舱）。
 	winner.Opaque = true
-	loser := Node{Key: "shared", Kind: "database-impl", Phase: PhaseBootstrap, Priority: PriorityDatabase}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithUnimplementedSegments("broker"), // broker 段无 Provider 消费者，显式豁免
+	loser := api.Node{Key: "shared", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithUnimplementedSegments("broker"), // broker 段无 Provider 消费者，显式豁免
 		fixedNodeProvider([]string{"script"}, winner),
 		fixedNodeProvider([]string{"database.sql"}, loser),
 	)
@@ -39,7 +41,7 @@ func TestDoctor_ReportsPlanFacts(t *testing.T) {
 	for _, want := range []string{
 		"bald doctor",
 		"app: doctor-app ",
-		"plan:  " + p.Hash(),
+		"plan:  " + hashT(t, p),
 		"input: " + p.InputHash,
 		"opaque " + strconv.Itoa(p.OpaqueCount),
 		"opaque: shared",
@@ -58,14 +60,14 @@ func TestDoctor_ReportsPlanFacts(t *testing.T) {
 // §4.6 的量化口径：doctor 报告声明式域与 legacy 域的数量与名单。
 func TestDoctor_ReportsDomainMigration(t *testing.T) {
 	cfgPath := writePlanConfig(t, "doctor-domains", "")
-	declared := Domain{Name: "greet", Declare: func(context.Context, PlanScope) ([]Node, error) { return nil, nil }}
-	legacy := Domain{Name: "user", Wire: func(context.Context, *App) error { return nil }}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), declared, legacy)
+	declared := api.Domain{Name: "greet", Declare: func(context.Context, api.PlanScope) ([]api.Node, error) { return nil, nil }}
+	legacy := api.Domain{Name: "user", Wire: func(_ context.Context, rt api.Runtime) error { return nil }}
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), declared, legacy)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 	var buf bytes.Buffer
-	writeDoctor(&buf, p, nil, nil, newDomainReport([]Domain{declared, legacy}))
+	writeDoctor(&buf, p, nil, nil, newDomainReport([]api.Domain{declared, legacy}))
 	out := buf.String()
 	for _, want := range []string{
 		"domains: 2 (declared 1, legacy 1)",
@@ -80,7 +82,7 @@ func TestDoctor_ReportsDomainMigration(t *testing.T) {
 
 func TestDoctor_BuildTagsLineWhenUnset(t *testing.T) {
 	cfgPath := writePlanConfig(t, "doctor-tags", "")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath))
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath))
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}

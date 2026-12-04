@@ -23,6 +23,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // endpointPendingSrv 的 Start 立刻返回、Endpoint 恒为 ":0"——模拟监听器迟迟
@@ -36,8 +38,8 @@ func (endpointPendingSrv) Endpoint() string            { return "http://:0" }
 
 // 调用方在端点等待窗口内取消 → 干净退出（nil），不是装配错误。
 func TestRun_CancelDuringEndpointWaitExitsClean(t *testing.T) {
-	app := NewApp(Name("boot-cancel"), StopTimeout(2*time.Second),
-		Servers(endpointPendingSrv{}))
+	app := NewApp(api.Name("boot-cancel"), api.StopTimeout(2*time.Second),
+		api.Servers(endpointPendingSrv{}))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -57,8 +59,8 @@ func TestRun_StartFailureDuringEndpointWaitSurfacesRealError(t *testing.T) {
 	bad := newMock("bad")
 	bad.startErr = crash
 
-	app := NewApp(Name("boot-mask"), StopTimeout(2*time.Second),
-		Servers(endpointPendingSrv{}, bad))
+	app := NewApp(api.Name("boot-mask"), api.StopTimeout(2*time.Second),
+		api.Servers(endpointPendingSrv{}, bad))
 
 	// 调用方 ctx 永不取消：gctx 只能被 errgroup（即 bad 的崩溃）取消。
 	ctx, cancel := context.WithCancel(context.Background())
@@ -92,8 +94,8 @@ func (cancelOnStartComp) Dispose(context.Context) error { return nil }
 
 // TestRun_CancelDuringBeforeStartExitsClean beforeStart 窗口内取消 → 干净退出。
 func TestRun_CancelDuringBeforeStartExitsClean(t *testing.T) {
-	app := NewApp(Name("boot-before"), StopTimeout(2*time.Second),
-		BeforeStart(func(ctx context.Context) error {
+	app := NewApp(api.Name("boot-before"), api.StopTimeout(2*time.Second),
+		api.BeforeStart(func(ctx context.Context) error {
 			<-ctx.Done()
 			return ctx.Err()
 		}))
@@ -111,7 +113,7 @@ func TestRun_CancelDuringBeforeStartExitsClean(t *testing.T) {
 
 // TestRun_CancelDuringComponentStartExitsClean 组件启动窗口内取消 → 干净退出。
 func TestRun_CancelDuringComponentStartExitsClean(t *testing.T) {
-	app := NewApp(Name("boot-comp"), StopTimeout(2*time.Second),
+	app := NewApp(api.Name("boot-comp"), api.StopTimeout(2*time.Second),
 		componentsOpt(cancelOnStartComp{"test.cancel"}))
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -130,8 +132,8 @@ func TestRun_CancelDuringComponentStartExitsClean(t *testing.T) {
 // 是这个框架的既定口径，只看「调用方已取消」会把真失败一起放过）。
 func TestRun_CancelledDuringBeforeStartWithRealErrorStillFails(t *testing.T) {
 	boom := errors.New("beforeStart 的真实装配失败")
-	app := NewApp(Name("boot-before-real"), StopTimeout(2*time.Second),
-		BeforeStart(func(ctx context.Context) error {
+	app := NewApp(api.Name("boot-before-real"), api.StopTimeout(2*time.Second),
+		api.BeforeStart(func(ctx context.Context) error {
 			<-ctx.Done()
 			return boom
 		}))

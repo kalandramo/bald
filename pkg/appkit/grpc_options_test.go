@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	"google.golang.org/grpc"
 
 	bconf "github.com/kalandramo/bald/bconf"
@@ -44,14 +46,14 @@ func TestAssemble_GRPCOptionsEvaluatedAtRunTime(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
-		WithGRPC(func(*grpc.Server) { mark("register") }),
-		WithGRPCOptions(func() []grpc.ServerOption {
+		api.WithHTTP(new(http.ServeMux)),
+		api.WithGRPC(func(*grpc.Server) { mark("register") }),
+		api.WithGRPCOptions(func() []grpc.ServerOption {
 			mark("optionsFn")
 			return nil // 只验时机，不注入真拦截器
 		}),
 		StandardHTTPProvider(), StandardGRPCProvider(),
-		BeforeStart(func(context.Context) error { mark("beforeStart"); return nil }),
+		api.BeforeStart(func(context.Context) error { mark("beforeStart"); return nil }),
 	)
 
 	// 构造期：选项工厂不得被调用（这正是本能力的意义）。

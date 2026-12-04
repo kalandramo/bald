@@ -14,25 +14,26 @@ import (
 	"testing"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 )
 
 // buildAppProvider 包装 AppProvider 产物 Build：断言产物形状并注册连接池清理。
-func buildAppProvider(t *testing.T, p appkit.Provider, sec *bootstrapv1.Database_SQL) *gorm.DB {
+func buildAppProvider(t *testing.T, p api.Provider, sec *bootstrapv1.Database_SQL) *gorm.DB {
 	t.Helper()
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Database: &bootstrapv1.Database{Sql: sec},
 	}}
-	product, cleanup, err := p.Build(context.Background(), scope, appkit.Node{})
+	product, cleanup, err := p.Build(context.Background(), scope, api.Node{})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = cleanup(context.Background()) })
-	m, ok := product.(map[string]any)
-	require.True(t, ok, "product type = %T, want map[string]any", product)
-	db, ok := m["sql"].(*gorm.DB)
-	require.True(t, ok, "product[sql] type = %T, want *gorm.DB", m["sql"])
+	require.Equal(t, 1, product.Entries(), "want single product")
+	e := product.List()[0]
+	require.Equal(t, api.ResourceKey("database.sql"), api.ProductKey(e))
+	db, ok := api.ProductValue(e).(*gorm.DB)
+	require.True(t, ok, "product value type = %T, want *gorm.DB", api.ProductValue(e))
 	return db
 }
 
@@ -59,9 +60,9 @@ func TestAppProvider_WithEnvPassthrough(t *testing.T) {
 	sec := &bootstrapv1.Database_SQL{Driver: "postgres", Source: "host=from-config"}
 
 	// 反证：零变参沿契约段打开 postgres，未注册驱动 fail-fast。
-	_, _, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	_, _, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{Database: &bootstrapv1.Database{Sql: sec}},
-	}, appkit.Node{})
+	}, api.Node{})
 	require.ErrorContains(t, err, "unregistered database driver")
 
 	db := buildAppProvider(t,
@@ -100,7 +101,7 @@ func TestAppProvider_ApplyKeepsOpts(t *testing.T) {
 
 	t.Setenv("BALDGORM_TEST_APPLY", file)
 	p := AppProvider(WithEnv("BALDGORM_TEST_APPLY"), WithDriver("sqlite"))
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	p.Apply(d)
 	require.Len(t, d.Providers, 1)
 

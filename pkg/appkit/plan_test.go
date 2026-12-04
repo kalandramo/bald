@@ -17,13 +17,14 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
 )
 
 // standardProviders 等价于 std.Standard()，但避免包内测试 import std
 // （std import appkit，包内测试再 import std 即环）。
-func standardProviders() Option {
-	return Providers(StandardHTTPProvider(), StandardGRPCProvider(), StandardAuditProvider(), StandardLoggerProvider())
+func standardProviders() api.Option {
+	return api.Providers(StandardHTTPProvider(), StandardGRPCProvider(), StandardAuditProvider(), StandardLoggerProvider())
 }
 
 // TestStandardProviders_OpaqueBoundary 钉住 std 四 Provider 的逃逸舱边界：
@@ -35,13 +36,13 @@ func TestStandardProviders_OpaqueBoundary(t *testing.T) {
 	cfgPath := writePlanConfig(t, "std-opaque",
 		"audit:\n  backends: [\"log\"]\n"+
 			"server:\n  http:\n    addr: \"127.0.0.1:0\"\n")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		standardProviders(), WithHTTP(http.NewServeMux()))
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		standardProviders(), api.WithHTTP(http.NewServeMux()))
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 
-	for _, key := range []ResourceKey{"logger", "audit"} {
+	for _, key := range []api.ResourceKey{"logger", "audit"} {
 		n := nodeByKey(p, key)
 		if n == nil {
 			t.Fatalf("node %q missing: %+v", key, p.Nodes)
@@ -49,11 +50,11 @@ func TestStandardProviders_OpaqueBoundary(t *testing.T) {
 		if n.Opaque {
 			t.Fatalf("contract-derived node %q must not be Opaque", key)
 		}
-		if n.Reload != ReloadReconcile || n.DesiredHash == "" {
+		if n.Reload != api.ReloadReconcile || n.DesiredHash == "" {
 			t.Fatalf("node %q must be reconcilable with a desired hash: %+v", key, *n)
 		}
 	}
-	for _, key := range []ResourceKey{"server.http", "server.grpc"} {
+	for _, key := range []api.ResourceKey{"server.http", "server.grpc"} {
 		n := nodeByKey(p, key)
 		if n == nil {
 			t.Fatalf("server node %q missing: %+v", key, p.Nodes)
@@ -93,19 +94,19 @@ type planCountingProvider struct {
 }
 
 func (p planCountingProvider) Segments() []string { return p.segs }
-func (p planCountingProvider) Apply(d *Decl)      { d.Providers = append(d.Providers, p) }
-func (p planCountingProvider) Plan(context.Context, PlanScope) ([]Node, error) {
+func (p planCountingProvider) Apply(d *api.Decl)  { d.Providers = append(d.Providers, p) }
+func (p planCountingProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
 	segs := sortedUnique(p.segs)
 	top := segmentTop(segs[0])
-	return []Node{{
+	return []api.Node{{
 		Key:      nodeKey(segs),
 		Phase:    phaseFor(phaseByTop(top)),
 		Priority: testSegmentPriority(top),
 	}}, nil
 }
-func (p planCountingProvider) Build(context.Context, ApplyScope, Node) (any, Cleanup, error) {
+func (p planCountingProvider) Build(context.Context, api.ApplyScope, api.Node) (api.Products, api.Cleanup, error) {
 	atomic.AddInt32(p.calls, 1)
-	return nil, nil, nil
+	return api.Products{}, nil, nil
 }
 
 // planLogger 是全局 logger 的哨兵（指针身份可比较；Compile 改它即被抓）。
@@ -156,11 +157,11 @@ func TestPlan_NoSideEffects(t *testing.T) {
 
 	var builds, hooks int32
 	p, err := Compile(context.Background(),
-		ConfigFile(cfgPath),
+		api.ConfigFile(cfgPath),
 		planCountingProvider{segs: []string{"database.sql"}, calls: &builds},
-		WithHTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})),
-		BeforeStart(func(context.Context) error { atomic.AddInt32(&hooks, 1); return nil }),
-		AfterStart(func(context.Context) error { atomic.AddInt32(&hooks, 1); return nil }),
+		api.WithHTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})),
+		api.BeforeStart(func(context.Context) error { atomic.AddInt32(&hooks, 1); return nil }),
+		api.AfterStart(func(context.Context) error { atomic.AddInt32(&hooks, 1); return nil }),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -190,14 +191,14 @@ func TestPlan_OrderInvariant(t *testing.T) {
 
 	var builds int32
 	db := planCountingProvider{segs: []string{"database.sql"}, calls: &builds}
-	base := []Option{
+	base := []api.Option{
 		standardProviders(),
 		db,
-		ConfigFile(cfgPath),
-		WatchConfigFile(true),
-		WithUnimplementedSegments("script"),
-		Domain{Name: "alpha"},
-		Domain{Name: "beta"},
+		api.ConfigFile(cfgPath),
+		api.WatchConfigFile(true),
+		api.WithUnimplementedSegments("script"),
+		api.Domain{Name: "alpha"},
+		api.Domain{Name: "beta"},
 		componentsOpt(planComponent{name: "comp.a"}, planComponent{name: "comp.b"}),
 	}
 
@@ -205,18 +206,18 @@ func TestPlan_OrderInvariant(t *testing.T) {
 	if err != nil {
 		t.Fatalf("baseline Compile: %v", err)
 	}
-	wantHash := want.Hash()
+	wantHash := hashOf(want)
 
 	rng := rand.New(rand.NewSource(42))
 	for i := 0; i < 100; i++ {
-		perm := append([]Option(nil), base...)
+		perm := append([]api.Option(nil), base...)
 		rng.Shuffle(len(perm), func(a, b int) { perm[a], perm[b] = perm[b], perm[a] })
 		got, err := Compile(context.Background(), perm...)
 		if err != nil {
 			t.Fatalf("permutation %d: Compile: %v", i, err)
 		}
-		if got.Hash() != wantHash {
-			t.Fatalf("permutation %d produced a different plan hash:\nwant %s\ngot  %s", i, wantHash, got.Hash())
+		if hashOf(got) != wantHash {
+			t.Fatalf("permutation %d produced a different plan hash:\nwant %s\ngot  %s", i, wantHash, hashOf(got))
 		}
 	}
 }
@@ -226,7 +227,7 @@ func TestPlan_OrderInvariant(t *testing.T) {
 func TestPlan_SegmentCoverage(t *testing.T) {
 	t.Run("uncovered segment fails", func(t *testing.T) {
 		cfgPath := writePlanConfig(t, "plan-uncovered", "script:\n  options:\n    enabled: true\n")
-		if _, err := Compile(context.Background(), ConfigFile(cfgPath)); err == nil {
+		if _, err := Compile(context.Background(), api.ConfigFile(cfgPath)); err == nil {
 			t.Fatal("Compile succeeded with an uncovered script section; want fail-fast")
 		} else if !strings.Contains(err.Error(), "script") {
 			t.Fatalf("error does not name the uncovered segment: %v", err)
@@ -235,7 +236,7 @@ func TestPlan_SegmentCoverage(t *testing.T) {
 
 	t.Run("whitelist is visible", func(t *testing.T) {
 		cfgPath := writePlanConfig(t, "plan-whitelist", "script:\n  options:\n    enabled: true\n")
-		p, err := Compile(context.Background(), ConfigFile(cfgPath), WithUnimplementedSegments("script"))
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithUnimplementedSegments("script"))
 		if err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
@@ -254,9 +255,9 @@ func TestPlan_SegmentCoverage(t *testing.T) {
 		p, err := Compile(context.Background(),
 			standardProviders(),
 			planCountingProvider{segs: []string{"database.sql"}, calls: &builds},
-			ConfigFile(cfgPath),
-			WithHTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})),
-			Domain{
+			api.ConfigFile(cfgPath),
+			api.WithHTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})),
+			api.Domain{
 				Name:     "greet",
 				Routes:   func(http.Handler) error { return nil },
 				Services: func(*grpc.Server) {},
@@ -276,7 +277,7 @@ func TestPlan_SegmentCoverage(t *testing.T) {
 			}
 		}
 		// 节点依赖必须指向同计划内的节点（拓扑排序已拒绝悬空/成环）。
-		byKey := map[ResourceKey]bool{}
+		byKey := map[api.ResourceKey]bool{}
 		for _, n := range p.Nodes {
 			byKey[n.Key] = true
 		}
@@ -294,7 +295,7 @@ func TestPlan_SegmentCoverage(t *testing.T) {
 
 	t.Run("json and text formats", func(t *testing.T) {
 		cfgPath := writePlanConfig(t, "plan-formats", "")
-		p, err := Compile(context.Background(), ConfigFile(cfgPath))
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath))
 		if err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
@@ -309,7 +310,7 @@ func TestPlan_SegmentCoverage(t *testing.T) {
 		if err := writePlan(&buf, p, "text"); err != nil {
 			t.Fatalf("writePlan(text): %v", err)
 		}
-		if !strings.Contains(buf.String(), "nodes:") || !strings.Contains(buf.String(), p.Hash()) {
+		if !strings.Contains(buf.String(), "nodes:") || !strings.Contains(buf.String(), hashT(t, p)) {
 			t.Fatalf("text plan missing expected sections:\n%s", buf.String())
 		}
 		if err := writePlan(&buf, p, "yaml"); err == nil {
@@ -318,7 +319,7 @@ func TestPlan_SegmentCoverage(t *testing.T) {
 	})
 }
 
-func segmentUseByPath(p *Plan, path string) *SegmentUse {
+func segmentUseByPath(p *api.Plan, path string) *api.SegmentUse {
 	for i := range p.Segments {
 		if p.Segments[i].Path == path {
 			return &p.Segments[i]
@@ -327,7 +328,7 @@ func segmentUseByPath(p *Plan, path string) *SegmentUse {
 	return nil
 }
 
-func hasWarning(p *Plan, code, subject string) bool {
+func hasWarning(p *api.Plan, code, subject string) bool {
 	for _, w := range p.Warnings {
 		if w.Code == code && w.Subject == subject {
 			return true
@@ -336,7 +337,7 @@ func hasWarning(p *Plan, code, subject string) bool {
 	return false
 }
 
-func hasNode(p *Plan, key ResourceKey) bool {
+func hasNode(p *api.Plan, key api.ResourceKey) bool {
 	for _, n := range p.Nodes {
 		if n.Key == key {
 			return true
@@ -377,7 +378,7 @@ func TestParsePlanFlag(t *testing.T) {
 // registry 节点（Override + Reason）与警告，regmap 段仍列为被该节点读取。
 func TestPlan_RegistrarTakeoverVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-registrar", "registry:\n  type: \"nacos\"\n  nacos:\n    server_addrs: [\"127.0.0.1:8848\"]\n")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), Registrar(testRegistrar{}))
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.Registrar(testRegistrar{}))
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -396,8 +397,8 @@ func TestPlan_RegistrarTakeoverVisible(t *testing.T) {
 	if !hasWarning(p, "programmatic-takeover", "registry") {
 		t.Fatalf("takeover warning missing: %+v", p.Warnings)
 	}
-	if !reflect.DeepEqual(segmentUseByPath(p, "registry"), &SegmentUse{
-		Path: "registry", Consumers: []ResourceKey{"registry"},
+	if !reflect.DeepEqual(segmentUseByPath(p, "registry"), &api.SegmentUse{
+		Path: "registry", Consumers: []api.ResourceKey{"registry"},
 	}) {
 		t.Fatalf("registry segment usage = %+v", segmentUseByPath(p, "registry"))
 	}
@@ -410,7 +411,7 @@ func TestPlan_MultipleRegistryProvidersFailFast(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-registry-multi",
 		"registry:\n  type: \"etcd\"\n  etcd:\n    endpoints: [\"127.0.0.1:2379\"]\n"+
 			"  nacos:\n    server_addrs: [\"127.0.0.1:8848\"]\n")
-	_, err := Compile(context.Background(), ConfigFile(cfgPath),
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		planCountingProvider{segs: []string{"registry.etcd"}, calls: new(int32)},
 		planCountingProvider{segs: []string{"registry.nacos"}, calls: new(int32)},
 	)
@@ -430,7 +431,7 @@ const globalMeterYAML = "metrics:\n  type: \"prometheus\"\n" +
 // 静默全丢（§7.31；同 registry 单选的失败模式）。
 func TestPlan_GlobalMeterProviderFailFast(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter", globalMeterYAML)
-	_, err := Compile(context.Background(), ConfigFile(cfgPath),
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
 		planCountingProvider{segs: []string{"instrumentation.otlp"}, calls: new(int32)},
 	)
@@ -449,7 +450,7 @@ func TestPlan_GlobalMeterProviderFailFast(t *testing.T) {
 // Provider 本就被引擎跳过，不会装第二个 MeterProvider）。
 func TestPlan_GlobalMeterProviderGatedBySegment(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter-one", "metrics:\n  type: \"prometheus\"\n")
-	if _, err := Compile(context.Background(), ConfigFile(cfgPath),
+	if _, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
 		planCountingProvider{segs: []string{"instrumentation.otlp"}, calls: new(int32)},
 	); err != nil {
@@ -468,7 +469,7 @@ func TestPlan_GlobalMeterProviderIgnoresNonOTelBackends(t *testing.T) {
 	for sub, instrYAML := range yamlOf {
 		cfgPath := writePlanConfig(t, "plan-global-meter-"+sub,
 			"metrics:\n  type: \"prometheus\"\n"+instrYAML)
-		if _, err := Compile(context.Background(), ConfigFile(cfgPath),
+		if _, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 			planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
 			planCountingProvider{segs: []string{"instrumentation." + sub}, calls: new(int32)},
 		); err != nil {
@@ -482,7 +483,7 @@ func TestPlan_GlobalMeterProviderIgnoresNonOTelBackends(t *testing.T) {
 // 把两个段打包给同一个 Provider 的写法会被自己的闸门拦下。
 func TestPlan_GlobalMeterProviderSingleOwnerPerProvider(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter-packed", globalMeterYAML)
-	if _, err := Compile(context.Background(), ConfigFile(cfgPath),
+	if _, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		planCountingProvider{segs: []string{"metrics", "instrumentation.otlp"}, calls: new(int32)},
 	); err != nil {
 		t.Fatalf("Compile = %v, want nil (one provider, one install)", err)
@@ -496,7 +497,7 @@ func TestPlan_GlobalMeterProviderSingleOwnerPerProvider(t *testing.T) {
 // 开配置侧逃生门。给这条组合加判据的用意是：真要放宽时这里必须先红一次。
 func TestPlan_GlobalMeterProviderReadsSegmentsNotProviders(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter-custom-owner", globalMeterYAML)
-	_, err := Compile(context.Background(), ConfigFile(cfgPath),
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
 		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
 		planCountingProvider{segs: []string{"instrumentation.otlp"}, calls: new(int32)},
@@ -513,7 +514,7 @@ func TestPlan_GlobalMeterProviderReadsSegmentsNotProviders(t *testing.T) {
 func TestPlan_EscapeHatchesReported(t *testing.T) {
 	t.Run("whitelisted segment", func(t *testing.T) {
 		cfgPath := writePlanConfig(t, "plan-escape-whitelist", "script:\n  options:\n    enabled: true\n")
-		p, err := Compile(context.Background(), ConfigFile(cfgPath), WithUnimplementedSegments("script"))
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithUnimplementedSegments("script"))
 		if err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
@@ -526,10 +527,10 @@ func TestPlan_EscapeHatchesReported(t *testing.T) {
 		cfgPath := writePlanConfig(t, "plan-escape-override",
 			"database:\n  sql:\n    driver: \"sqlite\"\n    source: \"file::memory:?cache=shared&_fk=1\"\n"+
 				"script:\n  options:\n    enabled: true\n")
-		winner := Node{Key: "shared", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
+		winner := api.Node{Key: "shared", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 		winner.Override, winner.Reason = true, "test override"
-		loser := Node{Key: "shared", Kind: "database-impl", Phase: PhaseBootstrap, Priority: PriorityDatabase}
-		p, err := Compile(context.Background(), ConfigFile(cfgPath),
+		loser := api.Node{Key: "shared", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 			fixedNodeProvider([]string{"script"}, winner),
 			fixedNodeProvider([]string{"database.sql"}, loser),
 		)
@@ -544,7 +545,7 @@ func TestPlan_EscapeHatchesReported(t *testing.T) {
 	t.Run("programmatic takeover", func(t *testing.T) {
 		cfgPath := writePlanConfig(t, "plan-escape-takeover",
 			"registry:\n  type: \"nacos\"\n  nacos:\n    server_addrs: [\"127.0.0.1:8848\"]\n")
-		p, err := Compile(context.Background(), ConfigFile(cfgPath), Registrar(testRegistrar{}))
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.Registrar(testRegistrar{}))
 		if err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
@@ -555,14 +556,14 @@ func TestPlan_EscapeHatchesReported(t *testing.T) {
 
 	t.Run("ambient injection", func(t *testing.T) {
 		cfgPath := writePlanConfig(t, "plan-escape-ambient", "script:\n  options:\n    enabled: true\n")
-		notes := []Ambient{
+		notes := []api.Ambient{
 			{Name: "build-tag:grpcgw", Detail: "grpc-gateway wiring compiled only under -tags grpcgw"},
 			{Name: "build-tag:nacos", Detail: "nacos providers compiled only under -tags nacos"},
 		}
-		compile := func(t *testing.T, notes ...Ambient) *Plan {
+		compile := func(t *testing.T, notes ...api.Ambient) *api.Plan {
 			t.Helper()
-			p, err := Compile(context.Background(), ConfigFile(cfgPath),
-				WithUnimplementedSegments("script"), WithAmbient(notes...))
+			p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+				api.WithUnimplementedSegments("script"), api.WithAmbient(notes...))
 			if err != nil {
 				t.Fatalf("Compile: %v", err)
 			}
@@ -577,8 +578,8 @@ func TestPlan_EscapeHatchesReported(t *testing.T) {
 		}
 		// 声明序无关（I2）：倒序声明得到同一计划哈希。
 		reversed := compile(t, notes[1], notes[0])
-		if p.Hash() != reversed.Hash() {
-			t.Fatalf("ambient declaration order changed plan hash: %s vs %s", p.Hash(), reversed.Hash())
+		if hashT(t, p) != hashOf(reversed) {
+			t.Fatalf("ambient declaration order changed plan hash: %s vs %s", hashT(t, p), hashOf(reversed))
 		}
 		// 重复声明去重：同一逃逸舱只产一条诊断。
 		dup := compile(t, notes[0], notes[0])
@@ -598,8 +599,8 @@ func TestPlan_EscapeHatchesReported(t *testing.T) {
 // 计划期报错——诊断无法被引用，等于隐身。
 func TestPlan_AmbientRequiresName(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-ambient-noname", "script:\n  options:\n    enabled: true\n")
-	_, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithUnimplementedSegments("script"), WithAmbient(Ambient{Detail: "unlabeled wiring"}))
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithUnimplementedSegments("script"), api.WithAmbient(api.Ambient{Detail: "unlabeled wiring"}))
 	if err == nil || !strings.Contains(err.Error(), "ambient declaration requires a Name") {
 		t.Fatalf("Compile err = %v, want ambient Name error", err)
 	}
@@ -610,11 +611,11 @@ func TestPlan_AmbientRequiresName(t *testing.T) {
 // 会对同一逃逸舱给出两种描述。
 func TestPlan_AmbientDuplicateName(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-ambient-dup", "script:\n  options:\n    enabled: true\n")
-	base := Ambient{Name: "build-tag:grpcgw", Detail: "grpc-gateway wiring compiled only under -tags grpcgw"}
-	compile := func(t *testing.T, notes ...Ambient) (*Plan, error) {
+	base := api.Ambient{Name: "build-tag:grpcgw", Detail: "grpc-gateway wiring compiled only under -tags grpcgw"}
+	compile := func(t *testing.T, notes ...api.Ambient) (*api.Plan, error) {
 		t.Helper()
-		return Compile(context.Background(), ConfigFile(cfgPath),
-			WithUnimplementedSegments("script"), WithAmbient(notes...))
+		return Compile(context.Background(), api.ConfigFile(cfgPath),
+			api.WithUnimplementedSegments("script"), api.WithAmbient(notes...))
 	}
 
 	// 同 Detail 的重名（含跨多次 WithAmbient 调用）合并为一条。
@@ -633,8 +634,8 @@ func TestPlan_AmbientDuplicateName(t *testing.T) {
 	}
 
 	// 不同 Detail 的重名：计划期报错，且与声明序无关。
-	conflict := Ambient{Name: base.Name, Detail: "some other wiring"}
-	for _, notes := range [][]Ambient{{base, conflict}, {conflict, base}} {
+	conflict := api.Ambient{Name: base.Name, Detail: "some other wiring"}
+	for _, notes := range [][]api.Ambient{{base, conflict}, {conflict, base}} {
 		if _, err := compile(t, notes...); err == nil || !strings.Contains(err.Error(), `ambient "build-tag:grpcgw" declared twice`) {
 			t.Fatalf("Compile err = %v, want conflicting-Detail error", err)
 		}
@@ -649,16 +650,16 @@ func TestPlan_OpaqueBudget(t *testing.T) {
 			"script:\n  options:\n    enabled: true\n")
 	// 未声明 Declare 的域整块投影为一个 Opaque 的 domain.<name> 节点，
 	// 是计划里最直白的逃逸舱来源（Domain Wire）。
-	opaque := []Option{
-		Domain{Name: "legacy-a"},
-		Domain{Name: "legacy-b"},
+	opaque := []api.Option{
+		api.Domain{Name: "legacy-a"},
+		api.Domain{Name: "legacy-b"},
 	}
 
-	compile := func(t *testing.T, opts ...Option) *Plan {
+	compile := func(t *testing.T, opts ...api.Option) *api.Plan {
 		t.Helper()
-		all := append([]Option{ConfigFile(cfgPath)}, opts...)
+		all := append([]api.Option{api.ConfigFile(cfgPath)}, opts...)
 		all = append(all, opaque...)
-		all = append(all, WithUnimplementedSegments("database", "script"))
+		all = append(all, api.WithUnimplementedSegments("database", "script"))
 		p, err := Compile(context.Background(), all...)
 		if err != nil {
 			t.Fatalf("Compile: %v", err)
@@ -668,7 +669,7 @@ func TestPlan_OpaqueBudget(t *testing.T) {
 
 	t.Run("count visible without budget", func(t *testing.T) {
 		p := compile(t)
-		var opaque []ResourceKey
+		var opaque []api.ResourceKey
 		for _, n := range p.Nodes {
 			if n.Opaque {
 				opaque = append(opaque, n.Key)
@@ -686,7 +687,7 @@ func TestPlan_OpaqueBudget(t *testing.T) {
 	})
 
 	t.Run("over budget warns", func(t *testing.T) {
-		p := compile(t, WithOpaqueBudget(1))
+		p := compile(t, api.WithOpaqueBudget(1))
 		if !hasWarning(p, "opaque-budget", "opaque") {
 			t.Fatalf("opaque-budget warning missing: %+v", p.Warnings)
 		}
@@ -694,14 +695,14 @@ func TestPlan_OpaqueBudget(t *testing.T) {
 
 	t.Run("within budget silent", func(t *testing.T) {
 		base := compile(t)
-		p := compile(t, WithOpaqueBudget(base.OpaqueCount))
+		p := compile(t, api.WithOpaqueBudget(base.OpaqueCount))
 		if hasWarning(p, "opaque-budget", "opaque") {
 			t.Fatalf("warning for a plan within budget: %+v", p.Warnings)
 		}
 	})
 
 	t.Run("negative budget rejected", func(t *testing.T) {
-		_, err := Compile(context.Background(), ConfigFile(cfgPath), WithOpaqueBudget(-1))
+		_, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithOpaqueBudget(-1))
 		if err == nil || !strings.Contains(err.Error(), "budget must be >= 0") {
 			t.Fatalf("negative budget not rejected: %v", err)
 		}

@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/kalandramo/bald/bconf"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // setTestBuildTags 注入构建期 tag 集：命中判据必须与 go build 同源，测试
@@ -34,10 +35,10 @@ func setTestBuildTags(t *testing.T, tags ...string) {
 func TestVariantProjection_DeclarationsAlwaysInPlan(t *testing.T) {
 	setTestBuildTags(t, "grpcgw")
 	cfgPath := writePlanConfig(t, "variant-app", "")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(
-			VariantDecl{Name: "nacos_config", When: "nacos && config"},
-			VariantDecl{Name: "grpcgw", When: "grpcgw && !nacos", Detail: "gateway wiring", Active: true},
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(
+			api.VariantDecl{Name: "nacos_config", When: "nacos && config"},
+			api.VariantDecl{Name: "grpcgw", When: "grpcgw && !nacos", Detail: "gateway wiring", Active: true},
 		),
 	)
 	if err != nil {
@@ -102,8 +103,8 @@ func TestVariantProjection_DeclarationsAlwaysInPlan(t *testing.T) {
 func TestVariantProjection_BuildTagsSugar(t *testing.T) {
 	setTestBuildTags(t, "nacos", "config")
 	cfgPath := writePlanConfig(t, "variant-sugar", "")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(VariantDecl{Name: "nacos_config", BuildTags: []string{"nacos", "config"}}),
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(api.VariantDecl{Name: "nacos_config", BuildTags: []string{"nacos", "config"}}),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -112,8 +113,8 @@ func TestVariantProjection_BuildTagsSugar(t *testing.T) {
 		t.Fatalf("BuildTags must canonicalize to a && expression and evaluate: %+v", p.Variants)
 	}
 
-	if _, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(VariantDecl{Name: "x", When: "nacos", BuildTags: []string{"nacos"}}),
+	if _, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(api.VariantDecl{Name: "x", When: "nacos", BuildTags: []string{"nacos"}}),
 	); err == nil || !strings.Contains(err.Error(), "both When and BuildTags") {
 		t.Fatalf("When + BuildTags must fail the plan, got %v", err)
 	}
@@ -122,8 +123,8 @@ func TestVariantProjection_BuildTagsSugar(t *testing.T) {
 // 无条件声明（When 空，仅手写可达）恒命中；I11 下它同样不进 ambient。
 func TestVariantProjection_Unconditional(t *testing.T) {
 	cfgPath := writePlanConfig(t, "variant-always", "")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(VariantDecl{Name: "always", Detail: "hand-written always-on wiring"}),
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(api.VariantDecl{Name: "always", Detail: "hand-written always-on wiring"}),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -143,9 +144,9 @@ func TestVariantProjection_Unconditional(t *testing.T) {
 func TestVariantProjection_RejectsAmbientDuplicate(t *testing.T) {
 	setTestBuildTags(t, "grpcgw")
 	cfgPath := writePlanConfig(t, "variant-ambient", "")
-	_, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(VariantDecl{Name: "grpcgw", When: "grpcgw", Detail: "from the spec"}),
-		WithAmbient(Ambient{Name: "variant:grpcgw", Detail: "from init()"}),
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(api.VariantDecl{Name: "grpcgw", When: "grpcgw", Detail: "from the spec"}),
+		api.WithAmbient(api.Ambient{Name: "variant:grpcgw", Detail: "from init()"}),
 	)
 	if err == nil || !strings.Contains(err.Error(), "remove the WithAmbient") {
 		t.Fatalf("declared variant + ambient duplicate must fail the plan, got %v", err)
@@ -156,32 +157,32 @@ func TestVariantProjection_RejectsBadDeclarations(t *testing.T) {
 	cfgPath := writePlanConfig(t, "variant-bad", "")
 	for _, tc := range []struct {
 		name string
-		vs   []VariantDecl
+		vs   []api.VariantDecl
 		want string
 	}{
 		{
 			name: "missing name",
-			vs:   []VariantDecl{{When: "grpcgw"}},
+			vs:   []api.VariantDecl{{When: "grpcgw"}},
 			want: "requires a Name",
 		},
 		{
 			name: "duplicate name",
-			vs:   []VariantDecl{{Name: "grpcgw", When: "grpcgw"}, {Name: "grpcgw", When: "nacos"}},
+			vs:   []api.VariantDecl{{Name: "grpcgw", When: "grpcgw"}, {Name: "grpcgw", When: "nacos"}},
 			want: "declared twice",
 		},
 		{
 			name: "invalid expression",
-			vs:   []VariantDecl{{Name: "broken", When: "a &&"}},
+			vs:   []api.VariantDecl{{Name: "broken", When: "a &&"}},
 			want: "build constraint",
 		},
 		{
 			name: "empty tag",
-			vs:   []VariantDecl{{Name: "blank", BuildTags: []string{" "}}},
+			vs:   []api.VariantDecl{{Name: "blank", BuildTags: []string{" "}}},
 			want: "empty build tag",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := Compile(context.Background(), ConfigFile(cfgPath), WithVariantDecls(tc.vs...))
+			_, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithVariantDecls(tc.vs...))
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Compile error = %v, want containing %q", err, tc.want)
 			}
@@ -219,14 +220,14 @@ func TestEvaluateBuildConstraint(t *testing.T) {
 func TestVariantEffects_ComponentProjection(t *testing.T) {
 	setTestBuildTags(t, "telemetry")
 	cfgPath := writePlanConfig(t, "variant-component", "")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(VariantDecl{
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(api.VariantDecl{
 			Name: "telemetry", When: "telemetry",
-			Effects: VariantEffect{Components: []VariantComponent{{Name: "telemetry-svc", Config: "biz.telemetry"}}},
+			Effects: api.VariantEffect{Components: []api.VariantComponent{{Name: "telemetry-svc", Config: "biz.telemetry"}}},
 		}),
-		WithVariantImpl(VariantImpl{
+		api.WithVariantImpl(api.VariantImpl{
 			Name:       "telemetry",
-			Components: []Component{planComponent{name: "telemetry-svc"}},
+			Components: []api.Component{planComponent{name: "telemetry-svc"}},
 		}),
 	)
 	if err != nil {
@@ -236,13 +237,13 @@ func TestVariantEffects_ComponentProjection(t *testing.T) {
 	if n == nil {
 		t.Fatalf("variant component node missing: %+v", p.Nodes)
 	}
-	if n.Origin != OriginVariant || n.Variant != "telemetry" {
+	if n.Origin != api.OriginVariant || n.Variant != "telemetry" {
 		t.Fatalf("component node must carry variant origin, got %+v", *n)
 	}
 	if len(n.Segments) != 1 || n.Segments[0] != "biz.telemetry" {
 		t.Errorf("declared config segment must reach the node, got %v", n.Segments)
 	}
-	if !n.Opaque || n.Reload != ReloadReconcile {
+	if !n.Opaque || n.Reload != api.ReloadReconcile {
 		t.Errorf("variant component keeps component node semantics, got %+v", *n)
 	}
 
@@ -258,10 +259,10 @@ func TestVariantEffects_ComponentProjection(t *testing.T) {
 // 加什么」（Q7 的核心承诺）。
 func TestVariantEffects_InactiveDeclarationStaysVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "variant-inactive", "")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(VariantDecl{
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(api.VariantDecl{
 			Name: "telemetry", When: "nacos",
-			Effects: VariantEffect{Components: []VariantComponent{{Name: "telemetry-svc", Config: "biz.telemetry"}}},
+			Effects: api.VariantEffect{Components: []api.VariantComponent{{Name: "telemetry-svc", Config: "biz.telemetry"}}},
 		}),
 	)
 	if err != nil {
@@ -285,10 +286,10 @@ func TestVariantEffects_InactiveDeclarationStaysVisible(t *testing.T) {
 // 契约补丁改写计划与运行时看到的 cfg；覆盖空值不需要理由。
 func TestVariantEffects_PatchApplied(t *testing.T) {
 	cfgPath := writePlanConfig(t, "variant-patch", "")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(VariantDecl{
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(api.VariantDecl{
 			Name:    "prod-env",
-			Effects: VariantEffect{Patches: []VariantPatch{{Path: "app.env", Value: "prod"}}},
+			Effects: api.VariantEffect{Patches: []api.VariantPatch{{Path: "app.env", Value: "prod"}}},
 		}),
 	)
 	if err != nil {
@@ -307,21 +308,21 @@ func TestVariantEffects_PatchApplied(t *testing.T) {
 // I4 同款：覆盖契约里的非空值必须给 Reason；给了就产可见诊断。
 func TestVariantEffects_PatchOverrideRequiresReason(t *testing.T) {
 	cfgPath := writePlanConfig(t, "variant-patch-override", "  env: \"dev\"\n")
-	patch := func(reason string) VariantPatch {
-		return VariantPatch{Path: "app.env", Value: "prod", Reason: reason}
+	patch := func(reason string) api.VariantPatch {
+		return api.VariantPatch{Path: "app.env", Value: "prod", Reason: reason}
 	}
-	decl := func(reason string) VariantDecl {
-		return VariantDecl{Name: "prod-env", Effects: VariantEffect{Patches: []VariantPatch{patch(reason)}}}
+	decl := func(reason string) api.VariantDecl {
+		return api.VariantDecl{Name: "prod-env", Effects: api.VariantEffect{Patches: []api.VariantPatch{patch(reason)}}}
 	}
 
-	if _, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(decl("")),
+	if _, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(decl("")),
 	); err == nil || !strings.Contains(err.Error(), "provide a Reason") {
 		t.Fatalf("override without Reason must fail the plan, got %v", err)
 	}
 
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(decl("production deployment")),
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(decl("production deployment")),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -346,10 +347,10 @@ func TestVariantEffects_PatchOverrideRequiresReason(t *testing.T) {
 // 两个生效变体改同一路径为不同值 = 计划自相矛盾，不猜谁赢。
 func TestVariantEffects_PatchCrossVariantConflict(t *testing.T) {
 	cfgPath := writePlanConfig(t, "variant-patch-conflict", "")
-	_, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithVariantDecls(
-			VariantDecl{Name: "prod", Effects: VariantEffect{Patches: []VariantPatch{{Path: "app.env", Value: "prod"}}}},
-			VariantDecl{Name: "stage", Effects: VariantEffect{Patches: []VariantPatch{{Path: "app.env", Value: "stage"}}}},
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithVariantDecls(
+			api.VariantDecl{Name: "prod", Effects: api.VariantEffect{Patches: []api.VariantPatch{{Path: "app.env", Value: "prod"}}}},
+			api.VariantDecl{Name: "stage", Effects: api.VariantEffect{Patches: []api.VariantPatch{{Path: "app.env", Value: "stage"}}}},
 		),
 	)
 	if err == nil || !strings.Contains(err.Error(), "two active variants cannot disagree") {
@@ -361,13 +362,13 @@ func TestVariantEffects_PatchCrossVariantConflict(t *testing.T) {
 func TestVariantEffects_RouteProjection(t *testing.T) {
 	setTestBuildTags(t, "grpcgw")
 	cfgPath := writePlanConfig(t, "variant-routes", "")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithHTTP(http.NewServeMux()),
-		WithVariantDecls(VariantDecl{
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithHTTP(http.NewServeMux()),
+		api.WithVariantDecls(api.VariantDecl{
 			Name: "grpcgw", When: "grpcgw",
-			Effects: VariantEffect{Routes: []VariantRoute{{Method: "get", Path: "/gw/v1/ping", RPC: "Ping"}}},
+			Effects: api.VariantEffect{Routes: []api.VariantRoute{{Method: "get", Path: "/gw/v1/ping", RPC: "Ping"}}},
 		}),
-		WithVariantImpl(VariantImpl{
+		api.WithVariantImpl(api.VariantImpl{
 			Name:     "grpcgw",
 			WrapHTTP: func(next http.Handler) http.Handler { return next },
 		}),
@@ -375,7 +376,7 @@ func TestVariantEffects_RouteProjection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
-	var got *Route
+	var got *api.Route
 	for i := range p.Routes {
 		if p.Routes[i].Path == "/gw/v1/ping" {
 			got = &p.Routes[i]
@@ -398,17 +399,17 @@ func TestVariantEffects_RouteProjection(t *testing.T) {
 // mergeRoutes 对变体路由不设特权通道：与域路由同一冲突判据（完全重复 /
 // gin 通配形态），并在合并后保持排序。
 func TestVariantEffects_MergeRouteConflicts(t *testing.T) {
-	base := []Route{{Domain: "greet", Method: "GET", Path: "/greet/:id"}}
+	base := []api.Route{{Domain: "greet", Method: "GET", Path: "/greet/:id"}}
 
-	if _, err := mergeRoutes(base, []Route{{Domain: "variant:x", Method: "GET", Path: "/greet/:id", Variant: "x"}}); err == nil ||
+	if _, err := mergeRoutes(base, []api.Route{{Domain: "variant:x", Method: "GET", Path: "/greet/:id", Variant: "x"}}); err == nil ||
 		!strings.Contains(err.Error(), "is also declared by") {
 		t.Fatalf("exact duplicate must fail, got %v", err)
 	}
-	if _, err := mergeRoutes(base, []Route{{Domain: "variant:x", Method: "GET", Path: "/greet/:name", Variant: "x"}}); err == nil ||
+	if _, err := mergeRoutes(base, []api.Route{{Domain: "variant:x", Method: "GET", Path: "/greet/:name", Variant: "x"}}); err == nil ||
 		!strings.Contains(err.Error(), "wildcards") {
 		t.Fatalf("gin wildcard conflict must fail, got %v", err)
 	}
-	merged, err := mergeRoutes(base, []Route{{Domain: "variant:x", Method: "GET", Path: "/gw/ping", Variant: "x"}})
+	merged, err := mergeRoutes(base, []api.Route{{Domain: "variant:x", Method: "GET", Path: "/gw/ping", Variant: "x"}})
 	if err != nil {
 		t.Fatalf("mergeRoutes: %v", err)
 	}
@@ -422,14 +423,14 @@ func TestVariantEffects_DuplicateRouteAcrossVariants(t *testing.T) {
 	setTestBuildTags(t, "a", "b")
 	cfgPath := writePlanConfig(t, "variant-route-dupe", "")
 	wrap := func(next http.Handler) http.Handler { return next }
-	_, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithHTTP(http.NewServeMux()),
-		WithVariantDecls(
-			VariantDecl{Name: "a", When: "a", Effects: VariantEffect{Routes: []VariantRoute{{Method: "GET", Path: "/same"}}}},
-			VariantDecl{Name: "b", When: "b", Effects: VariantEffect{Routes: []VariantRoute{{Method: "GET", Path: "/same"}}}},
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithHTTP(http.NewServeMux()),
+		api.WithVariantDecls(
+			api.VariantDecl{Name: "a", When: "a", Effects: api.VariantEffect{Routes: []api.VariantRoute{{Method: "GET", Path: "/same"}}}},
+			api.VariantDecl{Name: "b", When: "b", Effects: api.VariantEffect{Routes: []api.VariantRoute{{Method: "GET", Path: "/same"}}}},
 		),
-		WithVariantImpl(VariantImpl{Name: "a", WrapHTTP: wrap}),
-		WithVariantImpl(VariantImpl{Name: "b", WrapHTTP: wrap}),
+		api.WithVariantImpl(api.VariantImpl{Name: "a", WrapHTTP: wrap}),
+		api.WithVariantImpl(api.VariantImpl{Name: "b", WrapHTTP: wrap}),
 	)
 	if err == nil || !strings.Contains(err.Error(), "is also declared by") {
 		t.Fatalf("duplicate variant route must fail the plan, got %v", err)
@@ -441,139 +442,139 @@ func TestVariantEffects_DuplicateRouteAcrossVariants(t *testing.T) {
 func TestVariantEffects_RejectsImplDrift(t *testing.T) {
 	cfgPath := writePlanConfig(t, "variant-drift", "")
 	wrap := func(next http.Handler) http.Handler { return next }
-	comp := func(name string) Component { return planComponent{name: name} }
+	comp := func(name string) api.Component { return planComponent{name: name} }
 
 	for _, tc := range []struct {
 		name  string
-		decls []VariantDecl
-		impls []VariantImpl
-		opts  []Option
+		decls []api.VariantDecl
+		impls []api.VariantImpl
+		opts  []api.Option
 		want  string
 	}{
 		{
 			name:  "impl without declaration",
-			impls: []VariantImpl{{Name: "ghost"}},
+			impls: []api.VariantImpl{{Name: "ghost"}},
 			want:  "is not declared",
 		},
 		{
 			name:  "impl for inactive variant",
-			decls: []VariantDecl{{Name: "gw", When: "nacos"}},
-			impls: []VariantImpl{{Name: "gw"}},
+			decls: []api.VariantDecl{{Name: "gw", When: "nacos"}},
+			impls: []api.VariantImpl{{Name: "gw"}},
 			want:  "has drifted from the declaration",
 		},
 		{
 			name:  "empty impl name",
-			impls: []VariantImpl{{}},
+			impls: []api.VariantImpl{{}},
 			want:  "implementation requires a Name",
 		},
 		{
 			name:  "impl registered twice",
-			decls: []VariantDecl{{Name: "gw"}},
-			impls: []VariantImpl{{Name: "gw"}, {Name: "gw"}},
+			decls: []api.VariantDecl{{Name: "gw"}},
+			impls: []api.VariantImpl{{Name: "gw"}, {Name: "gw"}},
 			want:  "registered twice",
 		},
 		{
 			name: "declared component without impl",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Components: []VariantComponent{{Name: "a"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Components: []api.VariantComponent{{Name: "a"}},
 			}}},
 			want: "no implementation is compiled in",
 		},
 		{
 			name: "impl misses declared component",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Components: []VariantComponent{{Name: "a"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Components: []api.VariantComponent{{Name: "a"}},
 			}}},
-			impls: []VariantImpl{{Name: "gw", Components: []Component{comp("b")}}},
+			impls: []api.VariantImpl{{Name: "gw", Components: []api.Component{comp("b")}}},
 			want:  `does not provide it`,
 		},
 		{
 			name: "impl provides undeclared component",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Components: []VariantComponent{{Name: "a"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Components: []api.VariantComponent{{Name: "a"}},
 			}}},
-			impls: []VariantImpl{{Name: "gw", Components: []Component{comp("a"), comp("b")}}},
+			impls: []api.VariantImpl{{Name: "gw", Components: []api.Component{comp("a"), comp("b")}}},
 			want:  "undeclared component(s) b",
 		},
 		{
 			name:  "impl components without declaration",
-			decls: []VariantDecl{{Name: "gw"}},
-			impls: []VariantImpl{{Name: "gw", Components: []Component{comp("a")}}},
+			decls: []api.VariantDecl{{Name: "gw"}},
+			impls: []api.VariantImpl{{Name: "gw", Components: []api.Component{comp("a")}}},
 			want:  "declaration lists none",
 		},
 		{
 			name:  "wrap without routes",
-			decls: []VariantDecl{{Name: "gw"}},
-			impls: []VariantImpl{{Name: "gw", WrapHTTP: wrap}},
+			decls: []api.VariantDecl{{Name: "gw"}},
+			impls: []api.VariantImpl{{Name: "gw", WrapHTTP: wrap}},
 			want:  "wraps HTTP but the declaration lists no routes",
 		},
 		{
 			name: "routes without wrap",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Routes: []VariantRoute{{Method: "GET", Path: "/gw/ping"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Routes: []api.VariantRoute{{Method: "GET", Path: "/gw/ping"}},
 			}}},
-			impls: []VariantImpl{{Name: "gw"}},
-			opts:  []Option{WithHTTP(http.NewServeMux())},
+			impls: []api.VariantImpl{{Name: "gw"}},
+			opts:  []api.Option{api.WithHTTP(http.NewServeMux())},
 			want:  "provides no WrapHTTP",
 		},
 		{
 			name: "routes without HTTP face",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Routes: []VariantRoute{{Method: "GET", Path: "/gw/ping"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Routes: []api.VariantRoute{{Method: "GET", Path: "/gw/ping"}},
 			}}},
-			impls: []VariantImpl{{Name: "gw", WrapHTTP: wrap}},
+			impls: []api.VariantImpl{{Name: "gw", WrapHTTP: wrap}},
 			want:  "has no HTTP face",
 		},
 		{
 			name: "component declared by two variants",
-			decls: []VariantDecl{
-				{Name: "a", Effects: VariantEffect{Components: []VariantComponent{{Name: "shared"}}}},
-				{Name: "b", Effects: VariantEffect{Components: []VariantComponent{{Name: "shared"}}}},
+			decls: []api.VariantDecl{
+				{Name: "a", Effects: api.VariantEffect{Components: []api.VariantComponent{{Name: "shared"}}}},
+				{Name: "b", Effects: api.VariantEffect{Components: []api.VariantComponent{{Name: "shared"}}}},
 			},
 			want: "declared by variant",
 		},
 		{
 			name: "unsupported route method",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Routes: []VariantRoute{{Method: "FETCH", Path: "/gw/ping"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Routes: []api.VariantRoute{{Method: "FETCH", Path: "/gw/ping"}},
 			}}},
 			want: "not a supported HTTP method",
 		},
 		{
 			name: "patch on missing field",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Patches: []VariantPatch{{Path: "nope.field", Value: "x"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Patches: []api.VariantPatch{{Path: "nope.field", Value: "x"}},
 			}}},
 			want: "does not exist",
 		},
 		{
 			name: "patch on non-string field",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Patches: []VariantPatch{{Path: "server.http", Value: "x"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Patches: []api.VariantPatch{{Path: "server.http", Value: "x"}},
 			}}},
 			want: "is not a string field",
 		},
 		{
 			name: "empty component name",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Components: []VariantComponent{{Name: " "}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Components: []api.VariantComponent{{Name: " "}},
 			}}},
 			want: "empty name",
 		},
 		{
 			name: "empty patch path",
-			decls: []VariantDecl{{Name: "gw", Effects: VariantEffect{
-				Patches: []VariantPatch{{Path: " ", Value: "x"}},
+			decls: []api.VariantDecl{{Name: "gw", Effects: api.VariantEffect{
+				Patches: []api.VariantPatch{{Path: " ", Value: "x"}},
 			}}},
 			want: "empty path",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			opts := []Option{ConfigFile(cfgPath)}
+			opts := []api.Option{api.ConfigFile(cfgPath)}
 			opts = append(opts, tc.opts...)
-			opts = append(opts, WithVariantDecls(tc.decls...))
+			opts = append(opts, api.WithVariantDecls(tc.decls...))
 			for _, impl := range tc.impls {
-				opts = append(opts, WithVariantImpl(impl))
+				opts = append(opts, api.WithVariantImpl(impl))
 			}
 			_, err := Compile(context.Background(), opts...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -589,18 +590,18 @@ func TestVariantEffects_ReapplyIsIdempotent(t *testing.T) {
 	setTestBuildTags(t, "gw")
 	var wraps int32
 	d := newDecl(
-		WithHTTP(http.NewServeMux()),
-		WithVariantDecls(VariantDecl{
+		api.WithHTTP(http.NewServeMux()),
+		api.WithVariantDecls(api.VariantDecl{
 			Name: "gw", When: "gw",
-			Effects: VariantEffect{
-				Components: []VariantComponent{{Name: "gw-svc"}},
-				Routes:     []VariantRoute{{Method: "GET", Path: "/gw/ping"}},
-				Patches:    []VariantPatch{{Path: "app.env", Value: "prod"}},
+			Effects: api.VariantEffect{
+				Components: []api.VariantComponent{{Name: "gw-svc"}},
+				Routes:     []api.VariantRoute{{Method: "GET", Path: "/gw/ping"}},
+				Patches:    []api.VariantPatch{{Path: "app.env", Value: "prod"}},
 			},
 		}),
-		WithVariantImpl(VariantImpl{
+		api.WithVariantImpl(api.VariantImpl{
 			Name:       "gw",
-			Components: []Component{planComponent{name: "gw-svc"}},
+			Components: []api.Component{planComponent{name: "gw-svc"}},
 			WrapHTTP: func(next http.Handler) http.Handler {
 				atomic.AddInt32(&wraps, 1)
 				return next
@@ -608,10 +609,14 @@ func TestVariantEffects_ReapplyIsIdempotent(t *testing.T) {
 		}),
 	)
 	cfg := bconf.NewBootstrap()
+	var base *variantState
 	for i := 0; i < 2; i++ {
-		if _, err := applyVariantEffects(d, cfg); err != nil {
+		// 第二轮起传首轮基线——等价热更重算路径（compilePlan 经 a.variantBase）。
+		_, next, err := applyVariantEffects(d, cfg, base)
+		if err != nil {
 			t.Fatalf("applyVariantEffects (pass %d): %v", i+1, err)
 		}
+		base = next
 	}
 	if n := atomic.LoadInt32(&wraps); n != 1 {
 		t.Errorf("HTTP wrapper applied %d time(s), want 1", n)
@@ -628,23 +633,23 @@ func TestVariantEffects_ReapplyIsIdempotent(t *testing.T) {
 func TestVariantEffects_PermutationInvariant(t *testing.T) {
 	setTestBuildTags(t, "a", "b")
 	cfgPath := writePlanConfig(t, "variant-perm", "")
-	declA := VariantDecl{Name: "a", When: "a", Effects: VariantEffect{
-		Components: []VariantComponent{{Name: "comp-a"}},
-		Patches:    []VariantPatch{{Path: "app.env", Value: "a-env"}},
+	declA := api.VariantDecl{Name: "a", When: "a", Effects: api.VariantEffect{
+		Components: []api.VariantComponent{{Name: "comp-a"}},
+		Patches:    []api.VariantPatch{{Path: "app.env", Value: "a-env"}},
 	}}
-	declB := VariantDecl{Name: "b", When: "b", Effects: VariantEffect{
-		Components: []VariantComponent{{Name: "comp-b"}},
+	declB := api.VariantDecl{Name: "b", When: "b", Effects: api.VariantEffect{
+		Components: []api.VariantComponent{{Name: "comp-b"}},
 	}}
-	implA := WithVariantImpl(VariantImpl{Name: "a", Components: []Component{planComponent{name: "comp-a"}}})
-	implB := WithVariantImpl(VariantImpl{Name: "b", Components: []Component{planComponent{name: "comp-b"}}})
+	implA := api.WithVariantImpl(api.VariantImpl{Name: "a", Components: []api.Component{planComponent{name: "comp-a"}}})
+	implB := api.WithVariantImpl(api.VariantImpl{Name: "b", Components: []api.Component{planComponent{name: "comp-b"}}})
 
-	compile := func(order ...VariantDecl) string {
-		p, err := Compile(context.Background(), ConfigFile(cfgPath),
-			WithVariantDecls(order...), implA, implB)
+	compile := func(order ...api.VariantDecl) string {
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+			api.WithVariantDecls(order...), implA, implB)
 		if err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
-		return p.Hash()
+		return hashT(t, p)
 	}
 	if h1, h2 := compile(declA, declB), compile(declB, declA); h1 != h2 {
 		t.Fatalf("variant declaration order changed the plan hash: %s != %s", h1, h2)

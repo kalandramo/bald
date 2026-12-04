@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // TestMustServe_Reexec 以子进程真测 MustServe 的失败半边：Serve 报错 →
@@ -19,7 +21,7 @@ import (
 // false），reportServeFailure 必走 stderr 兜底，文案可断言。
 func TestMustServe_Reexec(t *testing.T) {
 	if os.Getenv("BALD_REEXEC_MUSTSERVE") == "1" {
-		MustServe(context.Background(), WithHTTP(new(http.ServeMux)))
+		MustServe(context.Background(), api.WithHTTP(new(http.ServeMux)))
 		return // 不可达：Serve 失败已 os.Exit
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^TestMustServe_Reexec$")

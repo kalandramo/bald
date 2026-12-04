@@ -5,21 +5,22 @@ import (
 	"strings"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // buildSegmentUses 汇总每个出现段/白名单段的消费节点（I3 的检查面）。
 // Framework=true 表示框架无条件消费（app/logger 默认通道、预填 server 段），
 // 没有用户可见节点。
-func buildSegmentUses(cfg *bootstrapv1.BootstrapConfig, d *Decl, pp *providerPlan, nodes []Node) []SegmentUse {
-	exact := map[string][]ResourceKey{}
+func buildSegmentUses(cfg *bootstrapv1.BootstrapConfig, d *api.Decl, pp *providerPlan, nodes []api.Node) []api.SegmentUse {
+	exact := map[string][]api.ResourceKey{}
 	for _, n := range nodes {
 		for _, s := range n.Segments {
 			exact[s] = append(exact[s], n.Key)
 		}
 	}
 	covered := consumedSegments(cfg, d, pp)
-	byPath := map[string]SegmentUse{}
-	add := func(su SegmentUse) {
+	byPath := map[string]api.SegmentUse{}
+	add := func(su api.SegmentUse) {
 		if su.Consumers != nil {
 			su.Consumers = sortedUniqueKeys(su.Consumers)
 		}
@@ -29,7 +30,7 @@ func buildSegmentUses(cfg *bootstrapv1.BootstrapConfig, d *Decl, pp *providerPla
 	for _, top := range presentTopLevelSegments(cfg) {
 		cons := topConsumers(exact, top)
 		wl := pp.unimplemented[top]
-		add(SegmentUse{
+		add(api.SegmentUse{
 			Path:        top,
 			Consumers:   cons,
 			Whitelisted: wl,
@@ -45,7 +46,7 @@ func buildSegmentUses(cfg *bootstrapv1.BootstrapConfig, d *Decl, pp *providerPla
 			}
 			cons := sortedUniqueKeys(exact[path])
 			wl := pp.unimplemented[path] || pp.unimplemented["server"]
-			add(SegmentUse{
+			add(api.SegmentUse{
 				Path:        path,
 				Consumers:   cons,
 				Whitelisted: wl,
@@ -58,7 +59,7 @@ func buildSegmentUses(cfg *bootstrapv1.BootstrapConfig, d *Decl, pp *providerPla
 		if _, ok := byPath[name]; ok {
 			continue
 		}
-		add(SegmentUse{Path: name, Whitelisted: true})
+		add(api.SegmentUse{Path: name, Whitelisted: true})
 	}
 	// 业务配置段（biz.<path>）：不在契约段集合里，但节点确实读取——同样进
 	// 汇总（有消费者），否则 segments 视图对 Q8 节点说谎。
@@ -69,10 +70,10 @@ func buildSegmentUses(cfg *bootstrapv1.BootstrapConfig, d *Decl, pp *providerPla
 		if _, ok := byPath[path]; ok {
 			continue
 		}
-		add(SegmentUse{Path: path, Consumers: keys})
+		add(api.SegmentUse{Path: path, Consumers: keys})
 	}
 
-	out := make([]SegmentUse, 0, len(byPath))
+	out := make([]api.SegmentUse, 0, len(byPath))
 	for _, su := range byPath {
 		out = append(out, su)
 	}
@@ -81,8 +82,8 @@ func buildSegmentUses(cfg *bootstrapv1.BootstrapConfig, d *Decl, pp *providerPla
 }
 
 // topConsumers 汇总顶层段及其全部子段的消费节点（读取子段即读取顶层段）。
-func topConsumers(exact map[string][]ResourceKey, top string) []ResourceKey {
-	var out []ResourceKey
+func topConsumers(exact map[string][]api.ResourceKey, top string) []api.ResourceKey {
+	var out []api.ResourceKey
 	prefix := top + "."
 	for path, keys := range exact {
 		if path != top && !strings.HasPrefix(path, prefix) {
@@ -94,11 +95,11 @@ func topConsumers(exact map[string][]ResourceKey, top string) []ResourceKey {
 }
 
 // sortedUniqueKeys 排序去重资源键。
-func sortedUniqueKeys(in []ResourceKey) []ResourceKey {
+func sortedUniqueKeys(in []api.ResourceKey) []api.ResourceKey {
 	if len(in) == 0 {
 		return nil
 	}
-	out := append([]ResourceKey(nil), in...)
+	out := append([]api.ResourceKey(nil), in...)
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
 	dup := out[:1]
 	for _, k := range out[1:] {

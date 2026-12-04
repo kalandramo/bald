@@ -11,10 +11,10 @@ package contract
 import (
 	"github.com/kalandramo/bald/broker"
 	"github.com/kalandramo/bald/broker/internal/brokerprovider"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
-// AppProvider 返回消费契约 broker.kafka 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 broker.kafka 段的 api.Provider（段路径
 // "broker.kafka"；段缺失即被引擎跳过，合法）。
 //
 // 命名说明（store-gorm 同例）：本包既有 Provider（契约段构造 func）占用
@@ -23,7 +23,7 @@ import (
 // Build 语义：broker.kafka 段在 → 经既有 Provider 构造（Init/Connect 惰性，
 // 实际拨号推迟到首次 publish/subscribe）→ 产物 map[string]any{"kafka": broker}
 // 落引擎 broker 资源面 → cleanup 断开连接（停机逆序回放）。
-func AppProvider() appkit.Provider {
+func AppProvider() api.Provider {
 	return brokerprovider.New(brokerprovider.Spec{
 		Path:     "broker.kafka",
 		Resource: "kafka",
@@ -34,5 +34,5 @@ func AppProvider() appkit.Provider {
 
 // KafkaKey 是 broker.kafka 段产物的标准资源键（ADR-16）：map 形产物按
 // "<top>.<子段>" 展开为 broker.kafka.kafka——消费者直接引用本常量，
-// 不再手写魔法串。appkit.NewKey[broker.Broker] 的类型化包装。
-var KafkaKey = appkit.NewKey[broker.Broker]("broker.kafka.kafka")
+// 不再手写魔法串。api.NewKey[broker.Broker] 的类型化包装。
+var KafkaKey = api.NewKey[broker.Broker]("broker.kafka.kafka")

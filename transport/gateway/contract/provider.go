@@ -29,12 +29,12 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/health"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 	gateway "github.com/kalandramo/bald/transport/gateway"
 )
 
-// AppProvider 返回消费契约 server.gateway 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 server.gateway 段的 api.Provider（段路径
 // "server.gateway"；段缺失即被引擎跳过，合法）。
 //
 // 命名说明（store-gorm 同例）：本包既有 Provider（契约驱动的工厂函数）
@@ -48,19 +48,19 @@ import (
 // backend_grpc_addr 写成 discovery:///<服务名> 时经装配作用域自动取发现来源，
 // 消费方只改一行配置（见 [discoveryScopeOption]）。派生要看 scope，故本
 // Provider 保存构造参数（register + opts）而不是预绑工厂。
-func AppProvider(register RegisterFunc, opts ...gateway.Option) appkit.Provider {
-	return segment.New("server.gateway", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func AppProvider(register RegisterFunc, opts ...gateway.Option) api.Provider {
+	return segment.New("server.gateway", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		serverSec := s.Config.GetServer()
 		if serverSec == nil {
-			return nil, nil, fmt.Errorf("transport/gateway: server section is missing " +
+			return api.Products{}, nil, fmt.Errorf("transport/gateway: server section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		allOpts := append([]gateway.Option{discoveryScopeOption(s)}, opts...)
 		srv, cleanup, err := Provider(register, allOpts...)(ctx, serverSec)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return srv, appkit.CleanupFrom(cleanup), nil
+		return api.NewProducts(api.ServersProduct(srv)), api.CleanupFrom(cleanup), nil
 	})
 }
 
@@ -68,7 +68,7 @@ func AppProvider(register RegisterFunc, opts ...gateway.Option) appkit.Provider 
 // server.http 段 Provider：同端口单面的 grpc-gateway 转码面
 // ---------------------------------------------------------------------------
 
-// HTTPProvider 返回接管契约 server.http 段的 appkit.Provider：HTTP 端口即
+// HTTPProvider 返回接管契约 server.http 段的 api.Provider：HTTP 端口即
 // REST → gRPC 转码面（gin 主面被替代）。
 //
 // 接管语义（声明序末者胜）：业务在 std.Standard() **之后**声明本 Provider 即
@@ -76,23 +76,23 @@ func AppProvider(register RegisterFunc, opts ...gateway.Option) appkit.Provider 
 //
 // register 必供（转码面是业务内容，契约段表达不了）；nil 时构造期 fail-fast。
 // Opaque 与 std 的 server 节点同理：转码路由是回调内容，计划只能看到边界。
-func HTTPProvider(register RegisterFunc, opts ...gateway.Option) appkit.Provider {
-	return segment.New("server.http", func(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func HTTPProvider(register RegisterFunc, opts ...gateway.Option) api.Provider {
+	return segment.New("server.http", func(_ context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		serverSec := s.Config.GetServer()
 		if serverSec == nil {
-			return nil, nil, fmt.Errorf("transport/gateway: server section is missing " +
+			return api.Products{}, nil, fmt.Errorf("transport/gateway: server section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		httpCfg := serverSec.GetHttp()
 		if httpCfg == nil {
-			return nil, nil, fmt.Errorf("gateway: HTTPProvider declared but contract server.http is nil")
+			return api.Products{}, nil, fmt.Errorf("gateway: HTTPProvider declared but contract server.http is nil")
 		}
 		if d := httpCfg.GetDriver(); d != "" && d != DriverGRPCGateway {
-			return nil, nil, fmt.Errorf("gateway: HTTPProvider declared but server.http.driver = %q, want %q or empty",
+			return api.Products{}, nil, fmt.Errorf("gateway: HTTPProvider declared but server.http.driver = %q, want %q or empty",
 				d, DriverGRPCGateway)
 		}
 		if register == nil {
-			return nil, nil, fmt.Errorf("gateway: HTTPProvider declared with a nil register func (transcoding face undefined)")
+			return api.Products{}, nil, fmt.Errorf("gateway: HTTPProvider declared with a nil register func (transcoding face undefined)")
 		}
 		reg := register
 		if h := s.Decl.Health; h != nil {
@@ -100,10 +100,10 @@ func HTTPProvider(register RegisterFunc, opts ...gateway.Option) appkit.Provider
 		}
 		srv, err := gateway.NewGatewayServer(httpCfg, serverSec.GetGrpc(), reg, opts...)
 		if err != nil {
-			return nil, nil, fmt.Errorf("gateway: build: %w", err)
+			return api.Products{}, nil, fmt.Errorf("gateway: build: %w", err)
 		}
-		return srv, nil, nil
-	}, segment.Kind("server"), segment.Reload(appkit.ReloadStatic), segment.Opaque())
+		return api.NewProducts(api.ServersProduct(srv)), nil, nil
+	}, segment.Kind("server"), segment.Reload(api.ReloadStatic), segment.Opaque())
 }
 
 // withProbes 在转码 handler 外层挂双探针（liveness 常量 + readiness 取健康源）。

@@ -38,6 +38,7 @@ import (
 
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // builtinServerSegments 是框架内置协议子段（std server Provider 的管辖面）。
@@ -59,7 +60,7 @@ func presentTopLevelSegments(cfg *bootstrapv1.BootstrapConfig) []string {
 
 // checkSegmentCoverage 检查「实际出现的顶层段 − 本次装配被消费的段 − 白名单」
 // 与 server 非内置子段的接管情况，有剩余即返回启动期 error（fail-closed）。
-func checkSegmentCoverage(cfg *bootstrapv1.BootstrapConfig, spec *Decl, plan *providerPlan) error {
+func checkSegmentCoverage(cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, plan *providerPlan) error {
 	covered := consumedSegments(cfg, spec, plan)
 	var problems []string
 
@@ -175,7 +176,7 @@ func hintSuffix(path string) string {
 // 能力语义单独处理，此处跳过）。整族归属（Provider 直接声明族顶层）、整族
 // 白名单、registry 被 Registrar 程序化接管三种情形跳过——这些情况下子段由
 // 接管方自行解释，框架无从判断域内选项是否生效。
-func familySubSegmentProblems(cfg *bootstrapv1.BootstrapConfig, spec *Decl, plan *providerPlan, covered map[string]bool) []string {
+func familySubSegmentProblems(cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, plan *providerPlan, covered map[string]bool) []string {
 	triggered := plan.triggeredPaths(cfg)
 	root := cfg.ProtoReflect()
 	fields := root.Descriptor().Fields()
@@ -234,7 +235,7 @@ func familySubSegmentProblems(cfg *bootstrapv1.BootstrapConfig, spec *Decl, plan
 //
 // 之外的一切段名（含 script 与未来新增、本函数尚未认识的段）默认无消费者，
 // 由调用方报错——白名单（WithUnimplementedSegments）是唯一豁免出口。
-func consumedSegments(cfg *bootstrapv1.BootstrapConfig, spec *Decl, plan *providerPlan) map[string]bool {
+func consumedSegments(cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, plan *providerPlan) map[string]bool {
 	m := map[string]bool{"app": true, "logger": true}
 	for path := range plan.triggeredPaths(cfg) {
 		m[segmentTop(path)] = true
@@ -255,7 +256,7 @@ func consumedSegments(cfg *bootstrapv1.BootstrapConfig, spec *Decl, plan *provid
 }
 
 // serverCovered 按预填豁免语义判定 server 段是否已消费（见包注释）。
-func serverCovered(cfg *bootstrapv1.BootstrapConfig, spec *Decl, plan *providerPlan) bool {
+func serverCovered(cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, plan *providerPlan) bool {
 	if hasHTTPFace(spec) || spec.GRPCRegister != nil {
 		return true // 能力声明在代码：内置 server Provider 必然构造对应面
 	}

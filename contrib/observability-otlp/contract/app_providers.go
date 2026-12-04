@@ -1,7 +1,7 @@
 // app_providers.go 提供开箱的 tracer / metrics 段 Provider：应用不再需要
 // 自写 type 分派样板。
 //
-//	appkit.MustServe(ctx, std.Standard(), otlpcontract.AppProviders("my-app"), ...)
+//	api.MustServe(ctx, std.Standard(), otlpcontract.AppProviders("my-app"), ...)
 //
 // tracer 与 metrics 是两个独立节点（引擎要求每个 Provider 恰好产出一个节点），
 // 故 AppProviders 返回打包两者的 Option。应用仍可按需只取其一，或自写
@@ -12,7 +12,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
@@ -23,20 +23,20 @@ import (
 // 未知 type 与端点矛盾声明均 fail-fast（错误语义与函数级构造函数一致）。
 // 生命周期与停机序（tracer 在 logger/metrics 之后、metrics 在 logger 之后
 // flush）随节点声明交给引擎。
-func AppProviders(serviceName string) appkit.Option {
-	tracer := segment.New("tracer", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func AppProviders(serviceName string) api.Option {
+	tracer := segment.New("tracer", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		tc := s.Config.GetTracer()
 		if tc == nil {
-			return nil, nil, nil // 段缺省：不装配
+			return api.Products{}, nil, nil // 段缺省：不装配
 		}
 		if tc.GetType() != TracerType {
-			return nil, nil, fmt.Errorf("tracer: unknown tracer.type %q (registered: %q)", tc.GetType(), TracerType)
+			return api.Products{}, nil, fmt.Errorf("tracer: unknown tracer.type %q (registered: %q)", tc.GetType(), TracerType)
 		}
 		shutdown, err := NewTracerProvider(serviceName)(ctx, tc)
 		if err != nil {
-			return nil, nil, fmt.Errorf("tracer: build otlp backend: %w", err)
+			return api.Products{}, nil, fmt.Errorf("tracer: build otlp backend: %w", err)
 		}
-		return nil, func(ctx context.Context) error {
+		return api.Products{}, func(ctx context.Context) error {
 			if shutdown == nil {
 				return nil
 			}
@@ -44,26 +44,26 @@ func AppProviders(serviceName string) appkit.Option {
 		}, nil
 	}, segment.Kind("tracer"), segment.TeardownAfter("logger", "metrics"))
 
-	metrics := segment.New("metrics", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+	metrics := segment.New("metrics", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		mc := s.Config.GetMetrics()
 		if mc == nil {
-			return nil, nil, nil // 段缺省：不装配
+			return api.Products{}, nil, nil // 段缺省：不装配
 		}
-		var build appkit.MetricsProvider
+		var build api.MetricsProvider
 		switch mc.GetType() {
 		case TypePrometheus:
 			build = NewPrometheusProvider(serviceName)
 		case TypeOTLP:
 			build = NewOTLPProvider(serviceName)
 		default:
-			return nil, nil, fmt.Errorf("metrics: unknown metrics.type %q (registered: %q, %q)",
+			return api.Products{}, nil, fmt.Errorf("metrics: unknown metrics.type %q (registered: %q, %q)",
 				mc.GetType(), TypePrometheus, TypeOTLP)
 		}
 		exposure, flush, err := build(ctx, mc)
 		if err != nil {
-			return nil, nil, fmt.Errorf("metrics: build %s backend: %w", mc.GetType(), err)
+			return api.Products{}, nil, fmt.Errorf("metrics: build %s backend: %w", mc.GetType(), err)
 		}
-		return exposure, func(ctx context.Context) error {
+		return api.NewProducts(api.Put(api.NewKey[api.MetricsExposure]("metrics"), exposure)), func(ctx context.Context) error {
 			if flush == nil {
 				return nil
 			}
@@ -71,5 +71,5 @@ func AppProviders(serviceName string) appkit.Option {
 		}, nil
 	}, segment.Kind("metrics"))
 
-	return appkit.Providers(tracer, metrics)
+	return api.Providers(tracer, metrics)
 }

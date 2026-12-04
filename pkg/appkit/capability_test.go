@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // TestResolve_Ok 满足声明：全部 Requires 被 Provides 覆盖 → 通过。
@@ -83,7 +85,7 @@ func TestRun_ResolveFailsFast(t *testing.T) {
 	beforeStartRan := false
 	app := NewApp(
 		requiresOpt("audit.store", "db"), // 无 providesOpt("db")
-		BeforeStart(func(context.Context) error {
+		api.BeforeStart(func(context.Context) error {
 			beforeStartRan = true
 			return nil
 		}),

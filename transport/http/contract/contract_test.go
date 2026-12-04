@@ -94,7 +94,7 @@ func TestProvider_IgnoresGatewayDriver(t *testing.T) {
 	if closer != nil {
 		defer closer()
 	}
-	if _, ok := srv.(*httpserver.HTTPServer); !ok {
+	if _, ok := firstServerAny(srv).(*httpserver.HTTPServer); !ok {
 		t.Fatalf("server type = %T, want *httpserver.HTTPServer (driver is not consumed here)", srv)
 	}
 }

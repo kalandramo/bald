@@ -16,7 +16,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
 	rediscache "github.com/kalandramo/bald/cache/redis"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func TestAppProvider_ProductExposesNativeClient(t *testing.T) {
@@ -26,22 +26,25 @@ func TestAppProvider_ProductExposesNativeClient(t *testing.T) {
 	}
 	defer mr.Close()
 
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Cache: &bootstrapv1.Cache{
 			Redis: &bootstrapv1.Cache_Redis{Addr: mr.Addr()},
 		},
 	}}
-	product, cleanup, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	product, cleanup, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	m, ok := product.(map[string]any)
-	if !ok {
-		t.Fatalf("product type = %T, want map[string]any", product)
+	if product.Entries() != 1 {
+		t.Fatalf("product entries = %d, want 1", product.Entries())
 	}
-	rc, ok := m["redis"].(*rediscache.Cache)
+	e := product.List()[0]
+	if api.ProductKey(e) != "cache.redis" {
+		t.Fatalf("product key = %q, want cache.redis", api.ProductKey(e))
+	}
+	rc, ok := api.ProductValue(e).(*rediscache.Cache)
 	if !ok {
-		t.Fatalf("product[redis] type = %T, want *rediscache.Cache", m["redis"])
+		t.Fatalf("product value type = %T, want *rediscache.Cache", api.ProductValue(e))
 	}
 
 	ctx := context.Background()
@@ -73,25 +76,28 @@ func TestAppProvider_WithClient(t *testing.T) {
 	rdb := goredis.NewClient(&goredis.Options{Addr: mr.Addr()})
 	defer rdb.Close()
 
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Cache: &bootstrapv1.Cache{
 			Redis: &bootstrapv1.Cache_Redis{KeyPrefix: "injected:"},
 		},
 	}}
-	product, cleanup, err := AppProvider(WithClient(rdb)).Build(context.Background(), scope, appkit.Node{})
+	product, cleanup, err := AppProvider(WithClient(rdb)).Build(context.Background(), scope, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup != nil {
 		t.Fatal("cleanup should be nil for injected client (caller owns it)")
 	}
-	m, ok := product.(map[string]any)
-	if !ok {
-		t.Fatalf("product type = %T, want map[string]any", product)
+	if product.Entries() != 1 {
+		t.Fatalf("product entries = %d, want 1", product.Entries())
 	}
-	rc, ok := m["redis"].(*rediscache.Cache)
+	e := product.List()[0]
+	if api.ProductKey(e) != "cache.redis" {
+		t.Fatalf("product key = %q, want cache.redis", api.ProductKey(e))
+	}
+	rc, ok := api.ProductValue(e).(*rediscache.Cache)
 	if !ok {
-		t.Fatalf("product[redis] type = %T, want *rediscache.Cache", m["redis"])
+		t.Fatalf("product value type = %T, want *rediscache.Cache", api.ProductValue(e))
 	}
 	if rc.Client() != rdb {
 		t.Fatal("Client() should return the injected instance")

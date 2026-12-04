@@ -16,6 +16,7 @@ import (
 	baldbootstrap "github.com/kalandramo/bald/bootstrap"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	log "github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/transport"
 )
 
@@ -24,7 +25,7 @@ import (
 // 调用方必须在失败路径沿用本函数已做的「不切全局 Logger」语义；反过来，
 // 成功路径的旧 Logger 恢复由 slots.effects 的停机 Effect 承担，这里不再
 // 注册任何回滚（否则会双重释放）。
-func installBootLogger(logSrc loggerSource, warnings []Diagnostic) (*loggerSlot, error) {
+func installBootLogger(logSrc loggerSource, warnings []api.Diagnostic) (*loggerSlot, error) {
 	bootLogger, cleanup, err := logSrc.bootstrapLogger(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("appkit: bootstrap logger: %w", err)
@@ -44,23 +45,25 @@ func installBootLogger(logSrc loggerSource, warnings []Diagnostic) (*loggerSlot,
 // scope.App 传 nil——此时 App 尚未构造。失败回滚（rollbackBuilds + logSlot.restore）
 // 刻意留在函数内部：调用方只负责在成功后把 layersCleanup 登记为 Effect，
 // 不重复兑现，否则会二次释放。
-func buildConfigLayers(cfg *bootstrapv1.BootstrapConfig, spec *Decl, entries []providerEntry,
+func buildConfigLayers(cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, entries []providerEntry,
 	logSlot *loggerSlot) (layers []baldconfig.Layer, layersCleanup func(), err error) {
 	if len(entries) > 0 {
 		built, err := runProviderNodes(context.Background(), entries,
-			ApplyScope{Config: cfg, Decl: spec, Role: spec.Role}, nil)
+			api.ApplyScope{Config: cfg, Decl: spec, Role: spec.Role}, nil)
 		if err != nil {
 			logSlot.restore()
 			return nil, nil, fmt.Errorf("appkit: config layers: %w", err)
 		}
 		for _, r := range built {
-			ls, ok := r.product.([]baldconfig.Layer)
-			if !ok {
-				rollbackBuilds(built, context.Background())
-				logSlot.restore()
-				return nil, nil, fmt.Errorf("appkit: config provider %v returned %T, want []config.Layer", r.node.Segments, r.product)
+			for _, e := range r.products.List() {
+				ls, ok := api.ProductValue(e).([]baldconfig.Layer)
+				if !ok {
+					rollbackBuilds(built, context.Background())
+					logSlot.restore()
+					return nil, nil, fmt.Errorf("appkit: config provider %v returned %T, want []config.Layer", r.node.Segments, api.ProductValue(e))
+				}
+				layers = append(layers, ls...)
 			}
-			layers = append(layers, ls...)
 			if c := noopCleanupFn(r.cleanup); c != nil {
 				prev := layersCleanup
 				layersCleanup = func() {
@@ -90,7 +93,7 @@ func buildConfigLayers(cfg *bootstrapv1.BootstrapConfig, spec *Decl, entries []p
 //   - Effects：框架停机槽位（Deferred，逆停机序）→ config-layers → middleware-chain → 业务 spec.Effects；
 //   - BeforeStart：由 assemble 按「阶段 B → 业务 → 域 → server Provider → 额外服务器」排定传入。
 func buildRuntimeDecl(
-	spec *Decl,
+	spec *api.Decl,
 	cfg *bootstrapv1.BootstrapConfig,
 	layers []baldconfig.Layer,
 	slots *cleanupSlots,
@@ -101,12 +104,12 @@ func buildRuntimeDecl(
 	faces contractFaces,
 	onConfigChange func(map[string]any),
 	beforeStart []func(context.Context) error,
-) Decl {
+) api.Decl {
 	d := *spec
 	d.ID = cfg.GetApp().GetId()
 	d.Name = orDefault(cfg.GetApp().GetName(), "bald-app")
-	if d.configNamespace == "" {
-		d.configNamespace = d.Name
+	if d.ConfigNamespace == "" {
+		d.ConfigNamespace = d.Name
 	}
 	d.Version = orDefault(cfg.GetApp().GetVersion(), "v0.0.0")
 	d.Env = cfg.GetApp().GetEnv()
@@ -121,13 +124,13 @@ func buildRuntimeDecl(
 
 	// --log.* flag 定义不进合并树（顶层键 log 不是契约路径，§7.39），终值由
 	// syncBootstrap / hotReload 在校验后按 Changed 写进契约 logger 段。
-	binds := make([]BindDecl, 0, 3+len(spec.Binds))
-	binds = append(binds, BindDecl{Prefix: "", Opt: baldbootstrap.LogOptions(nil)})
+	binds := make([]api.BindDecl, 0, 3+len(spec.Binds))
+	binds = append(binds, api.BindDecl{Prefix: "", Opt: baldbootstrap.LogOptions(nil)})
 	if httpCfg != nil {
-		binds = append(binds, BindDecl{Prefix: "server.http", Opt: httpCfg})
+		binds = append(binds, api.BindDecl{Prefix: "server.http", Opt: httpCfg})
 	}
 	if grpcCfg != nil {
-		binds = append(binds, BindDecl{Prefix: "server.grpc", Opt: grpcCfg})
+		binds = append(binds, api.BindDecl{Prefix: "server.grpc", Opt: grpcCfg})
 	}
 	binds = append(binds, spec.Binds...)
 	d.Binds = binds
@@ -136,7 +139,7 @@ func buildRuntimeDecl(
 	// middleware-chain → 业务 spec.Effects（回放时业务先收、框架后收）。
 	effects := slots.effectDecls(logSlot)
 	if layersCleanup != nil {
-		effects = append(effects, EffectDecl{
+		effects = append(effects, api.EffectDecl{
 			Name: "appkit:config-layers",
 			Undo: func(context.Context) error {
 				layersCleanup()
@@ -145,7 +148,7 @@ func buildRuntimeDecl(
 		})
 	}
 	if faces.close != nil {
-		effects = append(effects, EffectDecl{
+		effects = append(effects, api.EffectDecl{
 			Name: "appkit:middleware-chain",
 			Undo: func(context.Context) error {
 				return faces.close()
@@ -164,24 +167,24 @@ func buildRuntimeDecl(
 // 捕获的是同一个 *App 指针。planFrom 失败时不回滚全局 Logger——这是既有
 // 行为，重构不得「顺手修」（错误路径的契约钩子释放仍由 assemble 的 defer
 // 承担）。
-func finalizeAssembly(a *App, spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any,
-	plan *providerPlan, vp *variantPlan, slots *cleanupSlots) (fullPlan *Plan, reconcileKeys []ResourceKey, err error) {
+func finalizeAssembly(a *App, spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any,
+	plan *providerPlan, vp *variantPlan, slots *cleanupSlots) (fullPlan *api.Plan, reconcileKeys []api.ResourceKey, err error) {
 	fullPlan, err = planFrom(context.Background(), spec, cfg, settings, plan, vp)
 	if err != nil {
 		return nil, nil, err
 	}
 	a.installPlan(fullPlan)
 	for _, e := range plan.stageB {
-		if e.node.Reload != ReloadReconcile {
+		if e.node.Reload != api.ReloadReconcile {
 			continue
 		}
 		prov, node := e.prov, e.node
-		a.plan.nodeReconcilers[node.Key] = func(ctx context.Context, _ *Plan) error {
-			product, cleanup, err := prov.Build(ctx, ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a}, node)
+		a.plan.nodeReconcilers[node.Key] = func(ctx context.Context, _ *api.Plan) error {
+			product, cleanup, err := prov.Build(ctx, api.ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a}, node)
 			if err != nil {
 				return fmt.Errorf("appkit: reconcile provider %v: %w", node.Segments, err)
 			}
-			return storeProductReplacing(ctx, a, buildResult{prov: prov, node: node, product: product, cleanup: cleanup}, slots)
+			return storeProductReplacing(ctx, a, buildResult{prov: prov, node: node, products: product, cleanup: cleanup}, slots)
 		}
 	}
 	// 声明域的可协调节点：协调钩子归域自持（Domain.Reconcile），与 Provider

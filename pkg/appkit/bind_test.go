@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/pflag"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // 保存并恢复 os.Args，避免测试间互相污染。
@@ -34,9 +35,9 @@ func writeCfg(t *testing.T, body string) string {
 // 现在在注册前返回点名到 Bind(...) 的稳定错误。
 func TestBind_DuplicatePrefixReturnsError(t *testing.T) {
 	withArgs(t, nil)
-	a := NewApp(Name("bald-test"),
-		Bind("http", &bootstrapv1.Server_Http{}),
-		Bind("http", &bootstrapv1.Server_Http{}),
+	a := NewApp(api.Name("bald-test"),
+		api.Bind("http", &bootstrapv1.Server_Http{}),
+		api.Bind("http", &bootstrapv1.Server_Http{}),
 	)
 	err := a.loadConfig()
 	if err == nil {
@@ -53,13 +54,13 @@ func TestBind_DuplicatePrefixReturnsError(t *testing.T) {
 func TestBind_DuplicatePrefixSameMessageAndEmptyPrefix(t *testing.T) {
 	withArgs(t, nil)
 	msg := &bootstrapv1.Server_Http{}
-	dup := NewApp(Name("bald-test"), Bind("http", msg), Bind("http", msg))
+	dup := NewApp(api.Name("bald-test"), api.Bind("http", msg), api.Bind("http", msg))
 	if err := dup.loadConfig(); err == nil {
 		t.Fatal("同一消息重复绑定应返回错误")
 	}
 
 	// 两个 PlainBinder 前缀都为空：不构成重复，注册照常进行。
-	ok := NewApp(Name("bald-test"), Bind("", &plainBinder{}), Bind("", &plainBinder{}))
+	ok := NewApp(api.Name("bald-test"), api.Bind("", &plainBinder{}), api.Bind("", &plainBinder{}))
 	if err := validateBindPrefixes(ok.cfg.bindings); err != nil {
 		t.Errorf("空 prefix 不应判重: %v", err)
 	}
@@ -77,9 +78,9 @@ func TestBind_FlagOverridesFile(t *testing.T) {
 	httpOpts := &bootstrapv1.Server_Http{}
 	grpcOpts := &bootstrapv1.Server_Grpc{}
 
-	a := NewApp(Name("bald-test"),
-		Bind("http", httpOpts),
-		Bind("grpc", grpcOpts),
+	a := NewApp(api.Name("bald-test"),
+		api.Bind("http", httpOpts),
+		api.Bind("grpc", grpcOpts),
 	)
 
 	if err := a.loadConfig(); err != nil {
@@ -103,7 +104,7 @@ func TestBind_EnvOverridesFile(t *testing.T) {
 
 	t.Setenv("BALD_TEST_HTTP_ADDR", ":28080")
 
-	a := NewApp(Name("bald-test"), Bind("http", &bootstrapv1.Server_Http{}))
+	a := NewApp(api.Name("bald-test"), api.Bind("http", &bootstrapv1.Server_Http{}))
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
@@ -118,7 +119,7 @@ func TestBind_FlagOverridesEnv(t *testing.T) {
 	withArgs(t, []string{"--config=" + cfgFile, "--http.addr=:38080"})
 	t.Setenv("BALD_TEST_HTTP_ADDR", ":28080")
 
-	a := NewApp(Name("bald-test"), Bind("http", &bootstrapv1.Server_Http{}))
+	a := NewApp(api.Name("bald-test"), api.Bind("http", &bootstrapv1.Server_Http{}))
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
@@ -135,7 +136,7 @@ func TestBind_KeyPathAligned(t *testing.T) {
 	cfgFile := writeCfg(t, "grpc:\n  addr: \":9090\"\n  reflection: false\n")
 	withArgs(t, []string{"--config=" + cfgFile, "--grpc.reflection=true"})
 
-	a := NewApp(Name("bald-test"), Bind("grpc", &bootstrapv1.Server_Grpc{}))
+	a := NewApp(api.Name("bald-test"), api.Bind("grpc", &bootstrapv1.Server_Grpc{}))
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
@@ -158,9 +159,9 @@ func TestBind_PlainBinder(t *testing.T) {
 	cfgFile := writeCfg(t, "logger:\n  backends:\n    - type: slog\n      slog:\n        level: \"info\"\n")
 	withArgs(t, []string{"--config=" + cfgFile, "--log.level=debug"})
 
-	a := NewApp(Name("bald-test"),
-		StrictContract(),
-		Bind("", &plainBinder{}),
+	a := NewApp(api.Name("bald-test"),
+		api.StrictContract(),
+		api.Bind("", &plainBinder{}),
 	)
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("loadConfig: %v", err)
@@ -199,7 +200,7 @@ func TestBind_Errors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			withArgs(t, []string{})
-			a := NewApp(Name("bald-test"), Bind(tc.prefix, tc.opt))
+			a := NewApp(api.Name("bald-test"), api.Bind(tc.prefix, tc.opt))
 			if err := a.loadConfig(); err == nil {
 				t.Errorf("loadConfig succeeded, want error")
 			}

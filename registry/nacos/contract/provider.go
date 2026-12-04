@@ -13,11 +13,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/registry"
 )
 
-// AppProvider 返回消费契约 registry.nacos 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 registry.nacos 段的 api.Provider（段路径
 // "registry.nacos"；段缺失即被引擎跳过，合法）。
 //
 // 命名说明（store-gorm 同例）：本包既有 Provider（契约段构造 func）占用
@@ -30,17 +31,17 @@ import (
 //
 // 启用的表达是**子段存在性**（registry.<backend> 段在即建），「不启用」即
 // 移除对应子段——与 registry.type 字段无关。
-func AppProvider() appkit.Provider {
-	return segment.New("registry.nacos", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func AppProvider() api.Provider {
+	return segment.New("registry.nacos", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		regSec := s.Config.GetRegistry()
 		if regSec == nil {
-			return nil, nil, fmt.Errorf("registry/nacos: registry section is missing " +
+			return api.Products{}, nil, fmt.Errorf("registry/nacos: registry section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		r, cleanup, err := Provider(ctx, regSec)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return r, appkit.CleanupFrom(cleanup), nil
+		return api.NewProducts(api.Put(api.NewKey[registry.Registrar]("registry"), r)), api.CleanupFrom(cleanup), nil
 	})
 }

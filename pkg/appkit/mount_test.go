@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	"github.com/kalandramo/bald/pkg/audit"
 )
 
@@ -32,7 +34,7 @@ func TestMountComponent_Lifecycle(t *testing.T) {
 
 	app = NewApp(
 		componentsOpt(&fakeComp{name: "base", log: l}),
-		AfterStart(func(ctx context.Context) error {
+		api.AfterStart(func(ctx context.Context) error {
 			mountErr = app.MountComponent(ctx, dyn)
 			names := app.ListComponents()
 			if len(names) != 2 || names[0] != "base" || names[1] != "dyn" {
@@ -76,7 +78,7 @@ func TestMountComponent_MountFailureRollback(t *testing.T) {
 	var app *App
 	app = NewApp(
 		componentsOpt(&fakeComp{name: "base", log: l}),
-		AfterStart(func(ctx context.Context) error {
+		api.AfterStart(func(ctx context.Context) error {
 			return app.MountComponent(ctx, &fakeComp{name: "boom", log: l, startErr: errors.New("no resource")})
 		}),
 	)
@@ -112,7 +114,7 @@ func TestAuditComponent_EventShape(t *testing.T) {
 	app := NewApp(
 		auditorOpt(am),
 		// 应用侧适配的形状：1 行 lambda 从自己的 ctx 约定取身份。
-		Identity(func(ctx context.Context) (string, string) {
+		api.Identity(func(ctx context.Context) (string, string) {
 			v, _ := ctx.Value(testIdentityKey{}).(string)
 			return v, "t-1"
 		}),

@@ -9,6 +9,7 @@ import (
 	"github.com/kalandramo/bald/pkg/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
 	// SQLite 用纯 Go driver（glebarez）：本机/CI 无 gcc 时 cgo 版 go-sqlite3 整体失效
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/transport"
 )
 
@@ -121,13 +122,13 @@ func TestStopAllHookBudgetDerivedFromStopTimeout(t *testing.T) {
 
 // 未显式声明的 EffectTimeout/ComponentTimeout 从 stopTimeout 派生；显式声明优先。
 func TestNewFromDeclPhaseTimeouts(t *testing.T) {
-	derived := newFromDecl(Decl{StopTimeout: time.Minute})
+	derived := newFromDecl(api.Decl{StopTimeout: time.Minute})
 	if derived.effects.timeout != 30*time.Second || derived.components.timeout != 30*time.Second {
 		t.Fatalf("未声明时未派生自 stopTimeout：effect=%s component=%s",
 			derived.effects.timeout, derived.components.timeout)
 	}
 
-	explicit := newFromDecl(Decl{
+	explicit := newFromDecl(api.Decl{
 		StopTimeout:      time.Minute,
 		EffectTimeout:    2 * time.Second,
 		ComponentTimeout: 3 * time.Second,

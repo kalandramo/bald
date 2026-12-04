@@ -16,7 +16,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	otelmetrics "github.com/kalandramo/bald/metrics/otel"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func TestAppProvider_Segments(t *testing.T) {
@@ -27,7 +27,7 @@ func TestAppProvider_Segments(t *testing.T) {
 }
 
 func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	AppProvider().Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("decl providers = %d, want 1", len(d.Providers))
@@ -35,7 +35,7 @@ func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
 }
 
 func TestAppProvider_PlanMatchesSegmentPath(t *testing.T) {
-	nodes, err := AppProvider().Plan(context.Background(), appkit.PlanScope{})
+	nodes, err := AppProvider().Plan(context.Background(), api.PlanScope{})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
@@ -43,11 +43,11 @@ func TestAppProvider_PlanMatchesSegmentPath(t *testing.T) {
 		t.Fatalf("Plan 节点数 = %d, want 1", len(nodes))
 	}
 	n := nodes[0]
-	if n.Key != appkit.ResourceKey("instrumentation.otlp") || len(n.Segments) != 1 || n.Segments[0] != string(n.Key) {
+	if n.Key != api.ResourceKey("instrumentation.otlp") || len(n.Segments) != 1 || n.Segments[0] != string(n.Key) {
 		t.Fatalf("Plan 节点 = %+v, want Key==Segments[0]==instrumentation.otlp", n)
 	}
-	if n.Priority != appkit.PriorityMetrics {
-		t.Fatalf("Priority = %d, want PriorityMetrics(%d)", n.Priority, appkit.PriorityMetrics)
+	if n.Priority != api.PriorityMetrics {
+		t.Fatalf("Priority = %d, want PriorityMetrics(%d)", n.Priority, api.PriorityMetrics)
 	}
 	if n.EffectName != "appkit:instrumentation-otlp" {
 		t.Fatalf("EffectName = %q, want appkit:instrumentation-otlp", n.EffectName)
@@ -61,25 +61,25 @@ func TestAppProvider_PlanMatchesSegmentPath(t *testing.T) {
 // mapping_offline_test.go 文件头），本行不需要那份代价。
 func TestAppProvider_BuildProductLandsOnKeyPath(t *testing.T) {
 	addr, _ := newGRPCCollector(t)
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		App: &bootstrapv1.App{Name: "built-app", Version: "v7.7.7"},
 		Instrumentation: &bootstrapv1.Instrumentation{
 			Otlp: &bootstrapv1.Instrumentation_Otlp{Endpoint: addr, Insecure: true},
 		},
 	}}
-	product, cleanup, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	product, cleanup, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup == nil {
 		t.Fatal("cleanup = nil, want non-nil（exporter/MeterProvider 要关）")
 	}
-	m, ok := product.(map[string]any)
-	if !ok {
-		t.Fatalf("product type = %T, want map[string]any", product)
+	if product.Entries() != 1 {
+		t.Fatalf("product entries = %d, want 1", product.Entries())
 	}
-	if _, ok := m["otlp"].(*otelmetrics.Provider); !ok {
-		t.Fatalf("product[otlp] type = %T, want *otel.Provider", m["otlp"])
+	e := product.List()[0]
+	if _, ok := api.ProductValue(e).(*otelmetrics.Provider); !ok {
+		t.Fatalf("product[otlp] type = %T, want *otel.Provider", api.ProductValue(e))
 	}
 	if got := "instrumentation.otlp"; got != string(Otlp.Name()) {
 		t.Fatalf("资源路径 %q 与句柄名 %q 不一致", got, Otlp.Name())
@@ -90,10 +90,10 @@ func TestAppProvider_BuildProductLandsOnKeyPath(t *testing.T) {
 }
 
 func TestAppProvider_SubSectionMissingFailsFast(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Instrumentation: &bootstrapv1.Instrumentation{},
 	}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil {
 		t.Fatal("子段缺失应 fail-fast")
 	}

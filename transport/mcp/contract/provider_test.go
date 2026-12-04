@@ -18,12 +18,12 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	mcp "github.com/kalandramo/bald/transport/mcp"
 )
 
-func mcpBootstrap(server *bootstrapv1.Server) *appkit.ApplyScope {
-	return &appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{Server: server}}
+func mcpBootstrap(server *bootstrapv1.Server) *api.ApplyScope {
+	return &api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{Server: server}}
 }
 
 func TestAppProvider_Segments(t *testing.T) {
@@ -35,24 +35,24 @@ func TestAppProvider_Segments(t *testing.T) {
 
 // Apply 落声明的是携带工厂的接收者本身——零值副本会让 Build 直呼 nil 工厂。
 func TestAppProvider_ApplyPreservesFactory(t *testing.T) {
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	AppProvider().Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("decl providers = %d, want 1", len(d.Providers))
 	}
 	srv, _, err := d.Providers[0].Build(context.Background(),
 		*mcpBootstrap(&bootstrapv1.Server{Mcp: &bootstrapv1.Server_Mcp{Address: "127.0.0.1:19821"}}),
-		appkit.Node{})
+		api.Node{})
 	if err != nil {
 		t.Fatalf("Build via decl: %v", err)
 	}
-	if srv == nil {
+	if srv.Entries() == 0 {
 		t.Fatal("srv = nil via decl provider, factory was lost in Apply")
 	}
 }
 
 func TestAppProvider_PlanDeclaresSegmentNode(t *testing.T) {
-	nodes, err := AppProvider().Plan(context.Background(), appkit.PlanScope{})
+	nodes, err := AppProvider().Plan(context.Background(), api.PlanScope{})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestAppProvider_PlanDeclaresSegmentNode(t *testing.T) {
 		t.Fatalf("len(nodes) = %d, want 1", len(nodes))
 	}
 	n := nodes[0]
-	if n.Key != "server.mcp" || n.Phase != appkit.PhaseServe {
+	if n.Key != "server.mcp" || n.Phase != api.PhaseServe {
 		t.Fatalf("node = %+v, want Key=server.mcp Phase=PhaseServe", n)
 	}
 	if len(n.Segments) != 1 || n.Segments[0] != "server.mcp" {
@@ -73,14 +73,14 @@ func TestAppProvider_BuildConstructsServer(t *testing.T) {
 		*mcpBootstrap(&bootstrapv1.Server{Mcp: &bootstrapv1.Server_Mcp{
 			Address: "127.0.0.1:19822", Name: "built-by-provider", Version: "v1.2.3",
 		}}),
-		appkit.Node{})
+		api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil (mcp factory yields no cleanup)")
 	}
-	if _, ok := srv.(*mcp.Server); !ok {
+	if _, ok := firstServerAny(srv).(*mcp.Server); !ok {
 		t.Fatalf("srv type = %T, want *mcp.Server", srv)
 	}
 }
@@ -88,7 +88,7 @@ func TestAppProvider_BuildConstructsServer(t *testing.T) {
 func TestAppProvider_AddressRequiredFailsFast(t *testing.T) {
 	_, _, err := AppProvider().Build(context.Background(),
 		*mcpBootstrap(&bootstrapv1.Server{Mcp: &bootstrapv1.Server_Mcp{}}),
-		appkit.Node{})
+		api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "server.mcp.address is required") {
 		t.Fatalf("err = %v, want address required", err)
 	}
@@ -96,18 +96,18 @@ func TestAppProvider_AddressRequiredFailsFast(t *testing.T) {
 
 func TestAppProvider_SubSectionMissingSkips(t *testing.T) {
 	srv, cleanup, err := AppProvider().Build(context.Background(),
-		*mcpBootstrap(&bootstrapv1.Server{}), appkit.Node{})
+		*mcpBootstrap(&bootstrapv1.Server{}), api.Node{})
 	if err != nil {
 		t.Fatalf("Build error = %v, want nil (skip)", err)
 	}
-	if srv != nil || cleanup != nil {
+	if srv.Entries() != 0 || cleanup != nil {
 		t.Fatalf("(srv, cleanup) = (%v, isNil=%v), want (nil, nil) on skip", srv, cleanup == nil)
 	}
 }
 
 func TestAppProvider_TopSectionMissingIsBug(t *testing.T) {
 	_, _, err := AppProvider().Build(context.Background(),
-		appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}, appkit.Node{})
+		api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "report this as a bug") {
 		t.Fatalf("err = %v, want bug report (engine gates by exact path)", err)
 	}
@@ -121,14 +121,14 @@ func TestAppProvider_OptionsPassthrough(t *testing.T) {
 		WithAfterBuild(func(context.Context, *mcp.Server) error { hooked = true; return nil }),
 	).Build(context.Background(),
 		*mcpBootstrap(&bootstrapv1.Server{Mcp: &bootstrapv1.Server_Mcp{Address: "127.0.0.1:19823"}}),
-		appkit.Node{})
+		api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if !hooked {
 		t.Fatal("after-build hook not invoked via AppProvider (options not passed through)")
 	}
-	if srv == nil {
+	if srv.Entries() == 0 {
 		t.Fatal("srv = nil")
 	}
 }

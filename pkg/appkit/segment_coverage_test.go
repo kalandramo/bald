@@ -16,11 +16,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	log "github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/transport"
 )
 
 // runExpectErr 驱动 Run 并断言返回错误包含全部 want 子串，返回该错误文本供
@@ -65,7 +66,7 @@ func TestAssemble_ErrorsUnconsumedScript(t *testing.T) {
 	cfg.Script = &bootstrapv1.Script{Engine: bootstrapv1.Script_LUA}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		StandardHTTPProvider(), StandardGRPCProvider())
 	runExpectErr(t, a, "no consumer", "script", "WithUnimplementedSegments")
 }
@@ -81,8 +82,8 @@ func TestAssemble_WhitelistExemptsScript(t *testing.T) {
 	cfg.Script = &bootstrapv1.Script{Engine: bootstrapv1.Script_LUA}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
-		WithUnimplementedSegments("script"),
+		api.WithHTTP(new(http.ServeMux)),
+		api.WithUnimplementedSegments("script"),
 		StandardHTTPProvider(), StandardGRPCProvider())
 	runBriefly(t, a, 30*time.Millisecond) // Run 无错 = 白名单豁免生效
 }
@@ -122,7 +123,7 @@ func TestAssemble_ErrorsScriptFromConfigLayer(t *testing.T) {
 	}}, nil)
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		prov, StandardHTTPProvider(), StandardGRPCProvider())
 	runExpectErr(t, a, "no consumer", "script")
 }
@@ -166,7 +167,7 @@ func TestAssemble_ServerSubSegmentWithoutProvider(t *testing.T) {
 	cfg.Server.Asynq = &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
+		api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
 	runExpectErr(t, a, "server.asynq is configured but has no implementation")
 }
 
@@ -180,8 +181,8 @@ func TestAssemble_WhitelistExemptsServerSubSegment(t *testing.T) {
 	cfg.Server.Asynq = &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
-		WithUnimplementedSegments("server.asynq"),
+		api.WithHTTP(new(http.ServeMux)),
+		api.WithUnimplementedSegments("server.asynq"),
 		StandardHTTPProvider(), StandardGRPCProvider())
 	runBriefly(t, a, 30*time.Millisecond)
 }
@@ -198,13 +199,13 @@ func TestAssemble_ServerSubSegmentWithCoProvider(t *testing.T) {
 	cfg.Server.Asynq = &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"}
 
 	var buildCalled, started atomic.Bool
-	asynq := segProvider{segs: []string{"server.asynq"}, build: func(context.Context, ApplyScope) (any, Cleanup, error) {
+	asynq := segProvider{segs: []string{"server.asynq"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 		buildCalled.Store(true)
-		return []transport.Server{&probeServer{name: "asynq", started: &started, mark: func(string) {}}}, nil, nil
+		return api.NewProducts(api.ServersProduct(&probeServer{name: "asynq", started: &started, mark: func(string) {}})), nil, nil
 	}}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		StandardHTTPProvider(), StandardGRPCProvider(), asynq)
 	runBriefly(t, a, 50*time.Millisecond)
 
@@ -311,7 +312,7 @@ func TestAssemble_SiblingSubSegmentWithoutProviderErrors(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.family+"/未接管的影子子段判红", func(t *testing.T) {
-			a := assembleForTest(t, tc.newCfg(), WithHTTP(new(http.ServeMux)),
+			a := assembleForTest(t, tc.newCfg(), api.WithHTTP(new(http.ServeMux)),
 				tc.factory, StandardHTTPProvider(), StandardGRPCProvider())
 			msg := runExpectErr(t, a, tc.family+"."+tc.shadow+" is configured but has no implementation")
 			if strings.Contains(msg, "top-level sections with no consumer") {
@@ -321,7 +322,7 @@ func TestAssemble_SiblingSubSegmentWithoutProviderErrors(t *testing.T) {
 
 		t.Run(tc.family+"/活性对照：撤掉唯一该族 Provider 则顶层判红", func(t *testing.T) {
 			a := assembleForTest(t, tc.newCfg(),
-				WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
+				api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
 			runExpectErr(t, a, "no consumer", tc.family)
 		})
 	}
@@ -340,12 +341,12 @@ func TestAssemble_TopLevelOwnerCoversFamilyChildren(t *testing.T) {
 		Kafka:    &bootstrapv1.Broker_Kafka{Brokers: []string{"127.0.0.1:9092"}},
 		Rabbitmq: &bootstrapv1.Broker_RabbitMQ{Url: "amqp://127.0.0.1:5672/"},
 	}
-	owner := segProvider{segs: []string{"broker"}, build: func(context.Context, ApplyScope) (any, Cleanup, error) {
-		return map[string]any{"kafka": "broker"}, nil, nil
+	owner := segProvider{segs: []string{"broker"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+		return api.NewProducts(api.Put(api.NewKey[string]("broker.kafka"), "broker")), nil, nil
 	}}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(), owner)
+		api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(), owner)
 	runBriefly(t, a, 30*time.Millisecond)
 }
 
@@ -364,7 +365,7 @@ func TestAssemble_AuditOwnerCoversStoreAndStreamSections(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(), StandardAuditProvider())
+		api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(), StandardAuditProvider())
 	runBriefly(t, a, 30*time.Millisecond)
 }
 
@@ -382,7 +383,7 @@ func TestAssemble_WhitelistedFamilyCoversChildren(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)), WithUnimplementedSegments("cache"),
+		api.WithHTTP(new(http.ServeMux)), api.WithUnimplementedSegments("cache"),
 		StandardHTTPProvider(), StandardGRPCProvider())
 	runBriefly(t, a, 30*time.Millisecond)
 }
@@ -403,7 +404,7 @@ func TestAssemble_WhitelistedChildIsNarrow(t *testing.T) {
 		"broker", nil)
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)), WithUnimplementedSegments("broker.kafka"),
+		api.WithHTTP(new(http.ServeMux)), api.WithUnimplementedSegments("broker.kafka"),
 		prov, StandardHTTPProvider(), StandardGRPCProvider())
 	msg := runExpectErr(t, a, "broker.rabbitmq is configured but has no implementation")
 	if strings.Contains(msg, "broker.kafka") {
@@ -425,8 +426,8 @@ func TestAssemble_RegistrarCoversRegistryChildren(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(),
-		Registrar(testRegistrar{}))
+		api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider(),
+		api.Registrar(testRegistrar{}))
 	runBriefly(t, a, 30*time.Millisecond)
 }
 
@@ -437,7 +438,7 @@ func TestPlan_RejectsUnknownWhitelistSegment(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-whitelist-typo", "script:\n  options:\n    enabled: true\n")
 
 	t.Run("typo", func(t *testing.T) {
-		_, err := Compile(context.Background(), ConfigFile(cfgPath), WithUnimplementedSegments("scriptt"))
+		_, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithUnimplementedSegments("scriptt"))
 		if err == nil {
 			t.Fatal("Compile accepted a misspelled whitelist segment")
 		}
@@ -448,21 +449,21 @@ func TestPlan_RejectsUnknownWhitelistSegment(t *testing.T) {
 
 	t.Run("scalar leaf", func(t *testing.T) {
 		// app.name 是标量字段：可读但不是可消费的段。
-		_, err := Compile(context.Background(), ConfigFile(cfgPath), WithUnimplementedSegments("app.name"))
+		_, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithUnimplementedSegments("app.name"))
 		if err == nil || !strings.Contains(err.Error(), "unknown bootstrap segment path") {
 			t.Fatalf("scalar field accepted as a segment path: %v", err)
 		}
 	})
 
 	t.Run("empty", func(t *testing.T) {
-		_, err := Compile(context.Background(), ConfigFile(cfgPath), WithUnimplementedSegments(""))
+		_, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithUnimplementedSegments(""))
 		if err == nil || !strings.Contains(err.Error(), "empty segment path") {
 			t.Fatalf("empty whitelist entry not rejected: %v", err)
 		}
 	})
 
 	t.Run("real path accepted", func(t *testing.T) {
-		if _, err := Compile(context.Background(), ConfigFile(cfgPath), WithUnimplementedSegments("script")); err != nil {
+		if _, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithUnimplementedSegments("script")); err != nil {
 			t.Fatalf("Compile with real whitelist path: %v", err)
 		}
 	})

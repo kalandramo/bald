@@ -7,7 +7,7 @@ import (
 
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func testSpec(build BuildFunc) Spec {
@@ -25,7 +25,7 @@ func TestNew_PlanShape(t *testing.T) {
 	if got := p.Segments(); len(got) != 1 || got[0] != "broker.probe" {
 		t.Fatalf("Segments() = %v, want [broker.probe]", got)
 	}
-	nodes, err := p.Plan(context.Background(), appkit.PlanScope{})
+	nodes, err := p.Plan(context.Background(), api.PlanScope{})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
@@ -39,13 +39,13 @@ func TestNew_PlanShape(t *testing.T) {
 	if n.Kind != "broker" {
 		t.Errorf("Kind = %q, want broker", n.Kind)
 	}
-	if n.Phase != appkit.PhaseBootstrap {
+	if n.Phase != api.PhaseBootstrap {
 		t.Errorf("Phase = %v, want PhaseBootstrap", n.Phase)
 	}
-	if n.Priority != appkit.PriorityBroker {
+	if n.Priority != api.PriorityBroker {
 		t.Errorf("Priority = %v, want PriorityBroker", n.Priority)
 	}
-	if n.Reload != appkit.ReloadRestart {
+	if n.Reload != api.ReloadRestart {
 		t.Errorf("Reload = %v, want ReloadRestart", n.Reload)
 	}
 	// 各族共用同一 EffectName：改了等于改停机日志与效应回放分组口径。
@@ -58,7 +58,7 @@ func TestNew_PlanShape(t *testing.T) {
 }
 
 // TestBuild_MapsResourceAndCleanup 钉产物落点：BuildFunc 的返回值按 Resource
-// 包进 map（引擎据此展开成 <top>.<子段>），cleanup 转成 appkit.Cleanup。
+// 包进 map（引擎据此展开成 <top>.<子段>），cleanup 转成 api.Cleanup。
 func TestBuild_MapsResourceAndCleanup(t *testing.T) {
 	cleaned := false
 	p := New(testSpec(func(context.Context, *bootstrapv1.Broker) (any, func(), error) {
@@ -67,16 +67,12 @@ func TestBuild_MapsResourceAndCleanup(t *testing.T) {
 
 	cfg := bconf.NewBootstrap()
 	cfg.Broker = &bootstrapv1.Broker{}
-	out, cleanup, err := p.Build(context.Background(), appkit.ApplyScope{Config: cfg}, appkit.Node{})
+	out, cleanup, err := p.Build(context.Background(), api.ApplyScope{Config: cfg}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	m, ok := out.(map[string]any)
-	if !ok {
-		t.Fatalf("产物类型 = %T, want map[string]any", out)
-	}
-	if m["probe"] != "broker-instance" {
-		t.Errorf("产物[probe] = %v, want broker-instance", m["probe"])
+	if out.Entries() != 1 || api.ProductKey(out.List()[0]) != "broker.probe.probe" || api.ProductValue(out.List()[0]) != "broker-instance" {
+		t.Errorf("产物 = %+v, want 1 条 broker.probe.probe=broker-instance", out.List())
 	}
 	if cleanup == nil {
 		t.Fatal("cleanup 不应为 nil")
@@ -95,7 +91,7 @@ func TestBuild_NilBrokerSectionIsActionable(t *testing.T) {
 		t.Fatal("broker 段缺失时不应调用构造逻辑")
 		return nil, nil, nil
 	}))
-	_, _, err := p.Build(context.Background(), appkit.ApplyScope{Config: bconf.NewBootstrap()}, appkit.Node{})
+	_, _, err := p.Build(context.Background(), api.ApplyScope{Config: bconf.NewBootstrap()}, api.Node{})
 	if err == nil {
 		t.Fatal("broker 段缺失应返回错误")
 	}
@@ -111,7 +107,7 @@ func TestApply_AppendsSelf(t *testing.T) {
 	p := New(testSpec(func(context.Context, *bootstrapv1.Broker) (any, func(), error) {
 		return nil, nil, nil
 	}))
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	p.Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("Providers 长度 = %d, want 1", len(d.Providers))

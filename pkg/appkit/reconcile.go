@@ -48,6 +48,7 @@ import (
 
 	"github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/audit"
 )
 
@@ -58,34 +59,43 @@ type reconcileState struct {
 	items       map[string][]reconItem // reconciler 名 → 其管理的组件（实际态）
 }
 
-// ReconcileFunc 执行一次协调：读期望态（经 r.Viper）、比对实际态（r.Mounted/r.Has）、
-// 调 r.Mount/r.Unmount 收敛。必须是幂等的：任意时刻重复调用都朝同一终态收敛，
-// 且中间失败后再次调用能继续补齐。
-type ReconcileFunc func(ctx context.Context, r *ReconcileCtx) error
+// ReconcileFunc 的执行形状归词汇层（api.ReconcileFunc，入参是本包的
+// *ReconcileCtx——它实现 api.Reconciler）。幂等约定：任意时刻重复调用都朝
+// 同一终态收敛，且中间失败后再次调用能继续补齐。
 
 // reconciler 是一个期望态协调器。
 type reconciler struct {
 	name string
-	fn   ReconcileFunc
+	fn   api.ReconcileFunc
 }
 
 // ReconcileCtx 是协调函数的上下文：暴露期望态读取（Settings）与实际态操作（挂载集合）。
 type ReconcileCtx struct {
-	// Settings 是期望态（配置）：本次协调开始时的配置快照（深拷贝，只读）。
-	// 一次协调内取值一致；跨协调由框架取最新快照。
-	Settings map[string]any
+	// settings 是期望态（配置）：本次协调开始时的配置快照（深拷贝，只读）。
+	// 一次协调内取值一致；跨协调由框架取最新快照。经 Settings() 方法读取
+	// （api.Reconciler 表面）。
+	settings map[string]any
 
-	// Name 是本协调器的注册名（日志/审计定位用）。
-	Name string
+	// name 是本协调器的注册名（日志/审计定位用）。
+	name string
 
 	app *App
 }
+
+// Name 返回本协调器的注册名（api.Reconciler）。
+func (r *ReconcileCtx) Name() string { return r.name }
+
+// Settings 返回本次协调的期望态快照（api.Reconciler）。
+func (r *ReconcileCtx) Settings() map[string]any { return r.settings }
+
+// 编译期断言：协调上下文满足词汇层的 Reconciler 表面。
+var _ api.Reconciler = (*ReconcileCtx)(nil)
 
 // String 读取期望态中点路径的字符串值（缺失/nil → ""，标量 → 字符串化）。
 // 薄委托 config.At + config.String（点路径读取与标量字符串化是
 // 配置装载层的值语义，实现体归 bootstrap/config，appkit 只留接收者方法）。
 func (r *ReconcileCtx) String(key string) string {
-	v, ok := config.At(r.Settings, key)
+	v, ok := config.At(r.settings, key)
 	if !ok {
 		return ""
 	}
@@ -96,7 +106,7 @@ func (r *ReconcileCtx) String(key string) string {
 // 与逗号分隔的字符串；缺失/空值返回 nil。薄委托 config.StringList（语义与
 // 之完全一致——ParseStringList 的实现体已随职责边界落点迁出 appkit）。
 func (r *ReconcileCtx) StringSlice(key string) []string {
-	v, ok := config.At(r.Settings, key)
+	v, ok := config.At(r.settings, key)
 	if !ok {
 		return nil
 	}
@@ -106,31 +116,31 @@ func (r *ReconcileCtx) StringSlice(key string) []string {
 // Mounted 返回当前实际已挂载、由本协调器管理的组件名（有序，与挂载序一致）。
 // 用于「实际有、期望无」的移除判定。
 func (r *ReconcileCtx) Mounted() []string {
-	return r.app.reconMounted(r.Name)
+	return r.app.reconMounted(r.name)
 }
 
 // Has 判断本协调器名下是否已挂载 name。
 func (r *ReconcileCtx) Has(name string) bool {
-	_, ok := r.app.reconGet(r.Name, name)
+	_, ok := r.app.reconGet(r.name, name)
 	return ok
 }
 
 // Mount 挂载一个由本协调器管理的组件（记入归属，供下次 diff）。
 // 语义与 App.MountComponent 一致（Start + 纳入停机序列 + mount 审计事件）。
-func (r *ReconcileCtx) Mount(ctx context.Context, name string, c Component) error {
-	return r.app.reconMount(ctx, r.Name, name, c)
+func (r *ReconcileCtx) Mount(ctx context.Context, name string, c api.Component) error {
+	return r.app.reconMount(ctx, r.name, name, c)
 }
 
 // Unmount 卸载本协调器名下的组件（移除 + Dispose + unmount 审计事件）。
 func (r *ReconcileCtx) Unmount(ctx context.Context, name string) error {
-	return r.app.reconUnmount(ctx, r.Name, name)
+	return r.app.reconUnmount(ctx, r.name, name)
 }
 
 // NewReconcileCtx 构造一个协调上下文，供测试或「手动触发协调」使用（正常路径下
 // 由 runReconcilers 内部构造，无需调用方关心）。测试装置用 NewHarness 构造
 // 运行态 App 后，配合本函数显式注入期望态快照驱动协调逻辑（见 harness.go）。
 func NewReconcileCtx(app *App, name string, settings map[string]any) *ReconcileCtx {
-	return &ReconcileCtx{Settings: settings, Name: name, app: app}
+	return &ReconcileCtx{settings: settings, name: name, app: app}
 }
 
 // ReconcileNow 立即执行一次全量协调（按注册序）。供测试与「配置变更后手动触发」
@@ -157,7 +167,7 @@ func (a *App) runReconcilersWith(ctx context.Context, settings map[string]any) {
 	a.reconcile.mu.Unlock()
 
 	for _, rc := range rs {
-		r := &ReconcileCtx{Settings: settings, Name: rc.name, app: a}
+		r := &ReconcileCtx{settings: settings, name: rc.name, app: a}
 		err := rc.fn(ctx, r)
 		if err != nil {
 			log.Error(ctx, "appkit reconcile failed", "reconciler", rc.name, "error", err)
@@ -181,7 +191,7 @@ func (a *App) reconMounted(recon string) []string {
 }
 
 // reconGet 取协调器名下的组件实例。
-func (a *App) reconGet(recon, name string) (Component, bool) {
+func (a *App) reconGet(recon, name string) (api.Component, bool) {
 	a.reconcile.mu.Lock()
 	defer a.reconcile.mu.Unlock()
 	for _, it := range a.reconcile.items[recon] {
@@ -193,7 +203,7 @@ func (a *App) reconGet(recon, name string) (Component, bool) {
 }
 
 // reconMount 挂载并记入协调器归属（幂等：同名已挂载返回错误，避免重复）。
-func (a *App) reconMount(ctx context.Context, recon, name string, c Component) error {
+func (a *App) reconMount(ctx context.Context, recon, name string, c api.Component) error {
 	if c == nil {
 		return fmt.Errorf("appkit: reconcile mount %s: nil component", name)
 	}
@@ -259,5 +269,5 @@ func (a *App) auditReconcile(ctx context.Context, action, name string, err error
 // reconItem 是协调器归属表条目。
 type reconItem struct {
 	name string
-	comp Component
+	comp api.Component
 }

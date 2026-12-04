@@ -17,28 +17,28 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
-// AppProvider 返回消费契约 server.kafka 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 server.kafka 段的 api.Provider（段路径
 // "server.kafka"；段缺失即被引擎跳过，合法）。
 //
 // Build 语义：server.kafka 段在 → 经既有工厂构造（addrs 必填，配段不给地址即
 // fail-fast；codec 非空但未注册即报错）→ 产物 transport.Server 落服务器列表 →
 // cleanup 透传（kafka 工厂不产停机清理，服务器由 appkit 的 Stop 阶段回收）。
-func AppProvider(opts ...Option) appkit.Provider {
+func AppProvider(opts ...Option) api.Provider {
 	factory := Provider(opts...)
-	return segment.New("server.kafka", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+	return segment.New("server.kafka", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		serverSec := s.Config.GetServer()
 		if serverSec == nil {
-			return nil, nil, fmt.Errorf("transport/kafka: server section is missing " +
+			return api.Products{}, nil, fmt.Errorf("transport/kafka: server section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		srv, cleanup, err := factory(ctx, serverSec)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return srv, appkit.CleanupFrom(cleanup), nil
+		return api.NewProducts(api.ServersProduct(srv)), api.CleanupFrom(cleanup), nil
 	})
 }

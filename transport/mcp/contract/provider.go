@@ -13,11 +13,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
-// AppProvider 返回消费契约 server.mcp 段的 appkit.Provider（段路径 "server.mcp"；
+// AppProvider 返回消费契约 server.mcp 段的 api.Provider（段路径 "server.mcp"；
 // 段缺失即被引擎跳过，合法）。
 //
 // Build 语义：server.mcp 段在 → 经既有工厂构造（address 必填，配段不给地址即
@@ -28,18 +28,18 @@ import (
 // 把 Serve 放进后台 goroutine，随即返回 nil（stdio 形态同理后台阻塞）。appkit 的
 // 主等待挂在 gctx 上（只有 Start 返错才取消），所以「Start 先返回」不会让进程
 // 退出；等待端点那一步读到的是 Start 已填好的真实端口。
-func AppProvider(opts ...Option) appkit.Provider {
+func AppProvider(opts ...Option) api.Provider {
 	factory := Provider(opts...)
-	return segment.New("server.mcp", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+	return segment.New("server.mcp", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		serverSec := s.Config.GetServer()
 		if serverSec == nil {
-			return nil, nil, fmt.Errorf("transport/mcp: server section is missing " +
+			return api.Products{}, nil, fmt.Errorf("transport/mcp: server section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		srv, cleanup, err := factory(ctx, serverSec)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return srv, appkit.CleanupFrom(cleanup), nil
+		return api.NewProducts(api.ServersProduct(srv)), api.CleanupFrom(cleanup), nil
 	})
 }

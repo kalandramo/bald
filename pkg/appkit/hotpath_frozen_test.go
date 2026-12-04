@@ -10,6 +10,7 @@ import (
 	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -18,7 +19,7 @@ import (
 // 预装载值派生一次，stop_timeout 只经 env/flag/远程层到达时，Dispose 与效应
 // 撤销仍按旧预算执行（J9：配置取值只有契约一条通道）。
 func TestRefreshIdentity_DerivedBudgetsFollowStopTimeout(t *testing.T) {
-	a := NewApp(Name("bald-test"), StopTimeout(10*time.Second))
+	a := NewApp(api.Name("bald-test"), api.StopTimeout(10*time.Second))
 	// 预装载派生值：phaseBudgetFor(10s)。
 	if got, want := a.effects.timeout, phaseBudgetFor(10*time.Second); got != want {
 		t.Fatalf("初始 effectTimeout = %v, want %v", got, want)
@@ -44,8 +45,8 @@ func TestRefreshIdentity_DerivedBudgetsFollowStopTimeout(t *testing.T) {
 // 预算优先于派生，契约里的 stop_timeout 不得覆盖它——否则 S-3 的修复会变成
 // 「契约总是赢」的新回归。
 func TestRefreshIdentity_ExplicitBudgetsNotOverwritten(t *testing.T) {
-	a := NewApp(Name("bald-test"),
-		StopTimeout(10*time.Second),
+	a := NewApp(api.Name("bald-test"),
+		api.StopTimeout(10*time.Second),
 		effectTimeoutOpt(3*time.Second),
 		componentTimeoutOpt(4*time.Second),
 	)

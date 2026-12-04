@@ -14,10 +14,11 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // planNodeByKey 取计划中的节点（测试断言用）。
-func planNodeByKey(p *Plan, key ResourceKey) *Node {
+func planNodeByKey(p *api.Plan, key api.ResourceKey) *api.Node {
 	for i := range p.Nodes {
 		if p.Nodes[i].Key == key {
 			return &p.Nodes[i]
@@ -32,31 +33,31 @@ func TestPlan_ReloadPoliciesAndHashes(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-reload",
 		"logger:\n  backends:\n    - type: slog\naudit:\n  backends: [log]\n")
 	p, err := Compile(context.Background(),
-		ConfigFile(cfgPath),
+		api.ConfigFile(cfgPath),
 		standardProviders(),
 		componentsOpt(planComponent{name: "probe"}),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
-	for _, key := range []ResourceKey{"logger", "audit", "component.probe"} {
+	for _, key := range []api.ResourceKey{"logger", "audit", "component.probe"} {
 		n := planNodeByKey(p, key)
 		if n == nil {
 			t.Fatalf("node %q missing from plan", key)
 		}
-		if n.Reload != ReloadReconcile {
+		if n.Reload != api.ReloadReconcile {
 			t.Errorf("%s reload = %s, want reconcile", key, n.Reload)
 		}
 		if n.DesiredHash == "" {
 			t.Errorf("%s has no DesiredHash", key)
 		}
 	}
-	for _, key := range []ResourceKey{"app", "server.http", "server.grpc"} {
+	for _, key := range []api.ResourceKey{"app", "server.http", "server.grpc"} {
 		n := planNodeByKey(p, key)
 		if n == nil {
 			t.Fatalf("node %q missing from plan", key)
 		}
-		if n.Reload == ReloadReconcile || n.DesiredHash != "" {
+		if n.Reload == api.ReloadReconcile || n.DesiredHash != "" {
 			t.Errorf("%s = reload %s hash %q, want static without hash", key, n.Reload, n.DesiredHash)
 		}
 	}
@@ -68,10 +69,10 @@ func TestPlan_DesiredHashTracksSegment(t *testing.T) {
 	base := "logger:\n  backends:\n    - type: slog\n      slog:\n        level: info\naudit:\n  backends: [log]\n"
 	changed := "logger:\n  backends:\n    - type: slog\n      slog:\n        level: debug\naudit:\n  backends: [log]\n"
 
-	compile := func(extra string) *Plan {
+	compile := func(extra string) *api.Plan {
 		t.Helper()
 		p, err := Compile(context.Background(),
-			ConfigFile(writePlanConfig(t, "plan-hash", extra)),
+			api.ConfigFile(writePlanConfig(t, "plan-hash", extra)),
 			standardProviders(),
 			componentsOpt(planComponent{name: "probe"}),
 		)
@@ -94,15 +95,15 @@ func TestPlan_DesiredHashTracksSegment(t *testing.T) {
 
 // diff：新增/移除/摘要变化/依赖变化；相同计划为空。
 func TestDiffPlan(t *testing.T) {
-	old := &Plan{Nodes: []Node{
-		{Key: "app", Kind: "app", Reload: ReloadStatic},
-		{Key: "logger", Kind: "logger", Reload: ReloadReconcile, DesiredHash: "h1"},
-		{Key: "database.sql", Kind: "database", Reload: ReloadRestart, DesiredHash: "d1"},
+	old := &api.Plan{Nodes: []api.Node{
+		{Key: "app", Kind: "app", Reload: api.ReloadStatic},
+		{Key: "logger", Kind: "logger", Reload: api.ReloadReconcile, DesiredHash: "h1"},
+		{Key: "database.sql", Kind: "database", Reload: api.ReloadRestart, DesiredHash: "d1"},
 	}}
-	next := &Plan{Nodes: []Node{
-		{Key: "app", Kind: "app", Reload: ReloadStatic, DependsOn: []ResourceKey{"database.sql"}},
-		{Key: "logger", Kind: "logger", Reload: ReloadReconcile, DesiredHash: "h2"},
-		{Key: "cache.redis", Kind: "cache", Reload: ReloadRestart, DesiredHash: "c1"},
+	next := &api.Plan{Nodes: []api.Node{
+		{Key: "app", Kind: "app", Reload: api.ReloadStatic, DependsOn: []api.ResourceKey{"database.sql"}},
+		{Key: "logger", Kind: "logger", Reload: api.ReloadReconcile, DesiredHash: "h2"},
+		{Key: "cache.redis", Kind: "cache", Reload: api.ReloadRestart, DesiredHash: "c1"},
 	}}
 	c := diffPlan(old, next)
 	if len(c.Changes) != 4 {
@@ -121,19 +122,19 @@ func TestDiffPlan(t *testing.T) {
 func TestApplyPlanChange_ReconcileAndRestart(t *testing.T) {
 	a := NewHarness()
 	var calls int32
-	a.plan.nodeReconcilers["audit"] = func(context.Context, *Plan) error {
+	a.plan.nodeReconcilers["audit"] = func(context.Context, *api.Plan) error {
 		atomic.AddInt32(&calls, 1)
 		return nil
 	}
-	old := &Plan{Nodes: []Node{
-		{Key: "audit", Kind: "audit", Reload: ReloadReconcile, DesiredHash: "a1"},
-		{Key: "database.sql", Kind: "database", Reload: ReloadRestart, DesiredHash: "d1"},
-		{Key: "app", Kind: "app", Reload: ReloadStatic},
+	old := &api.Plan{Nodes: []api.Node{
+		{Key: "audit", Kind: "audit", Reload: api.ReloadReconcile, DesiredHash: "a1"},
+		{Key: "database.sql", Kind: "database", Reload: api.ReloadRestart, DesiredHash: "d1"},
+		{Key: "app", Kind: "app", Reload: api.ReloadStatic},
 	}}
-	next := &Plan{Nodes: []Node{
-		{Key: "audit", Kind: "audit", Reload: ReloadReconcile, DesiredHash: "a2"},
-		{Key: "database.sql", Kind: "database", Reload: ReloadRestart, DesiredHash: "d2"},
-		{Key: "app", Kind: "app", Reload: ReloadStatic},
+	next := &api.Plan{Nodes: []api.Node{
+		{Key: "audit", Kind: "audit", Reload: api.ReloadReconcile, DesiredHash: "a2"},
+		{Key: "database.sql", Kind: "database", Reload: api.ReloadRestart, DesiredHash: "d2"},
+		{Key: "app", Kind: "app", Reload: api.ReloadStatic},
 	}}
 	a.installPlan(old)
 	a.setAppliedHash("audit", "a1")
@@ -160,13 +161,13 @@ func TestApplyPlanChange_ReconcileAndRestart(t *testing.T) {
 // 到进程退出。如实报重启，不静默忘记（Drift 对新计划无从报起）。
 func TestApplyPlanChange_RemovedReconcileNodeRequiresRestart(t *testing.T) {
 	a := NewHarness()
-	old := &Plan{Nodes: []Node{
-		{Key: "audit", Kind: "audit", Reload: ReloadReconcile, DesiredHash: "a1"},
+	old := &api.Plan{Nodes: []api.Node{
+		{Key: "audit", Kind: "audit", Reload: api.ReloadReconcile, DesiredHash: "a1"},
 	}}
 	a.installPlan(old)
 	a.setAppliedHash("audit", "a1")
 
-	change := a.applyPlanChange(context.Background(), &Plan{}, nil)
+	change := a.applyPlanChange(context.Background(), &api.Plan{}, nil)
 	if len(change.Restart) != 1 || change.Restart[0] != "audit" {
 		t.Fatalf("restart list = %v, want [audit]", change.Restart)
 	}
@@ -182,9 +183,9 @@ func TestApplyPlanChange_RemovedReconcileNodeRequiresRestart(t *testing.T) {
 // Unexpected（协调器挂载了计划外组件）。
 func TestDrift_DetectsMissing(t *testing.T) {
 	a := NewHarness()
-	a.installPlan(&Plan{Nodes: []Node{
-		{Key: "logger", Kind: "logger", Reload: ReloadReconcile, DesiredHash: "h1"},
-		{Key: "component.job", Kind: "component", Reload: ReloadReconcile, DesiredHash: "c1"},
+	a.installPlan(&api.Plan{Nodes: []api.Node{
+		{Key: "logger", Kind: "logger", Reload: api.ReloadReconcile, DesiredHash: "h1"},
+		{Key: "component.job", Kind: "component", Reload: api.ReloadReconcile, DesiredHash: "c1"},
 	}})
 
 	drift, err := a.Drift(context.Background())
@@ -240,41 +241,41 @@ type reconcileProbeProvider struct {
 }
 
 func (p reconcileProbeProvider) Segments() []string { return []string{"script"} }
-func (p reconcileProbeProvider) Apply(d *Decl)      { d.Providers = append(d.Providers, p) }
-func (p reconcileProbeProvider) Plan(context.Context, PlanScope) ([]Node, error) {
-	return []Node{{
+func (p reconcileProbeProvider) Apply(d *api.Decl)  { d.Providers = append(d.Providers, p) }
+func (p reconcileProbeProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+	return []api.Node{{
 		Key:      "script.probe",
 		Kind:     "script",
 		Segments: []string{"script"},
-		Phase:    PhaseBootstrap,
-		Reload:   ReloadReconcile,
+		Phase:    api.PhaseBootstrap,
+		Reload:   api.ReloadReconcile,
 	}}, nil
 }
-func (p reconcileProbeProvider) Build(context.Context, ApplyScope, Node) (any, Cleanup, error) {
+func (p reconcileProbeProvider) Build(context.Context, api.ApplyScope, api.Node) (api.Products, api.Cleanup, error) {
 	if n := atomic.AddInt32(p.builds, 1); n == 1 && p.first != nil {
 		close(p.first)
 	}
-	return nil, nil, nil
+	return api.Products{}, nil, nil
 }
 
 // 协调器只在阶段 B 注册：config/server 段的 Provider 节点声明 reconcile
 // 将来只会得到一个永远 Missing 的漂移记录——计划期即拒绝。
 func TestPlan_RejectsReconcileOnNonBootstrapProvider(t *testing.T) {
-	configProvider := segProvider{segs: []string{"config"}, plan: func(context.Context, PlanScope) ([]Node, error) {
-		return []Node{{Key: "config.probe", Phase: PhaseConfigure, Reload: ReloadReconcile}}, nil
+	configProvider := segProvider{segs: []string{"config"}, plan: func(context.Context, api.PlanScope) ([]api.Node, error) {
+		return []api.Node{{Key: "config.probe", Phase: api.PhaseConfigure, Reload: api.ReloadReconcile}}, nil
 	}}
 	_, err := Compile(context.Background(),
-		ConfigFile(writePlanConfig(t, "reconcile-config-phase", "")), configProvider)
+		api.ConfigFile(writePlanConfig(t, "reconcile-config-phase", "")), configProvider)
 	if err == nil || !strings.Contains(err.Error(), "reload=reconcile") {
 		t.Fatalf("Compile(config provider reconcile) = %v, want reload=reconcile rejection", err)
 	}
 
 	cfg := bconf.NewBootstrap()
 	cfg.Server.Asynq = &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"}
-	serverProvider := segProvider{segs: []string{"server.asynq"}, plan: func(context.Context, PlanScope) ([]Node, error) {
-		return []Node{{Key: "server.asynq", Phase: PhaseServe, Reload: ReloadReconcile}}, nil
+	serverProvider := segProvider{segs: []string{"server.asynq"}, plan: func(context.Context, api.PlanScope) ([]api.Node, error) {
+		return []api.Node{{Key: "server.asynq", Phase: api.PhaseServe, Reload: api.ReloadReconcile}}, nil
 	}}
-	_, err = compilePlan(context.Background(), newDecl(serverProvider), cfg, nil)
+	_, err = compilePlan(context.Background(), newDecl(serverProvider), cfg, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "reload=reconcile") {
 		t.Fatalf("Compile(server provider reconcile) = %v, want reload=reconcile rejection", err)
 	}
@@ -323,9 +324,9 @@ func TestHotReload_ReconcilesPlan(t *testing.T) {
 	var builds int32
 	first := make(chan struct{})
 	a := assembleForTest(t, cfg,
-		Name("reload-e2e"),
-		ConfigFile(path),
-		WatchConfigFile(true),
+		api.Name("reload-e2e"),
+		api.ConfigFile(path),
+		api.WatchConfigFile(true),
 		reconcileProbeProvider{first: first, builds: &builds},
 	)
 

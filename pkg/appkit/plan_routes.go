@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // Route 是一条域自持 REST 路由的声明（域名 + 方法 + 路径 + 可选 RPC 名）。
@@ -38,17 +40,17 @@ var httpRoutingMethods = map[string]bool{
 //     也无法并存——这类冲突不靠「路径字符串完全相同」就能发现，按段比对；
 //   - 声明了 Routes 闭包却没有 RouteTable 的域给 custom-routes 警告：
 //     手写路由计划看不见，这是诚实缺省，不是错误（Q5 的 --no-routes/--no-bind 逃逸）。
-func collectDomainRoutes(d *Decl) ([]Route, []Diagnostic, error) {
+func collectDomainRoutes(d *api.Decl) ([]api.Route, []api.Diagnostic, error) {
 	var (
-		out   []Route
-		warns []Diagnostic
+		out   []api.Route
+		warns []api.Diagnostic
 	)
-	owner := map[string]Route{} // "METHOD path" -> 已登记的 Route
+	owner := map[string]api.Route{} // "METHOD path" -> 已登记的 Route
 	for _, dom := range d.Domains {
 		if len(dom.RouteTable) == 0 {
 			if dom.Routes != nil {
-				warns = append(warns, Diagnostic{
-					Level:   DiagWarn,
+				warns = append(warns, api.Diagnostic{
+					Level:   api.DiagWarn,
 					Code:    "custom-routes",
 					Subject: dom.Name,
 					Message: "domain registers REST routes through a closure with no RouteTable; the plan cannot list them",
@@ -86,7 +88,7 @@ func collectDomainRoutes(d *Decl) ([]Route, []Diagnostic, error) {
 				return nil, nil, fmt.Errorf("appkit: REST routes %s %s (domain %q) and %s %s (domain %q) collide in the gin route tree: %s",
 					method, prev.Path, prev.Domain, method, path, dom.Name, reason)
 			}
-			now := Route{Domain: dom.Name, Method: method, Path: path, RPC: r.RPC}
+			now := api.Route{Domain: dom.Name, Method: method, Path: path, RPC: r.RPC}
 			owner[key] = now
 			out = append(out, now)
 		}
@@ -96,7 +98,7 @@ func collectDomainRoutes(d *Decl) ([]Route, []Diagnostic, error) {
 }
 
 // sortRoutes 按 (Domain, Path, Method, RPC) 排序（计划置换不变性的来源）。
-func sortRoutes(routes []Route) {
+func sortRoutes(routes []api.Route) {
 	sort.Slice(routes, func(i, j int) bool {
 		if routes[i].Domain != routes[j].Domain {
 			return routes[i].Domain < routes[j].Domain
@@ -114,8 +116,8 @@ func sortRoutes(routes []Route) {
 // mergeRoutes 把变体声明的路由并入域路由清单，并沿用与域内相同的冲突判据：
 // 完全重复（方法+路径）与 gin 无法并存的通配形态都在计划期报错——变体路由
 // 不是特权通道，它和手写路由争同一棵 gin 树。
-func mergeRoutes(base, extra []Route) ([]Route, error) {
-	out := append([]Route(nil), base...)
+func mergeRoutes(base, extra []api.Route) ([]api.Route, error) {
+	out := append([]api.Route(nil), base...)
 	for _, r := range extra {
 		for _, prev := range out {
 			if prev.Method != r.Method {

@@ -27,22 +27,19 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
-// HasHTTPFace 报告声明里有没有 HTTP 面（[WithHTTP] 或 [WithHTTPContract] 任一）。
-//
-// 域在 Declare 阶段判「要不要声明路由节点」必须走本函数，不能直接读
-// Decl.HTTPHandler：契约钩子形态在计划期只有声明、还没有 handler，直读会让
-// --plan 漏掉路由节点而真实启动装上它（计划与执行必须同源）。
-func (d *Decl) HasHTTPFace() bool { return hasHTTPFace(d) }
-
-// hasHTTPFace 判定 HTTP 面是否已声明（两条口任一即算）。存在性判据必须走本
-// 函数而不是直接读 Decl.HTTPHandler：契约钩子形态在 --plan 路径上不执行用户
-// 代码（计划期无副作用），此时只有声明、还没有 handler。
-func hasHTTPFace(d *Decl) bool { return d.HTTPHandler != nil || d.HTTPContract != nil }
+// hasHTTPFace 判定 HTTP 面是否已声明（两条口任一即算；[api.Decl.HasHTTPFace]
+// 的包内别名）。存在性判据必须走本函数而不是直接读 Decl.HTTPHandler：契约
+// 钩子形态在 --plan 路径上不执行用户代码（计划期无副作用），此时只有声明、
+// 还没有 handler。域在 Declare 阶段判「要不要声明路由节点」必须走
+// Decl.HasHTTPFace——直读字段会让 --plan 漏掉路由节点而真实启动装上它
+// （计划与执行必须同源）。
+func hasHTTPFace(d *api.Decl) bool { return d.HasHTTPFace() }
 
 // hasGRPCChain 判定 gRPC 是否登记了服务端选项工厂（两条口任一即算）。
-func hasGRPCChain(d *Decl) bool {
+func hasGRPCChain(d *api.Decl) bool {
 	return len(d.GRPCOptionFuncs) > 0 || len(d.GRPCOptionContractFns) > 0
 }
 
@@ -55,7 +52,7 @@ type contractFaces struct {
 
 // resolveContractFaces 求值全部契约钩子并写回 Decl。未声明钩子时返回零值
 // contractFaces（不调用、不核验），调用方可以无条件使用返回值的字段。
-func resolveContractFaces(d *Decl, cfg *bootstrapv1.BootstrapConfig) (contractFaces, error) {
+func resolveContractFaces(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) (contractFaces, error) {
 	var faces contractFaces
 	if d.HTTPContract == nil && len(d.GRPCOptionContractFns) == 0 {
 		return faces, nil

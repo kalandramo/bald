@@ -1,21 +1,17 @@
-// 装配计划 IR。
+// plan.go 是装配计划的数据词汇（引擎把它们编译成计划；本包只定义形状）。
 //
 // Plan 是装配的**可检视投影**：Provider 声明、域、组件、能力接管与契约段
-// 消费被编译成一组带阶段/优先级/依赖的节点，供 `--plan`、测试与未来的
-// `bald doctor` 使用。节点即执行顺序的唯一来源：引擎按计划构建
-// Provider，顺序来自 Node 的 Phase/Priority/DependsOn（无手工排序表）。
-//
-// 纯函数边界：Compile 只读契约与声明，不写文件、不改全局 logger、不构建
-// Provider、不执行钩子（I1）。契约装载复用 Serve 的两遍预装载（只读文件/
-// env，store 用完即关）。
-//
-// 文件按关注点拆分：本文件是类型与入口契约；编译/投影在 plan_compile.go，
-// 摘要与稳定键在 plan_hash.go，诊断在 plan_diagnostics.go，路由冲突在
-// plan_routes.go，拓扑排序在 plan_order.go，段消费视图在 plan_segments.go，
-// 输出格式在 plan_explain.go。
-package appkit
+// 消费被编译成一组带阶段/优先级/依赖的节点，供 `--plan`、测试与 doctor 使用。
+// 节点即执行顺序的唯一来源：顺序来自 Node 的 Phase/Priority/DependsOn
+// （无手工排序表）。编译与投影住在引擎，本包只有数据。
+package api
 
-import "fmt"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+)
 
 // Phase 是装配阶段（数据，不再是隐式钩子追加序）。
 type Phase uint8
@@ -52,7 +48,7 @@ func (p Phase) String() string {
 func (p Phase) MarshalText() ([]byte, error) { return []byte(p.String()), nil }
 
 // UnmarshalText 与 MarshalText 对称——计划 JSON 必须可回读（计划缓存依赖
-// 这一点，见 plan_cache.go）。
+// 这一点）。
 func (p *Phase) UnmarshalText(b []byte) error {
 	for _, ph := range []Phase{PhaseConfigure, PhaseBootstrap, PhaseWire, PhaseServe, PhaseDrain, PhaseTeardown} {
 		if ph.String() == string(b) {
@@ -60,7 +56,7 @@ func (p *Phase) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("appkit: unknown phase %q", string(b))
+	return fmt.Errorf("api: unknown phase %q", string(b))
 }
 
 // ReloadPolicy 声明配置变更时该节点的处理方式。
@@ -96,7 +92,7 @@ func (r *ReloadPolicy) UnmarshalText(b []byte) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("appkit: unknown reload policy %q", string(b))
+	return fmt.Errorf("api: unknown reload policy %q", string(b))
 }
 
 // ResourceKey 是资源的稳定身份（序列化/日志/计划里出现的字符串形态）。
@@ -170,6 +166,19 @@ type Node struct {
 	Variant string `json:"variant,omitempty"`
 }
 
+// Route 是计划可检视的 REST 路由清单条目（域在 Domain.RouteTable 声明，
+// 引擎 Compile 汇总进 Plan.Routes）。它是清单而不是实现。方法归一化为大写，
+// 路径须以 "/" 开头；同方法下的路径冲突是编译错误——冲突在计划期暴露，
+// 而不是等路由器在启动期 panic。
+type Route struct {
+	Domain string `json:"domain"`
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	RPC    string `json:"rpc,omitempty"`
+	// Variant 非空表示这条路由由命中变体声明（Domain = "variant:<name>"）。
+	Variant string `json:"variant,omitempty"`
+}
+
 // SegmentUse 是一个契约段的消费视图。
 type SegmentUse struct {
 	Path        string        `json:"path"`
@@ -188,7 +197,7 @@ type AppMeta struct {
 	Env     string `json:"env,omitempty"`
 }
 
-// Imperative 是 Decl 中命令式槽位在计划里的可见化（§6 Data/Imperative 分区）：
+// Imperative 是 Decl 中命令式槽位在计划里的可见化（Data/Imperative 分区）：
 // 闭包不参与排序、不可分析，但必须可见——否则 --plan 会漏报配置热更订阅者、
 // 停机效果、生命周期钩子、运行期服务器工厂与服务器能力声明。只记录种类与
 // 声明名/键/序号，不假装它们是数据节点。
@@ -206,23 +215,40 @@ type Plan struct {
 	Role      string  `json:"role,omitempty"`
 	InputHash string  `json:"inputHash"` // 可检视输入的摘要（契约确定性序列化）
 	Nodes     []Node  `json:"nodes"`
-	// OpaqueCount 是 Opaque 节点数（逃逸舱预算的计量口径；预算见 WithOpaqueBudget）。
+	// OpaqueCount 是 Opaque 节点数（逃逸舱预算的计量口径）。超预算只产计划
+	// 警告不阻断（预算见 WithOpaqueBudget），计数恒可见。
 	OpaqueCount int          `json:"opaqueCount"`
 	Segments    []SegmentUse `json:"segments"`
-	// Routes 是域声明的 REST 路由清单（Domain.RouteTable 汇总；按
-	// (Domain, Path, Method, RPC) 排序，保证置换不变性）。它是清单而非实现：
-	// 手写 Routes 闭包没有 RouteTable 时计划列不出来，Compile 给
-	// custom-routes 警告。
+	// Routes 是域声明的 REST 路由清单（按 (Domain, Path, Method, RPC) 排序，
+	// 保证置换不变性）。手写 Routes 闭包没有 RouteTable 时计划列不出来，
+	// Compile 给 custom-routes 警告。
 	Routes []Route `json:"routes,omitempty"`
 	// Variants 是构建期变体声明（AppSpec.variants 的生成物投影；按 Name
 	// 排序）。声明恒进计划——不带 tag 的构建也能看到「声明了哪些变体、命中
-	// 会加什么」；Active 表示当前二进制实际满足该变体的构建约束。命中的
-	// 增量（Effects）并入节点/路由/契约，带 Origin=variant 来源；已声明的
-	// 变体不再产 ambient 诊断（I11）。
+	// 会加什么」；Active 表示当前二进制实际满足该变体的构建约束。
 	Variants []VariantDecl `json:"variants,omitempty"`
 	// Imperative 是命令式槽位清单（effect/keyWatch/reconcile/hook/serverFunc/
 	// serverCapability/onConfigChange/identity/auditor；按 (Kind,Name) 排序，
 	// 保证置换不变性）。
 	Imperative []Imperative `json:"imperative,omitempty"`
 	Warnings   []Diagnostic `json:"warnings,omitempty"`
+}
+
+// JSON 返回机读格式（--plan-format=json）。
+func (p *Plan) JSON() ([]byte, error) {
+	return json.MarshalIndent(p, "", "  ")
+}
+
+// Hash 对规范化 JSON（紧凑、字段序固定、切片已排序）求 sha256。
+//
+// 序列化失败上抛 error 而不是吞成空串：空串会进计划缓存键 (Role, InputHash)
+// 并被 doctor 判成「与基线一致」——两条都失败的计划互相「匹配」，摘要因此
+// 必须可区分（J4 fail-closed）。
+func (p *Plan) Hash() (string, error) {
+	b, err := json.Marshal(p)
+	if err != nil {
+		return "", fmt.Errorf("api: plan hash: %w", err)
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
 }

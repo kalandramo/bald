@@ -9,6 +9,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bootstrap/config"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // bench_test.go 为 appkit 装配引擎/运行期编排的基准套件。本组全部
@@ -31,22 +32,22 @@ func (c *benchComponent) Dispose(context.Context) error { return nil }
 // benchDeclOptions 构造 25 个混合 Option：标量字段、追加型切片（钩子/机制/
 // KeyWatches/Reconciles/Providers/Binds）、单槽覆盖——覆盖 Decl 写入面的
 // 全部形态。全部经 optionFunc / Provider 的 Apply(*Decl) 接口分发。
-func benchDeclOptions() []Option {
+func benchDeclOptions() []api.Option {
 	noop := func(context.Context) error { return nil }
-	return []Option{
-		ID("bench-app"),
-		Name("bench"),
-		Version("v0.25.0"),
-		Env("bench"),
-		ConfigFile("config.yaml"),
-		WatchConfigFile(true),
-		StrictContract("biz"),
-		OnConfigChange(func(map[string]any) {}),
-		StopTimeout(10 * time.Second),
-		BeforeStart(noop),
-		AfterStart(noop),
-		BeforeStop(noop),
-		AfterStop(noop),
+	return []api.Option{
+		api.ID("bench-app"),
+		api.Name("bench"),
+		api.Version("v0.25.0"),
+		api.Env("bench"),
+		api.ConfigFile("config.yaml"),
+		api.WatchConfigFile(true),
+		api.StrictContract("biz"),
+		api.OnConfigChange(func(map[string]any) {}),
+		api.StopTimeout(10 * time.Second),
+		api.BeforeStart(noop),
+		api.AfterStart(noop),
+		api.BeforeStop(noop),
+		api.AfterStop(noop),
 		effectOpt("bench-effect-1", noop),
 		effectOpt("bench-effect-2", noop),
 		effectTimeoutOpt(5 * time.Second),
@@ -54,10 +55,10 @@ func benchDeclOptions() []Option {
 		onKeyChangeOpt("log.level", func(string, string) {}),
 		onKeyChangeOpt("audit.backends", func(string, string) {}),
 		onKeyChangeOpt("cache.redis.addr", func(string, string) {}),
-		reconcileOpt("bench-reconcile-1", func(context.Context, *ReconcileCtx) error { return nil }),
-		reconcileOpt("bench-reconcile-2", func(context.Context, *ReconcileCtx) error { return nil }),
+		reconcileOpt("bench-reconcile-1", func(context.Context, api.Reconciler) error { return nil }),
+		reconcileOpt("bench-reconcile-2", func(context.Context, api.Reconciler) error { return nil }),
 		componentsOpt(&benchComponent{name: "bench-comp"}),
-		Bind("http", &bootstrapv1.Server_Http{Addr: ":8080"}),
+		api.Bind("http", &bootstrapv1.Server_Http{Addr: ":8080"}),
 		stdLoggerProvider{},
 	}
 }
@@ -215,8 +216,8 @@ func BenchmarkKeyWatch_Dispatch(b *testing.B) {
 // benchReconFn 返回标准「期望态 diff-apply」协调函数：从 Settings 读期望
 // 组件清单，与 Mounted() 实际态做双向 diff——缺的挂载、多的卸载。稳态
 // （期望==实际）下 Mount/Unmount 均不触发，只付 diff 判定成本。
-func benchReconFn(key string) ReconcileFunc {
-	return func(ctx context.Context, r *ReconcileCtx) error {
+func benchReconFn(key string) api.ReconcileFunc {
+	return func(ctx context.Context, r api.Reconciler) error {
 		want := r.StringSlice("recon." + key)
 		mounted := map[string]bool{}
 		for _, n := range r.Mounted() {
@@ -302,15 +303,15 @@ func BenchmarkStdLoggerProvider_Build(b *testing.B) {
 			Slog: &bootstrapv1.Logger_Slog{Level: "info", Format: "console", OutputPath: "stdout"},
 		}},
 	}}
-	scope := ApplyScope{Config: cfg, Decl: &Decl{}}
+	scope := api.ApplyScope{Config: cfg, Decl: &api.Decl{}}
 	ctx := context.Background()
 	b.ReportAllocs()
 	for b.Loop() {
-		prod, cleanup, err := prov.Build(ctx, scope, Node{})
+		prod, cleanup, err := prov.Build(ctx, scope, api.Node{})
 		if err != nil {
 			b.Fatal(err)
 		}
-		if prod == nil {
+		if prod.Entries() == 0 {
 			b.Fatal("nil logger product")
 		}
 		if cleanup != nil {

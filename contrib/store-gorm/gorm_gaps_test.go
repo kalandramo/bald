@@ -14,7 +14,7 @@ import (
 	"github.com/glebarez/sqlite"
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -123,10 +123,10 @@ func TestAppProviderCleanup_NoSQLPool(t *testing.T) {
 	sec := &bootstrapv1.Database_SQL{Driver: "sqlite", Source: "file::memory:?cache=shared"}
 	product, cleanup, err := AppProvider(WithDriver("gap-delayed-pool")).Build(
 		context.Background(),
-		appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+		api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 			Database: &bootstrapv1.Database{Sql: sec},
 		}},
-		appkit.Node{},
+		api.Node{},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, product)
@@ -451,23 +451,23 @@ func TestAppProviderSegmentsAndPlan(t *testing.T) {
 	p := AppProvider()
 	assert.Equal(t, []string{"database.sql"}, p.Segments())
 
-	nodes, err := p.Plan(context.Background(), appkit.PlanScope{})
+	nodes, err := p.Plan(context.Background(), api.PlanScope{})
 	require.NoError(t, err)
 	require.Len(t, nodes, 1)
 	n := nodes[0]
 	assert.Equal(t, "database.sql", string(n.Key))
 	assert.Equal(t, []string{"database.sql"}, n.Segments)
-	assert.Equal(t, appkit.PhaseBootstrap, n.Phase)
-	assert.Equal(t, appkit.PriorityDatabase, n.Priority)
-	assert.Equal(t, appkit.ReloadRestart, n.Reload)
+	assert.Equal(t, api.PhaseBootstrap, n.Phase)
+	assert.Equal(t, api.PriorityDatabase, n.Priority)
+	assert.Equal(t, api.ReloadRestart, n.Reload)
 	assert.Equal(t, "appkit:database-clients", n.EffectName)
 }
 
 // TestAppProviderBuild_MissingSection 段缺失（引擎匹配错位）时报 bug 级错误。
 func TestAppProviderBuild_MissingSection(t *testing.T) {
-	_, _, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	_, _, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{},
-	}, appkit.Node{})
+	}, api.Node{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "database.sql section is missing")
 }

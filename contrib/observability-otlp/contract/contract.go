@@ -1,5 +1,5 @@
 // Package contract 提供 observability-otlp 后端的契约装配：bootstrapv1 的
-// tracer / metrics 段 → appkit.TracerProvider / MetricsProvider。
+// tracer / metrics 段 → api.TracerProvider / MetricsProvider。
 //
 // 单独成包的原因（对齐 registry/nacos/contract 模式）：trace/metrics
 // 根包保持零契约依赖（纯 SDK 实现），只有本包 import bconf + appkit——业务
@@ -9,7 +9,7 @@
 // 绑定服务名的构造器而非包级 Provider 变量。两种用法：
 //
 //	// 开箱：一次声明 tracer + metrics 两个段 Provider
-//	appkit.MustServe(ctx, std.Standard(), otlpcontract.AppProviders("my-app"), ...)
+//	api.MustServe(ctx, std.Standard(), otlpcontract.AppProviders("my-app"), ...)
 //
 //	// 自组装：函数级构造函数，在自写 Provider 的 Build 内按契约 type 分派
 //	otlpcontract.NewTracerProvider("my-app")
@@ -25,7 +25,7 @@ import (
 	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 
 	obmetrics "github.com/kalandramo/bald/contrib/observability-otlp/metrics"
 	obtrace "github.com/kalandramo/bald/contrib/observability-otlp/trace"
@@ -55,7 +55,7 @@ func inferInsecure(endpoint string, insecure bool) bool {
 
 // NewTracerProvider 返回绑定 serviceName 的 trace 后端 Provider
 // （tracer.type=otlp：endpoint 必填，缺省 fail-fast）。
-func NewTracerProvider(serviceName string) appkit.TracerProvider {
+func NewTracerProvider(serviceName string) api.TracerProvider {
 	return func(_ context.Context, cfg *bootstrapv1.Tracer) (func(context.Context) error, error) {
 		otlp := cfg.GetOtlp()
 		endpoint := otlp.GetEndpoint()
@@ -77,12 +77,12 @@ func NewTracerProvider(serviceName string) appkit.TracerProvider {
 // （metrics.type=prometheus：otlp.endpoint 必须为空，配置了直推端点属矛盾
 // 声明，fail-fast 提示改用 type "otlp"）。
 //
-// 产物为可关闭的暴露端（appkit.MetricsExposure，实现是 metricshttp.Server）
+// 产物为可关闭的暴露端（api.MetricsExposure，实现是 metricshttp.Server）
 // ——监听面由本包经 metricshttp.Start 在独立端口起停（addr/path 取契约
 // metrics.prometheus 段，空值走缺省 :9091 / /metrics）；引擎保证停机序
 // 「先停暴露端、再 flush」。
-func NewPrometheusProvider(serviceName string) appkit.MetricsProvider {
-	return func(_ context.Context, cfg *bootstrapv1.Metrics) (appkit.MetricsExposure, func(context.Context) error, error) {
+func NewPrometheusProvider(serviceName string) api.MetricsProvider {
+	return func(_ context.Context, cfg *bootstrapv1.Metrics) (api.MetricsExposure, func(context.Context) error, error) {
 		if ep := cfg.GetOtlp().GetEndpoint(); ep != "" {
 			return nil, nil, fmt.Errorf(`metrics.type=%q conflicts with metrics.otlp.endpoint %q (use type %q to enable push)`,
 				TypePrometheus, ep, TypeOTLP)
@@ -99,8 +99,8 @@ func NewPrometheusProvider(serviceName string) appkit.MetricsProvider {
 // （metrics.type=otlp：endpoint 必填，缺省 fail-fast；prometheus 段的
 // addr/path 由本 Provider 经 metricshttp.Start 消费起暴露端，见
 // NewPrometheusProvider 的暴露端说明）。
-func NewOTLPProvider(serviceName string) appkit.MetricsProvider {
-	return func(_ context.Context, cfg *bootstrapv1.Metrics) (appkit.MetricsExposure, func(context.Context) error, error) {
+func NewOTLPProvider(serviceName string) api.MetricsProvider {
+	return func(_ context.Context, cfg *bootstrapv1.Metrics) (api.MetricsExposure, func(context.Context) error, error) {
 		otlp := cfg.GetOtlp()
 		endpoint := otlp.GetEndpoint()
 		if endpoint == "" {

@@ -130,7 +130,7 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil (rabbitmq factory yields no cleanup)")
 	}
-	rsrv, ok := srv.(*rabbitmq.Server)
+	rsrv, ok := firstServerAny(srv).(*rabbitmq.Server)
 	if !ok {
 		t.Fatalf("srv type = %T, want *rabbitmq.Server", srv)
 	}
@@ -153,7 +153,7 @@ func TestProvider_EmptyCodecKeepsBrokerDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Provider() error = %v, want nil", err)
 	}
-	rsrv, ok := srv.(*rabbitmq.Server)
+	rsrv, ok := firstServerAny(srv).(*rabbitmq.Server)
 	if !ok {
 		t.Fatalf("srv type = %T, want *rabbitmq.Server", srv)
 	}
@@ -215,7 +215,7 @@ func TestProvider_BusinessOptionsAppendAfterContract(t *testing.T) {
 	if !hooked {
 		t.Fatal("afterBuild hook not invoked with business options")
 	}
-	rsrv, ok := srv.(*rabbitmq.Server)
+	rsrv, ok := firstServerAny(srv).(*rabbitmq.Server)
 	if !ok {
 		t.Fatalf("srv type = %T, want *rabbitmq.Server", srv)
 	}

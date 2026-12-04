@@ -1,5 +1,5 @@
 // mech_test.go 钉住 mech 的核心契约：mech 构造器返回**自持 option 类型**、
-// 实现 appkit.Option（interface{ Apply(*appkit.Decl) }）、直写 Decl 导出
+// 实现 api.Option（interface{ Apply(*api.Decl) }）、直写 Decl 导出
 // 字段，并经 appkit.New 的 Decl 构造路径被引擎真实消费。
 package mech
 
@@ -10,18 +10,19 @@ import (
 	"time"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
-// 编译期断言：每个自持 option 类型都实现 appkit.Option（跨包可实现）。
+// 编译期断言：每个自持 option 类型都实现 api.Option（跨包可实现）。
 var (
-	_ appkit.Option = Effect("", nil)
-	_ appkit.Option = EffectTimeout(0)
-	_ appkit.Option = Provides()
-	_ appkit.Option = Requires("", nil...)
-	_ appkit.Option = Components()
-	_ appkit.Option = ComponentTimeout(0)
-	_ appkit.Option = OnKeyChange("", nil)
-	_ appkit.Option = Reconcile("", nil)
+	_ api.Option = Effect("", nil)
+	_ api.Option = EffectTimeout(0)
+	_ api.Option = Provides()
+	_ api.Option = Requires("", nil...)
+	_ api.Option = Components()
+	_ api.Option = ComponentTimeout(0)
+	_ api.Option = OnKeyChange("", nil)
+	_ api.Option = Reconcile("", nil)
 )
 
 // fakeComp 是引擎可见性验证用的最小组件。
@@ -50,7 +51,7 @@ func TestMechOptionsReachEngine(t *testing.T) {
 		Components(fakeComp{name: "comp.x", disposed: &disposed}),
 		ComponentTimeout(2*time.Second),
 		OnKeyChange("http.addr", func(old, new string) {}),
-		Reconcile("r1", func(context.Context, *appkit.ReconcileCtx) error { return nil }),
+		Reconcile("r1", func(context.Context, api.Reconciler) error { return nil }),
 	)
 
 	// S1：mech.Provides/Requires 写入的能力声明被 Resolve 校验消费。

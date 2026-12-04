@@ -40,7 +40,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bconf/tlsconf"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 	"github.com/kalandramo/bald/pkg/grpcdiscovery"
 	"github.com/kalandramo/bald/registry"
@@ -111,19 +111,19 @@ func WithEntryHTTPOptions(name string, opts ...client.HTTPOption) Option {
 	}
 }
 
-// AppProvider 返回消费契约 client 段的 appkit.Provider。
+// AppProvider 返回消费契约 client 段的 api.Provider。
 //
 // 段缺席即无产物（合法）：不声明 client 段的应用不受影响。段在而条目为空
 // 也不报错——「段已就位、暂时没有出站」是合法状态。
 //
 // 阶段 B 构建，优先级排在 registry 之后：grpc 条目的 discovery 目标要在
 // Build 期取注册中心的发现半边。
-func AppProvider(opts ...Option) appkit.Provider {
+func AppProvider(opts ...Option) api.Provider {
 	c := providerConfig{}
 	for _, o := range opts {
 		o(&c)
 	}
-	return segment.New("client", func(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+	return segment.New("client", func(_ context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		return buildClients(s, c)
 	}, segment.Kind("client"))
 }
@@ -133,16 +133,16 @@ func AppProvider(opts ...Option) appkit.Provider {
 // 产物是 map[string]any：键 "grpc.<name>" / "http.<name>"，由引擎按
 // "<顶层段>.<键>" 展开成资源面键。任一条目失败即整体失败（已建连接当场
 // 关闭）——半装配的连接不落 App，避免「配置说有三个、实际只有两个」。
-func buildClients(s appkit.ApplyScope, cfg providerConfig) (any, appkit.Cleanup, error) {
+func buildClients(s api.ApplyScope, cfg providerConfig) (api.Products, api.Cleanup, error) {
 	sec := s.Config.GetClient()
 	if sec == nil {
-		return nil, nil, nil // 段缺席：无产物
+		return api.Products{}, nil, nil // 段缺席：无产物
 	}
 
 	// 显式绑定的条目名必须真的出现在契约里——拼错静默失效会让韧性策略悄悄
 	// 不生效，故装配期 fail-fast（先于建连，失败路径无资源可释放）。
 	if err := validateEntryBindings(sec, cfg); err != nil {
-		return nil, nil, err
+		return api.Products{}, nil, err
 	}
 
 	var d registry.Discovery
@@ -150,18 +150,18 @@ func buildClients(s appkit.ApplyScope, cfg providerConfig) (any, appkit.Cleanup,
 		var err error
 		d, err = s.Discovery()
 		if err != nil {
-			return nil, nil, fmt.Errorf("client: grpc entries use %q targets, but %w", grpcdiscovery.Scheme, err)
+			return api.Products{}, nil, fmt.Errorf("client: grpc entries use %q targets, but %w", grpcdiscovery.Scheme, err)
 		}
 	}
 
 	grpcConns := make([]*grpc.ClientConn, 0, len(sec.GetGrpc().GetEntries()))
 	httpClients := make([]*client.HTTPClient, 0, len(sec.GetHttp().GetEntries()))
-	fail := func(err error) (any, appkit.Cleanup, error) {
+	fail := func(err error) (api.Products, api.Cleanup, error) {
 		closeAll(grpcConns, httpClients)
-		return nil, nil, err
+		return api.Products{}, nil, err
 	}
 
-	res := make(map[string]any, len(sec.GetGrpc().GetEntries())+len(sec.GetHttp().GetEntries()))
+	entries := make([]api.Product, 0, len(sec.GetGrpc().GetEntries())+len(sec.GetHttp().GetEntries()))
 	// 两个面各自一套重名表：资源键本来就带面前缀（client.grpc.* / client.http.*），
 	// 同名条目并存是合法配置。
 	seenGRPC := make(map[string]bool, len(sec.GetGrpc().GetEntries()))
@@ -175,7 +175,7 @@ func buildClients(s appkit.ApplyScope, cfg providerConfig) (any, appkit.Cleanup,
 			return fail(err)
 		}
 		grpcConns = append(grpcConns, conn)
-		res[grpcKey(e.GetName())] = conn
+		entries = append(entries, api.Put[any](api.NewKey[any]("client."+grpcKey(e.GetName())), conn))
 	}
 	seenHTTP := make(map[string]bool, len(sec.GetHttp().GetEntries()))
 	for i, e := range sec.GetHttp().GetEntries() {
@@ -188,9 +188,9 @@ func buildClients(s appkit.ApplyScope, cfg providerConfig) (any, appkit.Cleanup,
 			return fail(err)
 		}
 		httpClients = append(httpClients, hc)
-		res[httpKey(e.GetName())] = hc
+		entries = append(entries, api.Put[any](api.NewKey[any]("client."+httpKey(e.GetName())), hc))
 	}
-	return res, cleanupConns(grpcConns, httpClients), nil
+	return api.NewProducts(entries...), cleanupConns(grpcConns, httpClients), nil
 }
 
 // usesDiscovery 报告是否有 grpc 条目要求服务发现。
@@ -317,7 +317,7 @@ func buildHTTP(e *bootstrapv1.Client_Entry, extra []client.HTTPOption) (*client.
 }
 
 // cleanupConns 结束全部连接：gRPC 连接关闭，HTTP 客户端释放空闲连接。
-func cleanupConns(conns []*grpc.ClientConn, https []*client.HTTPClient) appkit.Cleanup {
+func cleanupConns(conns []*grpc.ClientConn, https []*client.HTTPClient) api.Cleanup {
 	if len(conns) == 0 && len(https) == 0 {
 		return nil
 	}

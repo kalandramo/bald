@@ -1,7 +1,7 @@
 // Package brokerprovider 是 broker 族段驱动装配的共享 kernel（S-5）。
 //
 // 背景：`broker/{kafka,rabbitmq}/contract/provider.go` 曾各自实现一遍
-// appkit.Provider 的段驱动接入面——Segments/Apply/Plan/Build 四段逻辑逐行同形，
+// api.Provider 的段驱动接入面——Segments/Apply/Plan/Build 四段逻辑逐行同形，
 // 差异只有段路径、产物键、错误前缀与构造函数。按 J2（重复税抽单一闸门），
 // 各族只声明自己的 Spec，由本包统一实例化。
 //
@@ -16,10 +16,11 @@ package brokerprovider
 
 import (
 	"context"
+
 	"fmt"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
@@ -41,27 +42,28 @@ type Spec struct {
 	Build BuildFunc
 }
 
-// New 返回消费 spec.Path 段的 appkit.Provider。
+// New 返回消费 spec.Path 段的 api.Provider。
 //
 // 节点形状由 broker 段族派生：阶段 B、canonical broker 优先级、ReloadRestart；
 // EffectName "appkit:broker-clients" 与旧手工装配表一致——各族共用同一个停机
 // Effect 名，改它等于改停机日志与效应回放的分组口径，所以要改的是段族表而
 // 不是这里。Kind 显式标为 broker，与各族此前手写的节点一致。
-func New(spec Spec) appkit.Provider {
+func New(spec Spec) api.Provider {
 	return segment.New(spec.Path,
-		func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+		func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 			brokerSec := s.Config.GetBroker()
 			if brokerSec == nil {
 				// 段匹配成功但契约里没有 broker 段：只可能是引擎侧 bug（匹配器与
 				// 段路径不一致），用户配置改不动它。
-				return nil, nil, fmt.Errorf("%s: broker section is missing "+
+				return api.Products{}, nil, fmt.Errorf("%s: broker section is missing "+
 					"(provider matched by segment path; report this as a bug)", spec.Label)
 			}
 			out, cleanup, err := spec.Build(ctx, brokerSec)
 			if err != nil {
-				return nil, nil, err
+				return api.Products{}, nil, err
 			}
-			return map[string]any{spec.Resource: out}, appkit.CleanupFrom(cleanup), nil
+			// 键 = "<段路径>.<子段>"（ADR-16 口径，与各族导出的资源键常量一致）。
+			return api.NewProducts(api.Put[any](api.NewKey[any](spec.Path+"."+spec.Resource), out)), api.CleanupFrom(cleanup), nil
 		},
 		segment.Kind("broker"),
 	)

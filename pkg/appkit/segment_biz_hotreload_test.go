@@ -10,6 +10,7 @@ import (
 
 	bconf "github.com/kalandramo/bald/bconf"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // TestHotReload_ReconcilesBizSegment 钉住 Q8 的端到端链路：业务配置（biz 段）
@@ -31,14 +32,14 @@ func TestHotReload_ReconcilesBizSegment(t *testing.T) {
 
 	var calls int32
 	dom := bizDomain("audit", "biz.audit")
-	dom.Reconcile = func(context.Context, *App, Node) error {
+	dom.Reconcile = func(context.Context, api.Runtime, api.Node) error {
 		atomic.AddInt32(&calls, 1)
 		return nil
 	}
 	a := assembleForTest(t, bconf.NewBootstrap(),
-		Name("biz-reload"),
-		ConfigFile(path),
-		WatchConfigFile(true),
+		api.Name("biz-reload"),
+		api.ConfigFile(path),
+		api.WatchConfigFile(true),
 		dom,
 	)
 

@@ -11,6 +11,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
 )
 
@@ -50,7 +51,7 @@ func TestRun_DeregisterBoundedByStopTimeout(t *testing.T) {
 	stub := &blockingDeregistrar{}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		stubRegistrarProvider(stub, nil),
 		bufferLogger(&bytes.Buffer{}),
 	)

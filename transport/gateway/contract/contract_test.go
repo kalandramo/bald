@@ -19,7 +19,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/transport/gateway"
 )
 
@@ -73,7 +73,7 @@ func TestProvider_BackendAddrFallsBackToGrpc(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Provider() error = %v, want nil (fallback to grpc addr)", err)
 	}
-	if _, ok := srv.(*gateway.GatewayServer); !ok {
+	if _, ok := firstServerAny(srv).(*gateway.GatewayServer); !ok {
 		t.Fatalf("srv type = %T, want *gateway.GatewayServer", srv)
 	}
 }
@@ -131,15 +131,15 @@ func TestHTTPProviderThreadsGatewayOptions(t *testing.T) {
 		t.Fatalf("构造 Provider 阶段就调用了 Option（%d 次）", applied)
 	}
 	srv, cleanup, err := p.Build(context.Background(),
-		httpScope(httpServerCfg(DriverGRPCGateway), &appkit.Decl{}), appkit.Node{})
+		httpScope(httpServerCfg(DriverGRPCGateway), &api.Decl{}), api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup != nil {
 		_ = cleanup(context.Background())
 	}
-	if srv == nil {
-		t.Fatal("srv = nil")
+	if srv.Entries() == 0 {
+		t.Fatal("srv = empty products")
 	}
 	if applied != 1 {
 		t.Fatalf("Option 被调用 %d 次, want 1", applied)

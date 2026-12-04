@@ -20,7 +20,15 @@
 //	all, ok := appkit.NewKey[map[string]any]("database").Resource(app)
 package appkit
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
+)
+
+// LookupResource 实现 api.Runtime：按稳定资源键取产物。这是 [api.Key] 的
+// 取值管道——业务代码不直接调本方法，一律经类型化句柄（约定卡 assembly-r03）。
+func (a *App) LookupResource(key api.ResourceKey) (any, bool) { return a.lookup(string(key)) }
 
 // lookup 按契约段路径取阶段 B Provider 的装配产物（阶段 B 后、Run 期可用；
 // 装配构造期尚未装载契约，恒 (nil, false)）。segment 为段路径：

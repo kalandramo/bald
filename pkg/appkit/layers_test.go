@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	"github.com/kalandramo/bald/bootstrap/config"
 )
 
@@ -41,12 +43,12 @@ func TestAppKit_ConfigLayers(t *testing.T) {
 
 	changed := make(chan struct{}, 4)
 	a := NewApp(
-		Name("bald-test"),
-		ConfigLayers(
+		api.Name("bald-test"),
+		api.ConfigLayers(
 			config.Layer{Name: "first", Reader: first, Watch: true},
 			config.Layer{Name: "second", Reader: second},
 		),
-		OnConfigChange(func(map[string]any) { changed <- struct{}{} }),
+		api.OnConfigChange(func(map[string]any) { changed <- struct{}{} }),
 	)
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("loadConfig: %v", err)

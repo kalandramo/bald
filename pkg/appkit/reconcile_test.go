@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/audit"
 )
 
@@ -94,13 +95,13 @@ func diffStrings(want, have []string) (add, remove []string) {
 
 // convergeFn 是通用协调逻辑：期望列表 vs 已挂载列表，增/删到收敛。
 // 工厂按名构造组件（failOn 指定哪个名字构造出的组件 Start 必然失败）。
-func convergeFn(failOn string, comps *map[string]*reconComp) ReconcileFunc {
-	return func(ctx context.Context, r *ReconcileCtx) error {
+func convergeFn(failOn string, comps *map[string]*reconComp) api.ReconcileFunc {
+	return func(ctx context.Context, r api.Reconciler) error {
 		// Run 启动序列自带一次初始协调（无配置源 → settings=nil）；它与本测试的
 		// 手动协调异步交错时，空 want 会把手动挂载的组件整批卸掉——CI 上
 		// TestReconcile_PartialFailureThenConverges 间歇判红即此。nil 快照 =
 		// 本仓未表达期望态，协调器不动作。
-		if r.Settings == nil {
+		if r.Settings() == nil {
 			return nil
 		}
 		want := r.StringSlice("audit.backends")
@@ -131,10 +132,10 @@ func setupReconApp(t *testing.T, failOn string) (*App, *map[string]*reconComp, f
 	t.Helper()
 	comps := &map[string]*reconComp{}
 	app := NewApp(
-		Name("recon-test"),
-		Servers(reconSrv{}),
+		api.Name("recon-test"),
+		api.Servers(reconSrv{}),
 		reconcileOpt("audit.backends", convergeFn(failOn, comps)),
-		AfterStart(func(ctx context.Context) error { return nil }),
+		api.AfterStart(func(ctx context.Context) error { return nil }),
 	)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -244,9 +245,9 @@ func TestReconcile_StartupAppliesInitialConfig(t *testing.T) {
 	}
 	comps := &map[string]*reconComp{}
 	app := NewApp(
-		Name("recon-init"),
-		Servers(reconSrv{}),
-		ConfigFile(cfgPath),
+		api.Name("recon-init"),
+		api.Servers(reconSrv{}),
+		api.ConfigFile(cfgPath),
 		reconcileOpt("audit.backends", convergeFn("", comps)),
 	)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	bconf "github.com/kalandramo/bald/bconf"
 	"github.com/kalandramo/bald/log"
 )
@@ -32,9 +34,9 @@ func TestAssemble_UserOnConfigChangeFires(t *testing.T) {
 
 	var calls int32
 	a := assembleForTest(t, bconf.NewBootstrap(),
-		ConfigFile(path),
-		WatchConfigFile(true),
-		OnConfigChange(func(map[string]any) { atomic.AddInt32(&calls, 1) }),
+		api.ConfigFile(path),
+		api.WatchConfigFile(true),
+		api.OnConfigChange(func(map[string]any) { atomic.AddInt32(&calls, 1) }),
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())

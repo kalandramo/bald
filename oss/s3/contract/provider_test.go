@@ -17,7 +17,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
 	s3 "github.com/kalandramo/bald/oss/s3"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func TestAppProvider_Segments(t *testing.T) {
@@ -28,7 +28,7 @@ func TestAppProvider_Segments(t *testing.T) {
 }
 
 func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	AppProvider().Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("decl providers = %d, want 1", len(d.Providers))
@@ -36,7 +36,7 @@ func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
 }
 
 func TestAppProvider_BuildConstructsStorage(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Storage: &bootstrapv1.Storage{
 			S3: &bootstrapv1.Storage_S3{
 				Region:    "us-east-1",
@@ -45,20 +45,20 @@ func TestAppProvider_BuildConstructsStorage(t *testing.T) {
 			},
 		},
 	}}
-	product, cleanup, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	product, cleanup, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil (aws client has no explicit Close)")
 	}
-	m, ok := product.(map[string]any)
-	if !ok {
-		t.Fatalf("product type = %T, want map[string]any", product)
+	if product.Entries() != 1 {
+		t.Fatalf("product entries = %d, want 1", product.Entries())
 	}
-	st, ok := m["s3"].(*s3.Storage)
+	e := product.List()[0]
+	st, ok := api.ProductValue(e).(*s3.Storage)
 	if !ok || st == nil {
-		t.Fatalf("product[s3] = (%T, %v), want non-nil *s3.Storage", m["s3"], m["s3"])
+		t.Fatalf("product[s3] = (%T, %v), want non-nil *s3.Storage", api.ProductValue(e), api.ProductValue(e))
 	}
 	if st.SDK() == nil {
 		t.Fatal("SDK client = nil, want non-nil")
@@ -66,28 +66,28 @@ func TestAppProvider_BuildConstructsStorage(t *testing.T) {
 }
 
 func TestAppProvider_TopSectionMissingIsBug(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "report this as a bug") {
 		t.Fatalf("err = %v, want bug report (engine gates by exact path)", err)
 	}
 }
 
 func TestAppProvider_SubSectionMissingFailsFast(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Storage: &bootstrapv1.Storage{},
 	}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "s3 section is missing") {
 		t.Fatalf("err = %v, want s3 section missing", err)
 	}
 }
 
 func TestAppProvider_RegionRequiredFailsFast(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Storage: &bootstrapv1.Storage{S3: &bootstrapv1.Storage_S3{}},
 	}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "s3.region is required") {
 		t.Fatalf("err = %v, want region required", err)
 	}

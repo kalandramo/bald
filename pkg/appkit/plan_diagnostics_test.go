@@ -4,15 +4,17 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // TestOverrideWarnings_NamesDeclarationAndDoc 钉 override 诊断的可处置性：同段双
 // 声明在「声明照旧 + custom 装饰末者胜」这条配方下，两条 Provider 往往是同一个类型
 // ——只报 %T 等于什么都没报。文案必须给出声明序（谁覆盖谁）与文档出口锚点。
 func TestOverrideWarnings_NamesDeclarationAndDoc(t *testing.T) {
-	d := &Decl{Providers: []Provider{
-		fixedNodeProvider([]string{"server.sse"}, Node{Key: "sse-generated", Kind: "server"}),
-		fixedNodeProvider([]string{"server.sse"}, Node{Key: "sse-decorated", Kind: "server"}),
+	d := &api.Decl{Providers: []api.Provider{
+		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server"}),
+		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server"}),
 	}}
 	ws := overrideWarnings(d)
 	if len(ws) != 1 {
@@ -41,9 +43,9 @@ func TestOverrideWarnings_NamesDeclarationAndDoc(t *testing.T) {
 // 否则「丢节点」与「丢 Provider」两种实现都能过计数断言。
 func TestOverrideWarnings_LoserProviderNeverPlans(t *testing.T) {
 	cfgPath := writePlanConfig(t, "override-msg", "server:\n  sse:\n    addr: \"127.0.0.1:0\"\n")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		fixedNodeProvider([]string{"server.sse"}, Node{Key: "sse-generated", Kind: "server", Phase: PhaseServe, Priority: testNodePriority}),
-		fixedNodeProvider([]string{"server.sse"}, Node{Key: "sse-decorated", Kind: "server", Phase: PhaseServe, Priority: testNodePriority}),
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
+		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -56,7 +58,7 @@ func TestOverrideWarnings_LoserProviderNeverPlans(t *testing.T) {
 			t.Errorf("诊断未标声明序: %s", w.Message)
 		}
 	}
-	var keys []ResourceKey
+	var keys []api.ResourceKey
 	for _, n := range p.Nodes {
 		for _, s := range n.Segments {
 			if s == "server.sse" {

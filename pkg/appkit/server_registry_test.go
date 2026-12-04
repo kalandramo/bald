@@ -20,15 +20,15 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	log "github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/transport"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // asynqCoProvider 构造消费 server.asynq 段的 co-provider（第三方协议
 // 后端的 Provider 形态：自建 server、产物 []transport.Server 交引擎入列）。
 func asynqCoProvider(called, started *atomic.Bool) segProvider {
-	return segProvider{segs: []string{"server.asynq"}, build: func(context.Context, ApplyScope) (any, Cleanup, error) {
+	return segProvider{segs: []string{"server.asynq"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 		called.Store(true)
-		return []transport.Server{&probeServer{name: "asynq", started: started, mark: func(string) {}}}, nil, nil
+		return api.NewProducts(api.ServersProduct(&probeServer{name: "asynq", started: started, mark: func(string) {}})), nil, nil
 	}}
 }
 
@@ -47,7 +47,7 @@ func TestAssemble_ServerCoProviderDeferred(t *testing.T) {
 
 	var called, started atomic.Bool
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		StandardHTTPProvider(), StandardGRPCProvider(), asynqCoProvider(&called, &started))
 	// 构造期：co-provider 不应被调用（服务器构造延后到 Run 期迟后阶段）。
 	if called.Load() {
@@ -107,7 +107,7 @@ func TestAssemble_BuiltinStdServerProvider(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		StandardHTTPProvider(), StandardGRPCProvider())
 
 	runBriefly(t, a, 50*time.Millisecond)

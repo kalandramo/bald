@@ -13,6 +13,8 @@ import (
 	"context"
 	"sync"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // stopRecorder 汇集停机阶段事件（Run 的停机在主 goroutine，串行安全仍加锁）。
@@ -65,17 +67,17 @@ func (c *orderComp) Dispose(context.Context) error {
 func TestStopAll_PhaseOrder(t *testing.T) {
 	rec := &stopRecorder{}
 	app := NewApp(
-		Servers(&orderServer{rec: rec}),
+		api.Servers(&orderServer{rec: rec}),
 		componentsOpt(&orderComp{rec: rec}),
 		effectOpt("order:test-effect", func(context.Context) error {
 			rec.add("effect.undo")
 			return nil
 		}),
-		BeforeStop(func(context.Context) error {
+		api.BeforeStop(func(context.Context) error {
 			rec.add("beforeStop")
 			return nil
 		}),
-		AfterStop(func(context.Context) error {
+		api.AfterStop(func(context.Context) error {
 			rec.add("afterStop")
 			return nil
 		}),

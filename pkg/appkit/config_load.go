@@ -11,6 +11,7 @@ import (
 
 	bconf "github.com/kalandramo/bald/bconf"
 	"github.com/kalandramo/bald/bootstrap/config"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // appConfig 收敛 App 的配置装配输入与加载结果。
@@ -22,7 +23,7 @@ type appConfig struct {
 	env       string
 	watchFile bool
 	onChange  func(map[string]any)
-	bindings  []BindDecl
+	bindings  []api.BindDecl
 	store     *config.Store
 	// storeClosed 是 AR-25 的幂等标记：watcher 已停但快照读仍可用（见 closeStore）。
 	storeClosed bool
@@ -66,16 +67,16 @@ type PlainBinder interface {
 // 合并树落点：Bind 注册的 flag 默认全部进合并树，键名须落到契约段或应用自持业务段
 // （《设计判据》J9）。唯一例外由框架自持：`--log.*` 由 loadConfig 从合并树摘出，
 // 改在校验后由 ApplyLogFlagOverrides 按 Changed 写进契约 logger 段（§7.39）。
-func Bind(prefix string, opt any) Option {
-	return optionFunc(func(a *Decl) { a.Binds = append(a.Binds, BindDecl{Prefix: prefix, Opt: opt}) })
+func Bind(prefix string, opt any) api.Option {
+	return optionFunc(func(a *api.Decl) { a.Binds = append(a.Binds, api.BindDecl{Prefix: prefix, Opt: opt}) })
 }
 
 // bindFlags 把一个 BindDecl 注册进给定 FlagSet（Bind 的落地步骤）。
-func bindFlags(fs *pflag.FlagSet, b BindDecl) error {
+func bindFlags(fs *pflag.FlagSet, b api.BindDecl) error {
 	switch opt := b.Opt.(type) {
 	case proto.Message:
 		bconf.BindFlags(fs, opt, b.Prefix)
-	case PlainBinder:
+	case api.PlainBinder:
 		if b.Prefix != "" {
 			return fmt.Errorf("appkit: Bind(%q): opt registers its own flag prefix, prefix must be empty", b.Prefix)
 		}
@@ -97,7 +98,7 @@ func bindFlags(fs *pflag.FlagSet, b BindDecl) error {
 //
 // 只查完全相同的 prefix：父子段重叠（"biz" 与 "biz.notify"）是否真冲突取决于
 // 父段消息里有没有对应字段，静态判断会误伤合法声明，留给实际注册暴露。
-func validateBindPrefixes(binds []BindDecl) error {
+func validateBindPrefixes(binds []api.BindDecl) error {
 	seen := make(map[string]bool, len(binds))
 	for _, b := range binds {
 		// 空 prefix 不参与查重：PlainBinder 约定 prefix 为空、各自注册自有

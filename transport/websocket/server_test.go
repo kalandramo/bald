@@ -1,11 +1,11 @@
 package websocket
 
 import (
-	"net"
 	"context"
 	"crypto/tls"
 	"encoding/binary"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"

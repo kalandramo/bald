@@ -20,6 +20,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // TestStopAll_ProviderCleanupRunsAfterHooks 复现 AR-1。
@@ -38,7 +39,7 @@ func TestStopAll_ProviderCleanupRunsAfterHooks(t *testing.T) {
 	dynamicAddr(cfg)
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		stubRegistrarProvider(&failingDeregistrar{}, nil), // 消费 registry 段（deregFailCfg 自带），否则段覆盖检查判红
 		stubDomainProvider("database", "main",
 			func(*bootstrapv1.BootstrapConfig) bool { return true },
@@ -53,8 +54,8 @@ func TestStopAll_ProviderCleanupRunsAfterHooks(t *testing.T) {
 			record("user-effect")
 			return nil
 		}),
-		BeforeStop(func(context.Context) error { record("BeforeStop"); return nil }),
-		AfterStop(func(context.Context) error { record("AfterStop"); return nil }),
+		api.BeforeStop(func(context.Context) error { record("BeforeStop"); return nil }),
+		api.AfterStop(func(context.Context) error { record("AfterStop"); return nil }),
 		bufferLogger(&bytes.Buffer{}),
 	)
 
@@ -108,9 +109,9 @@ func TestRun_ConfigWatcherClosedBeforeStop(t *testing.T) {
 	var sawClosed bool
 	var a *App
 	a = assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		stubRegistrarProvider(&failingDeregistrar{}, nil),
-		BeforeStop(func(context.Context) error {
+		api.BeforeStop(func(context.Context) error {
 			// A1 修正：断言「钩子入口时已关」——先读状态再探针，避免钩子自己
 			// 的 closeStore 把断言变成自我满足。断言对象是 storeClosed 标记
 			// （watcher 已停），快照读在停机窗口仍可用（AR-25 审阅 A4）。

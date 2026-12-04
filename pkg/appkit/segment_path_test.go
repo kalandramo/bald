@@ -25,6 +25,7 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	log "github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // callNoPanic 把 panic 转成可读判红：panic 若直接冒泡会炸掉整个测试二进制，
@@ -89,7 +90,7 @@ func TestSegmentPath_RepeatedMessageFieldIsNotASegment(t *testing.T) {
 
 	// 白名单在装配期（newProviderPlan）判定，不经 Run——错误在 assemble 返回。
 	t.Run("端到端：白名单写 logger.backends 报可读错误而不是崩溃", func(t *testing.T) {
-		_, err := assembleForTestErr(newRepeatedFieldCfg(t), WithUnimplementedSegments("logger.backends"))
+		_, err := assembleForTestErr(newRepeatedFieldCfg(t), api.WithUnimplementedSegments("logger.backends"))
 		if err == nil {
 			t.Fatal("WithUnimplementedSegments(\"logger.backends\") accepted, want unknown-path error")
 		}
@@ -100,7 +101,7 @@ func TestSegmentPath_RepeatedMessageFieldIsNotASegment(t *testing.T) {
 		}
 		// 正反对照：真实段名仍进白名单，否则这条判据是被调窄出来的。
 		if _, err := assembleForTestErr(newRepeatedFieldCfg(t),
-			WithUnimplementedSegments("server.asynq")); err != nil {
+			api.WithUnimplementedSegments("server.asynq")); err != nil {
 			t.Errorf("WithUnimplementedSegments(\"server.asynq\") = %v, want nil", err)
 		}
 	})
@@ -112,12 +113,12 @@ func TestSegmentPath_RepeatedMessageFieldIsNotASegment(t *testing.T) {
 	t.Run("端到端：Provider 声明 logger.backends 不崩溃且按 logger 通道构建", func(t *testing.T) {
 		var built bool
 		prov := segProvider{segs: []string{"logger.backends"},
-			build: func(context.Context, ApplyScope) (any, Cleanup, error) {
+			build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 				built = true
-				return log.GetLogger(), nil, nil
+				return wrapLogger(log.GetLogger()), nil, nil
 			}}
-		a := assembleForTest(t, newRepeatedFieldCfg(t), WithUnimplementedSegments("server.asynq"),
-			WithHTTP(new(http.ServeMux)), prov, StandardHTTPProvider(), StandardGRPCProvider())
+		a := assembleForTest(t, newRepeatedFieldCfg(t), api.WithUnimplementedSegments("server.asynq"),
+			api.WithHTTP(new(http.ServeMux)), prov, StandardHTTPProvider(), StandardGRPCProvider())
 		runBriefly(t, a, 30*time.Millisecond)
 		if !built {
 			t.Fatal("logger-phase Provider was not built — the phaseLogger channel no longer reaches repeated paths")

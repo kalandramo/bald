@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	"github.com/spf13/pflag"
 
 	bconf "github.com/kalandramo/bald/bconf"
@@ -28,7 +30,7 @@ func TestAssemble_BusinessBindFlagOverridesFile(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, Bind("", opts))
+	a := assembleForTest(t, cfg, api.Bind("", opts))
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
@@ -50,7 +52,7 @@ func TestAssemble_BusinessBindFileStillApplies(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, Bind("", opts))
+	a := assembleForTest(t, cfg, api.Bind("", opts))
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}

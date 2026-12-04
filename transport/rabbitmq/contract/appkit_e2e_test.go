@@ -31,6 +31,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // isolateFlags 把 pflag.CommandLine 换成空的进程内 FlagSet——go test 的
@@ -68,10 +69,10 @@ func TestAppProviderEndToEnd_ContractFailFastReachesServe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	err := appkit.Serve(ctx,
-		appkit.WithRole("rabbitmq-e2e"),
-		appkit.ConfigFile(cfgPath),
-		appkit.StrictContract(),
-		appkit.Providers(AppProvider()),
+		api.WithRole("rabbitmq-e2e"),
+		api.ConfigFile(cfgPath),
+		api.StrictContract(),
+		api.Providers(AppProvider()),
 	)
 	if err == nil {
 		t.Fatal("Serve 成功，缺 addrs 的 rabbitmq 段没被 fail-fast 拦住（provider 没进计划？）")
@@ -97,10 +98,10 @@ func TestAppProviderEndToEnd_UnknownContractKeyFailsServe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	err := appkit.Serve(ctx,
-		appkit.WithRole("rabbitmq-e2e"),
-		appkit.ConfigFile(cfgPath),
-		appkit.StrictContract(),
-		appkit.Providers(AppProvider()),
+		api.WithRole("rabbitmq-e2e"),
+		api.ConfigFile(cfgPath),
+		api.StrictContract(),
+		api.Providers(AppProvider()),
 	)
 	if err == nil {
 		t.Fatal("Serve 成功，未知契约键没被契约门挡住（StrictContract 腿失效）")

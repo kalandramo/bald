@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	log "github.com/kalandramo/bald/log"
 
@@ -22,7 +24,7 @@ type logFlagHarness struct {
 	cfg  *bootstrapv1.BootstrapConfig
 	src  *countingLogSrc
 	slot loggerSlot
-	spec *Decl
+	spec *api.Decl
 }
 
 func newLogFlagHarness(t *testing.T, args []string) *logFlagHarness {
@@ -39,12 +41,12 @@ func newLogFlagHarness(t *testing.T, args []string) *logFlagHarness {
 	// 刻意不调 dynamicAddr：与 bconf.NewBootstrap() 预填深相等的段在 L3 段覆盖检查
 	// 里算「已消费」（那是框架自己的预填），一改地址就会先在 syncBootstrap 因
 	// 「server 无人消费」报错——本用例的主角是 logger 段，不是协议面。
-	a := assembleForTest(t, cfg, StrictContract())
+	a := assembleForTest(t, cfg, api.StrictContract())
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("loadConfig: %v", err)
 	}
 
-	h := &logFlagHarness{a: a, t: t, cfg: cfg, src: &countingLogSrc{}, spec: &Decl{}}
+	h := &logFlagHarness{a: a, t: t, cfg: cfg, src: &countingLogSrc{}, spec: &api.Decl{}}
 	lg, cleanup, err := h.src.bootstrapLogger(context.Background())
 	if err != nil {
 		t.Fatalf("phase A logger: %v", err)

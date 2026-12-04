@@ -1,7 +1,7 @@
 // discovery.go —— 段驱动装配把已装配的注册中心接到 gateway 出站发现。
 //
 // 解决的问题：注册中心通常已经装配进 App（registry 段 Provider 的产物，或显式
-// appkit.Registrar(...) 实例），但段 Provider 的产物面只声明 registry.Registrar
+// api.Registrar(...) 实例），但段 Provider 的产物面只声明 registry.Registrar
 // 这半边契约——消费方要用发现能力（registry.Discovery）只能对同一个注册中心
 // 再连一次客户端。接线后业务只改一行配置：backend_grpc_addr 写成
 // discovery:///<服务名>。
@@ -21,7 +21,7 @@
 package contract
 
 import (
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
 	gateway "github.com/kalandramo/bald/transport/gateway"
 )
@@ -30,15 +30,15 @@ import (
 //
 // 无条件附加：地址不是 discovery scheme 时 gateway 不会调用本闭包，零开销。
 // 排在调用方 opts 之前（gateway 侧显式 WithDiscovery 优先于本来源）。
-func discoveryScopeOption(s appkit.ApplyScope) gateway.Option {
+func discoveryScopeOption(s api.ApplyScope) gateway.Option {
 	return gateway.WithDiscoverySource(func() (registry.Discovery, error) {
 		return discoveryFromScope(s)
 	})
 }
 
 // discoveryFromScope 取出已装配注册中心的发现半边（规则见
-// [appkit.ApplyScope.Discovery]：App 优先、Decl 回退——无 App 的手工 Build
+// [api.ApplyScope.Discovery]：App 优先、Decl 回退——无 App 的手工 Build
 // 面用后者）。
-func discoveryFromScope(s appkit.ApplyScope) (registry.Discovery, error) {
+func discoveryFromScope(s api.ApplyScope) (registry.Discovery, error) {
 	return s.Discovery()
 }

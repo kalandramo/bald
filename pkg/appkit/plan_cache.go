@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 const (
@@ -37,11 +38,11 @@ type planCacheFile struct {
 // planCacheEntry 是一次启动的计划基线。Plan 存整份计划：节点级对比需要
 // DesiredHash 与依赖集合，只存哈希无法回答「变了什么」。
 type planCacheEntry struct {
-	Role       string `json:"role,omitempty"`
-	InputHash  string `json:"inputHash"`
-	PlanHash   string `json:"planHash"`
-	RecordedAt string `json:"recordedAt"`
-	Plan       *Plan  `json:"plan"`
+	Role       string    `json:"role,omitempty"`
+	InputHash  string    `json:"inputHash"`
+	PlanHash   string    `json:"planHash"`
+	RecordedAt string    `json:"recordedAt"`
+	Plan       *api.Plan `json:"plan"`
 }
 
 // RouteChange 是 REST 路由清单在两次计划之间的差异。路由是声明面的一部分
@@ -59,12 +60,12 @@ type RouteChange struct {
 // DiagnosticChange 是计划诊断（告警/逃逸舱可见化）在两次计划之间的差异。
 // 诊断不进装配拓扑，但 ambient 接线、覆盖裁决等变化同样值得运维看见。
 type DiagnosticChange struct {
-	Level   DiagnosticLevel `json:"level"`
-	Code    string          `json:"code"`
-	Subject string          `json:"subject,omitempty"`
-	Message string          `json:"message"`
-	Added   bool            `json:"added,omitempty"`
-	Removed bool            `json:"removed,omitempty"`
+	Level   api.DiagnosticLevel `json:"level"`
+	Code    string              `json:"code"`
+	Subject string              `json:"subject,omitempty"`
+	Message string              `json:"message"`
+	Added   bool                `json:"added,omitempty"`
+	Removed bool                `json:"removed,omitempty"`
 }
 
 // VariantChange 是构建变体声明（Q7：AppSpec.variants → Plan.Variants）在两次
@@ -102,8 +103,8 @@ type planCacheBaseline struct {
 // WithPlanCache 声明计划缓存文件路径（如 ".bald/plan-cache.json"）。启动期
 // 经 Serve 记录当前计划为基线；doctor 读同一路径报告相对基线的新增/移除/
 // 期望态变化。空路径（缺省）= 不落盘。缓存只作对比基线，读写失败不影响装配。
-func WithPlanCache(path string) Option {
-	return optionFunc(func(d *Decl) { d.PlanCache = path })
+func WithPlanCache(path string) api.Option {
+	return optionFunc(func(d *api.Decl) { d.PlanCache = path })
 }
 
 // recordPlanCache 把启动期计划记入缓存（best-effort：失败只告警）。在装配
@@ -126,7 +127,7 @@ func (a *App) recordPlanCache(ctx context.Context, path string) {
 
 // writePlanCacheEntry 写入一条基线：同 (Role, InputHash) 覆盖，条目数超上限
 // 丢弃最旧记录。写临时文件后 rename，避免半写文件被下次读取当成基线。
-func writePlanCacheEntry(path string, p *Plan, now time.Time) error {
+func writePlanCacheEntry(path string, p *api.Plan, now time.Time) error {
 	if path == "" || p == nil {
 		return nil
 	}
@@ -138,10 +139,15 @@ func writePlanCacheEntry(path string, p *Plan, now time.Time) error {
 	entry := planCacheEntry{
 		Role:       p.Role,
 		InputHash:  p.InputHash,
-		PlanHash:   p.Hash(),
 		RecordedAt: now.UTC().Format(time.RFC3339),
 		Plan:       p,
 	}
+	// 摘要失败不落基线：空 PlanHash 会让两条都失败的记录互相「一致」（J4）。
+	hash, err := p.Hash()
+	if err != nil {
+		return err
+	}
+	entry.PlanHash = hash
 	idx := -1
 	for i, e := range f.Entries {
 		if e.Role == entry.Role && e.InputHash == entry.InputHash {
@@ -206,18 +212,18 @@ func readPlanCacheFile(path string) (*planCacheFile, error) {
 // 路径就是换运行期行为，不能因为「没有节点变化」被报成 plan unchanged。
 // 变体同理（Q7 对账口径）：声明增删与命中态（Active，由二进制实际 -tags
 // 决定）都进判据，否则「同一份 spec 换 tag 构建」会在缓存里显示未变。
-func planAssemblyHash(p *Plan) string {
+func planAssemblyHash(p *api.Plan) (string, error) {
 	if p == nil {
-		return ""
+		return "", nil
 	}
-	q := Plan{Nodes: p.Nodes, Imperative: p.Imperative, Routes: p.Routes, Variants: p.Variants}
+	q := api.Plan{Nodes: p.Nodes, Imperative: p.Imperative, Routes: p.Routes, Variants: p.Variants}
 	return q.Hash()
 }
 
 // comparePlanCache 只读对比当前计划与基线：优先同 (Role, InputHash)，否则
 // 取同 Role 最近一次记录（契约变化时仍能回答「装配变了什么」）。path 为空
 // 或缓存不可读时返回带 Err 的基线——doctor 以一行提示呈现，不报错。
-func comparePlanCache(path string, p *Plan) *planCacheBaseline {
+func comparePlanCache(path string, p *api.Plan) *planCacheBaseline {
 	if path == "" {
 		return nil
 	}
@@ -253,7 +259,18 @@ func comparePlanCache(path string, p *Plan) *planCacheBaseline {
 	b.InputChanged = b.Entry.InputHash != p.InputHash
 	// 输入与诊断（Warnings/Segments）另有自己的报告面；这里的 PlanChanged
 	// 只回答「装配声明是否变了」——节点 + 命令式槽位 + 路由清单 + 变体投影。
-	b.PlanChanged = planAssemblyHash(b.Entry.Plan) != planAssemblyHash(p)
+	// 摘要失败按「变了」保守报出并带上错误——不能把无法比对说成未变（J4）。
+	newHash, err1 := planAssemblyHash(p)
+	oldHash, err2 := planAssemblyHash(b.Entry.Plan)
+	switch {
+	case err1 != nil || err2 != nil:
+		b.PlanChanged = true
+		if b.Err == nil {
+			b.Err = errors.Join(err1, err2)
+		}
+	default:
+		b.PlanChanged = oldHash != newHash
+	}
 	if b.Entry.Plan != nil {
 		b.Change = diffPlan(b.Entry.Plan, p)
 		b.Routes = diffRoutes(b.Entry.Plan, p)
@@ -264,15 +281,15 @@ func comparePlanCache(path string, p *Plan) *planCacheBaseline {
 }
 
 // diffRoutes 对比路由清单（按域名+方法+路径+RPC 身份），声明序不影响结果。
-func diffRoutes(old, next *Plan) []RouteChange {
-	var oldList, nextList []Route
+func diffRoutes(old, next *api.Plan) []RouteChange {
+	var oldList, nextList []api.Route
 	if old != nil {
 		oldList = append(oldList, old.Routes...)
 	}
 	if next != nil {
 		nextList = append(nextList, next.Routes...)
 	}
-	key := func(r Route) string {
+	key := func(r api.Route) string {
 		return r.Domain + "\x00" + r.Method + "\x00" + r.Path + "\x00" + r.RPC
 	}
 	sort.Slice(oldList, func(i, j int) bool { return key(oldList[i]) < key(oldList[j]) })
@@ -304,19 +321,19 @@ func diffRoutes(old, next *Plan) []RouteChange {
 // diffVariants 对比构建变体声明（按 Name 身份，计划投影已按 Name 排序）。
 // Added/Removed 携带变更后的（Removed 时为基准的）命中态；同名声明再按
 // tags / detail / active 三项标注属性变化。
-func diffVariants(old, next *Plan) []VariantChange {
-	var oldList, nextList []VariantDecl
+func diffVariants(old, next *api.Plan) []VariantChange {
+	var oldList, nextList []api.VariantDecl
 	if old != nil {
 		oldList = old.Variants
 	}
 	if next != nil {
 		nextList = next.Variants
 	}
-	oldIdx := make(map[string]VariantDecl, len(oldList))
+	oldIdx := make(map[string]api.VariantDecl, len(oldList))
 	for _, v := range oldList {
 		oldIdx[v.Name] = v
 	}
-	nextIdx := make(map[string]VariantDecl, len(nextList))
+	nextIdx := make(map[string]api.VariantDecl, len(nextList))
 	for _, v := range nextList {
 		nextIdx[v.Name] = v
 	}
@@ -367,15 +384,15 @@ func diffVariants(old, next *Plan) []VariantChange {
 
 // diffDiagnostics 对比计划诊断（按 Level+Code+Subject+Message 身份）。同一
 // 诊断集合的声明序不影响结果。
-func diffDiagnostics(old, next *Plan) []DiagnosticChange {
-	var oldList, nextList []Diagnostic
+func diffDiagnostics(old, next *api.Plan) []DiagnosticChange {
+	var oldList, nextList []api.Diagnostic
 	if old != nil {
 		oldList = append(oldList, old.Warnings...)
 	}
 	if next != nil {
 		nextList = append(nextList, next.Warnings...)
 	}
-	key := func(d Diagnostic) string {
+	key := func(d api.Diagnostic) string {
 		return string(d.Level) + "\x00" + d.Code + "\x00" + d.Subject + "\x00" + d.Message
 	}
 	sort.Slice(oldList, func(i, j int) bool { return key(oldList[i]) < key(oldList[j]) })

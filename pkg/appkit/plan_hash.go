@@ -11,14 +11,15 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // nodeDesiredHash 计算可协调节点的期望态摘要：节点身份 + 各声明段的确定性
 // 序列化子树。框架段取自 BootstrapConfig；`biz.<path>` 段取自合并后的
 // Settings 快照（Q8——域自有配置因此可收敛）。段缺失按 "absent" 参与摘要，
 // 保持与「段被删除」可区分。非 ReloadReconcile 节点无摘要（重启/静态无期望态）。
-func nodeDesiredHash(cfg *bootstrapv1.BootstrapConfig, settings map[string]any, n Node) string {
-	if n.Reload != ReloadReconcile {
+func nodeDesiredHash(cfg *bootstrapv1.BootstrapConfig, settings map[string]any, n api.Node) string {
+	if n.Reload != api.ReloadReconcile {
 		return ""
 	}
 	h := sha256.New()
@@ -80,14 +81,14 @@ func inputHash(cfg *bootstrapv1.BootstrapConfig) string {
 
 // nodeKey 由归属路径合成稳定键：单路径直接用路径（"database.sql"），多路径
 // 用排序后逗号连接（std server 的 "server.grpc,server.http"）。
-func nodeKey(paths []string) ResourceKey {
+func nodeKey(paths []string) api.ResourceKey {
 	switch len(paths) {
 	case 0:
 		return ""
 	case 1:
-		return ResourceKey(paths[0])
+		return api.ResourceKey(paths[0])
 	default:
-		return ResourceKey(strings.Join(paths, ","))
+		return api.ResourceKey(strings.Join(paths, ","))
 	}
 }
 
@@ -108,15 +109,15 @@ func sortedUnique(in []string) []string {
 }
 
 // phaseFor 把 Provider 的构建时机映射为计划阶段。
-func phaseFor(ph providerPhase) Phase {
+func phaseFor(ph providerPhase) api.Phase {
 	switch ph {
 	case phaseConstruct:
-		return PhaseConfigure
+		return api.PhaseConfigure
 	case phaseStageB, phaseLogger:
-		return PhaseBootstrap
+		return api.PhaseBootstrap
 	case phaseLate:
-		return PhaseServe
+		return api.PhaseServe
 	default:
-		return PhaseBootstrap
+		return api.PhaseBootstrap
 	}
 }

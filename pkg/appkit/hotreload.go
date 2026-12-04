@@ -13,6 +13,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -28,7 +29,7 @@ type hotReloadGate struct {
 // syncBootstrap 装载配置快照进契约、校验并重建 Logger（阶段 B 前置框架步骤
 // ——必须在校验后重建，构造用的契约值已含文件/env 覆盖；registry 段的注册
 // 中心构造已 Provider 化，在阶段 B 循环按 canonical 序进行）。
-func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc loggerSource, logSlot *loggerSlot, refreshIdentity bool) error {
+func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc loggerSource, logSlot *loggerSlot, refreshIdentity bool) error {
 	m := a.Settings()
 	if m == nil {
 		return errors.New("appkit: settings snapshot is nil")
@@ -60,7 +61,7 @@ func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc 
 	}
 	// 以合并后的契约（文件/env/flag/层）重算并安装计划：配置变更 diff 的
 	// 基线必须是真实生效的契约，而非装配前的预装载形态。
-	next, err := compilePlan(context.Background(), spec, cfg, m)
+	next, err := compilePlan(context.Background(), spec, cfg, m, a.variantBase)
 	if err != nil {
 		return err
 	}
@@ -100,7 +101,7 @@ func composeOnConfigChange(framework, user func(map[string]any)) func(map[string
 // settings 是 Store 的完整合并结果（等价于冷启动的输入），而 proto3 标量无
 // presence，合并进旧契约时零值（false/0/""）无法覆盖旧的非零值——热更把
 // 开关从 true 改回 false 会静默失效。从默认值重建则天然是「按新快照求值」。
-func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc loggerSource, logSlot *loggerSlot, m map[string]any) {
+func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc loggerSource, logSlot *loggerSlot, m map[string]any) {
 	const msg = "appkit: config hot-reload"
 	ctx := context.Background()
 	lg := log.GetLogger()
@@ -120,7 +121,7 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc logg
 	ApplyLogFlagOverrides(candidate, a.cfg.flagSet)
 	// 计划重算在落盘前完成：新契约若无法编译（段覆盖/能力冲突等），整次
 	// 热更新被拒绝，旧契约与旧计划保持一致（不做半生效）。
-	next, err := compilePlan(ctx, spec, candidate, m)
+	next, err := compilePlan(ctx, spec, candidate, m, a.variantBase)
 	if err != nil {
 		lg.Error(ctx, msg, "err", err)
 		return

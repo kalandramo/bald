@@ -53,7 +53,7 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 	if srv == nil {
 		t.Fatal("srv = nil, want *asynq.Server")
 	}
-	if _, ok := srv.(*asynq.Server); !ok {
+	if _, ok := firstServerAny(srv).(*asynq.Server); !ok {
 		t.Fatalf("srv type = %T, want *asynq.Server", srv)
 	}
 }

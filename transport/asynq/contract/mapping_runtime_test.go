@@ -78,7 +78,7 @@ func buildServer(t *testing.T, sec *bootstrapv1.Server_Asynq, opts ...Option) *a
 	if err != nil {
 		t.Fatalf("Provider: %v", err)
 	}
-	a, ok := srv.(*asynq.Server)
+	a, ok := firstServerAny(srv).(*asynq.Server)
 	if !ok {
 		t.Fatalf("Provider returned %T, want *asynq.Server", srv)
 	}

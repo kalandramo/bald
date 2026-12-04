@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kalandramo/bald/health"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 )
@@ -21,16 +22,16 @@ func (c b5Comp) Start(context.Context) error   { return nil }
 func (c b5Comp) Dispose(context.Context) error { return nil }
 
 func TestHasHTTPFaceExported(t *testing.T) {
-	if (&Decl{}).HasHTTPFace() {
+	if (&api.Decl{}).HasHTTPFace() {
 		t.Error("空声明不该有 HTTP 面")
 	}
-	if !(&Decl{HTTPHandler: http.NotFoundHandler()}).HasHTTPFace() {
+	if !(&api.Decl{HTTPHandler: http.NotFoundHandler()}).HasHTTPFace() {
 		t.Error("HTTPHandler 非空应有 HTTP 面")
 	}
-	var contract HTTPContractFunc = func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+	var contract api.HTTPContractFunc = func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 		return nil, nil, nil
 	}
-	if !(&Decl{HTTPContract: contract}).HasHTTPFace() {
+	if !(&api.Decl{HTTPContract: contract}).HasHTTPFace() {
 		t.Error("HTTPContract 非空应有 HTTP 面（契约形态计划期无 handler 也算面）")
 	}
 }
@@ -71,7 +72,7 @@ func TestWithProbesExported(t *testing.T) {
 }
 
 func TestWithPlanCacheOption(t *testing.T) {
-	d := newDecl(WithPlanCache(".bald/plan-cache.json"))
+	d := newDecl(api.WithPlanCache(".bald/plan-cache.json"))
 	if d.PlanCache != ".bald/plan-cache.json" {
 		t.Errorf("WithPlanCache 未落到 Decl.PlanCache: %q", d.PlanCache)
 	}
@@ -88,7 +89,7 @@ func TestRecordPlanCacheBranches(t *testing.T) {
 	a.recordPlanCache(ctx, filepath.Join(t.TempDir(), "cache.json"))
 
 	// 分支3：有效计划 → 写成功（含自动建目录）。
-	a.plan.current = &Plan{Role: "api", InputHash: "h1"}
+	a.plan.current = &api.Plan{Role: "api", InputHash: "h1"}
 	good := filepath.Join(t.TempDir(), "sub", "cache.json")
 	a.recordPlanCache(ctx, good)
 	if _, err := os.Stat(good); err != nil {
@@ -125,7 +126,7 @@ func TestReconcileExportedWrappers(t *testing.T) {
 	}
 
 	// ReconcileNow 走 runReconcilers（harness 无配置仓库 → settings 快照为 nil）。
-	a.reconcile.reconcilers = []reconciler{{name: "audit.backends", fn: func(context.Context, *ReconcileCtx) error {
+	a.reconcile.reconcilers = []reconciler{{name: "audit.backends", fn: func(context.Context, api.Reconciler) error {
 		return nil
 	}}}
 	a.ReconcileNow(ctx)
@@ -163,7 +164,7 @@ func TestDoctorSuccessWithConfig(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte("app:\n  name: demo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := Doctor(context.Background(), ConfigFile(cfgPath)); err != nil {
+	if err := Doctor(context.Background(), api.ConfigFile(cfgPath)); err != nil {
 		t.Fatalf("有效配置下 Doctor 应成功输出诊断: %v", err)
 	}
 }

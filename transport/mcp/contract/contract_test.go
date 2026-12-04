@@ -48,7 +48,7 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil")
 	}
-	if _, ok := srv.(*mcp.Server); !ok {
+	if _, ok := firstServerAny(srv).(*mcp.Server); !ok {
 		t.Fatalf("srv = %T, want *mcp.Server", srv)
 	}
 }
@@ -85,7 +85,7 @@ func TestProvider_ForcedHTTPBindsPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Provider: %v", err)
 	}
-	msrv := srv.(*mcp.Server)
+	msrv := firstServerAny(srv).(*mcp.Server)
 	if err := msrv.Start(context.Background()); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestProvider_BusinessOptionOverridesServeType(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Provider: %v", err)
 	}
-	msrv := srv.(*mcp.Server)
+	msrv := firstServerAny(srv).(*mcp.Server)
 	if err := msrv.Start(context.Background()); err != nil {
 		t.Fatalf("Start (stdio): %v", err)
 	}

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // compLog 记录组件启停调用序（线程安全）。
@@ -169,7 +171,7 @@ func TestComponent_DontDisposeUnstarted(t *testing.T) {
 	l := &compLog{}
 	app := NewApp(
 		componentsOpt(&fakeComp{name: "a", log: l}),
-		BeforeStart(func(context.Context) error { return errors.New("boom") }),
+		api.BeforeStart(func(context.Context) error { return errors.New("boom") }),
 	)
 	if err := app.Run(context.Background()); err == nil {
 		t.Fatal("Run should fail")

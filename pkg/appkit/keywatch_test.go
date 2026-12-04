@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // kwMemSource 内存 RemoteSource（同 config module 测试模式），用于驱动远程变更。
@@ -86,7 +88,7 @@ func TestOnKeyChange_TriggersOnDiff(t *testing.T) {
 	src := newKWSource("http:\n  addr: \":8080\"\n")
 	col := &kwCollector{}
 	app := NewApp(
-		RemoteConfig(src),
+		api.RemoteConfig(src),
 		onKeyChangeOpt("http.addr", col.record),
 	)
 	if err := app.loadConfig(); err != nil {
@@ -105,7 +107,7 @@ func TestOnKeyChange_NoTriggerOnSame(t *testing.T) {
 	src := newKWSource("http:\n  addr: \":8080\"\n")
 	col := &kwCollector{}
 	app := NewApp(
-		RemoteConfig(src),
+		api.RemoteConfig(src),
 		onKeyChangeOpt("http.addr", col.record),
 	)
 	if err := app.loadConfig(); err != nil {
@@ -125,7 +127,7 @@ func TestOnKeyChange_MultipleKeys(t *testing.T) {
 	src := newKWSource("http:\n  addr: \":8080\"\ngrpc:\n  addr: \":9080\"\n")
 	colA, colB := &kwCollector{}, &kwCollector{}
 	app := NewApp(
-		RemoteConfig(src),
+		api.RemoteConfig(src),
 		onKeyChangeOpt("http.addr", colA.record),
 		onKeyChangeOpt("grpc.addr", colB.record),
 	)
@@ -148,9 +150,9 @@ func TestOnKeyChange_WithUserOnChange(t *testing.T) {
 	fullRuns := 0
 	var mu sync.Mutex
 	app := NewApp(
-		RemoteConfig(src),
+		api.RemoteConfig(src),
 		onKeyChangeOpt("http.addr", col.record),
-		OnConfigChange(func(map[string]any) {
+		api.OnConfigChange(func(map[string]any) {
 			mu.Lock()
 			fullRuns++
 			mu.Unlock()
@@ -175,7 +177,7 @@ func TestOnKeyChange_MultiUpdate(t *testing.T) {
 	src := newKWSource("http:\n  addr: \":8080\"\n")
 	col := &kwCollector{}
 	app := NewApp(
-		RemoteConfig(src),
+		api.RemoteConfig(src),
 		onKeyChangeOpt("http.addr", col.record),
 	)
 	if err := app.loadConfig(); err != nil {
@@ -200,7 +202,7 @@ func TestKeyWatchDispatch_ReentrantSubscriptionNoDeadlock(t *testing.T) {
 	var app *App
 	reentered := make(chan struct{}, 1)
 	app = NewApp(
-		RemoteConfig(src),
+		api.RemoteConfig(src),
 		onKeyChangeOpt("http.addr", func(old, new string) {
 			app.armKeyWatchers() // 重入订阅面（修复前与 dispatchKeyWatch 的锁自死锁）
 			select {
@@ -228,7 +230,7 @@ func TestKeyWatchDispatch_ReArmMidDispatch_NoDupNoMiss(t *testing.T) {
 	col := &kwCollector{}
 	var app *App
 	app = NewApp(
-		RemoteConfig(src),
+		api.RemoteConfig(src),
 		onKeyChangeOpt("http.addr", func(old, new string) {
 			app.armKeyWatchers() // 重入：基线重置为当前值（== 本次 new，notifyMu 串行下收敛）
 			col.record(old, new)

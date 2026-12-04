@@ -26,7 +26,7 @@ import (
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	log "github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/log/bslog"
-	"github.com/kalandramo/bald/transport"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // fakeReader 内存配置源桩（整文档源，key 恒为空串）。
@@ -44,14 +44,14 @@ func stubLogger() log.Logger {
 // 契约）各有一个调用点。
 func TestResolveLoggerSource(t *testing.T) {
 	var contractHits int
-	loggerProv := segProvider{segs: []string{"logger"}, build: func(_ context.Context, s ApplyScope) (any, Cleanup, error) {
+	loggerProv := segProvider{segs: []string{"logger"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		if s.Config == nil {
-			return stubLogger(), nil, nil // 阶段 A：回退可用 Logger
+			return wrapLogger(stubLogger()), nil, nil
 		}
 		contractHits++
-		return stubLogger(), nil, nil
+		return wrapLogger(stubLogger()), nil, nil
 	}}
-	spec := &Decl{Providers: []Provider{loggerProv}}
+	spec := &api.Decl{Providers: []api.Provider{loggerProv}}
 	plan, err := newProviderPlan(context.Background(), spec, &bootstrapv1.BootstrapConfig{}, nil)
 	if err != nil {
 		t.Fatalf("plan: %v", err)
@@ -78,7 +78,7 @@ func TestResolveLoggerSource(t *testing.T) {
 	}
 
 	// ② 无 logger Provider → 默认纯函数路径：阶段 A 回退可用。
-	defSrc := resolveLoggerSource(&Decl{}, plan)
+	defSrc := resolveLoggerSource(&api.Decl{}, plan)
 	lg2, _, err := defSrc.bootstrapLogger(context.Background())
 	if err != nil || lg2 == nil {
 		t.Fatalf("default path phase A: (%v, %v)", lg2, err)
@@ -92,13 +92,13 @@ func TestStandardLoggerProvider(t *testing.T) {
 	prov := StandardLoggerProvider()
 	build := func(t *testing.T, cfg *bootstrapv1.BootstrapConfig) (log.Logger, func(), error) {
 		t.Helper()
-		product, cleanup, err := prov.Build(context.Background(), ApplyScope{Config: cfg, Decl: &Decl{}}, Node{})
+		product, cleanup, err := prov.Build(context.Background(), api.ApplyScope{Config: cfg, Decl: &api.Decl{}}, api.Node{})
 		if err != nil {
 			return nil, nil, err
 		}
-		lg, ok := product.(log.Logger)
+		lg, ok := mustOneProduct(t, product).(log.Logger)
 		if !ok {
-			t.Fatalf("provider product %T, want log.Logger", product)
+			t.Fatalf("provider product %T, want log.Logger", mustOneProduct(t, product))
 		}
 		var fc func()
 		if cleanup != nil {
@@ -172,13 +172,13 @@ func TestStandardLoggerProvider(t *testing.T) {
 func TestStandardLoggerProvider_FilterKeys(t *testing.T) {
 	prov := StandardLoggerProvider()
 	build := func(cfg *bootstrapv1.BootstrapConfig) (log.Logger, func(), error) {
-		product, cleanup, err := prov.Build(context.Background(), ApplyScope{Config: cfg, Decl: &Decl{}}, Node{})
+		product, cleanup, err := prov.Build(context.Background(), api.ApplyScope{Config: cfg, Decl: &api.Decl{}}, api.Node{})
 		if err != nil {
 			return nil, nil, err
 		}
-		lg, ok := product.(log.Logger)
+		lg, ok := mustOneProduct(t, product).(log.Logger)
 		if !ok {
-			t.Fatalf("provider product %T, want log.Logger", product)
+			t.Fatalf("provider product %T, want log.Logger", mustOneProduct(t, product))
 		}
 		var fc func()
 		if cleanup != nil {
@@ -247,7 +247,7 @@ func TestStandardLoggerProvider_Decoration(t *testing.T) {
 	build := func(l *bootstrapv1.Logger) log.Logger {
 		t.Helper()
 		product, cleanup, err := prov.Build(context.Background(),
-			ApplyScope{Config: &bootstrapv1.BootstrapConfig{Logger: l}, Decl: &Decl{}}, Node{})
+			api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{Logger: l}, Decl: &api.Decl{}}, api.Node{})
 		if err != nil {
 			t.Fatalf("build: %v", err)
 		}
@@ -256,9 +256,9 @@ func TestStandardLoggerProvider_Decoration(t *testing.T) {
 				_ = cleanup(context.Background())
 			}
 		})
-		lg, ok := product.(log.Logger)
+		lg, ok := mustOneProduct(t, product).(log.Logger)
 		if !ok {
-			t.Fatalf("provider product %T, want log.Logger", product)
+			t.Fatalf("provider product %T, want log.Logger", mustOneProduct(t, product))
 		}
 		return lg
 	}
@@ -377,7 +377,7 @@ func dynamicAddr(cfg *bootstrapv1.BootstrapConfig) {
 // 契约段（gateway driver 判定）这类 WithConfigLayers 表达不了的形态。只放
 // 本 _test.go：公开装配入口只有 Serve（契约由其内部装载产出），不存在第二
 // 公开装配路径。
-func assembleForTest(t *testing.T, cfg *bootstrapv1.BootstrapConfig, opts ...Option) *App {
+func assembleForTest(t *testing.T, cfg *bootstrapv1.BootstrapConfig, opts ...api.Option) *App {
 	t.Helper()
 	a, err := assemble(newDecl(opts...), cfg, nil)
 	if err != nil {
@@ -388,7 +388,7 @@ func assembleForTest(t *testing.T, cfg *bootstrapv1.BootstrapConfig, opts ...Opt
 
 // assembleForTestErr 是 assembleForTest 的错误路径版本：不 Fatal，返回装配
 // 错误供 fail-fast 断言（原 `FromBootstrap(...)` 的 err 检查用法）。
-func assembleForTestErr(cfg *bootstrapv1.BootstrapConfig, opts ...Option) (*App, error) {
+func assembleForTestErr(cfg *bootstrapv1.BootstrapConfig, opts ...api.Option) (*App, error) {
 	return assemble(newDecl(opts...), cfg, nil)
 }
 
@@ -401,7 +401,7 @@ func TestAssemble_MetadataFromContract(t *testing.T) {
 	cfg.App.Id = "instance-1"
 	cfg.App.StopTimeout = nil // 回退默认 30s
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)))
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)))
 	if a.id != "instance-1" || a.name != "meta-app" || a.version != "v9.9.9" {
 		t.Fatalf("metadata not driven by contract: id=%s name=%s version=%s", a.id, a.name, a.version)
 	}
@@ -424,13 +424,13 @@ func TestAssemble_NilConfig(t *testing.T) {
 func TestAssemble_FailFastMissingSegments(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	cfg.Server.Http = nil
-	if _, err := assembleForTestErr(cfg, WithHTTP(new(http.ServeMux))); err == nil {
+	if _, err := assembleForTestErr(cfg, api.WithHTTP(new(http.ServeMux))); err == nil {
 		t.Fatal("expected error: WithHTTP declared but server.http is nil")
 	}
 
 	cfg2 := bconf.NewBootstrap()
 	cfg2.Server.Grpc = nil
-	if _, err := assembleForTestErr(cfg2, WithGRPC(func(*grpc.Server) {})); err == nil {
+	if _, err := assembleForTestErr(cfg2, api.WithGRPC(func(*grpc.Server) {})); err == nil {
 		t.Fatal("expected error: WithGRPC declared but server.grpc is nil")
 	}
 }
@@ -447,8 +447,8 @@ func TestAssemble_ServersConstructed(t *testing.T) {
 	dynamicAddr(cfg)
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
-		WithGRPC(func(*grpc.Server) {}),
+		api.WithHTTP(new(http.ServeMux)),
+		api.WithGRPC(func(*grpc.Server) {}),
 		StandardHTTPProvider(), StandardGRPCProvider(),
 	)
 	// 构造期未构建（语义：延后到 Run）。
@@ -462,7 +462,7 @@ func TestAssemble_ServersConstructed(t *testing.T) {
 
 	cfg2 := bconf.NewBootstrap()
 	dynamicAddr(cfg2)
-	a2 := assembleForTest(t, cfg2, WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
+	a2 := assembleForTest(t, cfg2, api.WithHTTP(new(http.ServeMux)), StandardHTTPProvider(), StandardGRPCProvider())
 	runBriefly(t, a2, 50*time.Millisecond)
 	if len(a2.servers) != 1 {
 		t.Fatalf("servers = %d, want 1", len(a2.servers))
@@ -484,16 +484,16 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 
 	// gwLike 是转码面 Provider 的桩：声明 server.http，产物一个 probeServer。
 	var builds atomic.Int32
-	gwLike := segProvider{segs: []string{"server.http"}, build: func(context.Context, ApplyScope) (any, Cleanup, error) {
+	gwLike := segProvider{segs: []string{"server.http"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 		builds.Add(1)
-		return []transport.Server{&probeServer{name: "gateway", started: &atomic.Bool{}, mark: func(string) {}}}, nil, nil
+		return api.NewProducts(api.ServersProduct(&probeServer{name: "gateway", started: &atomic.Bool{}, mark: func(string) {}})), nil, nil
 	}}
 
 	// ① WithHTTP 与接管 Provider 同时声明、driver 留空 → fail-fast：两个面竞争
 	//    同一端口，必须由配置显式表态（显式 > 隐式）。
 	_, err := assembleForTestErr(bconf.NewBootstrap(),
 		StandardHTTPProvider(), StandardGRPCProvider(),
-		WithHTTP(new(http.ServeMux)), gwLike)
+		api.WithHTTP(new(http.ServeMux)), gwLike)
 	if err == nil || !strings.Contains(err.Error(), "driver") {
 		t.Fatalf("expected driver fail-fast, got %v", err)
 	}
@@ -505,10 +505,10 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 	//    HTTP 面，gin handler 被显式替代（std HTTP 不构造）。
 	cfg2 := bconf.NewBootstrap()
 	dynamicAddr(cfg2)
-	cfg2.GetServer().GetHttp().Driver = driverGRPCGateway
+	cfg2.GetServer().GetHttp().Driver = api.DriverGRPCGateway
 	a2 := assembleForTest(t, cfg2,
 		StandardHTTPProvider(), StandardGRPCProvider(),
-		WithHTTP(new(http.ServeMux)), gwLike)
+		api.WithHTTP(new(http.ServeMux)), gwLike)
 	runBriefly(t, a2, 50*time.Millisecond)
 	if got := builds.Load(); got != 1 {
 		t.Fatalf("takeover provider builds = %d, want 1", got)
@@ -543,13 +543,13 @@ func TestAssemble_LoggerLifecycle(t *testing.T) {
 	// logger Provider：记录每次调用收到的契约（nil = 阶段 A）。
 	var mu sync.Mutex
 	var got []*bootstrapv1.BootstrapConfig
-	loggerProv := segProvider{segs: []string{"logger"}, build: func(_ context.Context, s ApplyScope) (any, Cleanup, error) {
+	loggerProv := segProvider{segs: []string{"logger"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		mu.Lock()
 		got = append(got, s.Config) // 构造与 BeforeStart 均主 goroutine，无需锁。
 		mu.Unlock()
-		return stubLogger(), nil, nil
+		return wrapLogger(stubLogger()), nil, nil
 	}}
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), loggerProv)
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), loggerProv)
 
 	// 阶段 A 已发生：全局句柄已是回退 bslog（非 old），Provider 拿到 nil 契约。
 	if log.GetLogger() == old {
@@ -590,7 +590,7 @@ func TestAssemble_ConfigProvider(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), prov)
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), prov)
 	if len(a.cfg.layers) != 1 {
 		t.Fatalf("layers = %d, want 1", len(a.cfg.layers))
 	}
@@ -615,7 +615,7 @@ func TestHotReload_RebuildsLogger(t *testing.T) {
 
 	cfg := bconf.NewBootstrap()
 	cf := &countingLogSrc{}
-	spec := &Decl{}
+	spec := &api.Decl{}
 	// logSrc 是 resolveLoggerSource 的解析结果形态（非用户声明），不落入
 	// Decl——测试以独立变量承载并按参数传递（与 assemble 内部一致）。
 	logSrc := cf
@@ -693,7 +693,7 @@ func TestAssemble_AllServersDynamicPort(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), WithGRPC(func(*grpc.Server) {}))
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), api.WithGRPC(func(*grpc.Server) {}))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -726,7 +726,7 @@ func TestHotReload_BadConfigKeepsOld(t *testing.T) {
 	t.Cleanup(func() { log.SetLogger(old) })
 
 	cfg := bconf.NewBootstrap()
-	spec := &Decl{}
+	spec := &api.Decl{}
 	// logSrc 参数化（resolveLoggerSource 的解析结果形态，非用户声明）。
 	logSrc := &countingLogSrc{}
 	var slot loggerSlot
@@ -779,9 +779,9 @@ func TestAssemble_PassthroughOrder(t *testing.T) {
 
 	var nameInHook atomic.Value
 	a := assembleForTest(t, cfg,
-		ConfigFile(yaml),
-		WithHTTP(new(http.ServeMux)),
-		BeforeStart(func(context.Context) error {
+		api.ConfigFile(yaml),
+		api.WithHTTP(new(http.ServeMux)),
+		api.BeforeStart(func(context.Context) error {
 			// 契约终值验证：装载链（Unmarshal→Validate→Logger）已跑完。
 			nameInHook.Store(cfg.GetApp().GetName())
 			record("beforeStart")
@@ -789,7 +789,7 @@ func TestAssemble_PassthroughOrder(t *testing.T) {
 		}),
 		effectOpt("biz:one", func(context.Context) error { record("effect:one"); return nil }),
 		effectOpt("biz:two", func(context.Context) error { record("effect:two"); return nil }),
-		BeforeStop(func(context.Context) error { record("beforeStop"); return nil }),
+		api.BeforeStop(func(context.Context) error { record("beforeStop"); return nil }),
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -834,8 +834,8 @@ func TestAssemble_PassthroughReconcile(t *testing.T) {
 
 	var triggered atomic.Bool
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
-		reconcileOpt("test.passthrough", func(context.Context, *ReconcileCtx) error {
+		api.WithHTTP(new(http.ServeMux)),
+		reconcileOpt("test.passthrough", func(context.Context, api.Reconciler) error {
 			triggered.Store(true)
 			return nil
 		}),
@@ -868,7 +868,7 @@ func TestAssemble_PassthroughCapabilityFailFast(t *testing.T) {
 	cfg.GetServer().GetHttp().Addr = "127.0.0.1:0"
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		providesOpt("db"),
 		requiresOpt("audit.store", "db", "cache"),
 	)
@@ -915,7 +915,7 @@ func TestAssemble_PassthroughComponents(t *testing.T) {
 	var started, disposed atomic.Bool
 	// Dispose 观测：包一层组件捕获。
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		componentsOpt(&disposeProbe{disposed: &disposed}, testDisposeComp{"test.comp2", func(context.Context) error {
 			started.Store(true)
 			return nil

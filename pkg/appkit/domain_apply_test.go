@@ -15,71 +15,72 @@ import (
 	"google.golang.org/grpc"
 
 	bconf "github.com/kalandramo/bald/bconf"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 var errApplyNode = errors.New("apply failed")
 
 func TestDomain_ApplyNodeValidation(t *testing.T) {
-	declareOne := func(context.Context, PlanScope) ([]Node, error) {
-		return []Node{{Key: "domain.greet.biz", Phase: PhaseWire}}, nil
+	declareOne := func(context.Context, api.PlanScope) ([]api.Node, error) {
+		return []api.Node{{Key: "domain.greet.biz", Phase: api.PhaseWire}}, nil
 	}
 	cases := []struct {
 		name string
-		dom  Domain
+		dom  api.Domain
 		want string
 	}{
 		{
 			name: "no declare",
-			dom:  Domain{Name: "greet", ApplyNode: func(context.Context, *App, Node) error { return nil }},
+			dom:  api.Domain{Name: "greet", ApplyNode: func(_ context.Context, _ api.Runtime, _ api.Node) error { return nil }},
 			want: "declares ApplyNode but no Declare",
 		},
 		{
 			name: "mixed with wire",
-			dom: Domain{
+			dom: api.Domain{
 				Name:      "greet",
 				Declare:   declareOne,
-				ApplyNode: func(context.Context, *App, Node) error { return nil },
-				Wire:      func(context.Context, *App) error { return nil },
+				ApplyNode: func(_ context.Context, _ api.Runtime, _ api.Node) error { return nil },
+				Wire:      func(_ context.Context, rt api.Runtime) error { return nil },
 			},
 			want: "mixes ApplyNode with compat hooks",
 		},
 		{
 			name: "mixed with routes",
-			dom: Domain{
+			dom: api.Domain{
 				Name:      "greet",
 				Declare:   declareOne,
-				ApplyNode: func(context.Context, *App, Node) error { return nil },
+				ApplyNode: func(_ context.Context, _ api.Runtime, _ api.Node) error { return nil },
 				Routes:    func(http.Handler) error { return nil },
 			},
 			want: "mixes ApplyNode with compat hooks",
 		},
 		{
 			name: "declares server.grpc node",
-			dom: Domain{
+			dom: api.Domain{
 				Name: "greet",
-				Declare: func(context.Context, PlanScope) ([]Node, error) {
-					return []Node{{Key: "domain.greet.services", Segments: []string{"server.grpc"}, Phase: PhaseServe}}, nil
+				Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+					return []api.Node{{Key: "domain.greet.services", Segments: []string{"server.grpc"}, Phase: api.PhaseServe}}, nil
 				},
-				ApplyNode: func(context.Context, *App, Node) error { return nil },
+				ApplyNode: func(_ context.Context, _ api.Runtime, _ api.Node) error { return nil },
 				Services:  func(*grpc.Server) {},
 			},
 			want: "server.grpc cannot be applied in the domain window",
 		},
 		{
 			name: "opaque declared node",
-			dom: Domain{
+			dom: api.Domain{
 				Name: "greet",
-				Declare: func(context.Context, PlanScope) ([]Node, error) {
-					return []Node{{Key: "domain.greet.biz", Phase: PhaseWire, Opaque: true}}, nil
+				Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+					return []api.Node{{Key: "domain.greet.biz", Phase: api.PhaseWire, Opaque: true}}, nil
 				},
-				ApplyNode: func(context.Context, *App, Node) error { return nil },
+				ApplyNode: func(_ context.Context, _ api.Runtime, _ api.Node) error { return nil },
 			},
 			want: "must declare non-opaque nodes",
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := Compile(context.Background(), ConfigFile(writePlanConfig(t, "apply-node", "")), c.dom)
+			_, err := Compile(context.Background(), api.ConfigFile(writePlanConfig(t, "apply-node", "")), c.dom)
 			if err == nil {
 				t.Fatalf("Compile accepted invalid ApplyNode domain")
 			}
@@ -93,18 +94,18 @@ func TestDomain_ApplyNodeValidation(t *testing.T) {
 // ApplyNode 域的声明节点进入计划且非 Opaque；不再合成兼容接线节点。
 func TestDomain_ApplyNodeProjectsNoCompatNode(t *testing.T) {
 	cfgPath := writePlanConfig(t, "apply-projection", "")
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{
 				Key:      "domain.greet.biz",
 				Segments: []string{"logger"},
-				Phase:    PhaseWire,
+				Phase:    api.PhaseWire,
 			}}, nil
 		},
-		ApplyNode: func(context.Context, *App, Node) error { return nil },
+		ApplyNode: func(_ context.Context, _ api.Runtime, _ api.Node) error { return nil },
 	}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), dom)
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), dom)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -121,7 +122,7 @@ func TestDomain_ApplyNodeProjectsNoCompatNode(t *testing.T) {
 	// 迁移完成的域不贡献逃逸舱：计划里没有 Opaque 节点（std logger/audit
 	// 由契约派生，不算逃逸舱）。
 	for _, n := range p.Nodes {
-		if n.Opaque && n.Origin == OriginDomain {
+		if n.Opaque && n.Origin == api.OriginDomain {
 			t.Fatalf("domain node %q still Opaque after ApplyNode migration", n.Key)
 		}
 	}
@@ -134,15 +135,15 @@ func TestDomain_ApplyNodeProjectsNoCompatNode(t *testing.T) {
 // 不产生兼容节点，也不要求域声明 server.grpc 节点。
 func TestDomain_ApplyNodeAllowsDeferredServices(t *testing.T) {
 	cfgPath := writePlanConfig(t, "apply-services", "server:\n  grpc:\n    addr: \"127.0.0.1:0\"\n")
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{Key: "domain.greet.biz", Phase: PhaseWire}}, nil
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{Key: "domain.greet.biz", Phase: api.PhaseWire}}, nil
 		},
-		ApplyNode: func(context.Context, *App, Node) error { return nil },
+		ApplyNode: func(_ context.Context, _ api.Runtime, _ api.Node) error { return nil },
 		Services:  func(*grpc.Server) {},
 	}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), dom)
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), dom)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -163,19 +164,19 @@ func TestDomain_ApplyNodeAllowsDeferredServices(t *testing.T) {
 func TestDomain_ApplyNodeSeesHTTPHandler(t *testing.T) {
 	h := new(http.ServeMux)
 	var got atomic.Value
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{Key: "domain.greet.biz", Phase: PhaseWire}}, nil
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{Key: "domain.greet.biz", Phase: api.PhaseWire}}, nil
 		},
-		ApplyNode: func(_ context.Context, app *App, _ Node) error {
+		ApplyNode: func(_ context.Context, app api.Runtime, _ api.Node) error {
 			got.Store(app.HTTPHandler())
 			return nil
 		},
 	}
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
-	a := assembleForTest(t, cfg, WithHTTP(h), dom)
+	a := assembleForTest(t, cfg, api.WithHTTP(h), dom)
 	runBriefly(t, a, 50*time.Millisecond)
 
 	if got.Load() != http.Handler(h) {
@@ -188,15 +189,15 @@ func TestDomain_ApplyNodeExecutesInPlanOrder(t *testing.T) {
 	var mu struct {
 		keys []string
 	}
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{
-				{Key: "domain.greet.routes", Phase: PhaseServe, Priority: 10},
-				{Key: "domain.greet.biz", Phase: PhaseWire, Priority: 10},
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{
+				{Key: "domain.greet.routes", Phase: api.PhaseServe, Priority: 10},
+				{Key: "domain.greet.biz", Phase: api.PhaseWire, Priority: 10},
 			}, nil
 		},
-		ApplyNode: func(_ context.Context, _ *App, node Node) error {
+		ApplyNode: func(_ context.Context, _ api.Runtime, node api.Node) error {
 			mu.keys = append(mu.keys, string(node.Key))
 			return nil
 		},
@@ -213,21 +214,21 @@ func TestDomain_ApplyNodeExecutesInPlanOrder(t *testing.T) {
 // ApplyNode 是 reconcile 节点的构造点：执行成功后节点记为已应用（Drift 不误报）。
 func TestDomain_ApplyNodeMarksReconcileApplied(t *testing.T) {
 	var applied int32
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{
 				Key:      "domain.greet.limiter",
 				Segments: []string{"logger"},
-				Phase:    PhaseWire,
-				Reload:   ReloadReconcile,
+				Phase:    api.PhaseWire,
+				Reload:   api.ReloadReconcile,
 			}}, nil
 		},
-		ApplyNode: func(context.Context, *App, Node) error {
+		ApplyNode: func(_ context.Context, _ api.Runtime, _ api.Node) error {
 			atomic.AddInt32(&applied, 1)
 			return nil
 		},
-		Reconcile: func(context.Context, *App, Node) error { return nil },
+		Reconcile: func(_ context.Context, _ api.Runtime, _ api.Node) error { return nil },
 	}
 	a := assembleForTest(t, bconf.NewBootstrap(), dom)
 	if a.plan.nodeReconcilers["domain.greet.limiter"] == nil {
@@ -248,12 +249,12 @@ func TestDomain_ApplyNodeMarksReconcileApplied(t *testing.T) {
 
 // 节点执行失败 = 启动失败（错误带域名与节点 Key），不静默跳过。
 func TestDomain_ApplyNodeFailureIsFailFast(t *testing.T) {
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{Key: "domain.greet.biz", Phase: PhaseWire}}, nil
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{Key: "domain.greet.biz", Phase: api.PhaseWire}}, nil
 		},
-		ApplyNode: func(_ context.Context, _ *App, node Node) error {
+		ApplyNode: func(_ context.Context, _ api.Runtime, node api.Node) error {
 			return errApplyNode
 		},
 	}

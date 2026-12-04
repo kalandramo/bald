@@ -8,48 +8,51 @@ import (
 	"context"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/audit"
 )
 
-func effectOpt(name string, undo func(ctx context.Context) error) Option {
-	return optionFunc(func(d *Decl) { d.Effects = append(d.Effects, EffectDecl{Name: name, Undo: undo}) })
+func effectOpt(name string, undo func(ctx context.Context) error) api.Option {
+	return optionFunc(func(d *api.Decl) { d.Effects = append(d.Effects, api.EffectDecl{Name: name, Undo: undo}) })
 }
 
 // deferredEffectOpt 登记一条资源回收类效应（AR-1 分层：停机阶段 5，Dispose 之后逆序回放）。
-func deferredEffectOpt(name string, undo func(ctx context.Context) error) Option {
-	return optionFunc(func(d *Decl) {
-		d.Effects = append(d.Effects, EffectDecl{Name: name, Undo: undo, Deferred: true})
+func deferredEffectOpt(name string, undo func(ctx context.Context) error) api.Option {
+	return optionFunc(func(d *api.Decl) {
+		d.Effects = append(d.Effects, api.EffectDecl{Name: name, Undo: undo, Deferred: true})
 	})
 }
 
-func effectTimeoutOpt(d time.Duration) Option {
-	return optionFunc(func(decl *Decl) { decl.EffectTimeout = d })
+func effectTimeoutOpt(d time.Duration) api.Option {
+	return optionFunc(func(decl *api.Decl) { decl.EffectTimeout = d })
 }
 
-func providesOpt(caps ...string) Option {
-	return optionFunc(func(d *Decl) { d.Provides = append(d.Provides, caps...) })
+func providesOpt(caps ...string) api.Option {
+	return optionFunc(func(d *api.Decl) { d.Provides = append(d.Provides, caps...) })
 }
 
-func requiresOpt(component string, caps ...string) Option {
-	return optionFunc(func(d *Decl) { d.Requires = append(d.Requires, RequireDecl{Component: component, Caps: caps}) })
+func requiresOpt(component string, caps ...string) api.Option {
+	return optionFunc(func(d *api.Decl) {
+		d.Requires = append(d.Requires, api.RequireDecl{Component: component, Caps: caps})
+	})
 }
 
-func componentsOpt(comps ...Component) Option {
-	return optionFunc(func(d *Decl) { d.Components = append(d.Components, comps...) })
+func componentsOpt(comps ...api.Component) api.Option {
+	return optionFunc(func(d *api.Decl) { d.Components = append(d.Components, comps...) })
 }
 
-func componentTimeoutOpt(d time.Duration) Option {
-	return optionFunc(func(decl *Decl) { decl.ComponentTimeout = d })
+func componentTimeoutOpt(d time.Duration) api.Option {
+	return optionFunc(func(decl *api.Decl) { decl.ComponentTimeout = d })
 }
 
-func onKeyChangeOpt(key string, fn func(old, new string)) Option {
-	return optionFunc(func(d *Decl) { d.KeyWatches = append(d.KeyWatches, KeyWatchDecl{Key: key, Fn: fn}) })
+func onKeyChangeOpt(key string, fn func(old, new string)) api.Option {
+	return optionFunc(func(d *api.Decl) { d.KeyWatches = append(d.KeyWatches, api.KeyWatchDecl{Key: key, Fn: fn}) })
 }
 
-func reconcileOpt(name string, fn ReconcileFunc) Option {
-	return optionFunc(func(d *Decl) { d.Reconciles = append(d.Reconciles, ReconcileDecl{Name: name, Fn: fn}) })
+func reconcileOpt(name string, fn api.ReconcileFunc) api.Option {
+	return optionFunc(func(d *api.Decl) { d.Reconciles = append(d.Reconciles, api.ReconcileDecl{Name: name, Fn: fn}) })
 }
 
-func auditorOpt(a audit.Auditor) Option {
-	return optionFunc(func(d *Decl) { d.Auditor = a })
+func auditorOpt(a audit.Auditor) api.Option {
+	return optionFunc(func(d *api.Decl) { d.Auditor = a })
 }

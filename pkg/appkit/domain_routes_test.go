@@ -8,24 +8,26 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func TestPlan_DomainRoutesVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "routes-app", "")
-	greet := Domain{
+	greet := api.Domain{
 		Name: "greet",
-		RouteTable: []Route{
+		RouteTable: []api.Route{
 			{Method: "post", Path: "/v1/greet", RPC: "Greet"},
 			{Method: "GET", Path: "/v1/greet/{name}", RPC: "GreetGet"},
 		},
 	}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithHTTP(http.NewServeMux()), greet)
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithHTTP(http.NewServeMux()), greet)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 
-	want := []Route{
+	want := []api.Route{
 		{Domain: "greet", Method: "POST", Path: "/v1/greet", RPC: "Greet"},
 		{Domain: "greet", Method: "GET", Path: "/v1/greet/{name}", RPC: "GreetGet"},
 	}
@@ -57,21 +59,21 @@ func TestPlan_DomainRoutesVisible(t *testing.T) {
 
 func TestPlan_DomainRoutesOrderInvariant(t *testing.T) {
 	cfgPath := writePlanConfig(t, "routes-order", "")
-	greet := Domain{Name: "greet", RouteTable: []Route{{Method: "POST", Path: "/v1/greet", RPC: "Greet"}}}
-	dict := Domain{Name: "dict", RouteTable: []Route{
+	greet := api.Domain{Name: "greet", RouteTable: []api.Route{{Method: "POST", Path: "/v1/greet", RPC: "Greet"}}}
+	dict := api.Domain{Name: "dict", RouteTable: []api.Route{
 		{Method: "GET", Path: "/v1/dicts/{id}", RPC: "Get"},
 		{Method: "POST", Path: "/v1/dicts", RPC: "Create"},
 	}}
-	forward, err := Compile(context.Background(), ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), greet, dict)
+	forward, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), greet, dict)
 	if err != nil {
 		t.Fatalf("Compile forward: %v", err)
 	}
-	reversed, err := Compile(context.Background(), ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), dict, greet)
+	reversed, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), dict, greet)
 	if err != nil {
 		t.Fatalf("Compile reversed: %v", err)
 	}
-	if forward.Hash() != reversed.Hash() {
-		t.Fatalf("domain order changed plan hash: %s vs %s", forward.Hash(), reversed.Hash())
+	if hashOf(forward) != hashOf(reversed) {
+		t.Fatalf("domain order changed plan hash: %s vs %s", hashOf(forward), hashOf(reversed))
 	}
 	if len(forward.Routes) != 3 || forward.Routes[0].Domain != "dict" || forward.Routes[2].Domain != "greet" {
 		t.Fatalf("routes not sorted by (domain, path): %+v", forward.Routes)
@@ -80,9 +82,9 @@ func TestPlan_DomainRoutesOrderInvariant(t *testing.T) {
 
 func TestPlan_DomainRoutesConflict(t *testing.T) {
 	cfgPath := writePlanConfig(t, "routes-conflict", "")
-	a := Domain{Name: "alpha", RouteTable: []Route{{Method: "POST", Path: "/v1/things"}}}
-	b := Domain{Name: "beta", RouteTable: []Route{{Method: "post", Path: "/v1/things"}}}
-	_, err := Compile(context.Background(), ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), a, b)
+	a := api.Domain{Name: "alpha", RouteTable: []api.Route{{Method: "POST", Path: "/v1/things"}}}
+	b := api.Domain{Name: "beta", RouteTable: []api.Route{{Method: "post", Path: "/v1/things"}}}
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), a, b)
 	if err == nil {
 		t.Fatal("duplicate REST route across domains must fail at plan time")
 	}
@@ -98,11 +100,11 @@ func TestPlan_DomainRoutesConflict(t *testing.T) {
 // 「两个域都声明了」。
 func TestPlan_DomainRoutesDuplicateInDomain(t *testing.T) {
 	cfgPath := writePlanConfig(t, "routes-dup", "")
-	dom := Domain{Name: "greet", RouteTable: []Route{
+	dom := api.Domain{Name: "greet", RouteTable: []api.Route{
 		{Method: "POST", Path: "/v1/greet"},
 		{Method: "post", Path: "/v1/greet"},
 	}}
-	_, err := Compile(context.Background(), ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), dom)
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), dom)
 	if err == nil {
 		t.Fatal("duplicate REST route within one domain must fail at plan time")
 	}
@@ -119,30 +121,30 @@ func TestPlan_DomainRoutesDuplicateInDomain(t *testing.T) {
 func TestPlan_DomainRoutesGinShapeConflict(t *testing.T) {
 	cases := []struct {
 		name string
-		a, b *Domain
+		a, b *api.Domain
 		want []string
 	}{
 		{
 			name: "cross-domain wildcard names differ",
-			a:    &Domain{Name: "alpha", RouteTable: []Route{{Method: "GET", Path: "/v1/users/:id"}}},
-			b:    &Domain{Name: "beta", RouteTable: []Route{{Method: "GET", Path: "/v1/users/:name"}}},
+			a:    &api.Domain{Name: "alpha", RouteTable: []api.Route{{Method: "GET", Path: "/v1/users/:id"}}},
+			b:    &api.Domain{Name: "beta", RouteTable: []api.Route{{Method: "GET", Path: "/v1/users/:name"}}},
 			want: []string{`GET /v1/users/:id`, `"alpha"`, `GET /v1/users/:name`, `"beta"`, "one wildcard name per position"},
 		},
 		{
 			name: "catch-all against param",
-			a:    &Domain{Name: "alpha", RouteTable: []Route{{Method: "GET", Path: "/v1/files/*path"}}},
-			b:    &Domain{Name: "beta", RouteTable: []Route{{Method: "GET", Path: "/v1/files/:name"}}},
+			a:    &api.Domain{Name: "alpha", RouteTable: []api.Route{{Method: "GET", Path: "/v1/files/*path"}}},
+			b:    &api.Domain{Name: "beta", RouteTable: []api.Route{{Method: "GET", Path: "/v1/files/:name"}}},
 			want: []string{"catch-all", "gin cannot register a catch-all beside any other route"},
 		},
 		{
 			name: "catch-all against longer static",
-			a:    &Domain{Name: "alpha", RouteTable: []Route{{Method: "GET", Path: "/v1/files/*path"}}},
-			b:    &Domain{Name: "beta", RouteTable: []Route{{Method: "GET", Path: "/v1/files/raw/y"}}},
+			a:    &api.Domain{Name: "alpha", RouteTable: []api.Route{{Method: "GET", Path: "/v1/files/*path"}}},
+			b:    &api.Domain{Name: "beta", RouteTable: []api.Route{{Method: "GET", Path: "/v1/files/raw/y"}}},
 			want: []string{"catch-all", "gin cannot register a catch-all beside any other route"},
 		},
 		{
 			name: "same domain wildcard names differ",
-			a: &Domain{Name: "greet", RouteTable: []Route{
+			a: &api.Domain{Name: "greet", RouteTable: []api.Route{
 				{Method: "GET", Path: "/v1/users/{id}"},
 				{Method: "GET", Path: "/v1/users/:name"},
 			}},
@@ -150,15 +152,15 @@ func TestPlan_DomainRoutesGinShapeConflict(t *testing.T) {
 		},
 		{
 			name: "mid-segment wildcard names differ",
-			a:    &Domain{Name: "alpha", RouteTable: []Route{{Method: "GET", Path: "/v1/users/x:id"}}},
-			b:    &Domain{Name: "beta", RouteTable: []Route{{Method: "GET", Path: "/v1/users/x:name"}}},
+			a:    &api.Domain{Name: "alpha", RouteTable: []api.Route{{Method: "GET", Path: "/v1/users/x:id"}}},
+			b:    &api.Domain{Name: "beta", RouteTable: []api.Route{{Method: "GET", Path: "/v1/users/x:name"}}},
 			want: []string{`GET /v1/users/x:id`, `GET /v1/users/x:name`, "one wildcard name per position"},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfgPath := writePlanConfig(t, "routes-shape", "")
-			opts := []Option{ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), *tc.a}
+			opts := []api.Option{api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), *tc.a}
 			if tc.b != nil {
 				opts = append(opts, *tc.b)
 			}
@@ -179,7 +181,7 @@ func TestPlan_DomainRoutesGinShapeConflict(t *testing.T) {
 // 可编译——同位置同参数名、通配下的子路径、静态兄弟、以及不同方法。
 func TestPlan_DomainRoutesGinShapeCompatible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "routes-shape-ok", "")
-	alpha := Domain{Name: "alpha", RouteTable: []Route{
+	alpha := api.Domain{Name: "alpha", RouteTable: []api.Route{
 		{Method: "GET", Path: "/v1/users/:id"},
 		{Method: "GET", Path: "/v1/users/:id/profile"},
 		{Method: "GET", Path: "/v1/users/me"},
@@ -189,11 +191,11 @@ func TestPlan_DomainRoutesGinShapeCompatible(t *testing.T) {
 		{Method: "GET", Path: "/v1/items/:id"},
 		{Method: "POST", Path: "/v1/users/:name"},
 	}}
-	beta := Domain{Name: "beta", RouteTable: []Route{
+	beta := api.Domain{Name: "beta", RouteTable: []api.Route{
 		{Method: "GET", Path: "/v1/users/:id/settings"},
 		{Method: "PUT", Path: "/v1/users/:name"},
 	}}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), alpha, beta)
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), alpha, beta)
 	if err != nil {
 		t.Fatalf("compatible gin shapes must compile, got: %v", err)
 	}
@@ -240,11 +242,11 @@ func TestRouteShapeConflict(t *testing.T) {
 // TestPlan_CustomRoutesWarning 钉住手写 Routes 闭包没有清单时的诚实缺省。
 func TestPlan_CustomRoutesWarning(t *testing.T) {
 	cfgPath := writePlanConfig(t, "routes-custom", "")
-	dom := Domain{
+	dom := api.Domain{
 		Name:   "greet",
 		Routes: func(http.Handler) error { return nil },
 	}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), dom)
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), dom)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -256,56 +258,56 @@ func TestPlan_CustomRoutesWarning(t *testing.T) {
 func TestPlan_DomainRoutesValidation(t *testing.T) {
 	cases := []struct {
 		name string
-		dom  Domain
-		opts []Option
+		dom  api.Domain
+		opts []api.Option
 		want string
 	}{
 		{
 			name: "unknown method",
-			dom:  Domain{Name: "greet", RouteTable: []Route{{Method: "FETCH", Path: "/v1/greet"}}},
-			opts: []Option{WithHTTP(http.NewServeMux())},
+			dom:  api.Domain{Name: "greet", RouteTable: []api.Route{{Method: "FETCH", Path: "/v1/greet"}}},
+			opts: []api.Option{api.WithHTTP(http.NewServeMux())},
 			want: `unknown HTTP method "FETCH"`,
 		},
 		{
 			name: "path without slash",
-			dom:  Domain{Name: "greet", RouteTable: []Route{{Method: "GET", Path: "v1/greet"}}},
-			opts: []Option{WithHTTP(http.NewServeMux())},
+			dom:  api.Domain{Name: "greet", RouteTable: []api.Route{{Method: "GET", Path: "v1/greet"}}},
+			opts: []api.Option{api.WithHTTP(http.NewServeMux())},
 			want: `must start with "/"`,
 		},
 		{
 			name: "no http face",
-			dom:  Domain{Name: "greet", RouteTable: []Route{{Method: "GET", Path: "/v1/greet"}}},
+			dom:  api.Domain{Name: "greet", RouteTable: []api.Route{{Method: "GET", Path: "/v1/greet"}}},
 			want: "declares RouteTable but no HTTP face",
 		},
 		{
 			name: "catch-all not last",
-			dom:  Domain{Name: "greet", RouteTable: []Route{{Method: "GET", Path: "/v1/files/*path/raw"}}},
-			opts: []Option{WithHTTP(http.NewServeMux())},
+			dom:  api.Domain{Name: "greet", RouteTable: []api.Route{{Method: "GET", Path: "/v1/files/*path/raw"}}},
+			opts: []api.Option{api.WithHTTP(http.NewServeMux())},
 			want: "must be the last path segment",
 		},
 		{
 			name: "unnamed wildcard",
-			dom:  Domain{Name: "greet", RouteTable: []Route{{Method: "GET", Path: "/v1/users/:"}}},
-			opts: []Option{WithHTTP(http.NewServeMux())},
+			dom:  api.Domain{Name: "greet", RouteTable: []api.Route{{Method: "GET", Path: "/v1/users/:"}}},
+			opts: []api.Option{api.WithHTTP(http.NewServeMux())},
 			want: "must be named",
 		},
 		{
 			name: "catch-all mid segment",
-			dom:  Domain{Name: "greet", RouteTable: []Route{{Method: "GET", Path: "/v1/files/x*y"}}},
-			opts: []Option{WithHTTP(http.NewServeMux())},
+			dom:  api.Domain{Name: "greet", RouteTable: []api.Route{{Method: "GET", Path: "/v1/files/x*y"}}},
+			opts: []api.Option{api.WithHTTP(http.NewServeMux())},
 			want: "must start a path segment",
 		},
 		{
 			name: "two wildcards in one segment",
-			dom:  Domain{Name: "greet", RouteTable: []Route{{Method: "GET", Path: "/v1/users/:a:b"}}},
-			opts: []Option{WithHTTP(http.NewServeMux())},
+			dom:  api.Domain{Name: "greet", RouteTable: []api.Route{{Method: "GET", Path: "/v1/users/:a:b"}}},
+			opts: []api.Option{api.WithHTTP(http.NewServeMux())},
 			want: "at most one per segment",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfgPath := writePlanConfig(t, "routes-bad", "")
-			opts := append([]Option{ConfigFile(cfgPath)}, tc.opts...)
+			opts := append([]api.Option{api.ConfigFile(cfgPath)}, tc.opts...)
 			_, err := Compile(context.Background(), append(opts, tc.dom)...)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want containing %q", err, tc.want)

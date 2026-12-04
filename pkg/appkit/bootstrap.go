@@ -36,7 +36,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	log "github.com/kalandramo/bald/log"
@@ -52,7 +55,7 @@ import (
 // Compile 共用——`--plan` 的预检与真实启动对同一批错误 fail-fast。
 //
 // 调用前必须先 applyContractHealth：探针路径判的是映射后的值。
-func validateCapabilities(spec *Decl, cfg *bootstrapv1.BootstrapConfig, pp *providerPlan) error {
+func validateCapabilities(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, pp *providerPlan) error {
 	httpCfg := cfg.GetServer().GetHttp()
 	grpcCfg := cfg.GetServer().GetGrpc()
 	if hasHTTPFace(spec) && httpCfg == nil {
@@ -69,7 +72,7 @@ func validateCapabilities(spec *Decl, cfg *bootstrapv1.BootstrapConfig, pp *prov
 		// 不报错就是 handler 被静默替代。显式写 driver 才算声明了取舍
 		// （显式 > 隐式）。
 		return fmt.Errorf("appkit: WithHTTP and a grpc-gateway provider both claim server.http; "+
-			"set server.http.driver = %q to keep the transcoding face", driverGRPCGateway)
+			"set server.http.driver = %q to keep the transcoding face", api.DriverGRPCGateway)
 	}
 	return nil
 }
@@ -80,7 +83,7 @@ func validateCapabilities(spec *Decl, cfg *bootstrapv1.BootstrapConfig, pp *prov
 // spec 为业务能力声明（With*/Providers 写入的 Decl，调用方已 Apply 完毕）；
 // cfg 为契约，必须非 nil——Serve 路径由内部契约装载产出（bconf.NewBootstrap +
 // 预装载），包内测试经显式注入 cfg 复用同一构造期语义。返回的 App 已完成全部约定装配，直接 Run 即可。
-func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any) (out *App, err error) {
+func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any) (out *App, err error) {
 	if cfg == nil {
 		return nil, errors.New("appkit: assemble: bootstrap config is nil")
 	}
@@ -99,7 +102,7 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 	}()
 	// 构建期变体（Q7）：命中变体的增量并入 Decl/契约——必须在 Provider 计划
 	// 与能力校验之前（补丁可能改 server.http.driver 等段值）。与 Compile 同源。
-	vp, err := applyVariantEffects(spec, cfg)
+	vp, vbase, err := applyVariantEffects(spec, cfg, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -157,10 +160,10 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 	var a *App
 	// 声明域的可协调节点键（装配末期由 registerDomainReconcilers 填充）：
 	// 域 Wire 成功后逐个记为已应用——实际态由 Wire 建立。
-	var domainReconcileKeys []ResourceKey
+	var domainReconcileKeys []api.ResourceKey
 	// 全量计划（装配末期由 planFrom 填充）：ApplyNode 域按计划序执行声明节点，
 	// 钩子在 Run 期才执行，届时本变量已赋值。
-	var domainPlan *Plan
+	var domainPlan *api.Plan
 
 	// 注：配置命名空间的必填检查在 Serve（serve.go）——它在任何副作用（阶段 A
 	// Logger、契约预装载）之前 fail-fast；assemble 不重复检查（测试注入契约的
@@ -174,7 +177,7 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 			return err
 		}
 		// 阶段 B Provider 循环：计划序（阶段内 Kahn 拓扑 + (Priority, Key)）。
-		_, err := runProviderNodes(ctx, plan.stageB, ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a},
+		_, err := runProviderNodes(ctx, plan.stageB, api.ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a},
 			func(r buildResult) error { return storeProduct(a, r, slots) })
 		if err != nil {
 			return err
@@ -200,7 +203,7 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 	// 迟后阶段（server 段 Provider）：在业务钩子与域装配之后构建，消费已就绪的运行期资源。
 	if len(plan.late) > 0 {
 		beforeStart = append(beforeStart, func(ctx context.Context) error {
-			_, err := runProviderNodes(ctx, plan.late, ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a},
+			_, err := runProviderNodes(ctx, plan.late, api.ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a},
 				func(r buildResult) error { return storeServerProduct(a, r) })
 			return err
 		})
@@ -235,6 +238,9 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 	// 直接基于 *spec 组装运行期 Decl 并实例化 App（消除 Decl → kitOpts → Decl 往返）。
 	a = newFromDecl(buildRuntimeDecl(spec, cfg, layers, slots, logSlot,
 		httpCfg, grpcCfg, layersCleanup, faces, onConfigChange, beforeStart))
+	// 变体基线住 App（纯数据声明不再携带运行期状态）：热更重算经
+	// compilePlan(…, a.variantBase) 走「补丁重放、组件只装一次」分支。
+	a.variantBase = vbase
 	// 热更启动闸门的补跑闭包注入（接线审计 2026-11-29 F3）：cfg/spec/logSlot
 	// 是本作用域局部量，Run 无法自行构造；a 须已构造。
 	a.hotReload.replay = func(m map[string]any) {
@@ -257,15 +263,15 @@ func assemble(spec *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]
 // 把 NodeReconciler(ctx, next) 转成 Domain.Reconcile(ctx, app, node)——node 取
 // next 里该 Key 的期望节点（缺省回退装配期节点）。返回待落账的节点键，供
 // 域 Wire 成功后记为已应用。
-func registerDomainReconcilers(a *App, plan *providerPlan, fullPlan *Plan) []ResourceKey {
-	keys := make([]ResourceKey, 0, len(plan.domainNodes))
+func registerDomainReconcilers(a *App, plan *providerPlan, fullPlan *api.Plan) []api.ResourceKey {
+	keys := make([]api.ResourceKey, 0, len(plan.domainNodes))
 	for _, n := range fullPlan.Nodes {
 		dom, ok := plan.domainNodes[n.Key]
-		if !ok || n.Reload != ReloadReconcile || dom.Reconcile == nil {
+		if !ok || n.Reload != api.ReloadReconcile || dom.Reconcile == nil {
 			continue
 		}
 		key, hook, want := n.Key, dom.Reconcile, n
-		a.plan.nodeReconcilers[key] = func(ctx context.Context, next *Plan) error {
+		a.plan.nodeReconcilers[key] = func(ctx context.Context, next *api.Plan) error {
 			node := want
 			if cur := lookupPlanNode(next, key); cur != nil {
 				node = *cur
@@ -278,7 +284,7 @@ func registerDomainReconcilers(a *App, plan *providerPlan, fullPlan *Plan) []Res
 }
 
 // lookupPlanNode 按 Key 取计划节点（nil 计划返回 nil）。
-func lookupPlanNode(p *Plan, key ResourceKey) *Node {
+func lookupPlanNode(p *api.Plan, key api.ResourceKey) *api.Node {
 	if p == nil {
 		return nil
 	}
@@ -293,71 +299,70 @@ func lookupPlanNode(p *Plan, key ResourceKey) *Node {
 // cleanupSlots 是停机清理槽位集：节点 Key → cleanup（Build 成功后填充）。
 // 停机序在计划期已由 teardownOrder 推出（I5），Effect 按该序逆序注册。
 type cleanupSlots struct {
-	cleanups  map[ResourceKey]*Cleanup
-	order     []ResourceKey          // 停机序（先执行者在前）
-	name      map[ResourceKey]string // 节点 Effect 名
-	loggerKey ResourceKey
+	cleanups  map[api.ResourceKey]*api.Cleanup
+	order     []api.ResourceKey          // 停机序（先执行者在前）
+	name      map[api.ResourceKey]string // 节点 Effect 名
+	loggerKey api.ResourceKey
 }
 
-// storeProduct 把阶段 B Provider 的产物按顶层段落进 App 的资源面，并把
-// cleanup 填入对应槽位。产物形状不符 = 装配错误（fail-fast）。
+// storeProduct 把阶段 B Provider 的产物落进 App 的资源面，并把 cleanup 填入
+// 对应槽位。产物条目键由 Provider 显式登记（api.Put），本函数校验键与段族
+// 一致（不符 = 装配错误 fail-fast，替代旧「map 自动展开」的隐式拼接）。
 func storeProduct(a *App, r buildResult, slots *cleanupSlots) error {
-	return storeProductWith(a, r, func(key ResourceKey, c Cleanup) { slots.fill(key, c) })
+	return storeProductWith(a, r, func(key api.ResourceKey, c api.Cleanup) { slots.fill(key, c) })
 }
 
 // storeProductReplacing 是配置协调路径的落账：新产物替换旧产物，旧 cleanup
 // 在替换后同步兑现（连接池/暴露端不因热替换泄漏）。
 func storeProductReplacing(ctx context.Context, a *App, r buildResult, slots *cleanupSlots) error {
-	return storeProductWith(a, r, func(key ResourceKey, c Cleanup) { slots.replace(ctx, key, c) })
+	return storeProductWith(a, r, func(key api.ResourceKey, c api.Cleanup) { slots.replace(ctx, key, c) })
 }
 
-func storeProductWith(a *App, r buildResult, put func(ResourceKey, Cleanup)) error {
+func storeProductWith(a *App, r buildResult, put func(api.ResourceKey, api.Cleanup)) error {
 	top := segmentTop(r.node.Segments[0])
+	entries := r.products.List()
 	switch top {
 	case "registry":
-		reg, ok := r.product.(registry.Registrar)
-		if !ok {
-			return fmt.Errorf("appkit: registry provider %v returned %T, want registry.Registrar", r.node.Segments, r.product)
-		}
-		a.SetRegistrar(reg)
-		a.setResources(top, reg)
-		put(r.node.Key, r.cleanup)
-	case "database", "cache", "storage", "workflow", "broker":
-		m, err := productStringMap(r)
+		reg, err := singleEntry[registry.Registrar](r, "registry.Registrar")
 		if err != nil {
 			return err
 		}
-		a.setResources(top, m)
-		put(r.node.Key, r.cleanup)
+		a.SetRegistrar(reg)
+		a.setResources(top, reg)
+	case "database", "cache", "storage", "workflow", "broker":
+		if err := a.storeDomainProducts(top, entries); err != nil {
+			return err
+		}
 	case "audit":
-		aud, ok := r.product.(audit.Auditor)
-		if !ok {
-			return fmt.Errorf("appkit: audit provider %v returned %T, want audit.Auditor", r.node.Segments, r.product)
+		aud, err := singleEntry[audit.Auditor](r, "audit.Auditor")
+		if err != nil {
+			return err
 		}
 		// 契约产物作 appkit 自身审计事件的兜底 sink（显式 Auditor Option 优先，
 		// 不覆盖；先前契约产物可被协调替换），并照常落资源面供业务显式注入
 		// bundle/中间件。
 		a.installContractAuditor(aud)
 		a.setResources(top, aud)
-		put(r.node.Key, r.cleanup)
 	case "tracer":
 		// 产物不落资源面（tracer shutdown 由 Provider 自持，cleanup 槽位承担
 		// 停机回收）。
-		put(r.node.Key, r.cleanup)
 	case "metrics":
-		// 产物为可关闭的暴露端（MetricsProvider 返回 MetricsExposure 而非
-		// 裸 Handler，监听面归 metricshttp 能力包）。停机序「先停暴露端再
-		// flush」由引擎在此合成进 cleanup 槽位——Provider 只需返回 (端点, flush)。
-		var exp MetricsExposure
-		if r.product != nil {
-			e, ok := r.product.(MetricsExposure)
+		// 产物为可关闭的暴露端（MetricsProvider 契约：Put 一条
+		// MetricsExposure，nil = 无暴露面）。停机序「先停暴露端再 flush」
+		// 由引擎在此合成进 cleanup 槽位。
+		var exp api.MetricsExposure
+		for _, e := range entries {
+			ex, ok := api.ProductValue(e).(api.MetricsExposure)
 			if !ok {
-				return fmt.Errorf("appkit: metrics provider %v returned %T, want MetricsExposure (nil = no exposure)", r.node.Segments, r.product)
+				return fmt.Errorf("appkit: metrics provider %v returned %T, want MetricsExposure (nil = no exposure)", r.node.Segments, api.ProductValue(e))
 			}
-			exp = e
+			if exp != nil {
+				return fmt.Errorf("appkit: metrics provider %v returned multiple exposures; the segment has one exposure end", r.node.Segments)
+			}
+			exp = ex
 		}
 		flush := r.cleanup
-		var slot Cleanup
+		var slot api.Cleanup
 		if exp != nil || flush != nil {
 			slot = func(ctx context.Context) error {
 				if exp != nil {
@@ -372,14 +377,59 @@ func storeProductWith(a *App, r buildResult, put func(ResourceKey, Cleanup)) err
 			}
 		}
 		put(r.node.Key, slot)
+		a.markAppliedByKey(r.node.Key)
+		return nil
 	default:
-		// 表外段：cleanup 照常入账，产物按统一约定落资源面：
-		// map 产物按 "<顶层段>.<子段>" 展开、非 map 产物落 "<顶层段>"。
-		a.setResources(top, r.product)
-		put(r.node.Key, r.cleanup)
+		// 表外段：cleanup 照常入账，产物按显式键落资源面。
+		for _, e := range entries {
+			key := api.ProductKey(e)
+			if key == "" || (string(key) != top && !strings.HasPrefix(string(key), top+".")) {
+				return fmt.Errorf("appkit: provider %v put product under key %q outside its segment %q", r.node.Segments, key, top)
+			}
+			a.setResourceAt(key, api.ProductValue(e))
+		}
 	}
+	put(r.node.Key, r.cleanup)
 	a.markAppliedByKey(r.node.Key)
 	return nil
+}
+
+// storeDomainProducts 落资源域段（database/cache/storage/workflow/broker）的
+// 显式产物：每条键必须落在本段族之下（"<top>.<子段>"，与 Key[T] 句柄的取用
+// 口径一致——旧 map 自动展开由引擎拼键，Products 改为写侧显式 + 读侧校验）。
+func (a *App) storeDomainProducts(top string, entries []api.Product) error {
+	for _, e := range entries {
+		key := api.ProductKey(e)
+		if !strings.HasPrefix(string(key), top+".") {
+			return fmt.Errorf("appkit: provider product key %q must start with its segment family %q.", key, top+".")
+		}
+		a.setResourceAt(key, api.ProductValue(e))
+	}
+	return nil
+}
+
+// singleEntry 取唯一产物条目并断言类型（registry/audit 等整产物段）。
+func singleEntry[T any](r buildResult, want string) (T, error) {
+	var zero T
+	if len(r.products.List()) != 1 {
+		return zero, fmt.Errorf("appkit: provider %v returned %d products, want exactly one (%s)", r.node.Segments, r.products.Entries(), want)
+	}
+	v, ok := api.ProductValue(r.products.List()[0]).(T)
+	if !ok {
+		return zero, fmt.Errorf("appkit: %s provider %v returned %T, want %s", segmentTop(r.node.Segments[0]), r.node.Segments, api.ProductValue(r.products.List()[0]), want)
+	}
+	return v, nil
+}
+
+// setResourceAt 按显式键落一条资源（resourcesMu 保护；阶段 B 与配置协调
+// 两个写入点共用）。
+func (a *App) setResourceAt(key api.ResourceKey, v any) {
+	if v == nil {
+		return
+	}
+	a.resourcesMu.Lock()
+	defer a.resourcesMu.Unlock()
+	a.resources[string(key)] = v
 }
 
 // setResources 把段产物落进统一资源面：map[string]any 产物按
@@ -404,33 +454,20 @@ func (a *App) setResources(top string, product any) {
 	a.resources[top] = product
 }
 
-// productStringMap 归一资源域产物：map[string]any（键=子段名；nil 视为空）。
-func productStringMap(r buildResult) (map[string]any, error) {
-	if r.product == nil {
-		return map[string]any{}, nil
-	}
-	m, ok := r.product.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("appkit: provider %v returned %T, want map[string]any", r.node.Segments, r.product)
-	}
-	if m == nil {
-		m = map[string]any{}
-	}
-	return m, nil
-}
-
-// storeServerProduct 落迟后阶段（server 段）产物：[]transport.Server 追加进
-// 服务器列表，cleanup 经 addEffect 入账（构造即入账，停机先 drain 服务器）。
+// storeServerProduct 落迟后阶段（server 段）产物：Products 条目里的
+// []transport.Server / transport.Server 追加进服务器列表，cleanup 经
+// addDeferredEffect 入账（构造即入账，停机先 drain 服务器）。
 func storeServerProduct(a *App, r buildResult) error {
 	var servers []transport.Server
-	switch v := r.product.(type) {
-	case nil:
-	case []transport.Server:
-		servers = v
-	case transport.Server:
-		servers = []transport.Server{v}
-	default:
-		return fmt.Errorf("appkit: server provider %v returned %T, want []transport.Server", r.node.Segments, r.product)
+	for _, e := range r.products.List() {
+		switch v := api.ProductValue(e).(type) {
+		case []transport.Server:
+			servers = append(servers, v...)
+		case transport.Server:
+			servers = append(servers, v)
+		default:
+			return fmt.Errorf("appkit: server provider %v returned %T, want transport.Server(s)", r.node.Segments, api.ProductValue(e))
+		}
 	}
 	a.servers = append(a.servers, servers...)
 	if r.cleanup != nil {

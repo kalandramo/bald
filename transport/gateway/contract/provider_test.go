@@ -25,7 +25,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/health"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	gateway "github.com/kalandramo/bald/transport/gateway"
 )
 
@@ -41,12 +41,12 @@ func TestAppProvider_ApplyPreservesFactory(t *testing.T) {
 	p := AppProvider(func(context.Context, *grpc.ClientConn) (http.Handler, error) {
 		return http.NewServeMux(), nil
 	})
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	p.Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("decl providers = %d, want 1", len(d.Providers))
 	}
-	srv, _, err := d.Providers[0].Build(context.Background(), appkit.ApplyScope{
+	srv, _, err := d.Providers[0].Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{
 			Server: &bootstrapv1.Server{
 				Gateway: &bootstrapv1.Server_Gateway{
@@ -55,11 +55,11 @@ func TestAppProvider_ApplyPreservesFactory(t *testing.T) {
 				},
 			},
 		},
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build via decl: %v", err)
 	}
-	if srv == nil {
+	if srv.Entries() == 0 {
 		t.Fatal("srv = nil via decl provider, factory was lost in Apply")
 	}
 }
@@ -67,7 +67,7 @@ func TestAppProvider_ApplyPreservesFactory(t *testing.T) {
 func TestAppProvider_BuildConstructsServer(t *testing.T) {
 	srv, cleanup, err := AppProvider(func(context.Context, *grpc.ClientConn) (http.Handler, error) {
 		return http.NewServeMux(), nil
-	}).Build(context.Background(), appkit.ApplyScope{
+	}).Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{
 			Server: &bootstrapv1.Server{
 				Gateway: &bootstrapv1.Server_Gateway{
@@ -76,26 +76,26 @@ func TestAppProvider_BuildConstructsServer(t *testing.T) {
 				},
 			},
 		},
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil (gateway conn lifecycle belongs to Start/Stop)")
 	}
-	if srv == nil {
+	if srv.Entries() == 0 {
 		t.Fatal("srv = nil, want *gateway.GatewayServer")
 	}
 }
 
 func TestAppProvider_RegisterNilFailsFast(t *testing.T) {
-	_, _, err := AppProvider(nil).Build(context.Background(), appkit.ApplyScope{
+	_, _, err := AppProvider(nil).Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{
 			Server: &bootstrapv1.Server{
 				Gateway: &bootstrapv1.Server_Gateway{Addr: "127.0.0.1:18081"},
 			},
 		},
-	}, appkit.Node{})
+	}, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "no register func provided") {
 		t.Fatalf("err = %v, want register func required", err)
 	}
@@ -104,34 +104,34 @@ func TestAppProvider_RegisterNilFailsFast(t *testing.T) {
 func TestAppProvider_AddrRequiredFailsFast(t *testing.T) {
 	_, _, err := AppProvider(func(context.Context, *grpc.ClientConn) (http.Handler, error) {
 		return http.NewServeMux(), nil
-	}).Build(context.Background(), appkit.ApplyScope{
+	}).Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{
 			Server: &bootstrapv1.Server{
 				Gateway: &bootstrapv1.Server_Gateway{BackendGrpcAddr: "127.0.0.1:19090"},
 			},
 		},
-	}, appkit.Node{})
+	}, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "server.gateway.addr is required") {
 		t.Fatalf("err = %v, want addr required", err)
 	}
 }
 
 func TestAppProvider_SubSectionMissingSkips(t *testing.T) {
-	srv, cleanup, err := AppProvider(nil).Build(context.Background(), appkit.ApplyScope{
+	srv, cleanup, err := AppProvider(nil).Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{}},
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build error = %v, want nil (skip)", err)
 	}
-	if srv != nil || cleanup != nil {
+	if srv.Entries() != 0 || cleanup != nil {
 		t.Fatalf("(srv, cleanup) = (%v, %v), want (nil, nil) on skip", srv, cleanup)
 	}
 }
 
 func TestAppProvider_TopSectionMissingIsBug(t *testing.T) {
-	_, _, err := AppProvider(nil).Build(context.Background(), appkit.ApplyScope{
+	_, _, err := AppProvider(nil).Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{},
-	}, appkit.Node{})
+	}, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "report this as a bug") {
 		t.Fatalf("err = %v, want bug report (engine gates by exact path)", err)
 	}
@@ -143,8 +143,8 @@ func TestAppProvider_TopSectionMissingIsBug(t *testing.T) {
 
 const gwRegisterOK = "gateway: test register"
 
-func httpScope(cfg *bootstrapv1.BootstrapConfig, decl *appkit.Decl) appkit.ApplyScope {
-	return appkit.ApplyScope{Config: cfg, Decl: decl}
+func httpScope(cfg *bootstrapv1.BootstrapConfig, decl *api.Decl) api.ApplyScope {
+	return api.ApplyScope{Config: cfg, Decl: decl}
 }
 
 func httpServerCfg(driver string) *bootstrapv1.BootstrapConfig {
@@ -165,7 +165,7 @@ func TestHTTPProvider_SegmentsAndPlan(t *testing.T) {
 	if segs := p.Segments(); len(segs) != 1 || segs[0] != "server.http" {
 		t.Fatalf("Segments() = %v, want [server.http]", segs)
 	}
-	nodes, err := p.Plan(context.Background(), appkit.PlanScope{})
+	nodes, err := p.Plan(context.Background(), api.PlanScope{})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
@@ -175,10 +175,10 @@ func TestHTTPProvider_SegmentsAndPlan(t *testing.T) {
 	n := nodes[0]
 	// 与 std HTTP 面同 Key：接管靠段路径末者胜 eviction，同键才不会被
 	// 计划里留下两个争同一地址的 server 节点。
-	if n.Key != "server.http" || n.Kind != "server" || n.Phase != appkit.PhaseServe {
+	if n.Key != "server.http" || n.Kind != "server" || n.Phase != api.PhaseServe {
 		t.Fatalf("node = %+v, want server.http/server/serve", n)
 	}
-	if !n.Opaque || n.Reload != appkit.ReloadStatic {
+	if !n.Opaque || n.Reload != api.ReloadStatic {
 		t.Fatalf("node %+v: transcoding routes are closures (Opaque), face is static", n)
 	}
 }
@@ -186,14 +186,14 @@ func TestHTTPProvider_SegmentsAndPlan(t *testing.T) {
 // 产物是 *gateway.GatewayServer：面与 TLS 取 server.http，上游取 server.grpc。
 func TestHTTPProvider_BuildConstructsGatewayOnHTTPPort(t *testing.T) {
 	srv, cleanup, err := HTTPProvider(stubRegister).Build(context.Background(),
-		httpScope(httpServerCfg(DriverGRPCGateway), &appkit.Decl{}), appkit.Node{})
+		httpScope(httpServerCfg(DriverGRPCGateway), &api.Decl{}), api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil (conn lifecycle belongs to Start/Stop)")
 	}
-	gw, ok := srv.(*gateway.GatewayServer)
+	gw, ok := firstServerAny(srv).(*gateway.GatewayServer)
 	if !ok {
 		t.Fatalf("srv = %T, want *gateway.GatewayServer", srv)
 	}
@@ -209,11 +209,11 @@ func TestHTTPProvider_BuildConstructsGatewayOnHTTPPort(t *testing.T) {
 // 面上，构造期失败而非静默降级。
 func TestHTTPProvider_DriverGate(t *testing.T) {
 	if _, _, err := HTTPProvider(stubRegister).Build(context.Background(),
-		httpScope(httpServerCfg(""), &appkit.Decl{}), appkit.Node{}); err != nil {
+		httpScope(httpServerCfg(""), &api.Decl{}), api.Node{}); err != nil {
 		t.Fatalf("Build with empty driver: %v, want success", err)
 	}
 	_, _, err := HTTPProvider(stubRegister).Build(context.Background(),
-		httpScope(httpServerCfg("gin"), &appkit.Decl{}), appkit.Node{})
+		httpScope(httpServerCfg("gin"), &api.Decl{}), api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "grpc-gateway") {
 		t.Fatalf("err = %v, want driver mismatch fail-fast naming grpc-gateway", err)
 	}
@@ -221,7 +221,7 @@ func TestHTTPProvider_DriverGate(t *testing.T) {
 
 func TestHTTPProvider_RegisterNilFailsFast(t *testing.T) {
 	_, _, err := HTTPProvider(nil).Build(context.Background(),
-		httpScope(httpServerCfg(""), &appkit.Decl{}), appkit.Node{})
+		httpScope(httpServerCfg(""), &api.Decl{}), api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "nil register func") {
 		t.Fatalf("err = %v, want nil register fail-fast", err)
 	}
@@ -231,12 +231,12 @@ func TestHTTPProvider_RegisterNilFailsFast(t *testing.T) {
 // 上：server.http 为 nil 是声明与契约不匹配，server 段为 nil 是引擎 bug。
 func TestHTTPProvider_MissingSectionGates(t *testing.T) {
 	_, _, err := HTTPProvider(stubRegister).Build(context.Background(),
-		httpScope(&bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{}}, &appkit.Decl{}), appkit.Node{})
+		httpScope(&bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{}}, &api.Decl{}), api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "server.http is nil") {
 		t.Fatalf("err = %v, want nil http section fail-fast", err)
 	}
 	_, _, err = HTTPProvider(stubRegister).Build(context.Background(),
-		httpScope(&bootstrapv1.BootstrapConfig{}, &appkit.Decl{}), appkit.Node{})
+		httpScope(&bootstrapv1.BootstrapConfig{}, &api.Decl{}), api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "report this as a bug") {
 		t.Fatalf("err = %v, want bug report", err)
 	}
@@ -250,12 +250,12 @@ func TestHTTPProvider_MissingSectionGates(t *testing.T) {
 func TestHTTPProvider_ProbesWrappedOnTranscodingFace(t *testing.T) {
 	h := health.New()
 	srv, _, err := HTTPProvider(stubRegister).Build(context.Background(),
-		httpScope(httpServerCfg(""), &appkit.Decl{Health: h, ProbeLivePath: "/healthz", ProbeReadyPath: "/readyz"}),
-		appkit.Node{})
+		httpScope(httpServerCfg(""), &api.Decl{Health: h, ProbeLivePath: "/healthz", ProbeReadyPath: "/readyz"}),
+		api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	gw := srv.(*gateway.GatewayServer)
+	gw := firstServerAny(srv).(*gateway.GatewayServer)
 	stop := startAndWait(t, gw)
 	defer stop()
 	addr := "http://" + strings.TrimPrefix(gw.Endpoint(), "http://")
@@ -280,17 +280,17 @@ func TestHTTPProvider_ProbesWrappedOnTranscodingFace(t *testing.T) {
 
 // Apply 落声明的是携带 register 的接收者本身（零值副本会让 Build 直呼 nil）。
 func TestHTTPProvider_ApplyPreservesRegister(t *testing.T) {
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	HTTPProvider(stubRegister).Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("decl providers = %d, want 1", len(d.Providers))
 	}
 	srv, _, err := d.Providers[0].Build(context.Background(),
-		httpScope(httpServerCfg(""), &appkit.Decl{}), appkit.Node{})
+		httpScope(httpServerCfg(""), &api.Decl{}), api.Node{})
 	if err != nil {
 		t.Fatalf("Build via decl: %v", err)
 	}
-	if srv == nil {
+	if srv.Entries() == 0 {
 		t.Fatal("srv = nil, register was lost in Apply")
 	}
 }

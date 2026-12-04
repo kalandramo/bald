@@ -17,31 +17,32 @@ import (
 	"sync"
 
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // planState 封装当前生效计划、可协调节点的已应用摘要及节点级协调器。
 type planState struct {
 	mu              sync.RWMutex
-	current         *Plan
-	applied         map[ResourceKey]string
-	nodeReconcilers map[ResourceKey]NodeReconciler
+	current         *api.Plan
+	applied         map[api.ResourceKey]string
+	nodeReconcilers map[api.ResourceKey]NodeReconciler
 }
 
 // NodeReconciler 把一个可协调节点的实际态重建到 next 计划对应的期望态。
 // 必须幂等：重复调用朝同一终态收敛；失败时不更新已应用摘要（Drift 保持
 // Stale，下次变更/显式协调可重试）。
-type NodeReconciler func(ctx context.Context, next *Plan) error
+type NodeReconciler func(ctx context.Context, next *api.Plan) error
 
 // NodeChange 是单个节点在两次计划之间的差异。
 type NodeChange struct {
-	Key         ResourceKey  `json:"key"`
-	Kind        string       `json:"kind"`
-	Policy      ReloadPolicy `json:"policy"`
-	From        string       `json:"from,omitempty"`
-	To          string       `json:"to,omitempty"`
-	Added       bool         `json:"added,omitempty"`
-	Removed     bool         `json:"removed,omitempty"`
-	DepsChanged bool         `json:"depsChanged,omitempty"`
+	Key         api.ResourceKey  `json:"key"`
+	Kind        string           `json:"kind"`
+	Policy      api.ReloadPolicy `json:"policy"`
+	From        string           `json:"from,omitempty"`
+	To          string           `json:"to,omitempty"`
+	Added       bool             `json:"added,omitempty"`
+	Removed     bool             `json:"removed,omitempty"`
+	DepsChanged bool             `json:"depsChanged,omitempty"`
 }
 
 // ImperativeChange 是命令式槽位（effect/keyWatch/reconcile）在两次计划之间的
@@ -58,7 +59,7 @@ type ImperativeChange struct {
 type PlanChange struct {
 	Changes    []NodeChange       `json:"changes,omitempty"`
 	Imperative []ImperativeChange `json:"imperative,omitempty"`
-	Restart    []ResourceKey      `json:"restart,omitempty"`
+	Restart    []api.ResourceKey  `json:"restart,omitempty"`
 }
 
 // Empty 报告两次计划无实质差异（节点与命令式槽位都没有增删改）。
@@ -69,20 +70,20 @@ func (c PlanChange) Empty() bool {
 // diffPlan 按节点 Key 对比新旧计划：新增/移除/期望态或依赖变化。节点顺序
 // 不影响结果（按 Key 排序输出）。命令式槽位按 (Kind, Name) 单独对比——闭包
 // 不可比，但槽位增删同样改变装配行为。
-func diffPlan(old, next *Plan) PlanChange {
-	oldByKey := map[ResourceKey]Node{}
+func diffPlan(old, next *api.Plan) PlanChange {
+	oldByKey := map[api.ResourceKey]api.Node{}
 	if old != nil {
 		for _, n := range old.Nodes {
 			oldByKey[n.Key] = n
 		}
 	}
-	nextByKey := map[ResourceKey]Node{}
+	nextByKey := map[api.ResourceKey]api.Node{}
 	if next != nil {
 		for _, n := range next.Nodes {
 			nextByKey[n.Key] = n
 		}
 	}
-	keys := make([]ResourceKey, 0, len(oldByKey)+len(nextByKey))
+	keys := make([]api.ResourceKey, 0, len(oldByKey)+len(nextByKey))
 	for k := range oldByKey {
 		keys = append(keys, k)
 	}
@@ -123,15 +124,15 @@ func diffPlan(old, next *Plan) PlanChange {
 
 // diffImperative 对比命令式槽位（按 (Kind, Name) 身份）。输入副本先排序：
 // 缓存文件可能被手工编辑，不假设 Plan.Imperative 的排序前提。
-func diffImperative(old, next *Plan) []ImperativeChange {
-	var oldSlots, nextSlots []Imperative
+func diffImperative(old, next *api.Plan) []ImperativeChange {
+	var oldSlots, nextSlots []api.Imperative
 	if old != nil {
 		oldSlots = append(oldSlots, old.Imperative...)
 	}
 	if next != nil {
 		nextSlots = append(nextSlots, next.Imperative...)
 	}
-	byKey := func(s []Imperative) {
+	byKey := func(s []api.Imperative) {
 		sort.Slice(s, func(i, j int) bool { return s[i].Key() < s[j].Key() })
 	}
 	byKey(oldSlots)
@@ -160,14 +161,14 @@ func diffImperative(old, next *Plan) []ImperativeChange {
 //
 // 协调失败不回滚已生效的配置（与 R1 收敛语义一致）：摘要不更新，Drift 报
 // Stale，下次变更或显式协调继续补齐。
-func (a *App) applyPlanChange(ctx context.Context, next *Plan, settings map[string]any) PlanChange {
+func (a *App) applyPlanChange(ctx context.Context, next *api.Plan, settings map[string]any) PlanChange {
 	if next == nil {
 		return PlanChange{}
 	}
 	a.plan.mu.Lock()
 	change := diffPlan(a.plan.current, next)
 	a.plan.current = next
-	reconcilers := make(map[ResourceKey]NodeReconciler, len(a.plan.nodeReconcilers))
+	reconcilers := make(map[api.ResourceKey]NodeReconciler, len(a.plan.nodeReconcilers))
 	for k, v := range a.plan.nodeReconcilers {
 		reconcilers[k] = v
 	}
@@ -175,7 +176,7 @@ func (a *App) applyPlanChange(ctx context.Context, next *Plan, settings map[stri
 
 	for _, ch := range change.Changes {
 		switch ch.Policy {
-		case ReloadReconcile:
+		case api.ReloadReconcile:
 			if ch.Removed {
 				// 节点从计划消失 = 拓扑变化：协调器没有「拆除节点」的动作，旧
 				// 资源会存活到进程退出。如实报重启，不假装已收敛。
@@ -208,12 +209,12 @@ func (a *App) applyPlanChange(ctx context.Context, next *Plan, settings map[stri
 			}
 			a.setAppliedHash(ch.Key, ch.To)
 			a.auditReconcile(ctx, "reconcile", string(ch.Key), nil)
-		case ReloadRestart:
+		case api.ReloadRestart:
 			change.Restart = append(change.Restart, ch.Key)
 			log.Warn(ctx, "appkit: config change requires process restart",
 				"node", string(ch.Key), "kind", ch.Kind)
 			a.auditReconcile(ctx, "restart-required", string(ch.Key), nil)
-		case ReloadStatic:
+		case api.ReloadStatic:
 			if ch.DepsChanged {
 				log.Info(ctx, "appkit: static node dependencies changed; restart required",
 					"node", string(ch.Key))
@@ -237,12 +238,12 @@ const (
 
 // Drift 是一条漂移记录。
 type Drift struct {
-	Key     ResourceKey  `json:"key"`
-	Kind    DriftKind    `json:"kind"`
-	Policy  ReloadPolicy `json:"policy,omitempty"`
-	Want    string       `json:"want,omitempty"`
-	Have    string       `json:"have,omitempty"`
-	Message string       `json:"message,omitempty"`
+	Key     api.ResourceKey  `json:"key"`
+	Kind    DriftKind        `json:"kind"`
+	Policy  api.ReloadPolicy `json:"policy,omitempty"`
+	Want    string           `json:"want,omitempty"`
+	Have    string           `json:"have,omitempty"`
+	Message string           `json:"message,omitempty"`
 }
 
 // Drift 报告当前计划的可协调节点与运行态之间的差异。仅在 Run 生效后可用
@@ -253,7 +254,7 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 	}
 	a.plan.mu.RLock()
 	p := a.plan.current
-	applied := make(map[ResourceKey]string, len(a.plan.applied))
+	applied := make(map[api.ResourceKey]string, len(a.plan.applied))
 	for k, v := range a.plan.applied {
 		applied[k] = v
 	}
@@ -262,11 +263,11 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 		return nil, nil
 	}
 
-	planned := make(map[ResourceKey]bool, len(p.Nodes))
+	planned := make(map[api.ResourceKey]bool, len(p.Nodes))
 	var out []Drift
 	for _, n := range p.Nodes {
 		planned[n.Key] = true
-		if n.Reload != ReloadReconcile {
+		if n.Reload != api.ReloadReconcile {
 			continue
 		}
 		have, ok := applied[n.Key]
@@ -289,12 +290,12 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 	a.reconcile.mu.Lock()
 	for recon, items := range a.reconcile.items {
 		for _, it := range items {
-			key := ResourceKey("component." + it.name)
+			key := api.ResourceKey("component." + it.name)
 			if planned[key] {
 				continue
 			}
 			out = append(out, Drift{
-				Key: key, Kind: DriftUnexpected, Policy: ReloadReconcile,
+				Key: key, Kind: DriftUnexpected, Policy: api.ReloadReconcile,
 				Message: "component mounted by reconciler " + recon + " is not declared in the plan",
 			})
 		}
@@ -311,7 +312,7 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 }
 
 // installPlan 记录装配计划快照（启动期）。
-func (a *App) installPlan(p *Plan) {
+func (a *App) installPlan(p *api.Plan) {
 	a.plan.mu.Lock()
 	a.plan.current = p
 	a.plan.mu.Unlock()
@@ -319,7 +320,7 @@ func (a *App) installPlan(p *Plan) {
 
 // markAppliedByKey 把当前计划中该节点的期望态摘要记为已应用（仅可协调节点）。
 // 节点不存在或非可协调节点时 no-op。
-func (a *App) markAppliedByKey(key ResourceKey) {
+func (a *App) markAppliedByKey(key api.ResourceKey) {
 	a.plan.mu.Lock()
 	defer a.plan.mu.Unlock()
 	if a.plan.current == nil {
@@ -329,7 +330,7 @@ func (a *App) markAppliedByKey(key ResourceKey) {
 		if n.Key != key {
 			continue
 		}
-		if n.Reload == ReloadReconcile && n.DesiredHash != "" {
+		if n.Reload == api.ReloadReconcile && n.DesiredHash != "" {
 			a.plan.applied[key] = n.DesiredHash
 		}
 		return
@@ -337,7 +338,7 @@ func (a *App) markAppliedByKey(key ResourceKey) {
 }
 
 // setAppliedHash 更新节点已应用摘要（空 = 未应用）。
-func (a *App) setAppliedHash(key ResourceKey, hash string) {
+func (a *App) setAppliedHash(key api.ResourceKey, hash string) {
 	a.plan.mu.Lock()
 	defer a.plan.mu.Unlock()
 	if hash == "" {
@@ -349,7 +350,7 @@ func (a *App) setAppliedHash(key ResourceKey, hash string) {
 
 // reconcileNodePresent 报告可协调节点的运行态是否存在（组件看已启动集合；
 // 其它节点由已应用摘要代表）。
-func (a *App) reconcileNodePresent(n Node) bool {
+func (a *App) reconcileNodePresent(n api.Node) bool {
 	if n.Kind != "component" {
 		return true
 	}
@@ -365,7 +366,7 @@ func (a *App) reconcileNodePresent(n Node) bool {
 }
 
 // equalKeys 比较两个资源键切片（顺序敏感，与 DependsOn 的声明语义一致）。
-func equalKeys(a, b []ResourceKey) bool {
+func equalKeys(a, b []api.ResourceKey) bool {
 	if len(a) != len(b) {
 		return false
 	}

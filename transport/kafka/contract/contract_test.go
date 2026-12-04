@@ -128,7 +128,7 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil (kafka factory yields no cleanup)")
 	}
-	ksrv, ok := srv.(*kafka.Server)
+	ksrv, ok := firstServerAny(srv).(*kafka.Server)
 	if !ok {
 		t.Fatalf("srv type = %T, want *kafka.Server", srv)
 	}
@@ -154,7 +154,7 @@ func TestProvider_EmptyCodecKeepsBrokerDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Provider() error = %v, want nil", err)
 	}
-	ksrv, ok := srv.(*kafka.Server)
+	ksrv, ok := firstServerAny(srv).(*kafka.Server)
 	if !ok {
 		t.Fatalf("srv type = %T, want *kafka.Server", srv)
 	}
@@ -216,7 +216,7 @@ func TestProvider_BusinessOptionsAppendAfterContract(t *testing.T) {
 	if !hooked {
 		t.Fatal("afterBuild hook not invoked with business options")
 	}
-	ksrv, ok := srv.(*kafka.Server)
+	ksrv, ok := firstServerAny(srv).(*kafka.Server)
 	if !ok {
 		t.Fatalf("srv type = %T, want *kafka.Server", srv)
 	}

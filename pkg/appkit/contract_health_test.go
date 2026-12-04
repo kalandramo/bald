@@ -34,6 +34,7 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/health"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // healthContractCfg 造一份只含 app 段健康字段的最小契约（server 两面都在，
@@ -61,7 +62,7 @@ func gatedHealth(ready *atomic.Bool) *health.Health {
 func TestContractHealth_Mapping(t *testing.T) {
 	cases := []struct {
 		name         string
-		opts         []Option
+		opts         []api.Option
 		live, ready  string
 		interval     *durationpb.Duration
 		wantLive     string
@@ -70,56 +71,56 @@ func TestContractHealth_Mapping(t *testing.T) {
 	}{
 		{
 			name:     "unset business keeps implementation defaults",
-			opts:     []Option{WithHealth(health.New())},
-			wantLive: DefaultHealthPath, wantReady: DefaultReadyPath, wantInterval: 0,
+			opts:     []api.Option{api.WithHealth(health.New())},
+			wantLive: api.DefaultHealthPath, wantReady: api.DefaultReadyPath, wantInterval: 0,
 		},
 		{
 			name: "contract fills all three when business only declares WithHealth",
-			opts: []Option{WithHealth(health.New())},
+			opts: []api.Option{api.WithHealth(health.New())},
 			live: "/livez", ready: "/readyz-custom", interval: durationpb.New(250 * time.Millisecond),
 			wantLive: "/livez", wantReady: "/readyz-custom", wantInterval: 250 * time.Millisecond,
 		},
 		{
 			name: "business WithProbePaths overrides contract on both paths",
-			opts: []Option{WithHealth(health.New(), WithProbePaths("/biz-live", "/biz-ready"))},
+			opts: []api.Option{api.WithHealth(health.New(), api.WithProbePaths("/biz-live", "/biz-ready"))},
 			live: "/livez", ready: "/readyz-custom",
 			wantLive: "/biz-live", wantReady: "/biz-ready",
 		},
 		{
 			name: "business overrides one path only, contract still fills the other",
-			opts: []Option{WithHealth(health.New(), WithProbePaths("/biz-live", ""))},
+			opts: []api.Option{api.WithHealth(health.New(), api.WithProbePaths("/biz-live", ""))},
 			live: "/livez", ready: "/readyz-custom",
 			wantLive: "/biz-live", wantReady: "/readyz-custom",
 		},
 		{
 			name: "empty business value is not a stance (ready side still from contract)",
-			opts: []Option{WithHealth(health.New(), WithProbePaths("", "/biz-ready"))},
+			opts: []api.Option{api.WithHealth(health.New(), api.WithProbePaths("", "/biz-ready"))},
 			live: "/livez", ready: "/readyz-custom",
 			wantLive: "/livez", wantReady: "/biz-ready",
 		},
 		{
 			name:     "business WithHealthPollInterval overrides contract",
-			opts:     []Option{WithHealth(health.New(), WithHealthPollInterval(3*time.Second))},
+			opts:     []api.Option{api.WithHealth(health.New(), api.WithHealthPollInterval(3*time.Second))},
 			interval: durationpb.New(250 * time.Millisecond),
-			wantLive: DefaultHealthPath, wantReady: DefaultReadyPath, wantInterval: 3 * time.Second,
+			wantLive: api.DefaultHealthPath, wantReady: api.DefaultReadyPath, wantInterval: 3 * time.Second,
 		},
 		{
 			name:     "non-positive business interval is not a stance, contract fills it",
-			opts:     []Option{WithHealth(health.New(), WithHealthPollInterval(0))},
+			opts:     []api.Option{api.WithHealth(health.New(), api.WithHealthPollInterval(0))},
 			interval: durationpb.New(250 * time.Millisecond),
-			wantLive: DefaultHealthPath, wantReady: DefaultReadyPath, wantInterval: 250 * time.Millisecond,
+			wantLive: api.DefaultHealthPath, wantReady: api.DefaultReadyPath, wantInterval: 250 * time.Millisecond,
 		},
 		{
 			name: "no health source means no mapping at all",
-			opts: []Option{WithProbePaths("/biz-live", "/biz-ready"), WithHealthPollInterval(time.Second)},
+			opts: []api.Option{api.WithProbePaths("/biz-live", "/biz-ready"), api.WithHealthPollInterval(time.Second)},
 			live: "/livez", ready: "/readyz-custom", interval: durationpb.New(250 * time.Millisecond),
 			wantLive: "/biz-live", wantReady: "/biz-ready", wantInterval: time.Second,
 		},
 		{
 			name:     "explicit zero duration is presence, not unset",
-			opts:     []Option{WithHealth(health.New())},
+			opts:     []api.Option{api.WithHealth(health.New())},
 			interval: durationpb.New(0),
-			wantLive: DefaultHealthPath, wantReady: DefaultReadyPath, wantInterval: 0,
+			wantLive: api.DefaultHealthPath, wantReady: api.DefaultReadyPath, wantInterval: 0,
 		},
 	}
 	for _, tc := range cases {
@@ -143,13 +144,13 @@ func TestContractHealth_Mapping(t *testing.T) {
 // 承重腿：普通 proto3 标量分不开这两者，Duration 是消息型所以分得开。映射必须
 // 把显式 0s 落成 0（随后由校验拒绝），而不是当成未表态保留业务值。
 func TestContractHealth_MappingIsPerField(t *testing.T) {
-	d := newDecl(WithHealth(health.New(), WithHealthPollInterval(5*time.Second)))
+	d := newDecl(api.WithHealth(health.New(), api.WithHealthPollInterval(5*time.Second)))
 	applyContractHealth(d, healthContractCfg("", "", durationpb.New(0)))
 	if d.HealthInterval != 5*time.Second {
 		t.Fatalf("business stance must survive an explicit zero in the contract, got %s", d.HealthInterval)
 	}
 
-	d2 := newDecl(WithHealth(health.New()))
+	d2 := newDecl(api.WithHealth(health.New()))
 	applyContractHealth(d2, healthContractCfg("", "", durationpb.New(0)))
 	if d2.HealthInterval != 0 {
 		t.Fatalf("explicit zero must map to 0 (presence), got %s", d2.HealthInterval)
@@ -162,7 +163,7 @@ func TestContractHealth_MappingIsPerField(t *testing.T) {
 func TestContractHealth_Validation(t *testing.T) {
 	cases := []struct {
 		name        string
-		opts        []Option
+		opts        []api.Option
 		live, ready string
 		interval    *durationpb.Duration
 		wantErr     string
@@ -179,47 +180,47 @@ func TestContractHealth_Validation(t *testing.T) {
 		},
 		{
 			name: "contract paths identical",
-			opts: []Option{WithHealth(health.New())}, live: "/same", ready: "/same",
+			opts: []api.Option{api.WithHealth(health.New())}, live: "/same", ready: "/same",
 			wantErr: "probe paths must differ",
 		},
 		{
 			name: "contract path collides with the default of the other side",
-			opts: []Option{WithHealth(health.New())}, live: DefaultReadyPath,
+			opts: []api.Option{api.WithHealth(health.New())}, live: api.DefaultReadyPath,
 			wantErr: "probe paths must differ",
 		},
 		{
 			name:    "business paths identical are judged by the same rule",
-			opts:    []Option{WithHealth(health.New(), WithProbePaths("/same", "/same"))},
+			opts:    []api.Option{api.WithHealth(health.New(), api.WithProbePaths("/same", "/same"))},
 			wantErr: "probe paths must differ",
 		},
 		{
 			name: "contract live path is not a ServeMux pattern",
-			opts: []Option{WithHealth(health.New())}, live: "livez",
+			opts: []api.Option{api.WithHealth(health.New())}, live: "livez",
 			wantErr: `must start with "/"`,
 		},
 		{
 			name: "contract ready path is not a ServeMux pattern",
-			opts: []Option{WithHealth(health.New())}, ready: "readyz",
+			opts: []api.Option{api.WithHealth(health.New())}, ready: "readyz",
 			wantErr: `must start with "/"`,
 		},
 		{
 			name:    "business path is not a ServeMux pattern either",
-			opts:    []Option{WithHealth(health.New(), WithProbePaths("livez", ""))},
+			opts:    []api.Option{api.WithHealth(health.New(), api.WithProbePaths("livez", ""))},
 			wantErr: `must start with "/"`,
 		},
 		{
 			name: "zero interval is rejected instead of falling back",
-			opts: []Option{WithHealth(health.New())}, interval: durationpb.New(0),
+			opts: []api.Option{api.WithHealth(health.New())}, interval: durationpb.New(0),
 			wantErr: "must be positive",
 		},
 		{
 			name: "negative interval is rejected",
-			opts: []Option{WithHealth(health.New())}, interval: durationpb.New(-time.Second),
+			opts: []api.Option{api.WithHealth(health.New())}, interval: durationpb.New(-time.Second),
 			wantErr: "must be positive",
 		},
 		{
 			name:     "invalid contract interval is rejected even when business overrides it",
-			opts:     []Option{WithHealth(health.New(), WithHealthPollInterval(time.Second))},
+			opts:     []api.Option{api.WithHealth(health.New(), api.WithHealthPollInterval(time.Second))},
 			interval: durationpb.New(0),
 			wantErr:  "must be positive",
 		},
@@ -245,11 +246,11 @@ func TestContractHealth_Validation(t *testing.T) {
 func TestContractHealth_CompileSharesVerdict(t *testing.T) {
 	cfg := healthContractCfg("/same", "/same", nil)
 	dynamicAddr(cfg)
-	opts := []Option{stdFaces(), WithHTTP(http.NewServeMux()), WithHealth(health.New())}
+	opts := []api.Option{stdFaces(), api.WithHTTP(http.NewServeMux()), api.WithHealth(health.New())}
 
 	d := newDecl(opts...)
 	beforeLive, beforeReady := d.ProbeLivePath, d.ProbeReadyPath
-	_, err := compilePlan(context.Background(), d, cfg, nil)
+	_, err := compilePlan(context.Background(), d, cfg, nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "probe paths must differ") {
 		t.Fatalf("compile must reject what assemble rejects, got %v", err)
 	}
@@ -267,11 +268,11 @@ func TestContractHealth_CompileSharesVerdict(t *testing.T) {
 func TestContractHealth_CompileMapsOnCopy(t *testing.T) {
 	cfg := healthContractCfg("/livez", "/readyz-custom", durationpb.New(time.Second))
 	dynamicAddr(cfg)
-	d := newDecl(stdFaces(), WithHTTP(http.NewServeMux()), WithHealth(health.New()))
-	if _, err := compilePlan(context.Background(), d, cfg, nil); err != nil {
+	d := newDecl(stdFaces(), api.WithHTTP(http.NewServeMux()), api.WithHealth(health.New()))
+	if _, err := compilePlan(context.Background(), d, cfg, nil, nil); err != nil {
 		t.Fatalf("compile: %v", err)
 	}
-	if d.ProbeLivePath != DefaultHealthPath {
+	if d.ProbeLivePath != api.DefaultHealthPath {
 		t.Fatalf("caller Decl must stay untouched, got %q", d.ProbeLivePath)
 	}
 }
@@ -280,30 +281,30 @@ func TestContractHealth_CompileMapsOnCopy(t *testing.T) {
 // transport/gateway 的 HTTPProvider 正是这样直读 Decl.ProbeLivePath/ReadyPath
 // 的（它自己不兜默认值），所以这条腿钉住的是「映射落在 Provider 真读到的那份
 // 声明上」，而不是落在某个只有内置 Provider 看得到的旁路。
-type declCaptureProvider struct{ seen chan *Decl }
+type declCaptureProvider struct{ seen chan *api.Decl }
 
-func (declCaptureProvider) Apply(*Decl)        {}
+func (declCaptureProvider) Apply(*api.Decl)    {}
 func (declCaptureProvider) Segments() []string { return []string{"server.grpc"} }
-func (declCaptureProvider) Plan(context.Context, PlanScope) ([]Node, error) {
-	return []Node{{
+func (declCaptureProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+	return []api.Node{{
 		Key: "server.grpc", Kind: "server", Segments: []string{"server.grpc"},
-		Phase: PhaseServe, Reload: ReloadStatic, Opaque: true, Origin: OriginStd,
+		Phase: api.PhaseServe, Reload: api.ReloadStatic, Opaque: true, Origin: api.OriginStd,
 	}}, nil
 }
-func (p declCaptureProvider) Build(_ context.Context, s ApplyScope, _ Node) (any, Cleanup, error) {
+func (p declCaptureProvider) Build(_ context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 	p.seen <- s.Decl
-	return nil, nil, nil
+	return api.Products{}, nil, nil
 }
 
 func TestContractHealth_ProviderSeesResolvedDecl(t *testing.T) {
 	restoreLogger(t)
 	cfg := healthContractCfg("/livez", "/readyz-custom", durationpb.New(250*time.Millisecond))
 	dynamicAddr(cfg)
-	seen := make(chan *Decl, 1)
-	opts := []Option{
-		Providers(StandardHTTPProvider(), declCaptureProvider{seen: seen}),
-		WithHTTP(http.NewServeMux()),
-		WithHealth(health.New()),
+	seen := make(chan *api.Decl, 1)
+	opts := []api.Option{
+		api.Providers(StandardHTTPProvider(), declCaptureProvider{seen: seen}),
+		api.WithHTTP(http.NewServeMux()),
+		api.WithHealth(health.New()),
 	}
 	a, err := assemble(newDecl(opts...), cfg, nil)
 	if err != nil {
@@ -347,7 +348,7 @@ func getProbe(t *testing.T, endpoint, path string) int {
 func TestContractHealth_ProbeRoutesRuntime(t *testing.T) {
 	cases := []struct {
 		name                string
-		opts                []Option
+		opts                []api.Option
 		live, ready         string
 		wantLive, wantReady string
 		// 契约/业务取值之后必须**不再**服务的那条路径（证明不是两条都挂上了）。
@@ -355,18 +356,18 @@ func TestContractHealth_ProbeRoutesRuntime(t *testing.T) {
 	}{
 		{
 			name:     "unset keeps the framework defaults",
-			opts:     []Option{WithHealth(health.New())},
-			wantLive: DefaultHealthPath, wantReady: DefaultReadyPath, dead: "/livez",
+			opts:     []api.Option{api.WithHealth(health.New())},
+			wantLive: api.DefaultHealthPath, wantReady: api.DefaultReadyPath, dead: "/livez",
 		},
 		{
 			name: "contract routes are the ones actually served",
-			opts: []Option{WithHealth(health.New())},
+			opts: []api.Option{api.WithHealth(health.New())},
 			live: "/livez", ready: "/readyz-custom",
-			wantLive: "/livez", wantReady: "/readyz-custom", dead: DefaultHealthPath,
+			wantLive: "/livez", wantReady: "/readyz-custom", dead: api.DefaultHealthPath,
 		},
 		{
 			name: "business option wins over the contract route",
-			opts: []Option{WithHealth(health.New(), WithProbePaths("/biz-live", "/biz-ready"))},
+			opts: []api.Option{api.WithHealth(health.New(), api.WithProbePaths("/biz-live", "/biz-ready"))},
 			live: "/livez", ready: "/readyz-custom",
 			wantLive: "/biz-live", wantReady: "/biz-ready", dead: "/livez",
 		},
@@ -380,7 +381,7 @@ func TestContractHealth_ProbeRoutesRuntime(t *testing.T) {
 			business.HandleFunc("/biz", func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusOK)
 			})
-			opts := append([]Option{stdFaces(), WithHTTP(business)}, tc.opts...)
+			opts := append([]api.Option{stdFaces(), api.WithHTTP(business)}, tc.opts...)
 			a, err := assemble(newDecl(opts...), cfg, nil)
 			if err != nil {
 				t.Fatalf("assemble: %v", err)
@@ -415,7 +416,7 @@ func TestContractHealth_ReadinessFollowsContractPath(t *testing.T) {
 	cfg := healthContractCfg("/livez", "/readyz-custom", nil)
 	dynamicAddr(cfg)
 	var ready atomic.Bool
-	a, err := assemble(newDecl(stdFaces(), WithHTTP(http.NewServeMux()), WithHealth(gatedHealth(&ready))), cfg, nil)
+	a, err := assemble(newDecl(stdFaces(), api.WithHTTP(http.NewServeMux()), api.WithHealth(gatedHealth(&ready))), cfg, nil)
 	if err != nil {
 		t.Fatalf("assemble: %v", err)
 	}
@@ -448,7 +449,7 @@ func TestContractHealth_GRPCPollIntervalRuntime(t *testing.T) {
 	cases := []struct {
 		name     string
 		interval *durationpb.Duration
-		opts     []Option
+		opts     []api.Option
 		// 翻转就绪后允许等到 SERVING 的上界；0 = 只判「窗口内必须仍未就绪」。
 		maxWait time.Duration
 		// 必须仍未就绪的观测窗（只在 maxWait == 0 时用）。
@@ -469,7 +470,7 @@ func TestContractHealth_GRPCPollIntervalRuntime(t *testing.T) {
 		},
 		{
 			name: "business option overrides the contract interval", interval: durationpb.New(time.Hour),
-			opts:    []Option{WithHealthPollInterval(60 * time.Millisecond)},
+			opts:    []api.Option{api.WithHealthPollInterval(60 * time.Millisecond)},
 			maxWait: time.Second,
 		},
 	}
@@ -479,8 +480,8 @@ func TestContractHealth_GRPCPollIntervalRuntime(t *testing.T) {
 			cfg := healthContractCfg("", "", tc.interval)
 			dynamicAddr(cfg)
 			var ready atomic.Bool
-			opts := append([]Option{
-				stdFaces(), WithGRPC(func(*grpc.Server) {}), WithHealth(gatedHealth(&ready)),
+			opts := append([]api.Option{
+				stdFaces(), api.WithGRPC(func(*grpc.Server) {}), api.WithHealth(gatedHealth(&ready)),
 			}, tc.opts...)
 			a, err := assemble(newDecl(opts...), cfg, nil)
 			if err != nil {
@@ -563,8 +564,8 @@ func TestContractHealth_EnvRoute(t *testing.T) {
 	started := make(chan struct{})
 	go func() {
 		errCh <- Serve(ctx, StandardHTTPProvider(), StandardGRPCProvider(),
-			ConfigFile(yamlPath), WithHTTP(http.NewServeMux()), WithHealth(health.New()),
-			AfterStart(func(context.Context) error { close(started); return nil }))
+			api.ConfigFile(yamlPath), api.WithHTTP(http.NewServeMux()), api.WithHealth(health.New()),
+			api.AfterStart(func(context.Context) error { close(started); return nil }))
 	}()
 	defer func() {
 		cancel()
@@ -595,7 +596,7 @@ func TestContractHealth_EnvRoute(t *testing.T) {
 	if code := getProbe(t, base, "/from-file"); code != http.StatusNotFound {
 		t.Errorf("file value must be overridden by env, got %d for /from-file, want 404", code)
 	}
-	if code := getProbe(t, base, DefaultHealthPath); code != http.StatusNotFound {
+	if code := getProbe(t, base, api.DefaultHealthPath); code != http.StatusNotFound {
 		t.Errorf("default path must not be mounted when the contract sets one, got %d, want 404", code)
 	}
 }

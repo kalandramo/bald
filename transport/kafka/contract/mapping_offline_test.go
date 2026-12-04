@@ -62,7 +62,7 @@ func startKafka(t *testing.T, opts []Option, cfg *bootstrapv1.Server) *kafka.Ser
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil")
 	}
-	ksrv, ok := srv.(*kafka.Server)
+	ksrv, ok := firstServerAny(srv).(*kafka.Server)
 	if !ok {
 		t.Fatalf("srv = %T, want *kafka.Server", srv)
 	}

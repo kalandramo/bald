@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	"google.golang.org/grpc"
 
 	bconf "github.com/kalandramo/bald/bconf"
@@ -45,9 +47,9 @@ func TestAssemble_ServerConstructionAfterBeforeStart(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
-		WithGRPC(func(*grpc.Server) { mark("register") }),
-		BeforeStart(func(context.Context) error { mark("beforeStart"); return nil }),
+		api.WithHTTP(new(http.ServeMux)),
+		api.WithGRPC(func(*grpc.Server) { mark("register") }),
+		api.BeforeStart(func(context.Context) error { mark("beforeStart"); return nil }),
 		StandardHTTPProvider(), StandardGRPCProvider(),
 	)
 

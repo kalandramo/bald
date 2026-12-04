@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // stubbornServer 是「忽略 ctx」的反契约 server：Stop 只在测试释放后返回。
@@ -37,17 +39,17 @@ func TestStopAll_StubbornServerCannotBlockLaterPhases(t *testing.T) {
 	rec := &stopRecorder{}
 	srv := &stubbornServer{entered: make(chan struct{}), release: make(chan struct{})}
 	app := NewApp(
-		Servers(srv),
+		api.Servers(srv),
 		componentsOpt(&orderComp{rec: rec}),
 		deferredEffectOpt("r5:cleanup", func(context.Context) error {
 			rec.add("deferred.undo")
 			return nil
 		}),
-		AfterStop(func(context.Context) error {
+		api.AfterStop(func(context.Context) error {
 			rec.add("afterStop")
 			return nil
 		}),
-		StopTimeout(60*time.Millisecond),
+		api.StopTimeout(60*time.Millisecond),
 		effectTimeoutOpt(2*time.Second),    // 放宽阶段 5 单条预算，避免高负载调度假红
 		componentTimeoutOpt(2*time.Second), // 同上：阶段 4 Dispose 不因调度迟到被跳过
 	)
@@ -90,7 +92,7 @@ func TestStopAll_StubbornServerCannotBlockLaterPhases(t *testing.T) {
 // TestRunHook_IgnoresCtxIsBounded 钉 R-5 关闭判据第二条：钩子不理 ctx 时
 // runHook 必须按预算返回可读超时错误；超时后释放钩子，避免 goroutine 泄漏。
 func TestRunHook_IgnoresCtxIsBounded(t *testing.T) {
-	app := NewApp(StopTimeout(200 * time.Millisecond))
+	app := NewApp(api.StopTimeout(200 * time.Millisecond))
 	release := make(chan struct{})
 	start := time.Now()
 	done := make(chan error, 1)
@@ -133,21 +135,21 @@ func TestStopAll_StubbornHookCannotBlockLaterPhases(t *testing.T) {
 	rec := &stopRecorder{}
 	release := make(chan struct{})
 	app := NewApp(
-		Servers(&orderServer{rec: rec}),
+		api.Servers(&orderServer{rec: rec}),
 		componentsOpt(&orderComp{rec: rec}),
 		deferredEffectOpt("r5:hook-cleanup", func(context.Context) error {
 			rec.add("deferred.undo")
 			return nil
 		}),
-		BeforeStop(func(context.Context) error {
+		api.BeforeStop(func(context.Context) error {
 			<-release // 忽略 ctx，靠测试释放
 			return nil
 		}),
-		AfterStop(func(context.Context) error {
+		api.AfterStop(func(context.Context) error {
 			rec.add("afterStop")
 			return nil
 		}),
-		StopTimeout(200*time.Millisecond), // 阶段预算 100ms
+		api.StopTimeout(200*time.Millisecond), // 阶段预算 100ms
 		effectTimeoutOpt(2*time.Second),
 		componentTimeoutOpt(2*time.Second),
 	)

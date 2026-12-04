@@ -32,6 +32,7 @@ import (
 	"sync"
 
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/audit"
 )
 
@@ -61,7 +62,7 @@ var errComponentsDisposed = errors.New("appkit: components already disposed")
 //
 // 竞态闭环：组件系统停机销毁（阶段 4）开始后拒绝新挂载；若销毁与挂载并发竞争，
 // 挂载方的 Start 会随之回滚 Dispose——保证「挂载失败 = 无副作用」。
-func (a *App) MountComponent(ctx context.Context, c Component) error {
+func (a *App) MountComponent(ctx context.Context, c api.Component) error {
 	if !a.running.Load() {
 		return ErrNotRunning
 	}

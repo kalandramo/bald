@@ -14,11 +14,13 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // Doctor 编译装配计划并向 stdout 输出诊断报告（纯读取，可安全用于运维探针与 CI）。
 // 声明了 WithPlanCache 时，报告追加一段与基线的只读对比（缓存不可读只提示，不报错）。
-func Doctor(ctx context.Context, opts ...Option) error {
+func Doctor(ctx context.Context, opts ...api.Option) error {
 	d := newDecl(opts...)
 	cfgFile, err := parseConfigFlag(d.ConfigFile, os.Args[1:])
 	if err != nil {
@@ -41,7 +43,7 @@ type domainReport struct {
 	legacy   []string
 }
 
-func newDomainReport(domains []Domain) domainReport {
+func newDomainReport(domains []api.Domain) domainReport {
 	var r domainReport
 	for _, d := range domains {
 		if d.Declare != nil {
@@ -67,21 +69,25 @@ func (r domainReport) write(w io.Writer) {
 }
 
 // writeDoctor 渲染 doctor 报告。所有清单按字典序输出，保证同一计划字节稳定。
-func writeDoctor(w io.Writer, p *Plan, tags []string, cache *planCacheBaseline, domains domainReport) {
+func writeDoctor(w io.Writer, p *api.Plan, tags []string, cache *planCacheBaseline, domains domainReport) {
 	fmt.Fprintln(w, "bald doctor")
 	fmt.Fprintf(w, "app: %s %s (env=%s)\n", p.App.Name, p.App.Version, p.App.Env)
 	if p.Role != "" {
 		fmt.Fprintf(w, "role: %s\n", p.Role)
 	}
 	fmt.Fprintf(w, "input: %s\n", p.InputHash)
-	fmt.Fprintf(w, "plan:  %s\n", p.Hash())
+	if ph, err := p.Hash(); err != nil {
+		fmt.Fprintf(w, "plan:  <unhashable: %v>\n", err)
+	} else {
+		fmt.Fprintf(w, "plan:  %s\n", ph)
+	}
 	writePlanCacheSection(w, cache, p)
 
 	// 节点：阶段分布 + 逃逸舱清单（Opaque 节点逐个列名，I10 不隐身）。
 	fmt.Fprintf(w, "\nnodes: %d (opaque %d)\n", len(p.Nodes), p.OpaqueCount)
 	phases := map[string]int{}
 	var opaque []string
-	var overrides []Node
+	var overrides []api.Node
 	for _, n := range p.Nodes {
 		phases[n.Phase.String()]++
 		if n.Opaque {
@@ -146,8 +152,8 @@ func writeDoctor(w io.Writer, p *Plan, tags []string, cache *planCacheBaseline, 
 			if v.Active {
 				state = "active"
 			}
-			fmt.Fprintf(w, "    %-8s %-20s when=%s\n", state, v.Name, variantWhenLabel(v))
-			for _, eff := range variantEffectLines(v) {
+			fmt.Fprintf(w, "    %-8s %-20s when=%s\n", state, v.Name, api.VariantWhenLabel(v))
+			for _, eff := range api.VariantEffectLines(v) {
 				fmt.Fprintf(w, "             %s\n", eff)
 			}
 		}
@@ -198,7 +204,7 @@ func writeDoctor(w io.Writer, p *Plan, tags []string, cache *planCacheBaseline, 
 
 // writePlanCacheSection 渲染缓存基线对比：一行摘要 + 节点级差异（+ 新增 /
 // - 移除 / ~ 期望态或依赖变化）。无缓存声明时整体省略。
-func writePlanCacheSection(w io.Writer, b *planCacheBaseline, p *Plan) {
+func writePlanCacheSection(w io.Writer, b *planCacheBaseline, p *api.Plan) {
 	if b == nil {
 		return
 	}

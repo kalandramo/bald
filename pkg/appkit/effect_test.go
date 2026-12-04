@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // effectLog 记录 undo 的回放顺序。
@@ -106,7 +108,7 @@ func TestEffect_UndoOnErrorReturn(t *testing.T) {
 func TestEffect_RunUndoesOnShutdown(t *testing.T) {
 	l := &effectLog{}
 	app := NewApp(
-		Servers(newMock("fx-run")),
+		api.Servers(newMock("fx-run")),
 		effectOpt("a", func(context.Context) error { l.add("undo-a"); return nil }),
 		effectOpt("b", func(context.Context) error { l.add("undo-b"); return nil }),
 	)
@@ -131,9 +133,9 @@ func TestEffect_RunUndoesOnShutdown(t *testing.T) {
 func TestEffect_UndoOnBeforeStartFailure(t *testing.T) {
 	l := &effectLog{}
 	app := NewApp(
-		Servers(newMock("fx-fail")),
+		api.Servers(newMock("fx-fail")),
 		effectOpt("a", func(context.Context) error { l.add("undo-a"); return nil }),
-		BeforeStart(func(context.Context) error { return errors.New("boom") }),
+		api.BeforeStart(func(context.Context) error { return errors.New("boom") }),
 	)
 
 	if err := app.Run(context.Background()); err == nil {

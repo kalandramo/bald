@@ -16,7 +16,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	registry "github.com/kalandramo/bald/registry"
 )
 
@@ -28,7 +28,7 @@ func TestAppProvider_Segments(t *testing.T) {
 }
 
 func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	AppProvider().Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("decl providers = %d, want 1", len(d.Providers))
@@ -36,7 +36,7 @@ func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
 }
 
 func TestAppProvider_BuildConstructsRegistrar(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Registry: &bootstrapv1.Registry{
 			Etcd: &bootstrapv1.Registry_Etcd{
 				Endpoints: []string{"127.0.0.1:2379"},
@@ -44,14 +44,17 @@ func TestAppProvider_BuildConstructsRegistrar(t *testing.T) {
 			},
 		},
 	}}
-	product, cleanup, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	product, cleanup, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
 	if cleanup == nil {
 		t.Fatal("cleanup = nil, want non-nil (client lifecycle)")
 	}
-	r, ok := product.(registry.Registrar)
+	if product.Entries() != 1 {
+		t.Fatalf("product entries = %d, want 1", product.Entries())
+	}
+	r, ok := api.ProductValue(product.List()[0]).(registry.Registrar)
 	if !ok || r == nil {
 		t.Fatalf("product = (%T, %v), want non-nil registry.Registrar", product, product)
 	}
@@ -66,28 +69,28 @@ func TestAppProvider_BuildConstructsRegistrar(t *testing.T) {
 }
 
 func TestAppProvider_TopSectionMissingIsBug(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "report this as a bug") {
 		t.Fatalf("err = %v, want bug report (engine gates by exact path)", err)
 	}
 }
 
 func TestAppProvider_SubSectionMissingFailsFast(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Registry: &bootstrapv1.Registry{},
 	}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "etcd section is missing") {
 		t.Fatalf("err = %v, want etcd section missing", err)
 	}
 }
 
 func TestAppProvider_EndpointsRequiredFailsFast(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Registry: &bootstrapv1.Registry{Etcd: &bootstrapv1.Registry_Etcd{}},
 	}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "endpoints is required") {
 		t.Fatalf("err = %v, want endpoints required", err)
 	}

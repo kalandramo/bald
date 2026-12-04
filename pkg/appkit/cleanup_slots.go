@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // loggerSlot 掌管装配期到停机期的全局 Logger 生命周期：阶段 A 装入默认 Logger
@@ -51,13 +52,13 @@ func (l *loggerSlot) restore() {
 
 func newCleanupSlots(plan *providerPlan) *cleanupSlots {
 	s := &cleanupSlots{
-		cleanups:  make(map[ResourceKey]*Cleanup, len(plan.teardown)),
+		cleanups:  make(map[api.ResourceKey]*api.Cleanup, len(plan.teardown)),
 		order:     plan.teardown,
 		name:      plan.effectName,
 		loggerKey: plan.loggerNode.Key,
 	}
 	for _, key := range plan.teardown {
-		c := Cleanup(nil)
+		c := api.Cleanup(nil)
 		s.cleanups[key] = &c
 	}
 	return s
@@ -65,7 +66,7 @@ func newCleanupSlots(plan *providerPlan) *cleanupSlots {
 
 // replace 以新 cleanup 替换节点槽位并同步兑现旧钩子（配置协调路径；
 // 返回旧钩子的错误，调用方决定是否仅记日志）。
-func (s *cleanupSlots) replace(ctx context.Context, key ResourceKey, c Cleanup) {
+func (s *cleanupSlots) replace(ctx context.Context, key api.ResourceKey, c api.Cleanup) {
 	slot := s.cleanups[key]
 	if slot == nil {
 		return
@@ -81,7 +82,7 @@ func (s *cleanupSlots) replace(ctx context.Context, key ResourceKey, c Cleanup) 
 
 // fill 填充节点槽位（同 Key 只 Build 一次；聚合分支保留给防御性重复填充，
 // 后填者先执行）。
-func (s *cleanupSlots) fill(key ResourceKey, c Cleanup) {
+func (s *cleanupSlots) fill(key api.ResourceKey, c api.Cleanup) {
 	slot := s.cleanups[key]
 	if slot == nil || c == nil {
 		return
@@ -107,13 +108,13 @@ func (s *cleanupSlots) fill(key ResourceKey, c Cleanup) {
 // 它们在 stopAll 阶段 5（Dispose 之后）回放，而非阶段 0。此前整槽位进阶段 0，
 // server 排空与钩子期间拿到的是已关闭的资源；logger 恢复后 stop/Dispose 的
 // 失败日志全部落进恢复前的静默 logger。分区回放保持槽位间相对顺序不变。
-func (s *cleanupSlots) effectDecls(logSlot *loggerSlot) []EffectDecl {
-	decls := make([]EffectDecl, 0, len(s.order))
+func (s *cleanupSlots) effectDecls(logSlot *loggerSlot) []api.EffectDecl {
+	decls := make([]api.EffectDecl, 0, len(s.order))
 	for i := len(s.order) - 1; i >= 0; i-- {
 		key := s.order[i]
 		name := s.name[key]
 		if key == s.loggerKey {
-			decls = append(decls, EffectDecl{
+			decls = append(decls, api.EffectDecl{
 				Name: name,
 				Undo: func(context.Context) error {
 					logSlot.restore()
@@ -124,7 +125,7 @@ func (s *cleanupSlots) effectDecls(logSlot *loggerSlot) []EffectDecl {
 			continue
 		}
 		slot := s.cleanups[key]
-		decls = append(decls, EffectDecl{
+		decls = append(decls, api.EffectDecl{
 			Name: name,
 			Undo: func(ctx context.Context) error {
 				if c := *slot; c != nil {
@@ -139,7 +140,7 @@ func (s *cleanupSlots) effectDecls(logSlot *loggerSlot) []EffectDecl {
 }
 
 // noopCleanupFn 把 Cleanup 转成无参聚合用闭包（config 层 cleanup 聚合）。
-func noopCleanupFn(c Cleanup) func() {
+func noopCleanupFn(c api.Cleanup) func() {
 	if c == nil {
 		return nil
 	}

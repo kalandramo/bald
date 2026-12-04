@@ -14,14 +14,17 @@ import (
 	"testing"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // fixedNodeProvider 返回声明固定节点的测试 Provider（Build 不产生资源）。
-func fixedNodeProvider(segs []string, n Node) segProvider {
+func fixedNodeProvider(segs []string, n api.Node) segProvider {
 	return segProvider{
-		segs:  segs,
-		plan:  func(context.Context, PlanScope) ([]Node, error) { return []Node{n}, nil },
-		build: func(context.Context, ApplyScope) (any, Cleanup, error) { return nil, nil, nil },
+		segs: segs,
+		plan: func(context.Context, api.PlanScope) ([]api.Node, error) { return []api.Node{n}, nil },
+		build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+			return api.Products{}, nil, nil
+		},
 	}
 }
 
@@ -32,13 +35,13 @@ func TestPlan_Conflict(t *testing.T) {
 		"database:\n  sql:\n    driver: \"sqlite\"\n    source: \"file::memory:?cache=shared&_fk=1\"\n"+
 			"script:\n  options:\n    enabled: true\n")
 
-	scriptNode := Node{Key: "shared", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
-	dbNode := Node{Key: "shared", Kind: "database-impl", Phase: PhaseBootstrap, Priority: PriorityDatabase}
+	scriptNode := api.Node{Key: "shared", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
+	dbNode := api.Node{Key: "shared", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}
 	scriptProv := fixedNodeProvider([]string{"script"}, scriptNode)
 	dbProv := fixedNodeProvider([]string{"database.sql"}, dbNode)
 
 	t.Run("no override fails", func(t *testing.T) {
-		_, err := Compile(context.Background(), ConfigFile(cfgPath), scriptProv, dbProv)
+		_, err := Compile(context.Background(), api.ConfigFile(cfgPath), scriptProv, dbProv)
 		if err == nil {
 			t.Fatal("Compile succeeded with a duplicate node key and no Override; want fail-fast")
 		}
@@ -52,14 +55,14 @@ func TestPlan_Conflict(t *testing.T) {
 		winner.Override = true
 		winner.Reason = "test override"
 		p, err := Compile(context.Background(),
-			ConfigFile(cfgPath),
+			api.ConfigFile(cfgPath),
 			fixedNodeProvider([]string{"script"}, winner),
 			dbProv,
 		)
 		if err != nil {
 			t.Fatalf("Compile: %v", err)
 		}
-		var got []Node
+		var got []api.Node
 		for _, n := range p.Nodes {
 			if n.Key == "shared" {
 				got = append(got, n)
@@ -77,7 +80,7 @@ func TestPlan_Conflict(t *testing.T) {
 		winner := scriptNode
 		winner.Override = true
 		_, err := Compile(context.Background(),
-			ConfigFile(cfgPath),
+			api.ConfigFile(cfgPath),
 			fixedNodeProvider([]string{"script"}, winner),
 			dbProv,
 		)
@@ -91,7 +94,7 @@ func TestPlan_Conflict(t *testing.T) {
 		a.Override, a.Reason = true, "a"
 		b.Override, b.Reason = true, "b"
 		_, err := Compile(context.Background(),
-			ConfigFile(cfgPath),
+			api.ConfigFile(cfgPath),
 			fixedNodeProvider([]string{"script"}, a),
 			fixedNodeProvider([]string{"database.sql"}, b),
 		)
@@ -103,12 +106,12 @@ func TestPlan_Conflict(t *testing.T) {
 
 // I5 基础语义：无 TeardownAfter 时停机序 = Apply 逆序。
 func TestTeardownOrder_ApplyReverse(t *testing.T) {
-	nodes := []Node{{Key: "a"}, {Key: "b"}, {Key: "c"}}
+	nodes := []api.Node{{Key: "a"}, {Key: "b"}, {Key: "c"}}
 	got, err := teardownOrder(nodes)
 	if err != nil {
 		t.Fatalf("teardownOrder: %v", err)
 	}
-	want := []ResourceKey{"c", "b", "a"}
+	want := []api.ResourceKey{"c", "b", "a"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("teardown order = %v, want %v", got, want)
 	}
@@ -116,18 +119,18 @@ func TestTeardownOrder_ApplyReverse(t *testing.T) {
 
 // I5 约束语义：TearDownAfter 把节点推迟到被依赖者之后；未知键视为已满足。
 func TestTeardownOrder_Constraints(t *testing.T) {
-	nodes := []Node{
+	nodes := []api.Node{
 		{Key: "logger"},
-		{Key: "metrics", TeardownAfter: []ResourceKey{"logger"}},
-		{Key: "tracer", TeardownAfter: []ResourceKey{"logger", "metrics"}},
-		{Key: "database", TeardownAfter: []ResourceKey{"does-not-exist"}},
-		{Key: "audit", TeardownAfter: []ResourceKey{"*"}},
+		{Key: "metrics", TeardownAfter: []api.ResourceKey{"logger"}},
+		{Key: "tracer", TeardownAfter: []api.ResourceKey{"logger", "metrics"}},
+		{Key: "database", TeardownAfter: []api.ResourceKey{"does-not-exist"}},
+		{Key: "audit", TeardownAfter: []api.ResourceKey{"*"}},
 	}
 	got, err := teardownOrder(nodes)
 	if err != nil {
 		t.Fatalf("teardownOrder: %v", err)
 	}
-	want := []ResourceKey{"database", "logger", "metrics", "tracer", "audit"}
+	want := []api.ResourceKey{"database", "logger", "metrics", "tracer", "audit"}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("teardown order = %v, want %v", got, want)
 	}
@@ -135,13 +138,13 @@ func TestTeardownOrder_Constraints(t *testing.T) {
 
 // I5 拒绝成环与重复键。
 func TestTeardownOrder_RejectsCyclesAndDuplicates(t *testing.T) {
-	if _, err := teardownOrder([]Node{
-		{Key: "a", TeardownAfter: []ResourceKey{"b"}},
-		{Key: "b", TeardownAfter: []ResourceKey{"a"}},
+	if _, err := teardownOrder([]api.Node{
+		{Key: "a", TeardownAfter: []api.ResourceKey{"b"}},
+		{Key: "b", TeardownAfter: []api.ResourceKey{"a"}},
 	}); err == nil || !strings.Contains(err.Error(), "cycle") {
 		t.Fatalf("teardownOrder cycle = %v, want cycle error", err)
 	}
-	if _, err := teardownOrder([]Node{{Key: "a"}, {Key: "a"}}); err == nil {
+	if _, err := teardownOrder([]api.Node{{Key: "a"}, {Key: "a"}}); err == nil {
 		t.Fatal("teardownOrder accepted duplicate keys")
 	}
 }
@@ -152,9 +155,9 @@ func TestTeardownOrder_RandomDAG(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	for iter := 0; iter < 200; iter++ {
 		n := 1 + rng.Intn(8)
-		nodes := make([]Node, n)
+		nodes := make([]api.Node, n)
 		for i := range nodes {
-			nodes[i] = Node{Key: ResourceKey(fmt.Sprintf("n%d", i))}
+			nodes[i] = api.Node{Key: api.ResourceKey(fmt.Sprintf("n%d", i))}
 		}
 		// perm 定义 DAG 的合法序：边只从靠前者指向靠后者。
 		perm := rng.Perm(n)
@@ -181,8 +184,8 @@ func TestTeardownOrder_RandomDAG(t *testing.T) {
 		if err != nil {
 			t.Fatalf("iteration %d: teardownOrder: %v", iter, err)
 		}
-		seen := make(map[ResourceKey]bool, len(got))
-		at := make(map[ResourceKey]int, len(got))
+		seen := make(map[api.ResourceKey]bool, len(got))
+		at := make(map[api.ResourceKey]int, len(got))
 		for i, k := range got {
 			if seen[k] {
 				t.Fatalf("iteration %d: key %q released twice", iter, k)
@@ -208,23 +211,29 @@ func TestTeardownOrder_RandomDAG(t *testing.T) {
 // database → logger → metrics → tracer → audit。
 func TestProviderPlan_StdTeardownOrder(t *testing.T) {
 	cfg := &bootstrapv1.BootstrapConfig{
-		Audit:    &bootstrapv1.Audit{Backends: []string{AuditTypeLog}},
+		Audit:    &bootstrapv1.Audit{Backends: []string{api.AuditTypeLog}},
 		Metrics:  &bootstrapv1.Metrics{},
 		Tracer:   &bootstrapv1.Tracer{},
 		Database: &bootstrapv1.Database{},
 	}
-	d := &Decl{Providers: []Provider{
+	d := &api.Decl{Providers: []api.Provider{
 		StandardLoggerProvider(),
 		StandardAuditProvider(),
-		segProvider{segs: []string{"metrics"}, build: func(context.Context, ApplyScope) (any, Cleanup, error) { return nil, nil, nil }},
-		segProvider{segs: []string{"tracer"}, build: func(context.Context, ApplyScope) (any, Cleanup, error) { return nil, nil, nil }},
-		segProvider{segs: []string{"database"}, build: func(context.Context, ApplyScope) (any, Cleanup, error) { return nil, nil, nil }},
+		segProvider{segs: []string{"metrics"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+			return api.Products{}, nil, nil
+		}},
+		segProvider{segs: []string{"tracer"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+			return api.Products{}, nil, nil
+		}},
+		segProvider{segs: []string{"database"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+			return api.Products{}, nil, nil
+		}},
 	}}
 	plan, err := newProviderPlan(context.Background(), d, cfg, nil)
 	if err != nil {
 		t.Fatalf("newProviderPlan: %v", err)
 	}
-	want := []ResourceKey{"database", "logger", "metrics", "tracer", "audit"}
+	want := []api.ResourceKey{"database", "logger", "metrics", "tracer", "audit"}
 	if fmt.Sprint(plan.teardown) != fmt.Sprint(want) {
 		t.Fatalf("std teardown order = %v, want legacy replay order %v", plan.teardown, want)
 	}

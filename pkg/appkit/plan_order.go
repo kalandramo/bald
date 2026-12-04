@@ -4,14 +4,16 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // resolveNodeConflicts 对同 Key 节点做 I4 裁决：恰有一个 Override（且带
 // Reason）者胜出，其余丢弃并记 override 诊断；无 Override 或都声明 Override
 // 即编译错误。返回存活下标（保输入序）。
-func resolveNodeConflicts(nodes []Node) ([]int, []Diagnostic, error) {
-	groups := map[ResourceKey][]int{}
-	var order []ResourceKey
+func resolveNodeConflicts(nodes []api.Node) ([]int, []api.Diagnostic, error) {
+	groups := map[api.ResourceKey][]int{}
+	var order []api.ResourceKey
 	for i, n := range nodes {
 		if n.Key == "" {
 			return nil, nil, fmt.Errorf("appkit: compile: node with empty key (kind %q)", n.Kind)
@@ -23,7 +25,7 @@ func resolveNodeConflicts(nodes []Node) ([]int, []Diagnostic, error) {
 	}
 	var (
 		survivors []int
-		warnings  []Diagnostic
+		warnings  []api.Diagnostic
 	)
 	for _, key := range order {
 		idxs := groups[key]
@@ -51,8 +53,8 @@ func resolveNodeConflicts(nodes []Node) ([]int, []Diagnostic, error) {
 				if i == w {
 					continue
 				}
-				warnings = append(warnings, Diagnostic{
-					Level:   DiagWarn,
+				warnings = append(warnings, api.Diagnostic{
+					Level:   api.DiagWarn,
 					Code:    "override",
 					Subject: string(key),
 					Message: fmt.Sprintf("node %q from %s is overridden by %s (reason: %s)",
@@ -67,10 +69,10 @@ func resolveNodeConflicts(nodes []Node) ([]int, []Diagnostic, error) {
 }
 
 // nodeLabel 给诊断一个稳定的节点标识（origin/kind）。
-func nodeLabel(n Node) string { return string(n.Origin) + "/" + n.Kind }
+func nodeLabel(n api.Node) string { return string(n.Origin) + "/" + n.Kind }
 
 // nodeLabels 汇总一组节点的标识（错误信息用）。
-func nodeLabels(nodes []Node, idxs []int) string {
+func nodeLabels(nodes []api.Node, idxs []int) string {
 	labels := make([]string, 0, len(idxs))
 	for _, i := range idxs {
 		labels = append(labels, nodeLabel(nodes[i]))
@@ -80,12 +82,12 @@ func nodeLabels(nodes []Node, idxs []int) string {
 
 // orderNodes 是唯一的计划排序实现：I4 冲突裁决 → 阶段序 → 阶段内 Kahn 拓扑
 // → ready 集合按 (Priority, Key) 选取。绝不使用声明下标（I2）。
-func orderNodes(nodes []Node) ([]Node, []Diagnostic, error) {
+func orderNodes(nodes []api.Node) ([]api.Node, []api.Diagnostic, error) {
 	survivors, warnings, err := resolveNodeConflicts(nodes)
 	if err != nil {
 		return nil, nil, err
 	}
-	surv := make([]Node, 0, len(survivors))
+	surv := make([]api.Node, 0, len(survivors))
 	for _, i := range survivors {
 		surv = append(surv, nodes[i])
 	}
@@ -97,8 +99,8 @@ func orderNodes(nodes []Node) ([]Node, []Diagnostic, error) {
 }
 
 // topoOrder 对键唯一的节点做阶段序 + 阶段内 Kahn 拓扑。
-func topoOrder(nodes []Node) ([]Node, error) {
-	byKey := make(map[ResourceKey]Node, len(nodes))
+func topoOrder(nodes []api.Node) ([]api.Node, error) {
+	byKey := make(map[api.ResourceKey]api.Node, len(nodes))
 	for _, n := range nodes {
 		if n.Key == "" {
 			return nil, fmt.Errorf("appkit: compile: node with empty key (kind %q)", n.Kind)
@@ -109,10 +111,10 @@ func topoOrder(nodes []Node) ([]Node, error) {
 		}
 		byKey[n.Key] = n
 	}
-	phases := []Phase{PhaseConfigure, PhaseBootstrap, PhaseWire, PhaseServe, PhaseDrain, PhaseTeardown}
-	out := make([]Node, 0, len(nodes))
+	phases := []api.Phase{api.PhaseConfigure, api.PhaseBootstrap, api.PhaseWire, api.PhaseServe, api.PhaseDrain, api.PhaseTeardown}
+	out := make([]api.Node, 0, len(nodes))
 	for _, ph := range phases {
-		group := make([]Node, 0, len(nodes))
+		group := make([]api.Node, 0, len(nodes))
 		for _, n := range nodes {
 			if n.Phase == ph {
 				group = append(group, n)
@@ -132,10 +134,10 @@ func topoOrder(nodes []Node) ([]Node, error) {
 
 // topoPhase 对单阶段节点做 Kahn 拓扑；跨阶段依赖按「已应用」处理，指向未来
 // 阶段的依赖是编译错误。ready 集合的次序为 (Priority, Key)。
-func topoPhase(group []Node, all map[ResourceKey]Node, ph Phase) ([]Node, error) {
-	inGroup := make(map[ResourceKey]bool, len(group))
-	indeg := make(map[ResourceKey]int, len(group))
-	dependents := make(map[ResourceKey][]ResourceKey, len(group))
+func topoPhase(group []api.Node, all map[api.ResourceKey]api.Node, ph api.Phase) ([]api.Node, error) {
+	inGroup := make(map[api.ResourceKey]bool, len(group))
+	indeg := make(map[api.ResourceKey]int, len(group))
+	dependents := make(map[api.ResourceKey][]api.ResourceKey, len(group))
 	for _, n := range group {
 		inGroup[n.Key] = true
 		indeg[n.Key] = 0
@@ -163,8 +165,8 @@ func topoPhase(group []Node, all map[ResourceKey]Node, ph Phase) ([]Node, error)
 		}
 		return group[i].Key < group[j].Key
 	})
-	out := make([]Node, 0, len(group))
-	done := make(map[ResourceKey]bool, len(group))
+	out := make([]api.Node, 0, len(group))
+	done := make(map[api.ResourceKey]bool, len(group))
 	for len(out) < len(group) {
 		picked := false
 		for _, n := range group {

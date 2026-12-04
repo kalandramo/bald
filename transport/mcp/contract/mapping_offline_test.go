@@ -62,7 +62,7 @@ func runMCP(t *testing.T, opts []Option, cfg *bootstrapv1.Server) (*mcp.Server, 
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil")
 	}
-	msrv, ok := srv.(*mcp.Server)
+	msrv, ok := firstServerAny(srv).(*mcp.Server)
 	if !ok {
 		t.Fatalf("srv = %T, want *mcp.Server", srv)
 	}

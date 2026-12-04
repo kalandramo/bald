@@ -55,7 +55,7 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Provider() error = %v, want nil", err)
 	}
-	got, ok := srv.(*ws.Server)
+	got, ok := firstServerAny(srv).(*ws.Server)
 	if !ok {
 		t.Fatalf("srv type = %T, want *websocket.Server", srv)
 	}

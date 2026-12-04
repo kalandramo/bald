@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/log/bslog"
 	"github.com/kalandramo/bald/registry"
@@ -50,7 +52,7 @@ func deregFailCfg() (*bootstrapv1.BootstrapConfig, *bytes.Buffer) {
 	return cfg, buf
 }
 
-func bufferLogger(buf *bytes.Buffer) Provider {
+func bufferLogger(buf *bytes.Buffer) api.Provider {
 	return StandardLoggerProvider(bslog.WithHandler(
 		slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 }
@@ -62,7 +64,7 @@ func TestRun_DeregisterFailureIsLogged(t *testing.T) {
 	stub := &failingDeregistrar{err: wantErr}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		stubRegistrarProvider(stub, nil),
 		bufferLogger(buf),
 	)
@@ -114,8 +116,8 @@ func TestRun_DeregisterFailureOnAfterStartError(t *testing.T) {
 	stub := &failingDeregistrar{err: errors.New("registry unreachable")}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
-		AfterStart(func(context.Context) error { return hookErr }),
+		api.WithHTTP(new(http.ServeMux)),
+		api.AfterStart(func(context.Context) error { return hookErr }),
 		stubRegistrarProvider(stub, nil),
 		bufferLogger(buf),
 	)

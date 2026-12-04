@@ -32,6 +32,7 @@ import (
 	mcpgomcp "github.com/mark3labs/mcp-go/mcp"
 
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // initializeAttempt 一次 initialize 握手（不 Fatal——e2e 的启动是异步的，
@@ -91,12 +92,12 @@ func TestAppProviderEndToEnd_ConfigFileToWire(t *testing.T) {
 		"        name: e2e-mcp\n"+
 		"        version: v0.0.1\n", addr))
 
-	opts := []appkit.Option{
-		appkit.WithRole("mcp-e2e"),
-		appkit.ConfigFile(cfgPath),
+	opts := []api.Option{
+		api.WithRole("mcp-e2e"),
+		api.ConfigFile(cfgPath),
 		// Gate3：未知契约键启动即报——这条腿同时在判「server.mcp 是契约内段」。
-		appkit.StrictContract(),
-		appkit.Providers(AppProvider(echoOption())),
+		api.StrictContract(),
+		api.Providers(AppProvider(echoOption())),
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -153,10 +154,10 @@ func TestAppProviderEndToEnd_UnknownContractKeyFailsServe(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	err := appkit.Serve(ctx,
-		appkit.WithRole("mcp-e2e"),
-		appkit.ConfigFile(cfgPath),
-		appkit.StrictContract(),
-		appkit.Providers(AppProvider()),
+		api.WithRole("mcp-e2e"),
+		api.ConfigFile(cfgPath),
+		api.StrictContract(),
+		api.Providers(AppProvider()),
 	)
 	if err == nil {
 		t.Fatal("Serve 成功，未知契约键没被契约门挡住（StrictContract 腿失效）")

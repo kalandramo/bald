@@ -6,7 +6,7 @@
 //
 // 接入形态（目标 main.go）：
 //
-//	appkit.MustServe(ctx,
+//	api.MustServe(ctx,
 //	    std.Standard(),
 //	    baldgorm.AppProvider(baldgorm.WithEnv("BALD_ADMIN_DB_DSN")),
 //	                                            // 契约 database.sql → *gorm.DB（env 覆盖通道；零变参即纯契约轨）
@@ -23,14 +23,14 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // SQL 是 database.sql 资源的类型化句柄（消费侧经 SQL.Resource(app) 取 *gorm.DB）。
-var SQL = appkit.NewKey[*gorm.DB]("database.sql")
+var SQL = api.NewKey[*gorm.DB]("database.sql")
 
-// AppProvider 返回消费契约 database.sql 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 database.sql 段的 api.Provider（段路径
 // "database.sql"；段缺失即被引擎跳过，合法）。
 //
 // 命名说明：gorm.go 既有泛型
@@ -49,12 +49,12 @@ var SQL = appkit.NewKey[*gorm.DB]("database.sql")
 // 打开 *gorm.DB → 产物经引擎 storeProduct 的六资源域约定落资源面（Run 后经
 // SQL.Resource(app) 取用）→ cleanup 关闭连接池
 // （停机逆序回放：数据库最后关）。未注册的 driver 沿用 Open 的 fail-fast。
-func AppProvider(opts ...Option) appkit.Provider {
+func AppProvider(opts ...Option) api.Provider {
 	copied := append([]Option(nil), opts...)
-	return segment.New("database.sql", func(_ context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+	return segment.New("database.sql", func(_ context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		sec := s.Config.GetDatabase().GetSql()
 		if sec == nil {
-			return nil, nil, fmt.Errorf("baldgorm: database.sql section is missing " +
+			return api.Products{}, nil, fmt.Errorf("baldgorm: database.sql section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		// 透传序：WithConfig 在前、业务 opts 在后——沿 Open 的「后应用者覆盖」
@@ -62,9 +62,9 @@ func AppProvider(opts ...Option) appkit.Provider {
 		// 与透传前逐字段等价。
 		db, err := Open(append([]Option{WithConfig(sec)}, copied...)...)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return map[string]any{"sql": db}, func(context.Context) error {
+		return api.NewProducts(api.Put(SQL, db)), func(context.Context) error {
 			if sqlDB, err := db.DB(); err == nil {
 				return sqlDB.Close()
 			}

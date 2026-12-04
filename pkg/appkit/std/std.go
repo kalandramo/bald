@@ -37,21 +37,22 @@
 //	appkit.MustServe(ctx,
 //	    std.Standard(),
 //	    storegorm.Provider(),        // 第三方后端：加法式 Provider
-//	    appkit.WithGRPC(registerSvc),
+//	    api.WithGRPC(registerSvc),
 //	    ...)
 package std
 
 import (
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // Standard 返回框架自有后端的默认 Provider 集合（一个 Option；成员可被
-// 后声明的同段 Provider 覆盖——段路径末者胜，见 appkit.Provider）。
+// 后声明的同段 Provider 覆盖——段路径末者胜，见 api.Provider）。
 //
 // HTTP 与 gRPC 是两个成员：第三方转码面接管 server.http 时只换掉 HTTP 面，
 // gRPC 面照旧（单成员同时声明两段会让接管把两面一起挤掉）。
-func Standard() appkit.Option {
-	return appkit.Providers(
+func Standard() api.Option {
+	return api.Providers(
 		appkit.StandardHTTPProvider(),
 		appkit.StandardGRPCProvider(),
 		appkit.StandardAuditProvider(),

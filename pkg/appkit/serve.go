@@ -38,6 +38,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	log "github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // Serve 完成契约驱动的约定装配并阻塞运行到优雅停机。
@@ -52,7 +53,7 @@ import (
 // 文件名都由它派生。
 //
 // 运行期行为（信号处理、优雅停机、防重入）与 App.Run 一致。
-func Serve(ctx context.Context, opts ...Option) error {
+func Serve(ctx context.Context, opts ...api.Option) error {
 	d := newDecl(opts...)
 
 	// --config 解析：内化业务侧手写 pflag 扫描（见文件头）。解析结果写回
@@ -88,7 +89,7 @@ func Serve(ctx context.Context, opts ...Option) error {
 	if err != nil {
 		return err
 	}
-	d.configNamespace = ns
+	d.ConfigNamespace = ns
 	// AR-3：两遍装载同源。pin 仅在「正式装载按自己的规则发现不到文件」时
 	// 生效（name ≠ 命名空间的场景——探针读到 bald-app.yaml，正式按 mybiz
 	// 什么都找不到）；Name-Env 多环境文件布局（bald-app.yaml + bald-app-prod.yaml）
@@ -116,7 +117,7 @@ func Serve(ctx context.Context, opts ...Option) error {
 // MustServe 运行 Serve，失败记日志并以非零码退出（os.Exit）。
 // 供 main 使用；失败半边（reportServeFailure + os.Exit(1)）由 re-exec 子进程
 // 真测覆盖（serve_reexec_test.go），主测试进程内不可触发。
-func MustServe(ctx context.Context, opts ...Option) {
+func MustServe(ctx context.Context, opts ...api.Option) {
 	if err := Serve(ctx, opts...); err != nil {
 		reportServeFailure(ctx, err)
 		os.Exit(1)

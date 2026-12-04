@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // teardownOrder 返回节点的停机序（先执行者在前）。nodes 须键唯一。
@@ -18,20 +20,20 @@ import (
 // 边语义：node 在 TeardownAfter 列出的每个节点之后释放。未知键视为已满足
 // （跨阶段/框架外资源）；"*" 展开为全部其它节点。同层候选按 Apply 逆序
 // 选取（后应用者先释放），即输入切片下标从大到小——这是 I5 的基础语义。
-func teardownOrder(nodes []Node) ([]ResourceKey, error) {
-	index := make(map[ResourceKey]int, len(nodes))
+func teardownOrder(nodes []api.Node) ([]api.ResourceKey, error) {
+	index := make(map[api.ResourceKey]int, len(nodes))
 	for i, n := range nodes {
 		if _, ok := index[n.Key]; ok {
 			return nil, fmt.Errorf("appkit: teardown: duplicate node key %q", n.Key)
 		}
 		index[n.Key] = i
 	}
-	indeg := make(map[ResourceKey]int, len(nodes))
-	dependents := make(map[ResourceKey][]ResourceKey, len(nodes))
+	indeg := make(map[api.ResourceKey]int, len(nodes))
+	dependents := make(map[api.ResourceKey][]api.ResourceKey, len(nodes))
 	for _, n := range nodes {
-		seen := make(map[ResourceKey]bool)
+		seen := make(map[api.ResourceKey]bool)
 		for _, dep := range n.TeardownAfter {
-			var deps []ResourceKey
+			var deps []api.ResourceKey
 			if dep == "*" {
 				for _, other := range nodes {
 					if other.Key != n.Key {
@@ -39,7 +41,7 @@ func teardownOrder(nodes []Node) ([]ResourceKey, error) {
 					}
 				}
 			} else if _, ok := index[dep]; ok {
-				deps = []ResourceKey{dep}
+				deps = []api.ResourceKey{dep}
 			} else {
 				continue // 未知键：框架外资源，视为已满足
 			}
@@ -57,8 +59,8 @@ func teardownOrder(nodes []Node) ([]ResourceKey, error) {
 		}
 	}
 
-	out := make([]ResourceKey, 0, len(nodes))
-	done := make(map[ResourceKey]bool, len(nodes))
+	out := make([]api.ResourceKey, 0, len(nodes))
+	done := make(map[api.ResourceKey]bool, len(nodes))
 	for len(out) < len(nodes) {
 		pick := -1
 		for i, n := range nodes {

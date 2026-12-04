@@ -8,12 +8,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry/inmemory"
 )
 
 func TestApplyScope_Discovery(t *testing.T) {
 	t.Run("none assembled", func(t *testing.T) {
-		_, err := (ApplyScope{}).Discovery()
+		_, err := (api.ApplyScope{}).Discovery()
 		if err == nil || !strings.Contains(err.Error(), "no registry is assembled") {
 			t.Fatalf("err = %v, want no-registry failure", err)
 		}
@@ -21,7 +22,7 @@ func TestApplyScope_Discovery(t *testing.T) {
 
 	t.Run("decl fallback", func(t *testing.T) {
 		reg := inmemory.New()
-		got, err := (ApplyScope{Decl: &Decl{Registrar: reg}}).Discovery()
+		got, err := (api.ApplyScope{Decl: &api.Decl{Registrar: reg}}).Discovery()
 		if err != nil {
 			t.Fatalf("Discovery: %v", err)
 		}
@@ -33,8 +34,8 @@ func TestApplyScope_Discovery(t *testing.T) {
 	t.Run("app wins over decl", func(t *testing.T) {
 		appReg := inmemory.New()
 		declReg := inmemory.New()
-		a := NewApp(Name("acc"), Registrar(appReg))
-		got, err := ApplyScope{App: a, Decl: &Decl{Registrar: declReg}}.Discovery()
+		a := NewApp(api.Name("acc"), api.Registrar(appReg))
+		got, err := api.ApplyScope{App: a, Decl: &api.Decl{Registrar: declReg}}.Discovery()
 		if err != nil {
 			t.Fatalf("Discovery: %v", err)
 		}
@@ -44,7 +45,7 @@ func TestApplyScope_Discovery(t *testing.T) {
 	})
 
 	t.Run("registrar is not a discovery", func(t *testing.T) {
-		_, err := (ApplyScope{Decl: &Decl{Registrar: &stubRegistrar{}}}).Discovery()
+		_, err := (api.ApplyScope{Decl: &api.Decl{Registrar: &stubRegistrar{}}}).Discovery()
 		if err == nil || !strings.Contains(err.Error(), "does not implement registry.Discovery") {
 			t.Fatalf("err = %v, want not-a-discovery failure", err)
 		}

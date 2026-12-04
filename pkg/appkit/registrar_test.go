@@ -12,8 +12,8 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
-	"github.com/kalandramo/bald/transport"
 )
 
 // bconfNewBootstrapWithRegistry 构造带 registry 段的契约（type 指向后端）。
@@ -66,7 +66,7 @@ func TestAssemble_ContractRegistrarLifecycle(t *testing.T) {
 	cfg := bconfNewBootstrapWithRegistry("fake")
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), prov)
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), prov)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -111,8 +111,8 @@ func TestAssemble_ExplicitRegistrarWins(t *testing.T) {
 
 	explicit := &stubRegistrar{}
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
-		Registrar(explicit),
+		api.WithHTTP(new(http.ServeMux)),
+		api.Registrar(explicit),
 		prov,
 	)
 
@@ -140,7 +140,7 @@ func TestAssemble_RegistrySectionWithoutTable(t *testing.T) {
 	cfg := bconfNewBootstrapWithRegistry("fake")
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)))
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)))
 	err := a.Run(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "no consumer") || !strings.Contains(err.Error(), "registry") {
 		t.Fatalf("expected no-consumer error for registry, got %v", err)
@@ -171,15 +171,15 @@ func TestNew_SetRegistrarLifecycle(t *testing.T) {
 	srv := newMock("setreg")
 	var app *App
 	app = NewApp(
-		Name("setreg"),
-		Servers(srv),
+		api.Name("setreg"),
+		api.Servers(srv),
 		effectOpt("appkit:registrar-client", func(context.Context) error {
 			if cleanup != nil {
 				cleanup()
 			}
 			return nil
 		}),
-		BeforeStart(func(ctx context.Context) error {
+		api.BeforeStart(func(ctx context.Context) error {
 			reg, cl, err := newRegistrar(ctx)
 			if err != nil {
 				return err
@@ -216,12 +216,12 @@ func TestNew_SetRegistrarLifecycle(t *testing.T) {
 // 必须与内部值同源、随 SetRegistrar 即时更新、未装配时返回 nil——返回包了 nil
 // 指针的非空接口会让调用方的 `r == nil` 判据失效，把「没装配」当成「已装配」。
 func TestApp_RegistrarAccessor(t *testing.T) {
-	if got := NewApp(Name("acc")).Registrar(); got != nil {
+	if got := NewApp(api.Name("acc")).Registrar(); got != nil {
 		t.Fatalf("未装配时 Registrar() = %T(%v), want nil", got, got)
 	}
 
 	stub := &stubRegistrar{}
-	a := NewApp(Name("acc"), Registrar(stub))
+	a := NewApp(api.Name("acc"), api.Registrar(stub))
 	if a.Registrar() != registry.Registrar(stub) {
 		t.Fatalf("Registrar() = %T, want 显式装配的实例", a.Registrar())
 	}
@@ -250,12 +250,12 @@ func TestAssemble_RegistrarVisibleToServePhaseBuild(t *testing.T) {
 		seen   registry.Registrar
 		builds atomic.Int32
 	)
-	face := segProvider{segs: []string{"server.http"}, build: func(_ context.Context, s ApplyScope) (any, Cleanup, error) {
+	face := segProvider{segs: []string{"server.http"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		builds.Add(1)
 		mu.Lock()
 		seen = s.App.Registrar()
 		mu.Unlock()
-		return []transport.Server{&probeServer{name: "face", started: &atomic.Bool{}, mark: func(string) {}}}, nil, nil
+		return api.NewProducts(api.ServersProduct(&probeServer{name: "face", started: &atomic.Bool{}, mark: func(string) {}})), nil, nil
 	}}
 
 	cfg := bconfNewBootstrapWithRegistry("fake")

@@ -21,6 +21,7 @@ import (
 
 	bconf "github.com/kalandramo/bald/bconf"
 	log "github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/transport"
 )
 
@@ -49,11 +50,11 @@ func TestAssemble_ExtraServerFuncRunTime(t *testing.T) {
 	srv := &probeServer{name: "extra", started: &started, mark: mark}
 
 	a := assembleForTest(t, cfg,
-		WithExtraServerFunc(func(context.Context) (transport.Server, error) {
+		api.WithExtraServerFunc(func(context.Context) (transport.Server, error) {
 			mark("extraServerFn")
 			return srv, nil
 		}),
-		BeforeStart(func(context.Context) error { mark("beforeStart"); return nil }),
+		api.BeforeStart(func(context.Context) error { mark("beforeStart"); return nil }),
 	)
 
 	if got := snapshot(); strings.Contains(got, "extraServerFn") {
@@ -79,7 +80,7 @@ func TestAssemble_ExtraServerFuncNilSkipped(t *testing.T) {
 	cfg := bconf.NewBootstrap() // 预填 server 段豁免（无能力 ⇒ 不绑端口，L3 不报错）
 
 	a := assembleForTest(t, cfg,
-		WithExtraServerFunc(func(context.Context) (transport.Server, error) { return nil, nil }),
+		api.WithExtraServerFunc(func(context.Context) (transport.Server, error) { return nil, nil }),
 	)
 
 	// 正常启停（若 nil 被塞入序列，Start 会 panic）。
@@ -103,7 +104,7 @@ func TestAssemble_ExtraServerFuncWithoutMainProtocol(t *testing.T) {
 
 	// 注意：**不**传 WithHTTP / WithGRPC —— 只有额外服务器。
 	a := assembleForTest(t, cfg,
-		WithExtraServerFunc(func(context.Context) (transport.Server, error) { return srv, nil }),
+		api.WithExtraServerFunc(func(context.Context) (transport.Server, error) { return srv, nil }),
 	)
 
 	runBriefly(t, a, 50*time.Millisecond)

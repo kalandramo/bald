@@ -10,6 +10,7 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // 约定装配：阶段 B 构建 → Database 取用 → 停机 cleanup。
@@ -35,7 +36,7 @@ func TestAssemble_ContractDatabaseLifecycle(t *testing.T) {
 	cfg := bconfNewBootstrapWithDatabase()
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), prov)
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), prov)
 	// 构造期（阶段 A）尚未装载契约：Database 为空
 	if _, ok := a.lookup("database.sql"); ok {
 		t.Fatal("Database should be empty before Run (phase B not reached)")
@@ -79,7 +80,7 @@ func TestAssemble_DatabaseSectionWithoutTable(t *testing.T) {
 	cfg := bconfNewBootstrapWithDatabase()
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)))
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)))
 	err := a.Run(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "no consumer") || !strings.Contains(err.Error(), "database") {
 		t.Fatalf("expected no-consumer error for database, got %v", err)
@@ -94,7 +95,7 @@ func TestAssemble_NoDatabaseSection(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)))
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- a.Run(ctx) }()

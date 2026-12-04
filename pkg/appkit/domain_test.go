@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	"google.golang.org/grpc"
 
 	bconf "github.com/kalandramo/bald/bconf"
@@ -51,17 +53,17 @@ type stubScriptProvider struct {
 
 func (stubScriptProvider) Segments() []string { return []string{"script"} }
 
-func (p stubScriptProvider) Apply(d *Decl) { d.Providers = append(d.Providers, p) }
+func (p stubScriptProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) }
 
-func (p stubScriptProvider) Plan(context.Context, PlanScope) ([]Node, error) {
-	return []Node{{Key: "script", Kind: "script", Segments: []string{"script"}, Phase: PhaseBootstrap}}, nil
+func (p stubScriptProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+	return []api.Node{{Key: "script", Kind: "script", Segments: []string{"script"}, Phase: api.PhaseBootstrap}}, nil
 }
 
-func (p stubScriptProvider) Build(_ context.Context, _ ApplyScope, _ Node) (any, Cleanup, error) {
+func (p stubScriptProvider) Build(_ context.Context, _ api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 	if p.rec != nil {
 		p.rec.mark("stageB")
 	}
-	return "stub-script", nil, nil
+	return api.NewProducts(api.Put(api.NewKey[string]("script"), "stub-script")), nil, nil
 }
 
 // TestDomain_WireWindow 钉住时点窗口：构造期不执行；Run 期顺序恰为
@@ -77,11 +79,11 @@ func TestDomain_WireWindow(t *testing.T) {
 
 	rec := &recorder{}
 	var wired bool
-	dom := Domain{
+	dom := api.Domain{
 		Name: "demo",
-		Wire: func(_ context.Context, a *App) error {
+		Wire: func(_ context.Context, a api.Runtime) error {
 			// 约束①：资源面已就绪——阶段 B 产物经 Key[T].Resource 可取。
-			v, ok := a.lookup("script")
+			v, ok := a.LookupResource("script")
 			if !ok || v != "stub-script" {
 				return errors.New("resource face not ready at Wire time")
 			}
@@ -92,10 +94,10 @@ func TestDomain_WireWindow(t *testing.T) {
 	}
 
 	a := assembleForTest(t, cfg,
-		WithHTTP(new(http.ServeMux)),
+		api.WithHTTP(new(http.ServeMux)),
 		StandardHTTPProvider(), StandardGRPCProvider(),
 		stubScriptProvider{rec: rec},
-		WithGRPC(func(*grpc.Server) {
+		api.WithGRPC(func(*grpc.Server) {
 			rec.mark("register")
 			// 约束②：server 构建时域已完成接线（其路由/服务注册已生效）。
 			if !wired {
@@ -126,19 +128,19 @@ func TestDomain_DeclarationOrder(t *testing.T) {
 	dynamicAddr(cfg)
 
 	rec := &recorder{}
-	d1 := Domain{
+	d1 := api.Domain{
 		Name:   "d1",
-		Wire:   func(context.Context, *App) error { rec.mark("wire:d1"); return nil },
+		Wire:   func(_ context.Context, rt api.Runtime) error { rec.mark("wire:d1"); return nil },
 		Routes: func(http.Handler) error { rec.mark("routes:d1"); return nil },
 	}
-	d2 := Domain{
+	d2 := api.Domain{
 		Name:   "d2",
-		Wire:   func(context.Context, *App) error { rec.mark("wire:d2"); return nil },
+		Wire:   func(_ context.Context, rt api.Runtime) error { rec.mark("wire:d2"); return nil },
 		Routes: func(http.Handler) error { rec.mark("routes:d2"); return nil },
 	}
 
 	// 声明序 d2 在前：次序必须跟着声明走，而非 Domain 值的字典序。
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), d2, d1)
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), d2, d1)
 	runBriefly(t, a, 30*time.Millisecond)
 
 	if got := rec.snapshot(); got != "wire:d2,routes:d2,wire:d1,routes:d1" {
@@ -154,12 +156,12 @@ func TestDomain_WireFailFast(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 
-	dom := Domain{
+	dom := api.Domain{
 		Name: "boom",
-		Wire: func(context.Context, *App) error { return errors.New("port build failed") },
+		Wire: func(_ context.Context, rt api.Runtime) error { return errors.New("port build failed") },
 	}
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), dom)
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), dom)
 	runExpectErr(t, a, "domain \"boom\"", "port build failed")
 }
 
@@ -171,12 +173,12 @@ func TestDomain_RoutesFailFast(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 
-	dom := Domain{
+	dom := api.Domain{
 		Name:   "badroute",
 		Routes: func(http.Handler) error { return errors.New("router mismatch") },
 	}
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), dom)
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), dom)
 	runExpectErr(t, a, "domain \"badroute\" routes", "router mismatch")
 }
 
@@ -189,7 +191,7 @@ func TestDomain_AssembleFailFast(t *testing.T) {
 	noHTTP := bconf.NewBootstrap()
 	noHTTP.Server.Http = nil
 	if _, err := assembleForTestErr(noHTTP,
-		Domain{Name: "d", Routes: func(http.Handler) error { return nil }}); err == nil {
+		api.Domain{Name: "d", Routes: func(http.Handler) error { return nil }}); err == nil {
 		t.Fatal("expected error: Routes declared but no HTTP face")
 	} else if !strings.Contains(err.Error(), "no HTTP face") {
 		t.Fatalf("error %q does not mention the missing HTTP face", err)
@@ -198,18 +200,18 @@ func TestDomain_AssembleFailFast(t *testing.T) {
 	noGRPC := bconf.NewBootstrap()
 	noGRPC.Server.Grpc = nil
 	if _, err := assembleForTestErr(noGRPC,
-		Domain{Name: "d", Services: func(*grpc.Server) {}}); err == nil {
+		api.Domain{Name: "d", Services: func(*grpc.Server) {}}); err == nil {
 		t.Fatal("expected error: Services declared but server.grpc is nil")
 	} else if !strings.Contains(err.Error(), "server.grpc is nil") {
 		t.Fatalf("error %q does not mention server.grpc", err)
 	}
 
 	cfg := bconf.NewBootstrap()
-	if _, err := assembleForTestErr(cfg, Domain{Routes: func(http.Handler) error { return nil }}); err == nil {
+	if _, err := assembleForTestErr(cfg, api.Domain{Routes: func(http.Handler) error { return nil }}); err == nil {
 		t.Fatal("expected error: domain without Name")
 	}
 	if _, err := assembleForTestErr(cfg,
-		Domain{Name: "dup"}, Domain{Name: "dup"}); err == nil {
+		api.Domain{Name: "dup"}, api.Domain{Name: "dup"}); err == nil {
 		t.Fatal("expected error: duplicate domain name")
 	}
 }
@@ -228,10 +230,10 @@ func TestDomain_ServicesComposed(t *testing.T) {
 	var wired bool
 	a := assembleForTest(t, cfg,
 		StandardHTTPProvider(), StandardGRPCProvider(),
-		WithGRPC(func(*grpc.Server) { rec.mark("register:business") }),
-		Domain{
+		api.WithGRPC(func(*grpc.Server) { rec.mark("register:business") }),
+		api.Domain{
 			Name: "svc",
-			Wire: func(context.Context, *App) error { wired = true; return nil },
+			Wire: func(_ context.Context, rt api.Runtime) error { wired = true; return nil },
 			Services: func(*grpc.Server) {
 				rec.mark("register:domain")
 				if !wired {
@@ -259,7 +261,7 @@ func TestDomain_ServicesAloneBuildsGRPC(t *testing.T) {
 	rec := &recorder{}
 	a := assembleForTest(t, cfg,
 		StandardHTTPProvider(), StandardGRPCProvider(),
-		Domain{Name: "svc", Services: func(*grpc.Server) { rec.mark("register:domain") }},
+		api.Domain{Name: "svc", Services: func(*grpc.Server) { rec.mark("register:domain") }},
 	)
 	runBriefly(t, a, 50*time.Millisecond)
 
@@ -271,7 +273,7 @@ func TestDomain_ServicesAloneBuildsGRPC(t *testing.T) {
 // TestDomain_ApplyAppendsDecl 钉住 Option 形状：Domain 值经 Apply 追加进
 // Decl.Domains（MustServe 变参序 = Apply 序 = 声明序的载体）。
 func TestDomain_ApplyAppendsDecl(t *testing.T) {
-	d := newDecl(Domain{Name: "a"}, Domain{Name: "b"})
+	d := newDecl(api.Domain{Name: "a"}, api.Domain{Name: "b"})
 	if len(d.Domains) != 2 {
 		t.Fatalf("Decl.Domains = %d entries, want 2", len(d.Domains))
 	}

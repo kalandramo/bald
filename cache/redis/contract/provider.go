@@ -6,7 +6,7 @@
 //
 // 接入形态（目标 main.go）：
 //
-//	appkit.MustServe(ctx,
+//	api.MustServe(ctx,
 //	    std.Standard(),
 //	    rediscontract.AppProvider(),            // 契约 cache.redis → 资源面
 //	    ...) // 域 Wire/业务钩子内经 rediscontract.Redis.Resource(app) 取用
@@ -24,13 +24,13 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	rediscache "github.com/kalandramo/bald/cache/redis"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // Redis 是 cache.redis 资源的类型化句柄（消费侧经 Redis.Resource(app) 取
 // *rediscache.Cache，再经 Client() 取原生 go-redis client）。
-var Redis = appkit.NewKey[*rediscache.Cache]("cache.redis")
+var Redis = api.NewKey[*rediscache.Cache]("cache.redis")
 
 // Option 定制 AppProvider 的构造行为。
 type Option func(*appConfig)
@@ -45,7 +45,7 @@ func WithClient(client goredis.UniversalClient) Option {
 	return func(a *appConfig) { a.client = client }
 }
 
-// AppProvider 返回消费契约 cache.redis 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 cache.redis 段的 api.Provider（段路径
 // "cache.redis"；段缺失即被引擎跳过，合法）。
 //
 // 命名说明（store-gorm 同例）：本包既有 Provider（契约段构造 func）占用
@@ -56,7 +56,7 @@ func WithClient(client goredis.UniversalClient) Option {
 // 落引擎 cache 资源面（Run 后经 Redis.Resource(app) 取用）→ cleanup 关闭底层
 // 连接池（停机逆序回放：缓存先关、数据库最后关）。WithClient 注入时跳过
 // 建连，产物同形、cleanup 为空。
-func AppProvider(opts ...Option) appkit.Provider {
+func AppProvider(opts ...Option) api.Provider {
 	var a appConfig
 	for _, opt := range opts {
 		opt(&a)
@@ -64,10 +64,10 @@ func AppProvider(opts ...Option) appkit.Provider {
 	// 节点形状（cache 族：Bootstrap/PriorityCache/ReloadRestart/
 	// effect appkit:cache-clients）由段族表派生，与迁移前手写四件套逐字段
 	// 一致；停机家族键不变，热更/关池语义原样。
-	return segment.New("cache.redis", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+	return segment.New("cache.redis", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		cacheSec := s.Config.GetCache()
 		if cacheSec == nil {
-			return nil, nil, fmt.Errorf("cache/redis: cache section is missing " +
+			return api.Products{}, nil, fmt.Errorf("cache/redis: cache section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		if a.client != nil {
@@ -75,13 +75,13 @@ func AppProvider(opts ...Option) appkit.Provider {
 			if kp := cacheSec.GetRedis().GetKeyPrefix(); kp != "" {
 				opts = append(opts, rediscache.WithKeyPrefix(kp))
 			}
-			return map[string]any{"redis": rediscache.New(a.client, opts...)}, nil, nil
+			return api.NewProducts(api.Put(Redis, rediscache.New(a.client, opts...))), nil, nil
 		}
 		cli, cleanup, err := Provider(ctx, cacheSec)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return map[string]any{"redis": cli}, appkit.CleanupFrom(cleanup), nil
+		return api.NewProducts(api.Put[any](api.NewKey[any]("cache.redis"), cli)), api.CleanupFrom(cleanup), nil
 	})
 }
 

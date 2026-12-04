@@ -10,9 +10,11 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
-func nodeByKey(p *Plan, key ResourceKey) *Node {
+func nodeByKey(p *api.Plan, key api.ResourceKey) *api.Node {
 	for i := range p.Nodes {
 		if p.Nodes[i].Key == key {
 			return &p.Nodes[i]
@@ -23,18 +25,18 @@ func nodeByKey(p *Plan, key ResourceKey) *Node {
 
 func TestDomain_DeclareProjectsNonOpaqueNodes(t *testing.T) {
 	cfgPath := writePlanConfig(t, "declare-app", "")
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{
 				Key:      "domain.greet.routes",
 				Segments: []string{"server.http"},
-				Phase:    PhaseServe,
+				Phase:    api.PhaseServe,
 				Priority: 10,
 			}}, nil
 		},
 	}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), dom)
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), dom)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -46,10 +48,10 @@ func TestDomain_DeclareProjectsNonOpaqueNodes(t *testing.T) {
 	if n.Opaque {
 		t.Fatal("declared node must not be Opaque")
 	}
-	if n.Kind != "domain" || n.Origin != OriginDomain {
+	if n.Kind != "domain" || n.Origin != api.OriginDomain {
 		t.Fatalf("normalized node = %+v", n)
 	}
-	if n.Reload != ReloadStatic {
+	if n.Reload != api.ReloadStatic {
 		t.Fatalf("reload default = %v", n.Reload)
 	}
 	if nodeByKey(p, "domain.greet") != nil || nodeByKey(p, "domain.greet.wire") != nil {
@@ -59,20 +61,20 @@ func TestDomain_DeclareProjectsNonOpaqueNodes(t *testing.T) {
 
 func TestDomain_DeclareCollapsesCompatIntoOneOpaqueNode(t *testing.T) {
 	cfgPath := writePlanConfig(t, "declare-compat", "")
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{
 				Key:       "domain.greet.routes",
 				Segments:  []string{"server.http"},
-				Phase:     PhaseServe,
-				DependsOn: []ResourceKey{"domain.greet.wire"},
+				Phase:     api.PhaseServe,
+				DependsOn: []api.ResourceKey{"domain.greet.wire"},
 			}}, nil
 		},
-		Wire:   func(context.Context, *App) error { return nil },
+		Wire:   func(_ context.Context, rt api.Runtime) error { return nil },
 		Routes: func(http.Handler) error { return nil },
 	}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), dom)
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), dom)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -88,7 +90,7 @@ func TestDomain_DeclareCollapsesCompatIntoOneOpaqueNode(t *testing.T) {
 		t.Fatalf("wire segments = %v, want [server.http]", wire.Segments)
 	}
 	// 旧逐槽位投影（domain.greet / .routes / .services）不得同时出现。
-	for _, legacy := range []ResourceKey{"domain.greet", "domain.greet.services"} {
+	for _, legacy := range []api.ResourceKey{"domain.greet", "domain.greet.services"} {
 		if nodeByKey(p, legacy) != nil {
 			t.Fatalf("legacy node %s must not be synthesized when Declare is present", legacy)
 		}
@@ -101,33 +103,33 @@ func TestDomain_DeclareCollapsesCompatIntoOneOpaqueNode(t *testing.T) {
 func TestDomain_DeclareRejectsBadNodes(t *testing.T) {
 	cases := []struct {
 		name    string
-		declare func(context.Context, PlanScope) ([]Node, error)
+		declare func(context.Context, api.PlanScope) ([]api.Node, error)
 		want    string
 	}{
 		{
 			name: "empty key",
-			declare: func(context.Context, PlanScope) ([]Node, error) {
-				return []Node{{Phase: PhaseWire}}, nil
+			declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+				return []api.Node{{Phase: api.PhaseWire}}, nil
 			},
 			want: "empty key",
 		},
 		{
 			name: "framework phase",
-			declare: func(context.Context, PlanScope) ([]Node, error) {
-				return []Node{{Key: "domain.x.node", Phase: PhaseBootstrap}}, nil
+			declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+				return []api.Node{{Key: "domain.x.node", Phase: api.PhaseBootstrap}}, nil
 			},
 			want: "framework-owned",
 		},
 		{
 			name: "unknown segment path",
-			declare: func(context.Context, PlanScope) ([]Node, error) {
-				return []Node{{Key: "domain.x.node", Segments: []string{"server.htpp"}, Phase: PhaseServe}}, nil
+			declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+				return []api.Node{{Key: "domain.x.node", Segments: []string{"server.htpp"}, Phase: api.PhaseServe}}, nil
 			},
 			want: `unknown segment path "server.htpp"`,
 		},
 		{
 			name: "declare error wrapped with domain name",
-			declare: func(context.Context, PlanScope) ([]Node, error) {
+			declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
 				return nil, errors.New("no proto")
 			},
 			want: `domain "greet": declare: no proto`,
@@ -136,8 +138,8 @@ func TestDomain_DeclareRejectsBadNodes(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfgPath := writePlanConfig(t, "declare-bad", "")
-			_, err := Compile(context.Background(), ConfigFile(cfgPath),
-				Domain{Name: "greet", Declare: tc.declare})
+			_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+				api.Domain{Name: "greet", Declare: tc.declare})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want containing %q", err, tc.want)
 			}
@@ -148,15 +150,15 @@ func TestDomain_DeclareRejectsBadNodes(t *testing.T) {
 func TestDomain_DeclareDuplicateKeyNeedsOverride(t *testing.T) {
 	cfgPath := writePlanConfig(t, "declare-dup",
 		"database:\n  sql:\n    driver: \"sqlite\"\n    source: \"file::memory:?cache=shared&_fk=1\"\n")
-	dom := Domain{
+	dom := api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{Key: "database.sql", Phase: PhaseWire}}, nil
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{Key: "database.sql", Phase: api.PhaseWire}}, nil
 		},
 	}
-	_, err := Compile(context.Background(), ConfigFile(cfgPath),
+	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		fixedNodeProvider([]string{"database.sql"},
-			Node{Key: "database.sql", Kind: "database-impl", Phase: PhaseBootstrap, Priority: PriorityDatabase}),
+			api.Node{Key: "database.sql", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}),
 		dom)
 	if err == nil || !strings.Contains(err.Error(), "Override") {
 		t.Fatalf("err = %v, want duplicate-key override guidance", err)

@@ -27,6 +27,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/registry/inmemory"
 	gateway "github.com/kalandramo/bald/transport/gateway"
@@ -43,8 +44,8 @@ func (registrarOnly) Deregister(context.Context, *registry.ServiceInstance) erro
 	return nil
 }
 
-func gatewayScope(backend string, decl *appkit.Decl, app *appkit.App) appkit.ApplyScope {
-	return appkit.ApplyScope{
+func gatewayScope(backend string, decl *api.Decl, app *appkit.App) api.ApplyScope {
+	return api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{
 			Gateway: &bootstrapv1.Server_Gateway{Addr: "127.0.0.1:0", BackendGrpcAddr: backend},
 		}},
@@ -96,7 +97,7 @@ func registerBackend(t *testing.T, addr string) *inmemory.Registrar {
 
 // startAndWaitConn 后台 Start（期望成功），返回转码回调拿到的后端连接。
 // Start 提前返回错误时把那个错误报出来——期望失败的用例走 [buildAndStartError]。
-func startAndWaitConn(t *testing.T, p appkit.Provider, scope appkit.ApplyScope, connOf func() *grpc.ClientConn) *grpc.ClientConn {
+func startAndWaitConn(t *testing.T, p api.Provider, scope api.ApplyScope, connOf func() *grpc.ClientConn) *grpc.ClientConn {
 	t.Helper()
 	_, gw := buildGateway(t, p, scope)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -126,13 +127,13 @@ func startAndWaitConn(t *testing.T, p appkit.Provider, scope appkit.ApplyScope, 
 }
 
 // buildGateway 走 Build 并断言产物类型。
-func buildGateway(t *testing.T, p appkit.Provider, scope appkit.ApplyScope) (any, *gateway.GatewayServer) {
+func buildGateway(t *testing.T, p api.Provider, scope api.ApplyScope) (any, *gateway.GatewayServer) {
 	t.Helper()
-	srv, _, err := p.Build(context.Background(), scope, appkit.Node{})
+	srv, _, err := p.Build(context.Background(), scope, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	gw, ok := srv.(*gateway.GatewayServer)
+	gw, ok := firstServerAny(srv).(*gateway.GatewayServer)
 	if !ok {
 		t.Fatalf("产物 = %T, want *gateway.GatewayServer", srv)
 	}
@@ -140,7 +141,7 @@ func buildGateway(t *testing.T, p appkit.Provider, scope appkit.ApplyScope) (any
 }
 
 // buildAndStartError 期望 Start 在建连前失败，返回该错误。
-func buildAndStartError(t *testing.T, p appkit.Provider, scope appkit.ApplyScope) error {
+func buildAndStartError(t *testing.T, p api.Provider, scope api.ApplyScope) error {
 	t.Helper()
 	_, gw := buildGateway(t, p, scope)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -179,7 +180,7 @@ func TestAppProviderDiscoveryAddrUsesAssembledRegistrar(t *testing.T) {
 	defer grpcSrv.Stop()
 
 	register, connOf := newConnSink()
-	scope := gatewayScope(discoveryBackendTarget, &appkit.Decl{}, appkit.NewApp(appkit.Registrar(registerBackend(t, lis.Addr().String()))))
+	scope := gatewayScope(discoveryBackendTarget, &api.Decl{}, appkit.NewApp(api.Registrar(registerBackend(t, lis.Addr().String()))))
 
 	conn := startAndWaitConn(t, AppProvider(register), scope, connOf)
 	conn.Connect()
@@ -194,7 +195,7 @@ func TestAppProviderDiscoveryAddrFromDeclRegistrar(t *testing.T) {
 	defer grpcSrv.Stop()
 
 	register, connOf := newConnSink()
-	scope := gatewayScope(discoveryBackendTarget, &appkit.Decl{Registrar: registerBackend(t, lis.Addr().String())}, nil)
+	scope := gatewayScope(discoveryBackendTarget, &api.Decl{Registrar: registerBackend(t, lis.Addr().String())}, nil)
 
 	conn := startAndWaitConn(t, AppProvider(register), scope, connOf)
 	conn.Connect()
@@ -205,7 +206,7 @@ func TestAppProviderDiscoveryAddrFromDeclRegistrar(t *testing.T) {
 
 // 没装配注册中心 → 失败要说清楚缺什么，而不是静默拨一个坏目标。
 func TestAppProviderDiscoveryAddrWithoutRegistrarFailsFast(t *testing.T) {
-	err := buildAndStartError(t, AppProvider(stubRegister), gatewayScope(discoveryBackendTarget, &appkit.Decl{}, nil))
+	err := buildAndStartError(t, AppProvider(stubRegister), gatewayScope(discoveryBackendTarget, &api.Decl{}, nil))
 	if err == nil || !strings.Contains(err.Error(), "no registry is assembled") {
 		t.Fatalf("Start err = %v, want 说明未装配注册中心", err)
 	}
@@ -213,7 +214,7 @@ func TestAppProviderDiscoveryAddrWithoutRegistrarFailsFast(t *testing.T) {
 
 // 装配的注册中心只会注册（无发现半边）→ 同样启动期失败，并点名具体类型。
 func TestAppProviderDiscoveryAddrWithRegistrarOnlyFailsFast(t *testing.T) {
-	scope := gatewayScope(discoveryBackendTarget, &appkit.Decl{}, appkit.NewApp(appkit.Registrar(registrarOnly{})))
+	scope := gatewayScope(discoveryBackendTarget, &api.Decl{}, appkit.NewApp(api.Registrar(registrarOnly{})))
 	err := buildAndStartError(t, AppProvider(stubRegister), scope)
 	if err == nil || !strings.Contains(err.Error(), "does not implement registry.Discovery") {
 		t.Fatalf("Start err = %v, want 点名缺少发现半边", err)
@@ -222,7 +223,7 @@ func TestAppProviderDiscoveryAddrWithRegistrarOnlyFailsFast(t *testing.T) {
 
 // 直连配置不受接线影响：没有注册中心也照常起、照常转码。
 func TestAppProviderDirectAddrNeedsNoRegistrar(t *testing.T) {
-	_, gw := buildGateway(t, AppProvider(stubRegister), gatewayScope("127.0.0.1:19090", &appkit.Decl{}, nil))
+	_, gw := buildGateway(t, AppProvider(stubRegister), gatewayScope("127.0.0.1:19090", &api.Decl{}, nil))
 	stop := startAndWait(t, gw)
 	defer stop()
 	if body := httpGet(t, gw.Endpoint()+"/anything"); body != gwRegisterOK {
@@ -237,7 +238,7 @@ func TestAppProviderExplicitDiscoveryNeedsNoAssembledRegistrar(t *testing.T) {
 	defer grpcSrv.Stop()
 
 	register, connOf := newConnSink()
-	scope := gatewayScope(discoveryBackendTarget, &appkit.Decl{}, nil) // 无 App、Decl 无 Registrar
+	scope := gatewayScope(discoveryBackendTarget, &api.Decl{}, nil) // 无 App、Decl 无 Registrar
 
 	conn := startAndWaitConn(t, AppProvider(register, gateway.WithDiscovery(registerBackend(t, lis.Addr().String()))), scope, connOf)
 	conn.Connect()
@@ -254,7 +255,7 @@ func TestHTTPProviderDoesNotAutoDeriveDiscovery(t *testing.T) {
 		Http: &bootstrapv1.Server_Http{Addr: "127.0.0.1:0"},
 		Grpc: &bootstrapv1.Server_Grpc{Addr: discoveryBackendTarget},
 	}}
-	scope := appkit.ApplyScope{Config: cfg, Decl: &appkit.Decl{Registrar: inmemory.New()}}
+	scope := api.ApplyScope{Config: cfg, Decl: &api.Decl{Registrar: inmemory.New()}}
 	err := buildAndStartError(t, HTTPProvider(stubRegister), scope)
 	if err == nil || !strings.Contains(err.Error(), "no discovery is available") {
 		t.Fatalf("Start err = %v, want 无发现来源的 fail-fast（证明 HTTPProvider 没接自动来源）", err)

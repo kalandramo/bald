@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/audit"
 	"github.com/kalandramo/bald/transport"
 )
@@ -18,20 +19,20 @@ import (
 // --plan 漏报配置热更订阅者、停机效果与生命周期钩子）。
 func TestPlan_ImperativeSlotsVisible(t *testing.T) {
 	p, err := Compile(context.Background(),
-		ConfigFile(writePlanConfig(t, "imperative", "")),
+		api.ConfigFile(writePlanConfig(t, "imperative", "")),
 		effectOpt("cleanup-db", func(context.Context) error { return nil }),
 		onKeyChangeOpt("server.http", func(_, _ string) {}),
-		reconcileOpt("logger", func(context.Context, *ReconcileCtx) error { return nil }),
-		BeforeStart(func(context.Context) error { return nil }),
-		AfterStop(func(context.Context) error { return nil }),
-		WithExtraServerFunc(func(context.Context) (transport.Server, error) { return nil, nil }),
-		OnConfigChange(func(map[string]any) {}),
+		reconcileOpt("logger", func(context.Context, api.Reconciler) error { return nil }),
+		api.BeforeStart(func(context.Context) error { return nil }),
+		api.AfterStop(func(context.Context) error { return nil }),
+		api.WithExtraServerFunc(func(context.Context) (transport.Server, error) { return nil, nil }),
+		api.OnConfigChange(func(map[string]any) {}),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 
-	want := []Imperative{
+	want := []api.Imperative{
 		{Kind: "effect", Name: "cleanup-db"},
 		{Kind: "hook", Name: "afterStop[0]"},
 		{Kind: "hook", Name: "beforeStart[0]"},
@@ -68,10 +69,10 @@ func TestPlan_ImperativeSlotsVisible(t *testing.T) {
 func TestPlan_ServerCapabilitiesVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "server-caps",
 		"server:\n  http:\n    addr: \"127.0.0.1:0\"\n    driver: \"grpc-gateway\"\n  grpc:\n    addr: \"127.0.0.1:0\"\n")
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithHTTP(http.NewServeMux()),
-		WithGRPC(func(*grpc.Server) {}),
-		WithGRPCOptions(func() []grpc.ServerOption { return nil }),
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithHTTP(http.NewServeMux()),
+		api.WithGRPC(func(*grpc.Server) {}),
+		api.WithGRPCOptions(func() []grpc.ServerOption { return nil }),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -108,15 +109,15 @@ func TestPlan_ServerCapabilitiesVisible(t *testing.T) {
 // 换掉它们会改变审计事件的身份与落点——必须能在计划与跨版本 diff 里看见。
 func TestPlan_IdentityAndAuditorVisible(t *testing.T) {
 	p, err := Compile(context.Background(),
-		ConfigFile(writePlanConfig(t, "identity-auditor", "")),
-		Identity(func(context.Context) (string, string) { return "u1", "t1" }),
+		api.ConfigFile(writePlanConfig(t, "identity-auditor", "")),
+		api.Identity(func(context.Context) (string, string) { return "u1", "t1" }),
 		auditorOpt(audit.NewLoggerAuditor()),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
 
-	want := []Imperative{{Kind: "auditor"}, {Kind: "identity"}}
+	want := []api.Imperative{{Kind: "auditor"}, {Kind: "identity"}}
 	if !reflect.DeepEqual(p.Imperative, want) {
 		t.Fatalf("imperative = %+v, want %+v", p.Imperative, want)
 	}
@@ -134,17 +135,17 @@ func TestPlan_IdentityAndAuditorVisible(t *testing.T) {
 // (Kind,Name)，与节点排序同源）。
 func TestPlan_ImperativeOrderInvariant(t *testing.T) {
 	cfgPath := writePlanConfig(t, "imperative-order", "")
-	opts := []Option{
+	opts := []api.Option{
 		effectOpt("b-effect", func(context.Context) error { return nil }),
 		effectOpt("a-effect", func(context.Context) error { return nil }),
-		reconcileOpt("z-reconcile", func(context.Context, *ReconcileCtx) error { return nil }),
+		reconcileOpt("z-reconcile", func(context.Context, api.Reconciler) error { return nil }),
 	}
 
-	first, err := Compile(context.Background(), append([]Option{ConfigFile(cfgPath)}, opts...)...)
+	first, err := Compile(context.Background(), append([]api.Option{api.ConfigFile(cfgPath)}, opts...)...)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
-	reversed := []Option{ConfigFile(cfgPath), opts[2], opts[1], opts[0]}
+	reversed := []api.Option{api.ConfigFile(cfgPath), opts[2], opts[1], opts[0]}
 	second, err := Compile(context.Background(), reversed...)
 	if err != nil {
 		t.Fatalf("Compile (reordered): %v", err)
@@ -152,7 +153,7 @@ func TestPlan_ImperativeOrderInvariant(t *testing.T) {
 	if !reflect.DeepEqual(first.Imperative, second.Imperative) {
 		t.Fatalf("imperative list depends on declaration order: %+v vs %+v", first.Imperative, second.Imperative)
 	}
-	if first.Hash() != second.Hash() {
+	if hashOf(first) != hashOf(second) {
 		t.Fatal("plan hash depends on declaration order")
 	}
 }

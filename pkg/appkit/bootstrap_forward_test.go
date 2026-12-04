@@ -7,6 +7,7 @@ import (
 
 	bconf "github.com/kalandramo/bald/bconf"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/audit"
 )
 
@@ -16,10 +17,10 @@ import (
 func TestAssemble_ForwardsDeclMechanismFields(t *testing.T) {
 	aud := audit.NopAuditor()
 	a := assembleForTest(t, bconf.NewBootstrap(),
-		AfterStop(func(context.Context) error { return nil }),
+		api.AfterStop(func(context.Context) error { return nil }),
 		effectTimeoutOpt(3*time.Second),
 		componentTimeoutOpt(4*time.Second),
-		Identity(func(context.Context) (string, string) { return "u1", "t1" }),
+		api.Identity(func(context.Context) (string, string) { return "u1", "t1" }),
 		auditorOpt(aud),
 	)
 
@@ -46,25 +47,25 @@ func TestAssemble_ForwardsDeclMechanismFields(t *testing.T) {
 // forwardConfigProvider 测试桩：config 段 Provider，产出一个契约源层。
 type forwardConfigProvider struct{}
 
-func (forwardConfigProvider) Apply(d *Decl) {
+func (forwardConfigProvider) Apply(d *api.Decl) {
 	d.Providers = append(d.Providers, forwardConfigProvider{})
 }
 func (forwardConfigProvider) Segments() []string { return []string{"config"} }
 
-func (forwardConfigProvider) Plan(context.Context, PlanScope) ([]Node, error) {
-	return []Node{{Key: "config.provider", Segments: []string{"config"}, Phase: PhaseConfigure}}, nil
+func (forwardConfigProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+	return []api.Node{{Key: "config.provider", Segments: []string{"config"}, Phase: api.PhaseConfigure}}, nil
 }
 
-func (forwardConfigProvider) Build(context.Context, ApplyScope, Node) (any, Cleanup, error) {
-	return []baldconfig.Layer{{Name: "contract"}}, nil, nil
+func (forwardConfigProvider) Build(context.Context, api.ApplyScope, api.Node) (api.Products, api.Cleanup, error) {
+	return api.NewProducts(api.Put(api.NewKey[[]baldconfig.Layer]("config"), []baldconfig.Layer{{Name: "contract"}})), nil, nil
 }
 
 // TestAssemble_MergesUserConfigLayers 钉住显式 ConfigLayers 在 Serve 路径不被
 // 丢弃：契约源层（config 段 Provider 产出）居首，显式层追加在后。
 func TestAssemble_MergesUserConfigLayers(t *testing.T) {
 	a := assembleForTest(t, bconf.NewBootstrap(),
-		Providers(forwardConfigProvider{}),
-		ConfigLayers(baldconfig.Layer{Name: "user"}),
+		api.Providers(forwardConfigProvider{}),
+		api.ConfigLayers(baldconfig.Layer{Name: "user"}),
 	)
 	if len(a.cfg.layers) != 2 {
 		t.Fatalf("layers = %d, want 2 (contract + user)", len(a.cfg.layers))
@@ -82,15 +83,15 @@ func TestAssemble_ForwardsRemainingDeclSurfaces(t *testing.T) {
 	// 框架自身的 beforeStart（契约装载链）也在链上，用无用户钩子的基线做差。
 	base := assembleForTest(t, bconf.NewBootstrap())
 	a := assembleForTest(t, bconf.NewBootstrap(),
-		BeforeStart(func(context.Context) error { return nil }),
-		AfterStart(func(context.Context) error { return nil }),
-		BeforeStop(func(context.Context) error { return nil }),
-		ConfigFile("/tmp/forward.yaml"),
-		WatchConfigFile(true),
+		api.BeforeStart(func(context.Context) error { return nil }),
+		api.AfterStart(func(context.Context) error { return nil }),
+		api.BeforeStop(func(context.Context) error { return nil }),
+		api.ConfigFile("/tmp/forward.yaml"),
+		api.WatchConfigFile(true),
 		providesOpt("cap.a"),
 		requiresOpt("db", "cap.a"),
 		componentsOpt(planComponent{name: "c1"}),
-		StrictContract("biz"),
+		api.StrictContract("biz"),
 	)
 
 	if len(a.beforeStart) != len(base.beforeStart)+1 || len(a.afterStart) != 1 || len(a.beforeStop) != 1 {

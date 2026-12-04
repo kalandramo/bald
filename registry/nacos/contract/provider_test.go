@@ -22,7 +22,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func TestAppProvider_Segments(t *testing.T) {
@@ -33,7 +33,7 @@ func TestAppProvider_Segments(t *testing.T) {
 }
 
 func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	AppProvider().Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("decl providers = %d, want 1", len(d.Providers))
@@ -41,40 +41,40 @@ func TestAppProvider_ApplyAddsToDecl(t *testing.T) {
 }
 
 func TestAppProvider_TopSectionMissingIsBug(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{}}
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "report this as a bug") {
 		t.Fatalf("err = %v, want bug report (engine gates by exact path)", err)
 	}
 }
 
 func TestAppProvider_SubSectionMissingFailsFast(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Registry: &bootstrapv1.Registry{},
 	}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "nacos section is missing") {
 		t.Fatalf("err = %v, want nacos section missing", err)
 	}
 }
 
 func TestAppProvider_ServerAddrsRequiredFailsFast(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Registry: &bootstrapv1.Registry{Nacos: &bootstrapv1.Registry_Nacos{}},
 	}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "server addrs is required") {
 		t.Fatalf("err = %v, want server addrs required", err)
 	}
 }
 
 func TestAppProvider_InvalidAddrFormatFailsFast(t *testing.T) {
-	scope := appkit.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
+	scope := api.ApplyScope{Config: &bootstrapv1.BootstrapConfig{
 		Registry: &bootstrapv1.Registry{
 			Nacos: &bootstrapv1.Registry_Nacos{ServerAddrs: []string{"no-port"}},
 		},
 	}}
-	_, _, err := AppProvider().Build(context.Background(), scope, appkit.Node{})
+	_, _, err := AppProvider().Build(context.Background(), scope, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "invalid server addr") {
 		t.Fatalf("err = %v, want invalid server addr", err)
 	}

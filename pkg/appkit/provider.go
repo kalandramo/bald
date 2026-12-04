@@ -8,7 +8,7 @@
 //	    Plan(ctx, PlanScope) ([]Node, error)          // 纯函数：声明阶段/优先级/依赖/停机约束
 //	    Build(ctx, ApplyScope, Node) (any, Cleanup, error) // 唯一允许副作用的入口
 //	}
-//	func Providers(ps ...Provider) Option
+//	func Providers(ps ...api.Provider) Option
 //
 // v2 把「计划」与「构建」拆开：Plan 只读契约与声明，返回带 Phase/Priority/
 // DependsOn/TeardownAfter 的节点；引擎以节点为唯一排序源（不再维护
@@ -45,159 +45,12 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/registry"
 )
-
-// Cleanup 是 Provider 产物的停机释放钩子（Effect 回放执行；nil 表示无资源）。
-// 两种既有清理形状（无参 func() 与 func(context.Context) error）统一为带 ctx
-// 形态——与 Effect 账本的 undo 签名同构，回放路径零适配。
-type Cleanup func(context.Context) error
-
-// CleanupFrom 把无参清理闭包适配为 Cleanup（nil 透传：无资源）。contract
-// 包的既有工厂多为 func() 清理形态——这是它们接入段驱动装配的标准桥，
-// 各 contract 包不再各自维护适配副本（J2：25 份复制的收拢点）。
-func CleanupFrom(cleanup func()) Cleanup {
-	if cleanup == nil {
-		return nil
-	}
-	return func(context.Context) error { cleanup(); return nil }
-}
-
-// PlanScope 是 Plan 的输入（纯数据；Provider 不得改写 Decl）。
-type PlanScope struct {
-	// Config 已定形的契约（只读）。阶段 A 的 logger Plan 可为 nil。
-	Config *bootstrapv1.BootstrapConfig
-	// Decl 全部装配期声明（只读）。
-	Decl *Decl
-	// Role 应用角色（WithRole 声明；单角色应用为空）。
-	Role string
-	// Settings 是合并后的配置快照（只读，含业务段）——`biz.<path>` 段的
-	// 期望态摘要取自这里。Compile/--plan 为文件 + env 基线；真实启动与热更为
-	// 完整合并（含 flag）。计划期不得据此做 I/O。
-	Settings map[string]any
-}
-
-// ApplyScope 是 Build 的输入（PlanScope + 资源容器与当前节点）。
-type ApplyScope struct {
-	Config *bootstrapv1.BootstrapConfig
-	Decl   *Decl
-	Role   string
-	// App 资源容器：阶段 B 起非 nil，且前序节点产物已填充。
-	App *App
-	// Node 正在应用的节点（Plan 返回的那一个）。
-	Node Node
-}
-
-// Discovery 取出已装配注册中心的发现半边（服务发现的消费口）。
-//
-// 先读 App：registry 段的产物只落在 App 上（阶段 B 的 SetRegistrar），
-// Decl.Registrar 只承载显式实例那条路；Decl 作回退供无 App 的调用面
-// （手工 Build 的测试/编排器）使用。
-//
-// 消费方（出站客户端、gateway）要排在 registry 节点之后构建——否则取到的
-// 是「那一刻还没有」而不是配置错误。
-func (s ApplyScope) Discovery() (registry.Discovery, error) {
-	var r registry.Registrar
-	if s.App != nil {
-		r = s.App.Registrar()
-	}
-	if r == nil && s.Decl != nil {
-		r = s.Decl.Registrar
-	}
-	if r == nil {
-		return nil, fmt.Errorf("no registry is assembled (declare the registry segment or pass appkit.Registrar(...))")
-	}
-	d, ok := r.(registry.Discovery)
-	if !ok {
-		return nil, fmt.Errorf("assembled registrar %T does not implement registry.Discovery", r)
-	}
-	return d, nil
-}
-
-// Provider 消费契约段并构建该段产物（v2）。
-//
-// Segments 声明**契约段路径**：顶层段名（"database"、"audit"）或子段路径
-// （"database.sql"、"server.http"）。路径按精确匹配做末者胜：后声明的
-// Provider 接管同一路径（覆盖 std 默认后端），不同路径并存。
-//
-// Plan 必须是纯函数：不写文件、不发网络、不改全局、不构造实例。返回的节点
-// 必须包含 Key 与 Phase；Segments 缺省取 Segments()；Kind/Origin/Reload 缺省
-// 由引擎填充。每个 Provider 恰好一个节点。
-//
-// Build 仅在「至少一条声明路径实际出现于契约」时被调用（段缺失 = 跳过，
-// 合法语义）；config 段无条件构建。Build 失败 = fail-fast，启动中止。
-// （方法名沿用 v1 的 Build：Option 已占用 Apply(*Decl)，Go 无方法重载。）
-//
-// Provider 嵌入 Option（Apply 把自身追加进声明）——Provider 值可直接作为
-// MustServe/NewApp 的变参项，与 std.Standard()、业务域 Option 并列：
-//
-//	appkit.MustServe(ctx, std.Standard(), storegorm.AppProvider(), ...)
-type Provider interface {
-	Option
-	// Segments 声明本 Provider 消费的契约段路径（非空；空路径装配期报错）。
-	Segments() []string
-	// Plan 返回本 Provider 的资源节点（恰好一个）。
-	Plan(ctx context.Context, s PlanScope) ([]Node, error)
-	// Build 构建节点产物。产物形状按顶层段约定（见 storeProduct）：registry
-	// 段为 registry.Registrar，资源域为 map[string]any（键=子段名），
-	// audit 段为 audit.Auditor，server 段为 []transport.Server，config 段为
-	// []config.Layer；无产物可返回 nil。
-	Build(ctx context.Context, s ApplyScope, n Node) (any, Cleanup, error)
-}
-
-// Providers 把多个 Provider 打包为一个 Option（单个 Provider 本身也是
-// Option，二者按可读性选用）。
-func Providers(ps ...Provider) Option {
-	return optionFunc(func(d *Decl) {
-		for _, p := range ps {
-			if p != nil {
-				d.Providers = append(d.Providers, p)
-			}
-		}
-	})
-}
-
-// 优先级常量：同阶段 ready 集合的显式排序键（越小越先）。数值是 Provider
-// 声明的一部分（不再是引擎手工表）；第三方可自选任意值，默认 0。
-const (
-	PriorityLogger   = 10 // 阶段 A/B 日志引导（先于其它阶段 B 资源）
-	PriorityRegistry = 20
-	// PriorityClient 紧跟 registry：出站客户端的 discovery 目标要在 Build 期
-	// 取注册中心的发现半边（registry 段产物先落 App），排在它之后才拿得到。
-	PriorityClient   = 25
-	PriorityTracer   = 30
-	PriorityMetrics  = 40
-	PriorityDatabase = 50
-	PriorityCache    = 60
-	PriorityStorage  = 70
-	PriorityAudit    = 80 // 审计依赖 database/cache/storage 客户端就绪
-	PriorityWorkflow = 100
-	PriorityBroker   = 110
-)
-
-// WithUnimplementedSegments 显式豁免「契约已声明、框架尚无消费者」的段
-// （L3 覆盖检查的白名单出口）。
-//
-// L3 默认 fail-closed：契约里出现的顶层段若无任何 Provider 消费，启动期
-// 直接报错。契约先行的工位（先写配置、后等实现）经本 Option 显式承认
-// 「我知道该段暂不生效」，多次调用追加。条目为顶层段名（"script"）或
-// server 子段路径（"server.asynq"），且必须是 BootstrapConfig 的真实字段
-// 路径——拼错的豁免默认静默失效会让 L4 名存实亡，故计划期直接报错。
-func WithUnimplementedSegments(names ...string) Option {
-	return optionFunc(func(d *Decl) { d.UnimplementedSegments = append(d.UnimplementedSegments, names...) })
-}
-
-// WithOpaqueBudget 声明 Opaque 节点数预算：计划期超过预算即产出
-// opaque-budget 警告（不阻断装配）。0（缺省）= 不设预算，但
-// Plan.OpaqueCount 恒可见——CI 可直接按计数设门。Opaque 的典型来源：
-// Domain Wire、程序化 Registrar、命令式组件、std server（注册回调装进去的
-// 路由/service 不可分析）；契约派生的 std logger/audit 不计入。
-func WithOpaqueBudget(n int) Option {
-	return optionFunc(func(d *Decl) { d.OpaqueBudget = n })
-}
 
 // segmentPathKnown 判定白名单条目是否为 BootstrapConfig 的真实字段路径
 // （逐级消息型字段）。空路径 / 未知字段 / 末端非消息型均判未知。
@@ -315,8 +168,8 @@ func phaseByTop(top string) providerPhase {
 
 // providerEntry 把 Provider 与其 Plan 节点绑定：节点是执行与排序的唯一依据。
 type providerEntry struct {
-	prov Provider
-	node Node
+	prov api.Provider
+	node api.Node
 }
 
 // providerPlan 是装配期解析完成的 Provider 计划：路径末者胜后的活跃集合，
@@ -326,7 +179,7 @@ type providerPlan struct {
 	byPath map[string]int
 	// active 是末者胜后的活跃 Provider（保声明序；含被程序化 Registrar 接管
 	// 而跳过构建的纯 registry Provider——L3 覆盖检查仍视其段为已消费）。
-	active []Provider
+	active []api.Provider
 
 	// entries 是存活节点（冲突裁决后），按全局 apply 序排列（不含 logger）。
 	entries []providerEntry
@@ -337,24 +190,24 @@ type providerPlan struct {
 
 	// loggerProv/loggerNode 是日志装配的专用通道（恒非 nil：零声明回退内置
 	// StandardLoggerProvider）。logger 不在 entries 里——它走两阶段 + 热更协议。
-	loggerProv Provider
-	loggerNode Node
+	loggerProv api.Provider
+	loggerNode api.Node
 
 	// applyNodes 是停机推导的输入：logger 节点 + 阶段 B 节点（apply 序）。
-	applyNodes []Node
+	applyNodes []api.Node
 	// teardown 是停机序（先执行者在前）：Apply 逆序 + TeardownAfter 约束（I5）。
-	teardown []ResourceKey
+	teardown []api.ResourceKey
 	// effectName 是节点停机 Effect 名（键 = 节点 Key；与旧 Effect 名逐字一致）。
-	effectName map[ResourceKey]string
+	effectName map[api.ResourceKey]string
 
 	// domainNodes 是声明域节点 → 所属域（planFrom 填充）：装配期据此为
 	// ReloadReconcile 的声明节点注册域协调钩子（Domain.Reconcile）。
-	domainNodes map[ResourceKey]Domain
+	domainNodes map[api.ResourceKey]api.Domain
 
 	// unimplemented 是白名单集合（查 O(1)）。
 	unimplemented map[string]bool
 	// warnings 是计划期诊断（同 Key 覆盖等），由 Compile 并入 Plan.Warnings。
-	warnings []Diagnostic
+	warnings []api.Diagnostic
 }
 
 // globalMeterSegments 点名「其 Provider 会把进程全局 OTel MeterProvider 换成
@@ -387,11 +240,11 @@ func providerClaimsGlobalMeter(segs []string) (string, bool) {
 // newProviderPlan 解析 Decl.Providers：路径末者胜 → 段存在性 gate →
 // Provider.Plan → 节点冲突裁决 → 统一排序。校验：空段路径、跨阶段段族、
 // 每 Provider 恰一节点、节点阶段与段族一致。
-func newProviderPlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any) (*providerPlan, error) {
+func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any) (*providerPlan, error) {
 	plan := &providerPlan{
 		byPath:        map[string]int{},
 		unimplemented: map[string]bool{},
-		effectName:    map[ResourceKey]string{},
+		effectName:    map[api.ResourceKey]string{},
 	}
 	for _, name := range d.UnimplementedSegments {
 		if name == "" {
@@ -429,7 +282,7 @@ func newProviderPlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapCon
 	// 2. 活跃集合 + Plan 纯推导。段存在性 gate 在此一次完成：config 段无条件
 	// （源可独立于契约 config 段存在）、logger 恒规划（两阶段协议）、其余段
 	// 缺失即跳过（合法，L2）。
-	scope := PlanScope{Config: cfg, Decl: d, Role: d.Role, Settings: settings}
+	scope := api.PlanScope{Config: cfg, Decl: d, Role: d.Role, Settings: settings}
 	var (
 		allEntries []providerEntry
 		haveLogger bool
@@ -517,7 +370,7 @@ func newProviderPlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapCon
 	}
 
 	// 4. 同 Key 冲突裁决（I4）→ 统一排序（阶段 → 拓扑 → (Priority, Key)）。
-	nodes := make([]Node, len(allEntries))
+	nodes := make([]api.Node, len(allEntries))
 	for i, e := range allEntries {
 		nodes[i] = e.node
 	}
@@ -526,8 +379,8 @@ func newProviderPlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapCon
 		return nil, err
 	}
 	plan.warnings = warns
-	surv := make([]Node, 0, len(survivors))
-	byIndex := make(map[ResourceKey]providerEntry, len(survivors))
+	surv := make([]api.Node, 0, len(survivors))
+	byIndex := make(map[api.ResourceKey]providerEntry, len(survivors))
 	for _, i := range survivors {
 		surv = append(surv, nodes[i])
 		byIndex[nodes[i].Key] = allEntries[i]
@@ -550,11 +403,11 @@ func newProviderPlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapCon
 	}
 	for _, e := range plan.entries {
 		switch e.node.Phase {
-		case PhaseConfigure:
+		case api.PhaseConfigure:
 			plan.construct = append(plan.construct, e)
-		case PhaseBootstrap:
+		case api.PhaseBootstrap:
 			plan.stageB = append(plan.stageB, e)
-		case PhaseServe:
+		case api.PhaseServe:
 			plan.late = append(plan.late, e)
 		}
 	}
@@ -580,10 +433,10 @@ func newProviderPlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapCon
 // 缺省：Segments=Segments()、Kind=首个段顶层名、Origin=provider、
 // EffectName="appkit:"+Key；Phase 必须与段族一致（config→configure、
 // server→serve、其余→bootstrap）。
-func (p *providerPlan) normalizeNode(prov Provider, n Node) (Node, error) {
+func (p *providerPlan) normalizeNode(prov api.Provider, n api.Node) (api.Node, error) {
 	declared := sortedUnique(prov.Segments())
 	if n.Key == "" {
-		return Node{}, fmt.Errorf("appkit: provider %v plan returned a node with empty key", declared)
+		return api.Node{}, fmt.Errorf("appkit: provider %v plan returned a node with empty key", declared)
 	}
 	if len(n.Segments) == 0 {
 		n.Segments = declared
@@ -591,32 +444,32 @@ func (p *providerPlan) normalizeNode(prov Provider, n Node) (Node, error) {
 	n.Segments = sortedUnique(n.Segments)
 	for _, s := range n.Segments {
 		if !containsString(declared, s) {
-			return Node{}, fmt.Errorf("appkit: provider %v plan node %q consumes undeclared segment %q", declared, n.Key, s)
+			return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q consumes undeclared segment %q", declared, n.Key, s)
 		}
 	}
 	if n.Kind == "" {
 		n.Kind = segmentTop(n.Segments[0])
 	}
 	if n.Origin == "" {
-		n.Origin = OriginProvider
+		n.Origin = api.OriginProvider
 	}
 	if n.EffectName == "" {
 		n.EffectName = "appkit:" + string(n.Key)
 	}
 	switch n.Phase {
-	case PhaseConfigure, PhaseBootstrap, PhaseServe:
+	case api.PhaseConfigure, api.PhaseBootstrap, api.PhaseServe:
 	default:
-		return Node{}, fmt.Errorf("appkit: provider %v plan node %q declares unsupported phase %s (want configure, bootstrap or serve)", declared, n.Key, n.Phase)
+		return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q declares unsupported phase %s (want configure, bootstrap or serve)", declared, n.Key, n.Phase)
 	}
 	ph := phaseByTop(segmentTop(n.Segments[0]))
 	if want := phaseFor(ph); n.Phase != want {
-		return Node{}, fmt.Errorf("appkit: provider %v plan node %q phase %s does not match its segment family (want %s)", declared, n.Key, n.Phase, want)
+		return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q phase %s does not match its segment family (want %s)", declared, n.Key, n.Phase, want)
 	}
 	// 协调器只在阶段 B 注册（bootstrap.go 按 plan.stageB 登记）；logger 走
 	// 专用热更协议。config/server 段节点声明 reconcile 只会得到一个永远
 	// Missing 的漂移记录——计划期拦下，不留给运行期告警。
-	if n.Reload == ReloadReconcile && ph != phaseStageB && ph != phaseLogger {
-		return Node{}, fmt.Errorf("appkit: provider %v plan node %q declares reload=reconcile, but %s-phase providers have no hot-reload path "+
+	if n.Reload == api.ReloadReconcile && ph != phaseStageB && ph != phaseLogger {
+		return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q declares reload=reconcile, but %s-phase providers have no hot-reload path "+
 			"(config/server nodes are rebuilt only on restart)", declared, n.Key, segmentTop(n.Segments[0]))
 	}
 	return n, nil
@@ -624,7 +477,7 @@ func (p *providerPlan) normalizeNode(prov Provider, n Node) (Node, error) {
 
 // providerPhaseFamily 取 Provider 全部声明路径的共同构建时机；跨族报错
 // （一次 Build 无法同时服务两种调用时机与两份 scope 约定）。
-func providerPhaseFamily(p Provider) (providerPhase, error) {
+func providerPhaseFamily(p api.Provider) (providerPhase, error) {
 	segs := p.Segments()
 	ph := phaseByTop(segmentTop(segs[0]))
 	for _, s := range segs[1:] {
@@ -636,7 +489,7 @@ func providerPhaseFamily(p Provider) (providerPhase, error) {
 }
 
 // providerAllTop 报告 Provider 的全部声明路径都属于 top 段。
-func providerAllTop(p Provider, top string) bool {
+func providerAllTop(p api.Provider, top string) bool {
 	segs := p.Segments()
 	if len(segs) == 0 {
 		return false
@@ -650,7 +503,7 @@ func providerAllTop(p Provider, top string) bool {
 }
 
 // providerTriggered 报告 Provider 至少一条声明路径出现于契约。
-func providerTriggered(cfg *bootstrapv1.BootstrapConfig, p Provider) bool {
+func providerTriggered(cfg *bootstrapv1.BootstrapConfig, p api.Provider) bool {
 	for _, s := range p.Segments() {
 		if segmentPresent(cfg, s) {
 			return true
@@ -672,7 +525,7 @@ func containsString(in []string, want string) bool {
 func (p *providerPlan) ownsPath(path string) bool { return p.byPath[path] > 0 }
 
 // ownerOf 返回 path 的最终归属 Provider（无归属 = nil）。
-func (p *providerPlan) ownerOf(path string) Provider {
+func (p *providerPlan) ownerOf(path string) api.Provider {
 	i := p.byPath[path]
 	if i == 0 {
 		return nil
@@ -688,7 +541,7 @@ func (p *providerPlan) httpFaceTakenByProvider() bool {
 	if owner == nil {
 		return false
 	}
-	_, std := owner.(stdHTTPProvider)
+	_, std := owner.(api.StdBackend)
 	return !std
 }
 
@@ -712,10 +565,10 @@ func (p *providerPlan) triggeredPaths(cfg *bootstrapv1.BootstrapConfig) map[stri
 
 // buildResult 是单次 Build 的落账（cleanup 槽位由调用方持有）。
 type buildResult struct {
-	prov    Provider
-	node    Node
-	product any
-	cleanup Cleanup
+	prov     api.Provider
+	node     api.Node
+	products api.Products
+	cleanup  api.Cleanup
 }
 
 // runProviderNodes 按计划序构建节点（段存在性 gate 已在计划期完成）。sink
@@ -723,7 +576,7 @@ type buildResult struct {
 // 依赖前段产物（audit 经 App.Database 取连接），延迟入库会破坏该依赖。落账
 // 项的 cleanup 已入引擎槽位，构建失败由 Run 失败路径的 UndoEffects 回放，
 // 不在此重复回滚；sink 为 nil（构造期，账本未建立）时失败逆序回滚已建项。
-func runProviderNodes(ctx context.Context, entries []providerEntry, s ApplyScope, sink func(buildResult) error) ([]buildResult, error) {
+func runProviderNodes(ctx context.Context, entries []providerEntry, s api.ApplyScope, sink func(buildResult) error) ([]buildResult, error) {
 	var built []buildResult
 	for _, e := range entries {
 		s.Node = e.node
@@ -734,7 +587,7 @@ func runProviderNodes(ctx context.Context, entries []providerEntry, s ApplyScope
 			}
 			return nil, fmt.Errorf("appkit: provider %v: %w", e.node.Segments, err)
 		}
-		r := buildResult{prov: e.prov, node: e.node, product: product, cleanup: cleanup}
+		r := buildResult{prov: e.prov, node: e.node, products: product, cleanup: cleanup}
 		if sink == nil {
 			built = append(built, r)
 			continue

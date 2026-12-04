@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	bconf "github.com/kalandramo/bald/bconf"
 	"github.com/kalandramo/bald/transport"
 	mcpserver "github.com/kalandramo/bald/transport/mcp"
@@ -55,10 +57,10 @@ func TestRun_MCPServeFailureCascades(t *testing.T) {
 	peer := &cancelObserver{canceled: make(chan struct{})}
 
 	a := assembleForTest(t, bconf.NewBootstrap(),
-		WithExtraServerFunc(func(context.Context) (transport.Server, error) {
+		api.WithExtraServerFunc(func(context.Context) (transport.Server, error) {
 			return fixedEndpointServer{Server: mcpSrv, endpoint: "http://127.0.0.1:19998"}, nil
 		}),
-		WithExtraServerFunc(func(context.Context) (transport.Server, error) { return peer, nil }),
+		api.WithExtraServerFunc(func(context.Context) (transport.Server, error) { return peer, nil }),
 	)
 
 	ctx := context.Background() // 永不从外部取消：级联只能来自 MCP 的 Start 错误

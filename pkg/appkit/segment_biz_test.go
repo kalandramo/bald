@@ -4,26 +4,28 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // bizDomain 声明一个使用 `biz.<section>` 段的可协调节点（Q8）。
-func bizDomain(name string, segs ...string) Domain {
-	return Domain{
+func bizDomain(name string, segs ...string) api.Domain {
+	return api.Domain{
 		Name: name,
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{
-				Key:      ResourceKey("domain." + name + ".policy"),
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{
+				Key:      api.ResourceKey("domain." + name + ".policy"),
 				Segments: segs,
-				Phase:    PhaseWire,
-				Reload:   ReloadReconcile,
+				Phase:    api.PhaseWire,
+				Reload:   api.ReloadReconcile,
 			}}, nil
 		},
-		ApplyNode: func(context.Context, *App, Node) error { return nil },
-		Reconcile: func(context.Context, *App, Node) error { return nil },
+		ApplyNode: func(context.Context, api.Runtime, api.Node) error { return nil },
+		Reconcile: func(context.Context, api.Runtime, api.Node) error { return nil },
 	}
 }
 
-func desiredNode(t *testing.T, p *Plan, key ResourceKey) Node {
+func desiredNode(t *testing.T, p *api.Plan, key api.ResourceKey) api.Node {
 	t.Helper()
 	for _, n := range p.Nodes {
 		if n.Key == key {
@@ -31,17 +33,17 @@ func desiredNode(t *testing.T, p *Plan, key ResourceKey) Node {
 		}
 	}
 	t.Fatalf("node %q missing from plan", key)
-	return Node{}
+	return api.Node{}
 }
 
 // TestPlan_BizSegmentDesiredState 钉住 Q8：`biz.<path>` 段把业务配置带进
 // 可协调节点的期望态——同一快照稳定同摘要，配置变化换摘要，段缺失与有值可区分。
 func TestPlan_BizSegmentDesiredState(t *testing.T) {
-	key := ResourceKey("domain.audit.policy")
-	compile := func(t *testing.T, extra string) *Plan {
+	key := api.ResourceKey("domain.audit.policy")
+	compile := func(t *testing.T, extra string) *api.Plan {
 		t.Helper()
 		p, err := Compile(context.Background(),
-			ConfigFile(writePlanConfig(t, "biz-segment", extra)),
+			api.ConfigFile(writePlanConfig(t, "biz-segment", extra)),
 			bizDomain("audit", "biz.audit"))
 		if err != nil {
 			t.Fatalf("Compile: %v", err)
@@ -51,11 +53,11 @@ func TestPlan_BizSegmentDesiredState(t *testing.T) {
 
 	pa := compile(t, "biz:\n  audit:\n    policy: \"a\"\n")
 	na := desiredNode(t, pa, key)
-	if na.Reload != ReloadReconcile || na.DesiredHash == "" {
+	if na.Reload != api.ReloadReconcile || na.DesiredHash == "" {
 		t.Fatalf("biz reconcile node = %+v, want reconcile with desired hash", na)
 	}
 	// biz 段同样进段汇总（有消费者）——segments 视图不得对 Q8 节点说谎。
-	var bizSeg *SegmentUse
+	var bizSeg *api.SegmentUse
 	for i := range pa.Segments {
 		if pa.Segments[i].Path == "biz.audit" {
 			bizSeg = &pa.Segments[i]
@@ -70,7 +72,7 @@ func TestPlan_BizSegmentDesiredState(t *testing.T) {
 	if nb := desiredNode(t, pb, key); nb.DesiredHash != na.DesiredHash {
 		t.Fatalf("same settings produced different desired hash: %s vs %s", na.DesiredHash, nb.DesiredHash)
 	}
-	if pa.Hash() != pb.Hash() {
+	if hashOf(pa) != hashOf(pb) {
 		t.Fatalf("same settings produced different plan hash")
 	}
 
@@ -79,7 +81,7 @@ func TestPlan_BizSegmentDesiredState(t *testing.T) {
 	if nc := desiredNode(t, pc, key); nc.DesiredHash == na.DesiredHash {
 		t.Fatalf("changed biz settings kept the same desired hash: %s", nc.DesiredHash)
 	}
-	if pa.Hash() == pc.Hash() {
+	if hashOf(pa) == hashOf(pc) {
 		t.Fatalf("changed biz settings kept the same plan hash")
 	}
 
@@ -95,13 +97,13 @@ func TestPlan_BizSegmentDesiredState(t *testing.T) {
 func TestPlan_BizSegmentValidation(t *testing.T) {
 	cfgPath := writePlanConfig(t, "biz-segment-validation", "biz:\n  audit:\n    policy: \"a\"\n")
 
-	if _, err := Compile(context.Background(), ConfigFile(cfgPath), bizDomain("ok", "biz.audit.policy")); err != nil {
+	if _, err := Compile(context.Background(), api.ConfigFile(cfgPath), bizDomain("ok", "biz.audit.policy")); err != nil {
 		t.Fatalf("Compile rejected valid biz segment: %v", err)
 	}
 
 	for _, seg := range []string{"biz.", "biz..audit", "biz.audit.", "bizx.audit"} {
 		t.Run(seg, func(t *testing.T) {
-			_, err := Compile(context.Background(), ConfigFile(cfgPath), bizDomain("bad", seg))
+			_, err := Compile(context.Background(), api.ConfigFile(cfgPath), bizDomain("bad", seg))
 			if err == nil {
 				t.Fatalf("Compile accepted malformed segment %q", seg)
 			}
@@ -115,11 +117,11 @@ func TestPlan_BizSegmentValidation(t *testing.T) {
 // TestNodeDesiredHash_SettingsDeterminism 钉住 Settings 子树的确定性序列化：
 // map 构造顺序不影响摘要，桶内容变化才影响。
 func TestNodeDesiredHash_SettingsDeterminism(t *testing.T) {
-	n := Node{
+	n := api.Node{
 		Key:      "domain.audit.policy",
 		Kind:     "domain",
 		Segments: []string{"biz.audit"},
-		Reload:   ReloadReconcile,
+		Reload:   api.ReloadReconcile,
 	}
 	first := map[string]any{"biz": map[string]any{"audit": map[string]any{
 		"policy": "a",

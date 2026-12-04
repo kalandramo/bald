@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 )
@@ -15,12 +17,12 @@ import (
 // 公开入口供测试、CLI 与未来的 bald doctor 使用；不读取 os.Args（--config/
 // --plan 的 flag 解析归 Serve）。Serve 的 --plan 分支复用同一条 compileDecl
 // 路径，保证预检与真实启动对同一份声明/契约。
-func Compile(ctx context.Context, opts ...Option) (*Plan, error) {
+func Compile(ctx context.Context, opts ...api.Option) (*api.Plan, error) {
 	return compileDecl(ctx, newDecl(opts...))
 }
 
 // compileDecl 装载契约并编译计划（Serve 与 Compile 共用的唯一计划入口）。
-func compileDecl(ctx context.Context, d *Decl) (*Plan, error) {
+func compileDecl(ctx context.Context, d *api.Decl) (*api.Plan, error) {
 	// 声明侧冲突先查：--plan/doctor 不注册 flag，撞名不会 panic，但计划描述的
 	// 是一个必然启动失败的声明，报错比给出一份「看着没问题」的计划更有用。
 	if err := validateBindPrefixes(d.Binds); err != nil {
@@ -35,12 +37,12 @@ func compileDecl(ctx context.Context, d *Decl) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	d.configNamespace = ns
-	return compilePlan(ctx, d, cfg, settings)
+	d.ConfigNamespace = ns
+	return compilePlan(ctx, d, cfg, settings, nil)
 }
 
 // compilePlan 从已定形的声明 + 契约推导计划。除标注的纯校验外不产生副作用。
-func compilePlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any) (*Plan, error) {
+func compilePlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any, base *variantState) (*api.Plan, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("appkit: compile: bootstrap config is nil")
 	}
@@ -53,7 +55,7 @@ func compilePlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig,
 
 	// 构建期变体（Q7）：命中变体的声明增量并入 Decl/契约——组件、路由、契约
 	// 补丁都变成普通装配，计划随后如实投影；未命中的声明只进 Variants 段。
-	vp, err := applyVariantEffects(d, cfg)
+	vp, _, err := applyVariantEffects(d, cfg, base)
 	if err != nil {
 		return nil, err
 	}
@@ -82,22 +84,22 @@ func compilePlan(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig,
 // planFrom 把已解析的 Provider 计划投影为可检视的 Plan（纯函数）。编译预检与
 // 配置变更重算共用本函数：同一份 Decl/契约必得同一计划（I2）。settings 是
 // 合并后的配置快照，`biz.<path>` 段的期望态摘要取自它。
-func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any, pp *providerPlan, vp *variantPlan) (*Plan, error) {
-	p := &Plan{
+func planFrom(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any, pp *providerPlan, vp *variantPlan) (*api.Plan, error) {
+	p := &api.Plan{
 		App:       appMetaFrom(cfg),
 		Role:      d.Role,
 		InputHash: inputHash(cfg),
 	}
 
 	// app 节点：框架无条件消费 app 段（元数据在装配构造期读入 App），没有 Provider。
-	p.Nodes = append(p.Nodes, Node{
+	p.Nodes = append(p.Nodes, api.Node{
 		Key:      "app",
 		Kind:     "app",
 		Segments: []string{"app"},
-		Phase:    PhaseConfigure,
+		Phase:    api.PhaseConfigure,
 		Priority: -1,
-		Reload:   ReloadStatic,
-		Origin:   OriginApp,
+		Reload:   api.ReloadStatic,
+		Origin:   api.OriginApp,
 	})
 
 	// Provider 节点（路径末者胜 + 段 gate + Plan 节点冲突裁决 + 统一排序），
@@ -110,21 +112,21 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 	// 程序化 Registrar 接管：合成 registry 节点（Override + 理由），并给出
 	// 「段内后端选择不生效」的诊断（与执行路径跳过纯 registry Provider 同源）。
 	if d.Registrar != nil {
-		p.Nodes = append(p.Nodes, Node{
+		p.Nodes = append(p.Nodes, api.Node{
 			Key:      "registry",
 			Kind:     "registry",
 			Segments: []string{"registry"},
-			Phase:    PhaseBootstrap,
-			Priority: PriorityRegistry,
-			Reload:   ReloadStatic,
+			Phase:    api.PhaseBootstrap,
+			Priority: api.PriorityRegistry,
+			Reload:   api.ReloadStatic,
 			Override: true,
 			Reason:   "programmatic takeover",
 			Opaque:   true,
-			Origin:   OriginApp,
+			Origin:   api.OriginApp,
 		})
 		if segmentPresent(cfg, "registry") {
-			p.Warnings = append(p.Warnings, Diagnostic{
-				Level:   DiagWarn,
+			p.Warnings = append(p.Warnings, api.Diagnostic{
+				Level:   api.DiagWarn,
 				Code:    "programmatic-takeover",
 				Subject: "registry",
 				Message: "registry segment is taken over by a programmatic Registrar instance; registry backend selection in the contract does not take effect",
@@ -137,12 +139,12 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 	// Opaque 投影（迁移期双轨，见 domain.go）。
 	for _, dom := range d.Domains {
 		if dom.Declare != nil {
-			nodes, err := declaredDomainNodes(ctx, dom, PlanScope{Config: cfg, Decl: d, Role: d.Role, Settings: settings})
+			nodes, err := declaredDomainNodes(ctx, dom, api.PlanScope{Config: cfg, Decl: d, Role: d.Role, Settings: settings})
 			if err != nil {
 				return nil, err
 			}
 			if pp.domainNodes == nil {
-				pp.domainNodes = map[ResourceKey]Domain{}
+				pp.domainNodes = map[api.ResourceKey]api.Domain{}
 			}
 			for _, n := range nodes {
 				pp.domainNodes[n.Key] = dom
@@ -153,40 +155,40 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 			}
 			continue
 		}
-		wireKey := ResourceKey("domain." + dom.Name)
-		p.Nodes = append(p.Nodes, Node{
+		wireKey := api.ResourceKey("domain." + dom.Name)
+		p.Nodes = append(p.Nodes, api.Node{
 			Key:    wireKey,
 			Kind:   "domain",
-			Phase:  PhaseWire,
-			Reload: ReloadStatic,
+			Phase:  api.PhaseWire,
+			Reload: api.ReloadStatic,
 			Opaque: true,
-			Origin: OriginDomain,
+			Origin: api.OriginDomain,
 		})
 		if dom.Routes != nil && hasHTTPFace(d) {
 			// gateway 面占用 server.http 时 Routes 让位（wireDomains 的条件同源）。
-			p.Nodes = append(p.Nodes, Node{
-				Key:       ResourceKey("domain." + dom.Name + ".routes"),
+			p.Nodes = append(p.Nodes, api.Node{
+				Key:       api.ResourceKey("domain." + dom.Name + ".routes"),
 				Kind:      "domain",
 				Segments:  []string{"server.http"},
-				DependsOn: []ResourceKey{wireKey},
-				Phase:     PhaseWire,
+				DependsOn: []api.ResourceKey{wireKey},
+				Phase:     api.PhaseWire,
 				Priority:  10,
-				Reload:    ReloadStatic,
+				Reload:    api.ReloadStatic,
 				Opaque:    true,
-				Origin:    OriginDomain,
+				Origin:    api.OriginDomain,
 			})
 		}
 		if dom.Services != nil {
-			p.Nodes = append(p.Nodes, Node{
-				Key:       ResourceKey("domain." + dom.Name + ".services"),
+			p.Nodes = append(p.Nodes, api.Node{
+				Key:       api.ResourceKey("domain." + dom.Name + ".services"),
 				Kind:      "domain",
 				Segments:  []string{"server.grpc"},
-				DependsOn: []ResourceKey{wireKey},
-				Phase:     PhaseServe,
+				DependsOn: []api.ResourceKey{wireKey},
+				Phase:     api.PhaseServe,
 				Priority:  5,
-				Reload:    ReloadStatic,
+				Reload:    api.ReloadStatic,
 				Opaque:    true,
-				Origin:    OriginDomain,
+				Origin:    api.OriginDomain,
 			})
 		}
 	}
@@ -218,18 +220,18 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 	// 进程内组件：BeforeStart 链之后、servers Start 之前顺序启动（component.go）。
 	// 变体声明的组件带来源（Origin=variant + 变体名），不再是 ambient 旁白。
 	for _, c := range d.Components {
-		n := Node{
-			Key:      ResourceKey("component." + c.Name()),
+		n := api.Node{
+			Key:      api.ResourceKey("component." + c.Name()),
 			Kind:     "component",
-			Phase:    PhaseServe,
+			Phase:    api.PhaseServe,
 			Priority: 20, // server 构造（late Provider）之后、servers Start 之前
-			Reload:   ReloadReconcile,
+			Reload:   api.ReloadReconcile,
 			Opaque:   true,
-			Origin:   OriginApp,
+			Origin:   api.OriginApp,
 		}
 		if vp != nil {
 			if variantName, ok := vp.components[c.Name()]; ok {
-				n.Origin = OriginVariant
+				n.Origin = api.OriginVariant
 				n.Variant = variantName
 				for _, v := range vp.variants {
 					if v.Name != variantName {
@@ -251,13 +253,13 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 	//「不可分析」而消失（BeforeStart 等函数字段让「会起什么」不可回答）。
 	// 按 (Kind, Name) 排序，保持置换不变性。
 	for _, e := range d.Effects {
-		p.Imperative = append(p.Imperative, Imperative{Kind: "effect", Name: e.Name})
+		p.Imperative = append(p.Imperative, api.Imperative{Kind: "effect", Name: e.Name})
 	}
 	for _, k := range d.KeyWatches {
-		p.Imperative = append(p.Imperative, Imperative{Kind: "keyWatch", Name: k.Key})
+		p.Imperative = append(p.Imperative, api.Imperative{Kind: "keyWatch", Name: k.Key})
 	}
 	for _, r := range d.Reconciles {
-		p.Imperative = append(p.Imperative, Imperative{Kind: "reconcile", Name: r.Name})
+		p.Imperative = append(p.Imperative, api.Imperative{Kind: "reconcile", Name: r.Name})
 	}
 	// 钩子按声明序编号：钩子顺序本身是执行语义（前后钩子逆序回放），索引
 	// 是它在计划里的稳定身份。
@@ -271,7 +273,7 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 		{"afterStop", d.AfterStop},
 	} {
 		for i := range h.fns {
-			p.Imperative = append(p.Imperative, Imperative{
+			p.Imperative = append(p.Imperative, api.Imperative{
 				Kind: "hook", Name: fmt.Sprintf("%s[%d]", h.name, i),
 			})
 		}
@@ -279,7 +281,7 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 	// 运行期服务器工厂与配置热更回调同样是闭包：工厂返回什么、回调改什么
 	// 计划分析不了，但「声明了几个」必须可见（否则 --plan 漏报装配面）。
 	for i := range d.ServersFunc {
-		p.Imperative = append(p.Imperative, Imperative{
+		p.Imperative = append(p.Imperative, api.Imperative{
 			Kind: "serverFunc", Name: fmt.Sprintf("extraServer[%d]", i),
 		})
 	}
@@ -300,20 +302,20 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 		{"http", hasHTTPFace(d)},
 	} {
 		if c.present {
-			p.Imperative = append(p.Imperative, Imperative{Kind: "serverCapability", Name: c.name})
+			p.Imperative = append(p.Imperative, api.Imperative{Kind: "serverCapability", Name: c.name})
 		}
 	}
 	if d.OnConfigChange != nil {
-		p.Imperative = append(p.Imperative, Imperative{Kind: "onConfigChange"})
+		p.Imperative = append(p.Imperative, api.Imperative{Kind: "onConfigChange"})
 	}
 	// 身份端口与审计 sink 是行为值（函数/接口）：计划分析不了它们做什么，
 	// 但换掉它们会改变审计事件的 subject/tenant 与落点——必须能在计划
 	// 与跨版本 diff 里看见。
 	if d.Identity != nil {
-		p.Imperative = append(p.Imperative, Imperative{Kind: "identity"})
+		p.Imperative = append(p.Imperative, api.Imperative{Kind: "identity"})
 	}
 	if d.Auditor != nil {
-		p.Imperative = append(p.Imperative, Imperative{Kind: "auditor"})
+		p.Imperative = append(p.Imperative, api.Imperative{Kind: "auditor"})
 	}
 	sort.Slice(p.Imperative, func(i, j int) bool {
 		if p.Imperative[i].Kind != p.Imperative[j].Kind {
@@ -363,9 +365,9 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 }
 
 // appMetaFrom 取与 assemble（buildRuntimeDecl）相同的元数据缺省值。
-func appMetaFrom(cfg *bootstrapv1.BootstrapConfig) AppMeta {
+func appMetaFrom(cfg *bootstrapv1.BootstrapConfig) api.AppMeta {
 	a := cfg.GetApp()
-	return AppMeta{
+	return api.AppMeta{
 		ID:      a.GetId(),
 		Name:    orDefault(a.GetName(), "bald-app"),
 		Version: orDefault(a.GetVersion(), "v0.0.0"),

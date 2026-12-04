@@ -33,8 +33,8 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/transport"
 )
@@ -74,7 +74,7 @@ type App struct {
 	// S1 能力声明（Resolve 校验，见 capability.go）与审计身份端口（见 mount.go）。
 	provides []string
 	requires []requirement
-	identity IdentityFunc
+	identity api.IdentityFunc
 
 	// 正交运行期子系统（各子系统自持互斥锁与状态不变量）。
 	cfg        appConfig
@@ -85,6 +85,10 @@ type App struct {
 	plan       planState      // 计划快照、已应用摘要与节点协调器（drift.go）
 	components componentState // C1/A1 进程内组件生命周期与热插拔（component.go/mount.go）
 	auditor    auditorSlot    // 运行期审计器槽位（mount.go）
+	// variantBase 是变体效果的首次应用基线（从 Decl 搬入 App——纯数据声明
+	// 不携带运行期状态，见 variant.go）；热更重算据此走「补丁重放、组件只装
+	// 一次」分支。装配期写入，运行期只读。
+	variantBase *variantState
 
 	// 运行态可观察性信号。
 	running     atomic.Bool
@@ -95,66 +99,11 @@ type App struct {
 	runErr      atomic.Value // error
 }
 
-// Option 配置 App 的装配期声明。
-//
-// Option 为**接口**：type Option interface{ Apply(*Decl) }——方法与参数类型
-// 均导出，包外（pkg/appkit/mech、未来 contrib）可实现自己的 Option 值直写
-// Decl 导出字段。包内构造器经 optionFunc
-// 适配；运行期状态不受影响——Apply 只写纯数据声明，App 在构造期从
-// Decl 拷贝（newFromDecl）。
-//
-// 兼容性：所有既有构造函数（ID/Name/Bind/…）签名
-// 不变、语义不变，仅返回值从 func 值变为实现该接口的值；[]Option 切片、
-// 变参传递照常编译。变化点是 Option 值不再可直接调用（opt(a) 形态）——
-// 全仓检索确认无此用法。
-type Option interface {
-	// Apply 把声明写入 Decl。实现须只写 Decl 字段（纯数据声明），不得
-	// 依赖调用顺序之外的上下文；同一 Option 的重复 Apply 幂等性由写入
-	// 语义决定（追加型多次 Apply 累加，与原 func 形态一致）。
-	Apply(*Decl)
-}
-
 // optionFunc 把 func(*Decl) 适配为 Option（包内构造器的统一载体；
 // mech 等包外实现者自持类型实现 Apply，不经此适配）。
-type optionFunc func(*Decl)
+type optionFunc func(*api.Decl)
 
-func (f optionFunc) Apply(d *Decl) { f(d) }
-
-func ID(id string) Option { return optionFunc(func(d *Decl) { d.ID = id }) }
-func Name(name string) Option {
-	return optionFunc(func(d *Decl) { d.Name = name })
-}
-func Version(v string) Option {
-	return optionFunc(func(d *Decl) { d.Version = v })
-}
-
-// WithRole 声明应用角色（单二进制多角色部署时区分同名 app 的各角色装配）。
-// 角色进计划（Plan.Role）、Provider 作用域（PlanScope/ApplyScope.Role）与
-// 计划缓存键——doctor 的基线对比因此按角色分核。空（缺省）= 单角色应用。
-func WithRole(role string) Option {
-	return optionFunc(func(d *Decl) { d.Role = role })
-}
-
-// OnRole 把一组 Option 限定在指定角色（Decl.Role 一致才应用）。多角色二进制
-// 里变体实现按角色落地时用它：同一份 //go:build 实现，只有真正服务该传输面
-// 的角色才拿到接线——角色过滤是装配语义，不是 build tag 的替代。
-func OnRole(role string, opts ...Option) Option {
-	return optionFunc(func(d *Decl) {
-		if d.Role != role {
-			return
-		}
-		for _, o := range opts {
-			o.Apply(d)
-		}
-	})
-}
-
-// Registrar 注入注册中心实例（如 inmemory.New()）。
-// 显式实例优先于契约装配（Serve 路径）：阶段 B 的纯 registry 段 Provider
-// 在显式实例非 nil 时被引擎跳过——程序化接管 = 刻意覆盖而非静默失效。
-func Registrar(r registry.Registrar) Option {
-	return optionFunc(func(d *Decl) { d.Registrar = r })
-}
+func (f optionFunc) Apply(d *api.Decl) { f(d) }
 
 // SetRegistrar 运行期设置注册中心，供 NewApp 构造路径在配置装载后按契约构造
 // （Serve 路径由 registry 段 Provider 的产物赋值，无需此方法）。
@@ -187,97 +136,6 @@ func (a *App) registrarValue() registry.Registrar {
 	return a.registrar
 }
 
-// ConfigFile 指定 --config 配置文件路径。
-func ConfigFile(f string) Option {
-	return optionFunc(func(d *Decl) { d.ConfigFile = f })
-}
-
-// RemoteConfig 接入远程配置中心（etcd/consul/nacos/apollo/firestore 等）。
-// 传入实现 config.RemoteSource 的后端，推荐用 config.FromKratosSource 桥接
-// kratos contrib 的 config.Source，例如：
-//
-//	src := config.FromKratosSource(etcdconfig.New(client, etcdconfig.WithPath("/config/demo/prod.yaml")))
-//	appkit.NewApp(appkit.RemoteConfig(src))
-//
-// 语义：远程桥内部被适配为最低优先级的基准层；契约源层推荐用 ConfigLayers
-// （调用方按 bootstrap.ConfigProvider 工厂的返回值拼切片，切片序即优先级）。
-func RemoteConfig(src config.RemoteSource) Option {
-	return optionFunc(func(d *Decl) { d.RemoteConfig = src })
-}
-
-// ConfigLayers 接入命名配置源层（契约 Config 段 → bconfig 源，由调用方调
-// bootstrap 的 ConfigProvider 工厂产出）。列表首元素优先级最高（切片序即优先级）；
-// 整体位于本地文件/env/flag 之下、RemoteConfig 远程桥之上：
-//
-//	for _, p := range []bootstrap.ConfigProvider{bootstrap.FileProvider()} {
-//		l, cleanup, err := p(ctx, bootCfg) // err/cleanup 由调用方接管
-//		if l != nil {
-//			layers = append(layers, *l)
-//		}
-//	}
-//	appkit.MustServe(ctx, appkit.ConfigLayers(layers...))
-//
-// 任一层 reader 实现 bconfig.ValueWatcher 即参与热更新（变更 → 全量重合并）。
-//
-// Serve 路径同样生效：显式层与 config 段 Provider 产出的契约源层合流，
-// 契约源层居首（优先级更高），显式层追加在后。
-func ConfigLayers(ls ...config.Layer) Option {
-	return optionFunc(func(d *Decl) { d.ConfigLayers = append(d.ConfigLayers, ls...) })
-}
-
-// Env 设置运行环境（dev/test/prod...）。非空时本地按 Name-Env.yaml 选择默认文件，
-// 远程 path 由后端构造时拼接（多环境文件发现见 docs/devel/zh-CN/Bald Bootstrap 设计.md）。
-func Env(env string) Option {
-	return optionFunc(func(d *Decl) { d.Env = env })
-}
-
-// WatchConfigFile 启用本地配置文件热更新（fsnotify）。
-func WatchConfigFile(watch bool) Option {
-	return optionFunc(func(d *Decl) { d.WatchConfigFile = watch })
-}
-
-// StrictContract 启用契约段未知键校验（opt-in）。businessSections 是应用自持的
-// 顶层段名，命中者整棵子树放行；其余顶层段内出现契约未声明的键即 fail-fast。
-// Serve 路径与 NewApp 路径共用本 Option（双入口同一写入面）。
-func StrictContract(businessSections ...string) Option {
-	return optionFunc(func(d *Decl) {
-		d.StrictContract = true
-		d.BusinessSections = append(d.BusinessSections, businessSections...)
-	})
-}
-
-// OnConfigChange 注册配置热更新回调（本地文件或远程变更均触发）。
-// 形参为变更后重新合并的配置快照（map），业务在其中重新 Unmarshal 完成热重载。
-// Serve 路径上框架自身的契约热更新先执行（试装载/校验/计划切换/Logger 重建，
-// 失败则保留旧契约），随后才调用本回调；之后才分发 mech.OnKeyChange 订阅与
-// 期望态协调器。
-// 回调应轻量（改状态、切引用、记日志），不要阻塞——它串行阻塞后续变更分发。
-func OnConfigChange(fn func(map[string]any)) Option {
-	return optionFunc(func(d *Decl) { d.OnConfigChange = fn })
-}
-
-func Servers(servers ...transport.Server) Option {
-	return optionFunc(func(d *Decl) { d.Servers = append(d.Servers, servers...) })
-}
-
-func StopTimeout(d time.Duration) Option {
-	return optionFunc(func(decl *Decl) { decl.StopTimeout = d })
-}
-
-// BeforeStart / AfterStart / BeforeStop / AfterStop 注册生命周期钩子。
-func BeforeStart(fn func(context.Context) error) Option {
-	return optionFunc(func(d *Decl) { d.BeforeStart = append(d.BeforeStart, fn) })
-}
-func AfterStart(fn func(context.Context) error) Option {
-	return optionFunc(func(d *Decl) { d.AfterStart = append(d.AfterStart, fn) })
-}
-func BeforeStop(fn func(context.Context) error) Option {
-	return optionFunc(func(d *Decl) { d.BeforeStop = append(d.BeforeStop, fn) })
-}
-func AfterStop(fn func(context.Context) error) Option {
-	return optionFunc(func(d *Decl) { d.AfterStop = append(d.AfterStop, fn) })
-}
-
 func hostname() string {
 	h, err := os.Hostname()
 	if err != nil {
@@ -297,7 +155,7 @@ func defaultInstanceID() string {
 
 // newDecl 以缺省值初始化 Decl 并逐项 Apply 声明——NewApp 与 Serve 共用的
 // 构造起点。nil Option 跳过。
-func newDecl(opts ...Option) *Decl {
+func newDecl(opts ...api.Option) *api.Decl {
 	d := defaultDecl()
 	for _, o := range opts {
 		if o != nil {
@@ -314,12 +172,12 @@ func newDecl(opts ...Option) *Decl {
 // 它**不是第二条装配路径**：契约驱动的约定装配只有 Serve 一条（With* 声明 +
 // 内部契约装载 + 装配流，见 serve.go/assemble）；NewApp 只把声明的纯数据
 // 拷入运行态（newFromDecl），不消费契约段、不派生服务器注册与框架钩子链。
-func NewApp(opts ...Option) *App {
+func NewApp(opts ...api.Option) *App {
 	d := newDecl(opts...)
 	// 配置命名空间回退（声明口已删，回退即唯一来源）：取 d.Name——
 	// 本路径下由调用方源码提供，代码层稳定值，无自指。
-	if d.configNamespace == "" {
-		d.configNamespace = d.Name
+	if d.ConfigNamespace == "" {
+		d.ConfigNamespace = d.Name
 	}
 	return newFromDecl(*d)
 }

@@ -63,7 +63,7 @@ func newRabbitmq(t *testing.T, opts []Option, cfg *bootstrapv1.Server) *rabbitmq
 	if cleanup != nil {
 		t.Fatal("cleanup != nil, want nil")
 	}
-	rsrv, ok := srv.(*rabbitmq.Server)
+	rsrv, ok := firstServerAny(srv).(*rabbitmq.Server)
 	if !ok {
 		t.Fatalf("srv = %T, want *rabbitmq.Server", srv)
 	}

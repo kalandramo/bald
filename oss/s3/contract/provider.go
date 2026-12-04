@@ -14,14 +14,14 @@ import (
 	"fmt"
 
 	s3 "github.com/kalandramo/bald/oss/s3"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // S3 是 storage.s3 资源的类型化句柄（消费侧经 S3.Resource(app) 取 *s3.Storage）。
-var S3 = appkit.NewKey[*s3.Storage]("storage.s3")
+var S3 = api.NewKey[*s3.Storage]("storage.s3")
 
-// AppProvider 返回消费契约 storage.s3 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 storage.s3 段的 api.Provider（段路径
 // "storage.s3"；段缺失即被引擎跳过，合法）。
 //
 // 命名说明（store-gorm 同例）：本包既有 Provider（契约段构造 func）占用
@@ -31,17 +31,17 @@ var S3 = appkit.NewKey[*s3.Storage]("storage.s3")
 // 构造失败 fail-closed）→ 产物 map[string]any{"s3": storage} 落引擎
 // storage 资源面。cleanup 为 nil：aws-sdk 客户端无显式 Close 语义（与旧
 // 12 段流一致）。
-func AppProvider() appkit.Provider {
-	return segment.New("storage.s3", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+func AppProvider() api.Provider {
+	return segment.New("storage.s3", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		storageSec := s.Config.GetStorage()
 		if storageSec == nil {
-			return nil, nil, fmt.Errorf("oss/s3: storage section is missing " +
+			return api.Products{}, nil, fmt.Errorf("oss/s3: storage section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		st, cleanup, err := Provider(ctx, storageSec)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return map[string]any{"s3": st}, appkit.CleanupFrom(cleanup), nil
+		return api.NewProducts(api.Put[any](api.NewKey[any]("storage.s3"), st)), api.CleanupFrom(cleanup), nil
 	})
 }

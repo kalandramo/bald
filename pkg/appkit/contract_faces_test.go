@@ -19,6 +19,7 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	log "github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func httpMW(rate float64, burst int32) *bootstrapv1.Server_Http_Middleware {
@@ -72,7 +73,7 @@ func runThenStop(t *testing.T, a *App, fn func()) {
 
 // stdFaces 是测试用的最小框架 Provider 集：assemble 不自动注入内置默认，真实
 // 应用在生成物 Options() 里给 std.Standard()。
-func stdFaces() Option { return Providers(StandardHTTPProvider(), StandardGRPCProvider()) }
+func stdFaces() api.Option { return api.Providers(StandardHTTPProvider(), StandardGRPCProvider()) }
 
 // TestContractFace_HTTPSeesLoadedSegment 是「契约段有真消费者」的判据：钩子拿到
 // 的就是装载后的 server.http.middleware，不是零值、也不是调用方自拼的副本。
@@ -84,7 +85,7 @@ func TestContractFace_HTTPSeesLoadedSegment(t *testing.T) {
 	cfg.Server.Http.Middleware = want
 
 	var got *bootstrapv1.Server_Http_Middleware
-	a, err := assemble(newDecl(stdFaces(), WithHTTPContract(
+	a, err := assemble(newDecl(stdFaces(), api.WithHTTPContract(
 		func(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			got = mw
 			return http.NotFoundHandler(), nil, nil
@@ -117,8 +118,8 @@ func TestContractFace_GRPCSeesLoadedSegment(t *testing.T) {
 	marker := grpc.EmptyServerOption{}
 	spec := newDecl(
 		stdFaces(),
-		WithGRPC(func(*grpc.Server) {}),
-		WithGRPCOptionsContract(func(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+		api.WithGRPC(func(*grpc.Server) {}),
+		api.WithGRPCOptionsContract(func(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
 			got = mw
 			return []grpc.ServerOption{marker}, nil, nil
 		}),
@@ -146,8 +147,8 @@ func TestContractFace_BothHTTPDeclsFail(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 	_, err := assemble(newDecl(
-		WithHTTP(new(http.ServeMux)),
-		WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+		api.WithHTTP(new(http.ServeMux)),
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			return http.NotFoundHandler(), nil, nil
 		})), cfg, nil)
 	if err == nil || !strings.Contains(err.Error(), "declared twice") {
@@ -163,11 +164,11 @@ func TestContractFace_HTTPContractNilClearsFace(t *testing.T) {
 	dynamicAddr(cfg)
 	called := 0
 	spec := newDecl(
-		WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			called++
 			return http.NotFoundHandler(), nil, nil
 		}),
-		WithHTTP(nil),
+		api.WithHTTP(nil),
 	)
 	a, err := assemble(spec, cfg, nil)
 	if err != nil {
@@ -189,7 +190,7 @@ func TestContractFace_HandlerNilFails(t *testing.T) {
 	restoreLogger(t)
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
-	_, err := assemble(newDecl(WithHTTPContract(
+	_, err := assemble(newDecl(api.WithHTTPContract(
 		func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			return nil, nil, nil
 		})), cfg, nil)
@@ -208,8 +209,8 @@ func TestContractFace_HookErrorFailsFast(t *testing.T) {
 		cfg := bconf.NewBootstrap()
 		dynamicAddr(cfg)
 		_, err := assemble(newDecl(
-			WithGRPC(func(*grpc.Server) {}),
-			WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+			api.WithGRPC(func(*grpc.Server) {}),
+			api.WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
 				return nil, nil, sentinel
 			})), cfg, nil)
 		if !errors.Is(err, sentinel) {
@@ -223,7 +224,7 @@ func TestContractFace_HookErrorFailsFast(t *testing.T) {
 	t.Run("http", func(t *testing.T) {
 		cfg := bconf.NewBootstrap()
 		dynamicAddr(cfg)
-		_, err := assemble(newDecl(WithHTTPContract(
+		_, err := assemble(newDecl(api.WithHTTPContract(
 			func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 				return nil, nil, sentinel
 			})), cfg, nil)
@@ -243,7 +244,7 @@ func TestContractFace_CloseOnStop(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 	closes := 0
-	a, err := assemble(newDecl(stdFaces(), WithHTTPContract(
+	a, err := assemble(newDecl(stdFaces(), api.WithHTTPContract(
 		func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			return http.NotFoundHandler(), func() error { closes++; return nil }, nil
 		})), cfg, nil)
@@ -268,10 +269,10 @@ func TestContractFace_CloseOnFailedStart(t *testing.T) {
 	closes := 0
 	a, err := assemble(newDecl(
 		stdFaces(),
-		WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			return http.NotFoundHandler(), func() error { closes++; return nil }, nil
 		}),
-		BeforeStart(func(context.Context) error { return errors.New("beforeStart failed") }),
+		api.BeforeStart(func(context.Context) error { return errors.New("beforeStart failed") }),
 	), cfg, nil)
 	if err != nil {
 		t.Fatalf("assemble: %v", err)
@@ -291,7 +292,7 @@ func TestContractFace_RollbackOnAssembleError(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	cfg.Server.Http = nil // 声明了 HTTP 面却没有该段：validateCapabilities 报错
 	closes := 0
-	_, err := assemble(newDecl(WithHTTPContract(
+	_, err := assemble(newDecl(api.WithHTTPContract(
 		func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			return http.NotFoundHandler(), func() error { closes++; return nil }, nil
 		})), cfg, nil)
@@ -315,11 +316,11 @@ func TestContractFace_VariantPatchGuardFails(t *testing.T) {
 		},
 	}
 	_, err := assemble(newDecl(
-		WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			return http.NotFoundHandler(), nil, nil
 		}),
-		WithVariantDecls(VariantDecl{Name: "gw", Effects: VariantEffect{
-			Patches: []VariantPatch{{
+		api.WithVariantDecls(api.VariantDecl{Name: "gw", Effects: api.VariantEffect{
+			Patches: []api.VariantPatch{{
 				Path:   "server.http.middleware.request_id.header_name",
 				Value:  "x-trace-id",
 				Reason: "pin the guard",
@@ -339,10 +340,10 @@ func TestContractFace_PatchGuardIsQuietWithoutPatches(t *testing.T) {
 	dynamicAddr(cfg)
 	cfg.Server.Http.Middleware = httpMW(1, 1)
 	if _, err := assemble(newDecl(
-		WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			return http.NotFoundHandler(), nil, nil
 		}),
-		WithVariantDecls(VariantDecl{Name: "gw", Detail: "no patches"}),
+		api.WithVariantDecls(api.VariantDecl{Name: "gw", Detail: "no patches"}),
 	), cfg, nil); err != nil {
 		t.Fatalf("unconditional variant without patches: %v", err)
 	}
@@ -356,16 +357,16 @@ func TestContractFace_PlanDeclaresWithoutExecuting(t *testing.T) {
 	cfgPath := writePlanConfig(t, "contract-face",
 		"server:\n  http:\n    addr: \"127.0.0.1:0\"\n    middleware:\n      rate_limit:\n        rate: 10\n        burst: 3\n  grpc:\n    addr: \"127.0.0.1:0\"\n")
 	httpCalled, grpcCalled := 0, 0
-	p, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			httpCalled++
 			return http.NotFoundHandler(), nil, nil
 		}),
-		WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+		api.WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
 			grpcCalled++
 			return nil, nil, nil
 		}),
-		Domain{Name: "svc", Routes: func(http.Handler) error { return nil }})
+		api.Domain{Name: "svc", Routes: func(http.Handler) error { return nil }})
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -396,7 +397,7 @@ func TestContractFace_PlanDeclaresWithoutExecuting(t *testing.T) {
 // 求值后的 handler（否则「变体加了路由」只进计划，不进链）。
 func TestContractFace_PlanVariantSkipsNilWrap(t *testing.T) {
 	restoreLogger(t)
-	newSpec := func(hookBody http.Handler) ([]Option, func() int, func() int) {
+	newSpec := func(hookBody http.Handler) ([]api.Option, func() int, func() int) {
 		var calls, nilCalls int
 		wrap := func(next http.Handler) http.Handler {
 			calls++
@@ -405,21 +406,21 @@ func TestContractFace_PlanVariantSkipsNilWrap(t *testing.T) {
 			}
 			return next
 		}
-		opts := []Option{
-			WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+		opts := []api.Option{
+			api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 				return hookBody, nil, nil
 			}),
-			WithVariantDecls(VariantDecl{Name: "gw", Effects: VariantEffect{
-				Routes: []VariantRoute{{Method: "get", Path: "/gw/ping", RPC: "Ping"}},
+			api.WithVariantDecls(api.VariantDecl{Name: "gw", Effects: api.VariantEffect{
+				Routes: []api.VariantRoute{{Method: "get", Path: "/gw/ping", RPC: "Ping"}},
 			}}),
-			WithVariantImpl(VariantImpl{Name: "gw", WrapHTTP: wrap}),
+			api.WithVariantImpl(api.VariantImpl{Name: "gw", WrapHTTP: wrap}),
 		}
 		return opts, func() int { return calls }, func() int { return nilCalls }
 	}
 
 	cfgPath := writePlanConfig(t, "contract-face-wrap", "server:\n  http:\n    addr: \"127.0.0.1:0\"\n")
 	opts, calls, nilCalls := newSpec(http.NewServeMux())
-	p, err := Compile(context.Background(), append([]Option{ConfigFile(cfgPath)}, opts...)...)
+	p, err := Compile(context.Background(), append([]api.Option{api.ConfigFile(cfgPath)}, opts...)...)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -439,7 +440,7 @@ func TestContractFace_PlanVariantSkipsNilWrap(t *testing.T) {
 	cfg := bconf.NewBootstrap()
 	dynamicAddr(cfg)
 	opts, calls, nilCalls = newSpec(http.NewServeMux())
-	if _, err := assemble(newDecl(append([]Option{stdFaces()}, opts...)...), cfg, nil); err != nil {
+	if _, err := assemble(newDecl(append([]api.Option{stdFaces()}, opts...)...), cfg, nil); err != nil {
 		t.Fatalf("assemble: %v", err)
 	}
 	if nilCalls() != 0 || calls() != 1 {
@@ -455,7 +456,7 @@ func TestContractFace_ResolvedHandlerServes(t *testing.T) {
 	dynamicAddr(cfg)
 	cfg.Server.Http.Middleware = httpMW(1, 7)
 
-	a, err := assemble(newDecl(stdFaces(), WithHTTPContract(
+	a, err := assemble(newDecl(stdFaces(), api.WithHTTPContract(
 		func(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 			burst := mw.GetRateLimit().GetBurst()
 			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

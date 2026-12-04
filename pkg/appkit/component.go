@@ -31,32 +31,19 @@ import (
 	"time"
 
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // componentState 封装 C1/A1 进程内组件的装配声明、已启动序列、停机销毁标记与独立超时。
 type componentState struct {
 	mu       sync.Mutex
-	declared []Component
-	started  []Component
+	declared []api.Component
+	started  []api.Component
 	disposed bool
 	// timeout 是组件 Start/Dispose 的独立预算；timeoutSet 区分显式声明与派生
 	// 值，语义同 effectLedger.timeoutSet（S-3）。
 	timeout    time.Duration
 	timeoutSet bool
-}
-
-// Component 是带生命周期的进程内基础设施（对照 transport.Server 的广义化：
-// Server = Component + Endpoint）。实现可为 tracing provider、metrics exporter、
-// 审计后端连接、缓存池等。
-type Component interface {
-	// Name 组件名（日志与报错定位），建议 "<domain>.<name>"。
-	Name() string
-	// Start 建立组件（beforeStart 钩子之后、servers 启动之前，顺序执行——
-	// 注册序即依赖建立序）。
-	Start(ctx context.Context) error
-	// Dispose 释放组件（stopAll 最后一阶段，AfterStop 之后，逆序执行）。
-	// 语义与效应账本的 undo 对称：调用后组件对共享环境的影响应完全撤销。
-	Dispose(ctx context.Context) error
 }
 
 // wrapComponentStartErr 统一组件启动失败的错误包裹（startComponents 与
@@ -75,7 +62,7 @@ func (a *App) startComponents(ctx context.Context) error {
 		a.components.mu.Lock()
 		a.components.started = append(a.components.started, c)
 		a.components.mu.Unlock()
-		a.markAppliedByKey(ResourceKey("component." + c.Name()))
+		a.markAppliedByKey(api.ResourceKey("component." + c.Name()))
 		log.Info(ctx, "appkit component started", "component", c.Name())
 	}
 	return nil

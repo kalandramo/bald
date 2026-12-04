@@ -1,7 +1,7 @@
 // domain.go 实现业务域一等概念 appkit.Domain。
 //
-// 域是「每域包导出一个声明值」的一等 Option：Domain 实现 Option（Apply 追加进
-// Decl.Domains——Provider 同款手法），变参直传 MustServe：
+// 域是「每域包导出一个声明值」的一等 Option：api.Domain 实现 Option（Apply 追加进
+// api.Decl.Domains——Provider 同款手法），变参直传 MustServe：
 //
 //	appkit.MustServe(ctx, std.Standard(), authv1.Domain, dictv1.Domain)
 //
@@ -16,7 +16,7 @@
 //   - Wire：域在装配期自我接线——读自己的配置段（app.Settings() 快照）、构造
 //     自己的能力（限流/熔断/重试等）、持有自己的端口（业务能力策略住域：
 //     读业务阈值的构造器归域包，装配层不再出现业务阈值）；
-//   - Routes：HTTP 路由注册——接收 WithHTTP 声明的业务 handler（gin 场景即
+//   - Routes：HTTP 路由注册——接收 api.WithHTTP 声明的业务 handler（gin 场景即
 //     *gin.Engine；appkit 不 import 路由器，路由器耦合由域自持），在 server
 //     构建前生效；gateway 转码面占用 server.http 端口时让位（同端口单面语义）；
 //   - Services：gRPC service 注册——并入 server 构建的注册回调（业务注册在
@@ -42,7 +42,7 @@
 // 该窗口由两约束夹出：域需要资源面已就绪（阶段 B 产物经 Key[T].Resource 可取）；
 // 域的路由/服务注册须在 server 构建前生效。放在业务钩子之后，域还能消费业务
 // 钩子建立的运行期资源（bald-admin 的 authenticator/仓储均建于 BeforeStart）。
-// 多域次序 = 声明序（Decl.Domains 的 Apply 追加序 = MustServe 变参序）；任一
+// 多域次序 = 声明序（api.Decl.Domains 的 Apply 追加序 = MustServe 变参序）；任一
 // 域 Wire/Routes/ApplyNode 失败 fail-fast（错误带域名，经 Run 的 beforeStart
 // 失败路径回滚账本）。NewApp 不消费 Domains（非第二条装配路径，见 NewApp
 // 注释）。
@@ -51,117 +51,18 @@ package appkit
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"google.golang.org/grpc"
 )
-
-// Domain 是业务域的装配期声明值（每域包导出一个；变参直传 MustServe）。
-//
-// 三个钩子全部可选（nil = 该域不声明该面）；Name 必填且全应用唯一（装配期
-// fail-fast，错误信息按域名定位）。
-type Domain struct {
-	// Name 域名：fail-fast 错误定位与生成物清单（domains.gen.go）对账的标识。
-	Name string
-
-	// Declare 是域的计划期声明（纯函数，不构造实例）：返回的节点进入装配
-	// 计划（非 Opaque），声明域自有资源、依赖与重载策略（设计 §4.6）。
-	// 节点 Phase 必须落在 wire 或其后（configure/bootstrap 归框架 Provider）；
-	// Key 必填且全应用唯一，Kind 缺省 domain，Reload 缺省 static。Segments
-	// 须是 BootstrapConfig 的真实字段路径，或业务配置路径 biz.<path>（拼错
-	// 在计划期报错）；声明 ReloadReconcile 的节点须提供 Domain.Reconcile 且
-	// 至少声明一个段（期望态摘要取自段内容：框架段取 proto 序列化，biz 段取
-	// Settings 快照的子树 JSON）。
-	//
-	// 长期语义（ADR-16 裁决，2026-11-27）：Wire/Routes/Services 仍是实际接线
-	// 点；声明了 Declare 时引擎不再逐个合成它们的 Opaque 节点，而是塌缩成
-	// 一个 Key("domain.<name>.wire") 的 Opaque 节点——构造仍不透明，拓扑声明
-	// 已可检视。省略 Declare 的域保持既有逐槽位投影（domain.go 头注释）。
-	//
-	// 与 BeforeStart/AfterStart 的关系：执行链已合一（wireDomains 由
-	// assemble 注册进 BeforeStart，见 bootstrap.go），两套并存的是**声明面**
-	// 而非执行链——BeforeStart 是通用时机回调（框架自身也用），Wire 是带
-	// 域名上下文、*App 句柄、与 Declare/ApplyNode 互斥校验的域专用声明面。
-	// 二者互补，长期保留，不随「旧链移除」删除任一套 API。
-	Declare func(ctx context.Context, s PlanScope) ([]Node, error)
-
-	// Wire 域自我接线（装配期执行一次）：读自己的配置段（app.Settings()）、
-	// 构造自己的能力、持有自己的端口。执行时资源面已就绪
-	// （Key[T].Resource 可取阶段 B 产物），业务 BeforeStart 钩子已跑完（域可
-	// 消费业务建立的运行期资源）。返回错误 = 启动失败（fail-fast）。
-	Wire func(ctx context.Context, app *App) error
-
-	// Routes HTTP 路由注册：参数是 WithHTTP 声明的业务 handler（gin 场景即
-	// *gin.Engine，域自行断言路由器类型——appkit 不 import 路由器）。在 Wire
-	// 之后、server 构建之前调用，注册的路由随该 handler 一起挂载。gateway
-	// 转码面接管 server.http 段时整体让位（不调用——同端口单面语义，与
-	// WithHTTP 独占该段的既有约定一致）。
-	Routes func(h http.Handler) error
-
-	// RouteTable 是 Routes/ApplyNode 实际挂载的 REST 路由清单（计划数据，
-	// 不参与执行）：域把「我挂了哪些路由」从闭包里的副作用变成可检视声明，
-	// 生成器可从 proto 的 google.api.http 注解派生，手写域自行维护。进
-	// Plan.Routes 与 --plan/doctor；同 (方法, 路径) 跨域冲突在计划期报错，
-	// gin 挂不上去的形态（同位置通配参数名不一致、catch-all 与更长路径并存）
-	// 同样在计划期报错，不等启动期 panic。
-	//
-	// 它是清单而不是实现：Routes 闭包没有 RouteTable 时计划列不出来，
-	// Compile 给 custom-routes 警告（Q5 的 --no-routes/--no-bind 逃逸）。声明了
-	// RouteTable 就必须有 HTTP 面（WithHTTP 或接管 server.http 的转码面），否则
-	// 装配期 fail-fast——路由无处可挂。
-	RouteTable []Route
-
-	// Services gRPC service 注册：并入 server 构建的注册回调（业务注册在前、
-	// 域按声明序在后；调用点在迟后阶段 server 构建——彼时 Wire 已完成，域
-	// 端口就绪）。appkit.WithGRPC/WithGRPCOptions 声明的拦截器链照常生效。
-	//
-	// 与 ApplyNode 共存合法：Services 是延迟注册回调（不在域窗口执行），不
-	// 存在「接线跑两遍」；此时域不得再为服务注册声明 server.grpc 节点（该
-	// 节点的执行点在 server 构建时，ApplyNode 的窗口里没有 grpc.Server——
-	// 声明了只会得到计划与执行的双真相源，计划期 fail-fast）。
-	Services func(s *grpc.Server)
-
-	// ApplyNode 是声明节点的执行点（目标形态）：引擎在域窗口内按**计划序**
-	//（Phase → Priority → Key，含跨域依赖）逐条调用 Declare 返回的节点，node
-	// 是该节点的计划投影（Key/Kind/Segments/Reload 可读）。声明因此从「拓扑
-	// 声明」变成「可执行资源」，域不再产生 Opaque 兼容节点。
-	//
-	// 与兼容槽位互斥：同时声明 Wire/Routes 会让同一接线在域窗口执行两次，
-	// 装配期 fail-fast（Services 是延迟注册回调，见字段注释，可与 ApplyNode
-	// 共存）。执行时点与 Wire 相同（业务 BeforeStart 之后、server 构建之前）
-	// ——路由仍先于 server 构建；失败 fail-fast（错误带域名与节点 Key），
-	// 已执行节点无回滚（与 Wire 失败同语义：进程终止）。
-	//
-	// 声明节点应覆盖 ApplyNode 消费的配置段（Segments）——L3 覆盖检查据此
-	// 判定段已消费，漏声明会让启动按未消费段失败。
-	ApplyNode func(ctx context.Context, app *App, node Node) error
-
-	// Reconcile 是域内可协调节点的协调钩子：Declare 返回 ReloadReconcile
-	// 节点的域必须提供它（否则装配期 fail-fast——引擎无法重建域自有状态，
-	// 静默留下永远 Stale 的节点只会让 Drift 失真）。配置热更时引擎按节点
-	// Key 调用，node 是新计划的期望节点；app 提供资源面与新配置快照
-	// （app.Settings()）。
-	//
-	// 与 appkit.NodeReconciler 同一契约：幂等（重复调用朝同一终态收敛）；
-	// 返回错误时已应用摘要不更新，Drift 如实报 Stale，下次变更重试。该节点
-	// 在 Wire 成功后即记为已应用——构造期资源的实际态由 Wire 建立。
-	//
-	// 协调器在装配期按初始计划的声明节点登记：声明节点集合应稳定（拓扑变化
-	// 本就是重启语义），热更中新出现的节点键没有登记面，Drift 会如实报 Missing。
-	Reconcile func(ctx context.Context, app *App, node Node) error
-}
-
-// Apply 把域追加进声明（Option 实现；Provider 同款手法——域值直接作为
-// MustServe/NewApp 的变参项）。
-func (d Domain) Apply(decl *Decl) { decl.Domains = append(decl.Domains, d) }
 
 // httpFacePresent 报告 server.http 上是否存在可挂路由的面：WithHTTP/
 // WithHTTPContract 声明的业务 handler，或第三方 Provider 接管该段（转码面即此
 // 形态——端口有面，gin 路由让位）。
 // 判据来自已解析的 Provider 计划，与执行同源：`--plan` 预检和真实启动对同一批
 // 域声明给出同一个结论。
-func httpFacePresent(d *Decl, pp *providerPlan) bool {
+func httpFacePresent(d *api.Decl, pp *providerPlan) bool {
 	return hasHTTPFace(d) || pp.httpFaceTakenByProvider()
 }
 
@@ -173,7 +74,7 @@ func httpFacePresent(d *Decl, pp *providerPlan) bool {
 //   - Routes 需有 HTTP 面可挂（WithHTTP 的业务 handler，或转码面 Provider 接管
 //     server.http——gateway 面运行期让位语义见 Routes 字段注释）；
 //   - Services 需契约 server.grpc 段存在（与 WithGRPC 的既有 fail-fast 同语义）。
-func validateDomains(d *Decl, pp *providerPlan, grpcPresent bool) error {
+func validateDomains(d *api.Decl, pp *providerPlan, grpcPresent bool) error {
 	seen := map[string]bool{}
 	for i, dom := range d.Domains {
 		if dom.Name == "" {
@@ -221,10 +122,10 @@ func validateDomains(d *Decl, pp *providerPlan, grpcPresent bool) error {
 
 // composeDomainServices 把域 Services 并入声明的 gRPC 注册回调（业务注册在
 // 前、域按声明序在后）。业务未声明注册回调而域有 Services 时合成仅有域的
-// 回调——std server Provider 据此正常构建 gRPC 面（与 WithGRPC 同一通道，
+// 回调——std server Provider 据此正常构建 gRPC 面（与 api.WithGRPC 同一通道，
 // 拦截器链等选项声明照常生效）。注册回调是闭包：域实现端口由 Wire 构造，
 // 本函数在装配期只合成调用点，解引用发生在迟后阶段 server 构建时。
-func composeDomainServices(d *Decl) {
+func composeDomainServices(d *api.Decl) {
 	if len(d.Domains) == 0 {
 		return
 	}
@@ -246,7 +147,7 @@ func composeDomainServices(d *Decl) {
 }
 
 // hasDomainServices 报告是否有域声明 Services。
-func hasDomainServices(domains []Domain) bool {
+func hasDomainServices(domains []api.Domain) bool {
 	for _, d := range domains {
 		if d.Services != nil {
 			return true
@@ -258,21 +159,21 @@ func hasDomainServices(domains []Domain) bool {
 // declaredDomainNodes 调用 Declare 并规范化返回节点（纯函数投影，不构造实例）。
 // 校验：Key 必填；Phase 必须落在 wire/serve/drain/teardown（configure/bootstrap
 // 归框架 Provider）；Kind 缺省 domain；来源统一标记为 OriginDomain。
-func declaredDomainNodes(ctx context.Context, dom Domain, scope PlanScope) ([]Node, error) {
+func declaredDomainNodes(ctx context.Context, dom api.Domain, scope api.PlanScope) ([]api.Node, error) {
 	raw, err := dom.Declare(ctx, scope)
 	if err != nil {
 		return nil, fmt.Errorf("appkit: domain %q: declare: %w", dom.Name, err)
 	}
-	out := make([]Node, 0, len(raw))
+	out := make([]api.Node, 0, len(raw))
 	for i, n := range raw {
 		if n.Key == "" {
 			return nil, fmt.Errorf("appkit: domain %q: declared node #%d: empty key", dom.Name, i)
 		}
-		if n.Phase < PhaseWire {
+		if n.Phase < api.PhaseWire {
 			return nil, fmt.Errorf("appkit: domain %q: declared node %q: phase %s is framework-owned "+
 				"(declare wire/serve/drain/teardown)", dom.Name, n.Key, n.Phase)
 		}
-		if n.Phase > PhaseTeardown {
+		if n.Phase > api.PhaseTeardown {
 			return nil, fmt.Errorf("appkit: domain %q: declared node %q: unknown phase %s", dom.Name, n.Key, n.Phase)
 		}
 		for _, seg := range n.Segments {
@@ -286,7 +187,7 @@ func declaredDomainNodes(ctx context.Context, dom Domain, scope PlanScope) ([]No
 				}
 			}
 		}
-		if n.Reload == ReloadReconcile {
+		if n.Reload == api.ReloadReconcile {
 			// 可协调节点必须可收敛：段缺失时期望态摘要只剩 Key/Kind，配置
 			// 变更永远 diff 不出该节点（钩子静默不触发）；钩子缺失时引擎
 			// 无法重建域自有状态。两种静默失效都在计划期拦下。
@@ -309,7 +210,7 @@ func declaredDomainNodes(ctx context.Context, dom Domain, scope PlanScope) ([]No
 		}
 		if dom.ApplyNode != nil && claimsSegment(n.Segments, "server.grpc") {
 			// grpc.Server 在 ApplyNode 的窗口（域 BeforeStart）里还不存在；
-			// 服务注册只能走 Domain.Services（server 构建时的延迟回调）。
+			// 服务注册只能走 api.Domain.Services（server 构建时的延迟回调）。
 			// 声明该节点而执行点无法兑现 = 计划说谎，计划期拦下。
 			return nil, fmt.Errorf("appkit: domain %q: declared node %q: server.grpc cannot be applied in the domain window "+
 				"(register services with Domain.Services instead)", dom.Name, n.Key)
@@ -317,7 +218,7 @@ func declaredDomainNodes(ctx context.Context, dom Domain, scope PlanScope) ([]No
 		if n.Kind == "" {
 			n.Kind = "domain"
 		}
-		n.Origin = OriginDomain
+		n.Origin = api.OriginDomain
 		out = append(out, n)
 	}
 	return out, nil
@@ -336,9 +237,9 @@ func claimsSegment(segments []string, path string) bool {
 // domainCompatNode 把声明了 Declare 的域的兼容槽位塌缩成单一 Opaque 节点：
 // 构造仍不透明，但只占一个逃逸舱名额（设计 §4.6）。无任何兼容钩子时返回
 // false——纯声明域不产生构造节点。
-func domainCompatNode(dom Domain, spec *Decl) (Node, bool) {
+func domainCompatNode(dom api.Domain, spec *api.Decl) (api.Node, bool) {
 	if dom.ApplyNode != nil {
-		return Node{}, false // 节点由引擎逐条执行，构造不再不透明
+		return api.Node{}, false // 节点由引擎逐条执行，构造不再不透明
 	}
 	var segs []string
 	if dom.Routes != nil && hasHTTPFace(spec) {
@@ -348,16 +249,16 @@ func domainCompatNode(dom Domain, spec *Decl) (Node, bool) {
 		segs = append(segs, "server.grpc")
 	}
 	if dom.Wire == nil && len(segs) == 0 {
-		return Node{}, false
+		return api.Node{}, false
 	}
-	return Node{
-		Key:      ResourceKey("domain." + dom.Name + ".wire"),
+	return api.Node{
+		Key:      api.ResourceKey("domain." + dom.Name + ".wire"),
 		Kind:     "domain",
 		Segments: segs,
-		Phase:    PhaseWire,
-		Reload:   ReloadStatic,
+		Phase:    api.PhaseWire,
+		Reload:   api.ReloadStatic,
 		Opaque:   true,
-		Origin:   OriginDomain,
+		Origin:   api.OriginDomain,
 	}, true
 }
 
@@ -368,7 +269,7 @@ func domainCompatNode(dom Domain, spec *Decl) (Node, bool) {
 //     见 validateDomains）。
 //
 // Services 不在此调用——已并入 GRPCRegister，由迟后阶段 server 构建时调用。
-func wireDomains(ctx context.Context, a *App, spec *Decl, owner map[ResourceKey]Domain, plan *Plan) error {
+func wireDomains(ctx context.Context, a *App, spec *api.Decl, owner map[api.ResourceKey]api.Domain, plan *api.Plan) error {
 	if plan != nil {
 		for _, n := range plan.Nodes {
 			dom, ok := owner[n.Key]

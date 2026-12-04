@@ -15,12 +15,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 func TestPlanCache_RoundTripAndDiff(t *testing.T) {
 	cfgPath := writePlanConfig(t, "cache-app", "script:\n  options:\n    enabled: true\n")
-	alpha := Node{Key: "alpha", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha))
+	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha))
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -38,8 +40,8 @@ func TestPlanCache_RoundTripAndDiff(t *testing.T) {
 	if f.Version != planCacheVersion || len(f.Entries) != 1 {
 		t.Fatalf("cache file = %+v, want version %d with 1 entry", f, planCacheVersion)
 	}
-	if got := f.Entries[0].PlanHash; got != p.Hash() {
-		t.Fatalf("recorded plan hash = %s, want %s", got, p.Hash())
+	if got := f.Entries[0].PlanHash; got != hashT(t, p) {
+		t.Fatalf("recorded plan hash = %s, want %s", got, hashT(t, p))
 	}
 	if got := f.Entries[0].RecordedAt; got != "2026-10-29T03:04:05Z" {
 		t.Fatalf("recordedAt = %q, want UTC RFC3339", got)
@@ -62,10 +64,10 @@ func TestPlanCache_RoundTripAndDiff(t *testing.T) {
 // "plan unchanged"（effect/keyWatch/reconcile 同样进 Plan.Hash）。
 func TestPlanCache_NonNodeChangeVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "cache-imperative", "script:\n  options:\n    enabled: true\n")
-	alpha := Node{Key: "alpha", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
-	compile := func(name string) *Plan {
+	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
+	compile := func(name string) *api.Plan {
 		t.Helper()
-		p, err := Compile(context.Background(), ConfigFile(cfgPath),
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 			fixedNodeProvider([]string{"script"}, alpha),
 			effectOpt(name, func(context.Context) error { return nil }))
 		if err != nil {
@@ -74,7 +76,7 @@ func TestPlanCache_NonNodeChangeVisible(t *testing.T) {
 		return p
 	}
 	base, next := compile("cleanup-a"), compile("cleanup-b")
-	if base.Hash() == next.Hash() {
+	if hashOf(base) == hashOf(next) {
 		t.Fatal("effect rename kept the same plan hash")
 	}
 
@@ -105,19 +107,19 @@ func TestPlanCache_NonNodeChangeVisible(t *testing.T) {
 // 同样改变运行期行为，不能在基线对比里隐身。
 func TestPlanCache_RouteChangeVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "cache-routes", "")
-	compile := func(routePath string) *Plan {
+	compile := func(routePath string) *api.Plan {
 		t.Helper()
-		dom := Domain{Name: "greet", RouteTable: []Route{
+		dom := api.Domain{Name: "greet", RouteTable: []api.Route{
 			{Method: "POST", Path: routePath, RPC: "Greet"},
 		}}
-		p, err := Compile(context.Background(), ConfigFile(cfgPath), WithHTTP(http.NewServeMux()), dom)
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithHTTP(http.NewServeMux()), dom)
 		if err != nil {
 			t.Fatalf("Compile(%s): %v", routePath, err)
 		}
 		return p
 	}
 	base, next := compile("/v1/greet"), compile("/v1/greets")
-	if base.Hash() == next.Hash() {
+	if hashOf(base) == hashOf(next) {
 		t.Fatal("route path change kept the same plan hash")
 	}
 
@@ -152,12 +154,12 @@ func TestPlanCache_RouteChangeVisible(t *testing.T) {
 // 必须单列 variants changed——未命中的声明不产诊断，不能在对比里隐身。
 func TestPlanCache_VariantChangeVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "cache-variants", "script:\n  options:\n    enabled: true\n")
-	alpha := Node{Key: "alpha", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
-	compile := func(vs ...VariantDecl) *Plan {
+	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
+	compile := func(vs ...api.VariantDecl) *api.Plan {
 		t.Helper()
-		opts := []Option{ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha)}
+		opts := []api.Option{api.ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha)}
 		if len(vs) > 0 {
-			opts = append(opts, WithVariantDecls(vs...))
+			opts = append(opts, api.WithVariantDecls(vs...))
 		}
 		p, err := Compile(context.Background(), opts...)
 		if err != nil {
@@ -165,8 +167,8 @@ func TestPlanCache_VariantChangeVisible(t *testing.T) {
 		}
 		return p
 	}
-	base, declared := compile(), compile(VariantDecl{Name: "grpcgw", When: "grpcgw"})
-	if base.Hash() == declared.Hash() {
+	base, declared := compile(), compile(api.VariantDecl{Name: "grpcgw", When: "grpcgw"})
+	if hashOf(base) == hashOf(declared) {
 		t.Fatal("variant declaration kept the same plan hash")
 	}
 
@@ -194,7 +196,7 @@ func TestPlanCache_VariantChangeVisible(t *testing.T) {
 	// 同一份声明，换成带 tag 的构建：命中态翻转（Active false → true）同样
 	// 是装配口径变化；命中的变体另产 ambient 诊断。
 	setTestBuildTags(t, "grpcgw")
-	active := compile(VariantDecl{Name: "grpcgw", When: "grpcgw"})
+	active := compile(api.VariantDecl{Name: "grpcgw", When: "grpcgw"})
 	if err := writePlanCacheEntry(path, declared, time.Now()); err != nil {
 		t.Fatalf("writePlanCacheEntry(declared): %v", err)
 	}
@@ -214,11 +216,11 @@ func TestPlanCache_VariantChangeVisible(t *testing.T) {
 // doctor 不得谎报 "plan unchanged"，也不假装能逐项列出。
 func TestPlanCache_NodeAttributeChangeVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "cache-attribute", "script:\n  options:\n    enabled: true\n")
-	compile := func(priority int) *Plan {
+	compile := func(priority int) *api.Plan {
 		t.Helper()
-		p, err := Compile(context.Background(), ConfigFile(cfgPath),
+		p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 			fixedNodeProvider([]string{"script"},
-				Node{Key: "alpha", Kind: "script-impl", Phase: PhaseBootstrap, Priority: priority}))
+				api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: priority}))
 		if err != nil {
 			t.Fatalf("Compile(priority=%d): %v", priority, err)
 		}
@@ -243,12 +245,12 @@ func TestPlanCache_NodeAttributeChangeVisible(t *testing.T) {
 // ——否则 build tag 分叉在计划缓存里彻底隐身。
 func TestPlanCache_DiagnosticsChangeVisible(t *testing.T) {
 	cfgPath := writePlanConfig(t, "cache-diagnostics", "script:\n  options:\n    enabled: true\n")
-	alpha := Node{Key: "alpha", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
-	compile := func(notes ...Ambient) *Plan {
+	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
+	compile := func(notes ...api.Ambient) *api.Plan {
 		t.Helper()
-		opts := []Option{ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha)}
+		opts := []api.Option{api.ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha)}
 		if len(notes) > 0 {
-			opts = append(opts, WithAmbient(notes...))
+			opts = append(opts, api.WithAmbient(notes...))
 		}
 		p, err := Compile(context.Background(), opts...)
 		if err != nil {
@@ -256,7 +258,7 @@ func TestPlanCache_DiagnosticsChangeVisible(t *testing.T) {
 		}
 		return p
 	}
-	base, next := compile(), compile(Ambient{
+	base, next := compile(), compile(api.Ambient{
 		Name:   "build-tag:grpcgw",
 		Detail: "gateway registration injected by -tags grpcgw",
 	})
@@ -287,9 +289,9 @@ func TestPlanCache_DiffOnAddedNode(t *testing.T) {
 	cfgPath := writePlanConfig(t, "cache-diff",
 		"script:\n  options:\n    enabled: true\n"+
 			"broker:\n  type: \"kafka\"\n")
-	alpha := Node{Key: "alpha", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
-	base, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithUnimplementedSegments("broker"), fixedNodeProvider([]string{"script"}, alpha))
+	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
+	base, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithUnimplementedSegments("broker"), fixedNodeProvider([]string{"script"}, alpha))
 	if err != nil {
 		t.Fatalf("Compile base: %v", err)
 	}
@@ -298,9 +300,9 @@ func TestPlanCache_DiffOnAddedNode(t *testing.T) {
 		t.Fatalf("writePlanCacheEntry: %v", err)
 	}
 
-	beta := Node{Key: "beta", Kind: "broker-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
-	next, err := Compile(context.Background(), ConfigFile(cfgPath),
-		WithUnimplementedSegments("broker"),
+	beta := api.Node{Key: "beta", Kind: "broker-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
+	next, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.WithUnimplementedSegments("broker"),
 		fixedNodeProvider([]string{"script"}, alpha),
 		fixedNodeProvider([]string{"broker"}, beta))
 	if err != nil {
@@ -326,9 +328,9 @@ func TestPlanCache_DiffOnAddedNode(t *testing.T) {
 }
 
 func TestPlanCache_ContractChangeStillDiffs(t *testing.T) {
-	alpha := Node{Key: "alpha", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}
+	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 	baseCfg := writePlanConfig(t, "cache-contract", "script:\n  options:\n    enabled: true\n")
-	base, err := Compile(context.Background(), ConfigFile(baseCfg), fixedNodeProvider([]string{"script"}, alpha))
+	base, err := Compile(context.Background(), api.ConfigFile(baseCfg), fixedNodeProvider([]string{"script"}, alpha))
 	if err != nil {
 		t.Fatalf("Compile base: %v", err)
 	}
@@ -340,8 +342,8 @@ func TestPlanCache_ContractChangeStillDiffs(t *testing.T) {
 	nextCfg := writePlanConfig(t, "cache-contract",
 		"script:\n  options:\n    enabled: true\n"+
 			"broker:\n  type: \"kafka\"\n")
-	next, err := Compile(context.Background(), ConfigFile(nextCfg),
-		WithUnimplementedSegments("broker"), fixedNodeProvider([]string{"script"}, alpha))
+	next, err := Compile(context.Background(), api.ConfigFile(nextCfg),
+		api.WithUnimplementedSegments("broker"), fixedNodeProvider([]string{"script"}, alpha))
 	if err != nil {
 		t.Fatalf("Compile next: %v", err)
 	}
@@ -372,7 +374,7 @@ func TestPlanCache_ContractChangeStillDiffs(t *testing.T) {
 }
 
 func TestPlanCache_MissingAndCorruptAreDiagnostics(t *testing.T) {
-	p := &Plan{App: AppMeta{Name: "cache-empty"}}
+	p := &api.Plan{App: api.AppMeta{Name: "cache-empty"}}
 	path := filepath.Join(t.TempDir(), "missing.json")
 
 	missing := comparePlanCache(path, p)
@@ -408,7 +410,7 @@ func TestPlanCache_EntriesCappedAndKeyed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "plan-cache.json")
 	now := time.Date(2026, 10, 29, 0, 0, 0, 0, time.UTC)
 	for i := 0; i < planCacheMaxEntries+4; i++ {
-		p := &Plan{InputHash: fmt.Sprintf("input-%02d", i)}
+		p := &api.Plan{InputHash: fmt.Sprintf("input-%02d", i)}
 		if err := writePlanCacheEntry(path, p, now.Add(time.Duration(i)*time.Minute)); err != nil {
 			t.Fatalf("writePlanCacheEntry(%d): %v", i, err)
 		}
@@ -425,7 +427,7 @@ func TestPlanCache_EntriesCappedAndKeyed(t *testing.T) {
 	}
 
 	// 同 (Role, InputHash) 覆盖而非追加。
-	again := &Plan{InputHash: "input-19"}
+	again := &api.Plan{InputHash: "input-19"}
 	if err := writePlanCacheEntry(path, again, now.Add(time.Hour)); err != nil {
 		t.Fatalf("writePlanCacheEntry(overwrite): %v", err)
 	}
@@ -446,13 +448,15 @@ func TestPlanRole_FromWithRole(t *testing.T) {
 	var seen []string
 	prov := segProvider{
 		segs: []string{"script"},
-		plan: func(_ context.Context, s PlanScope) ([]Node, error) {
+		plan: func(_ context.Context, s api.PlanScope) ([]api.Node, error) {
 			seen = append(seen, s.Role)
-			return []Node{{Key: "alpha", Kind: "script-impl", Phase: PhaseBootstrap, Priority: testNodePriority}}, nil
+			return []api.Node{{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}}, nil
 		},
-		build: func(context.Context, ApplyScope) (any, Cleanup, error) { return nil, nil, nil },
+		build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+			return api.Products{}, nil, nil
+		},
 	}
-	p, err := Compile(context.Background(), ConfigFile(cfgPath), WithRole("api"), prov)
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), api.WithRole("api"), prov)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -465,7 +469,7 @@ func TestPlanRole_FromWithRole(t *testing.T) {
 }
 
 // renderDoctor 渲染 doctor 报告为字符串（测试共用）。
-func renderDoctor(p *Plan, cache *planCacheBaseline) string {
+func renderDoctor(p *api.Plan, cache *planCacheBaseline) string {
 	var buf bytes.Buffer
 	writeDoctor(&buf, p, nil, cache, domainReport{})
 	return buf.String()

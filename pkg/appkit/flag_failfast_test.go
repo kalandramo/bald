@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // 本文件钉住 W-4：生产代码过去用 `_ = fs.Parse(os.Args[1:])` 把 flag 解析错误
@@ -68,7 +69,7 @@ func TestParseConfigFlag_UnknownFlag_StillTolerated(t *testing.T) {
 // loadConfig 必须 fail-fast，而不是继续 config.Load 并带默认配置起来。
 func TestLoadConfig_MalformedBindingFlagValue_FailsFast(t *testing.T) {
 	withArgs(t, []string{"--grpc.reflection=abc"})
-	a := NewApp(Name("bald-test"), Bind("grpc", &bootstrapv1.Server_Grpc{}))
+	a := NewApp(api.Name("bald-test"), api.Bind("grpc", &bootstrapv1.Server_Grpc{}))
 	err := a.loadConfig()
 	if err == nil {
 		t.Fatal("--grpc.reflection=abc 是畸形值，loadConfig 必须返回错误（W-4 / J4/J5）")
@@ -83,7 +84,7 @@ func TestLoadConfig_MalformedBindingFlagValue_FailsFast(t *testing.T) {
 func TestLoadConfig_UnknownFlag_StillTolerated(t *testing.T) {
 	cfgFile := writeCfg(t, "grpc:\n  addr: \":9090\"\n")
 	withArgs(t, []string{"--config=" + cfgFile, "--brand-new-flag=1"})
-	a := NewApp(Name("bald-test"), Bind("grpc", &bootstrapv1.Server_Grpc{}))
+	a := NewApp(api.Name("bald-test"), api.Bind("grpc", &bootstrapv1.Server_Grpc{}))
 	if err := a.loadConfig(); err != nil {
 		t.Fatalf("未知 flag 应被容忍，loadConfig 却报错：%v", err)
 	}

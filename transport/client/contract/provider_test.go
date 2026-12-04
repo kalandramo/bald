@@ -21,7 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry/inmemory"
 	client "github.com/kalandramo/bald/transport/client"
 )
@@ -34,7 +34,7 @@ func TestAppProvider_Segments(t *testing.T) {
 }
 
 func TestAppProvider_PlanNode(t *testing.T) {
-	nodes, err := AppProvider().Plan(context.Background(), appkit.PlanScope{})
+	nodes, err := AppProvider().Plan(context.Background(), api.PlanScope{})
 	if err != nil {
 		t.Fatalf("Plan: %v", err)
 	}
@@ -45,14 +45,14 @@ func TestAppProvider_PlanNode(t *testing.T) {
 	if n.Key != "client" || n.Kind != "client" {
 		t.Fatalf("node = %+v, want key/kind client", n)
 	}
-	if n.Phase != appkit.PhaseBootstrap {
-		t.Fatalf("node phase = %v, want %v", n.Phase, appkit.PhaseBootstrap)
+	if n.Phase != api.PhaseBootstrap {
+		t.Fatalf("node phase = %v, want %v", n.Phase, api.PhaseBootstrap)
 	}
-	if n.Priority != appkit.PriorityClient {
-		t.Fatalf("node priority = %d, want %d", n.Priority, appkit.PriorityClient)
+	if n.Priority != api.PriorityClient {
+		t.Fatalf("node priority = %d, want %d", n.Priority, api.PriorityClient)
 	}
-	if n.Reload != appkit.ReloadStatic {
-		t.Fatalf("node reload = %v, want %v", n.Reload, appkit.ReloadStatic)
+	if n.Reload != api.ReloadStatic {
+		t.Fatalf("node reload = %v, want %v", n.Reload, api.ReloadStatic)
 	}
 }
 
@@ -62,16 +62,16 @@ func TestAppProvider_ApplyPreservesOptions(t *testing.T) {
 	p := AppProvider(WithHTTPOptions(client.WithTransport(roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, sentinel
 	}))))
-	d := &appkit.Decl{}
+	d := &api.Decl{}
 	p.Apply(d)
 	if len(d.Providers) != 1 {
 		t.Fatalf("decl providers = %d, want 1", len(d.Providers))
 	}
-	res, _, err := d.Providers[0].Build(context.Background(), appkit.ApplyScope{
+	res, _, err := d.Providers[0].Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{Http: &bootstrapv1.Client_HTTP{Entries: []*bootstrapv1.Client_Entry{
 			{Name: "billing", Addr: "http://billing.internal"},
 		}}}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build via decl: %v", err)
 	}
@@ -83,25 +83,24 @@ func TestAppProvider_ApplyPreservesOptions(t *testing.T) {
 }
 
 func TestMappingOffline_NoSection(t *testing.T) {
-	res, cleanup, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	res, cleanup, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: &bootstrapv1.BootstrapConfig{},
-	}, appkit.Node{})
-	if err != nil || res != nil || cleanup != nil {
+	}, api.Node{})
+	if err != nil || res.Entries() != 0 || cleanup != nil {
 		t.Fatalf("Build = (%v, %v, %v), want (nil, nil, nil)", res, cleanup, err)
 	}
 }
 
 // 段在而条目为空：合法，产物为空 map、无 cleanup。
 func TestMappingOffline_EmptySection(t *testing.T) {
-	res, cleanup, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	res, cleanup, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	m, ok := res.(map[string]any)
-	if !ok || len(m) != 0 {
-		t.Fatalf("product = %#v, want empty map", res)
+	if res.Entries() != 0 {
+		t.Fatalf("product = %+v, want empty", res.List())
 	}
 	if cleanup != nil {
 		t.Fatal("cleanup != nil for empty product")
@@ -109,7 +108,7 @@ func TestMappingOffline_EmptySection(t *testing.T) {
 }
 
 func TestMappingOffline_Products(t *testing.T) {
-	res, cleanup, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	res, cleanup, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{
 			Grpc: &bootstrapv1.Client_GRPC{Entries: []*bootstrapv1.Client_Entry{{
 				Name:    "user",
@@ -122,7 +121,7 @@ func TestMappingOffline_Products(t *testing.T) {
 				Timeout: durationpb.New(3 * time.Second),
 			}}},
 		}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -144,12 +143,12 @@ func TestMappingOffline_Products(t *testing.T) {
 	}
 
 	// 同名条目在两个面上并存合法（资源键带面前缀）。
-	if _, _, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	if _, _, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{
 			Grpc: &bootstrapv1.Client_GRPC{Entries: []*bootstrapv1.Client_Entry{{Name: "x", Addr: "127.0.0.1:1"}}},
 			Http: &bootstrapv1.Client_HTTP{Entries: []*bootstrapv1.Client_Entry{{Name: "x", Addr: "http://x.internal"}}},
 		}),
-	}, appkit.Node{}); err != nil {
+	}, api.Node{}); err != nil {
 		t.Fatalf("same name on both faces: %v", err)
 	}
 }
@@ -197,13 +196,13 @@ func TestMappingOffline_ValidationFailures(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			res, cleanup, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+			res, cleanup, err := AppProvider().Build(context.Background(), api.ApplyScope{
 				Config: cfgWith(tc.sec),
-			}, appkit.Node{})
+			}, api.Node{})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want containing %q", err, tc.want)
 			}
-			if res != nil || cleanup != nil {
+			if res.Entries() != 0 || cleanup != nil {
 				t.Fatalf("failed Build leaked product/cleanup: (%v, %v)", res, cleanup)
 			}
 		})
@@ -224,18 +223,18 @@ func TestMappingOffline_FailureClosesEarlierConns(t *testing.T) {
 	}
 	t.Cleanup(func() { newGRPC = prev })
 
-	res, cleanup, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	res, cleanup, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{
 			Grpc: &bootstrapv1.Client_GRPC{Entries: []*bootstrapv1.Client_Entry{
 				{Name: "good", Addr: "127.0.0.1:1"},
 				{Name: "bad"},
 			}},
 		}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err == nil {
 		t.Fatal("Build succeeded, want validation error on second entry")
 	}
-	if res != nil || cleanup != nil {
+	if res.Entries() != 0 || cleanup != nil {
 		t.Fatalf("failed Build leaked product/cleanup: (%v, %v)", res, cleanup)
 	}
 	if len(built) != 1 {
@@ -259,14 +258,14 @@ func (t *countingTransport) CloseIdleConnections() { t.idleCloses++ }
 // 同一失败路径对 http 面：失败前已建的客户端必须释放空闲连接。
 func TestMappingOffline_FailureClosesEarlierHTTPClients(t *testing.T) {
 	tr := &countingTransport{}
-	_, _, err := AppProvider(WithHTTPOptions(client.WithTransport(tr))).Build(context.Background(), appkit.ApplyScope{
+	_, _, err := AppProvider(WithHTTPOptions(client.WithTransport(tr))).Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{
 			Http: &bootstrapv1.Client_HTTP{Entries: []*bootstrapv1.Client_Entry{
 				{Name: "good", Addr: "http://127.0.0.1:1"},
 				{Name: "bad"},
 			}},
 		}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err == nil {
 		t.Fatal("Build succeeded, want validation error on second entry")
 	}
@@ -278,13 +277,13 @@ func TestMappingOffline_FailureClosesEarlierHTTPClients(t *testing.T) {
 // 正常 cleanup 对 http 面：空闲连接必须释放。
 func TestMappingOffline_CleanupReleasesHTTPIdleConns(t *testing.T) {
 	tr := &countingTransport{}
-	_, cleanup, err := AppProvider(WithHTTPOptions(client.WithTransport(tr))).Build(context.Background(), appkit.ApplyScope{
+	_, cleanup, err := AppProvider(WithHTTPOptions(client.WithTransport(tr))).Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{
 			Http: &bootstrapv1.Client_HTTP{Entries: []*bootstrapv1.Client_Entry{
 				{Name: "billing", Addr: "http://127.0.0.1:1"},
 			}},
 		}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -301,11 +300,11 @@ func TestMappingOffline_CleanupReleasesHTTPIdleConns(t *testing.T) {
 
 // discovery 目标没有装配注册中心时 fail-fast，而不是留给拨号期。
 func TestMappingOffline_DiscoveryWithoutRegistry(t *testing.T) {
-	_, _, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	_, _, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{Grpc: &bootstrapv1.Client_GRPC{Entries: []*bootstrapv1.Client_Entry{
 			{Name: "user", Addr: "discovery:///user"},
 		}}}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err == nil || !strings.Contains(err.Error(), "no registry is assembled") {
 		t.Fatalf("err = %v, want no-registry failure", err)
 	}
@@ -313,12 +312,12 @@ func TestMappingOffline_DiscoveryWithoutRegistry(t *testing.T) {
 
 // 有注册中心时挂 resolver；目标原样交给 gRPC（非阻塞构造，不要求实例存在）。
 func TestMappingOffline_DiscoveryWithRegistrar(t *testing.T) {
-	res, cleanup, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	res, cleanup, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{Grpc: &bootstrapv1.Client_GRPC{Entries: []*bootstrapv1.Client_Entry{
 			{Name: "user", Addr: "discovery:///user"},
 		}}}),
-		Decl: &appkit.Decl{Registrar: inmemory.New()},
-	}, appkit.Node{})
+		Decl: &api.Decl{Registrar: inmemory.New()},
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -330,11 +329,11 @@ func TestMappingOffline_DiscoveryWithRegistrar(t *testing.T) {
 }
 
 func TestMappingOffline_CleanupShutsDownConn(t *testing.T) {
-	res, cleanup, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	res, cleanup, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{Grpc: &bootstrapv1.Client_GRPC{Entries: []*bootstrapv1.Client_Entry{
 			{Name: "user", Addr: "127.0.0.1:1"},
 		}}}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -352,13 +351,13 @@ func TestMappingOffline_CleanupShutsDownConn(t *testing.T) {
 
 // TLS 段在 HTTP 条目上必须落到独立 Transport，不改进程共享的默认值。
 func TestMappingOffline_HTTPTLSIsolatesTransport(t *testing.T) {
-	res, cleanup, err := AppProvider().Build(context.Background(), appkit.ApplyScope{
+	res, cleanup, err := AppProvider().Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{Http: &bootstrapv1.Client_HTTP{Entries: []*bootstrapv1.Client_Entry{{
 			Name: "billing",
 			Addr: "https://billing.internal",
 			Tls:  &bootstrapv1.Server_TLS{InsecureSkipVerify: true},
 		}}}}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -384,12 +383,12 @@ func TestEntryBinding_HTTPAppliesOnlyToNamedEntry(t *testing.T) {
 	bound := client.WithTransport(roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, sentinel
 	}))
-	res, cleanup, err := AppProvider(WithEntryHTTPOptions("billing", bound)).Build(context.Background(), appkit.ApplyScope{
+	res, cleanup, err := AppProvider(WithEntryHTTPOptions("billing", bound)).Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{Http: &bootstrapv1.Client_HTTP{Entries: []*bootstrapv1.Client_Entry{
 			{Name: "billing", Addr: "http://billing.internal"},
 			{Name: "other", Addr: "http://other.internal"},
 		}}}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -416,11 +415,11 @@ func TestEntryBinding_HTTPAppendsAfterGlobal(t *testing.T) {
 		WithEntryHTTPOptions("billing", client.WithTransport(roundTripFunc(func(*http.Request) (*http.Response, error) {
 			return nil, perEntry
 		}))),
-	).Build(context.Background(), appkit.ApplyScope{
+	).Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{Http: &bootstrapv1.Client_HTTP{Entries: []*bootstrapv1.Client_Entry{
 			{Name: "billing", Addr: "http://billing.internal"},
 		}}}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -444,12 +443,12 @@ func TestEntryBinding_GRPCAppliesOnlyToNamedEntry(t *testing.T) {
 	res, cleanup, err := AppProvider(
 		WithGRPCDialOptions(grpc.WithChainUnaryInterceptor(record("global"))),
 		WithEntryGRPCDialOptions("user", grpc.WithChainUnaryInterceptor(record("user"))),
-	).Build(context.Background(), appkit.ApplyScope{
+	).Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{Grpc: &bootstrapv1.Client_GRPC{Entries: []*bootstrapv1.Client_Entry{
 			{Name: "user", Addr: "127.0.0.1:1"},
 			{Name: "other", Addr: "127.0.0.1:2"},
 		}}}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -501,13 +500,13 @@ func TestEntryBinding_UnknownNameFailsFast(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			res, cleanup, err := AppProvider(tc.opt).Build(context.Background(), appkit.ApplyScope{
+			res, cleanup, err := AppProvider(tc.opt).Build(context.Background(), api.ApplyScope{
 				Config: cfgWith(tc.sec),
-			}, appkit.Node{})
+			}, api.Node{})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want containing %q", err, tc.want)
 			}
-			if res != nil || cleanup != nil {
+			if res.Entries() != 0 || cleanup != nil {
 				t.Fatalf("failed Build leaked product/cleanup: (%v, %v)", res, cleanup)
 			}
 		})
@@ -521,12 +520,12 @@ func TestEntryBinding_SameNameBothFaces(t *testing.T) {
 		WithEntryHTTPOptions("x", client.WithTransport(roundTripFunc(func(*http.Request) (*http.Response, error) {
 			return nil, sentinel
 		}))),
-	).Build(context.Background(), appkit.ApplyScope{
+	).Build(context.Background(), api.ApplyScope{
 		Config: cfgWith(&bootstrapv1.Client{
 			Grpc: &bootstrapv1.Client_GRPC{Entries: []*bootstrapv1.Client_Entry{{Name: "x", Addr: "127.0.0.1:1"}}},
 			Http: &bootstrapv1.Client_HTTP{Entries: []*bootstrapv1.Client_Entry{{Name: "x", Addr: "http://x.internal"}}},
 		}),
-	}, appkit.Node{})
+	}, api.Node{})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -546,25 +545,15 @@ func cfgWith(c *bootstrapv1.Client) *bootstrapv1.BootstrapConfig {
 	return &bootstrapv1.BootstrapConfig{Client: c}
 }
 
-func product(t *testing.T, res any, key string) any {
+func product(t *testing.T, res api.Products, key string) any {
 	t.Helper()
-	m, ok := res.(map[string]any)
-	if !ok {
-		t.Fatalf("product is %T, want map[string]any", res)
+	for _, e := range res.List() {
+		if string(api.ProductKey(e)) == "client."+key {
+			return api.ProductValue(e)
+		}
 	}
-	v, ok := m[key]
-	if !ok {
-		t.Fatalf("product has no key %q (keys: %v)", key, keysOf(m))
-	}
-	return v
-}
-
-func keysOf(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
+	t.Fatalf("product has no key %q", key)
+	return nil
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

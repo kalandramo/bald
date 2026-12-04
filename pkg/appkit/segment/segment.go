@@ -2,7 +2,7 @@
 // （Segments/Apply/Plan/Build）里三个机械方法的缺省由段路径的**段族表**
 // 派生，人只写 Build 主体与例外元数据。
 //
-// 与引擎的关系：本包产出的仍是 appkit.Provider（接口不动——它是装配词汇表），
+// 与引擎的关系：本包产出的仍是 api.Provider（接口不动——它是装配词汇表），
 // 引擎按同一形状消费；std/mech 构造面不受影响。
 //
 // 段族表的知识来源：对仓内 18 个 contract 包现存节点声明逐字扫描
@@ -21,17 +21,17 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
-// BuildFunc 是节点的构造主体，签名与 appkit.Provider.Build 对齐。
-type BuildFunc func(ctx context.Context, s appkit.ApplyScope, n appkit.Node) (any, appkit.Cleanup, error)
+// BuildFunc 是节点的构造主体，签名与 api.Provider.Build 对齐。
+type BuildFunc func(ctx context.Context, s api.ApplyScope, n api.Node) (api.Products, api.Cleanup, error)
 
 // familyDefaults 是段族（顶层段名）派生的节点缺省。
 type familyDefaults struct {
-	phase    appkit.Phase
+	phase    api.Phase
 	priority int
-	reload   appkit.ReloadPolicy
+	reload   api.ReloadPolicy
 	// effect 是停机 Effect 名模板；"%s" 以段路径后缀填充（如
 	// instrumentation.otlp → appkit:instrumentation-otlp），空串 = 不声明。
 	effect string
@@ -44,26 +44,26 @@ type familyDefaults struct {
 // 与 bald-admin appBindingProvider 的手写字面量（不含 Origin/Kind——那是
 // 声明者身份位，由调用方经 Kind Opt 显式给）。
 var families = map[string]familyDefaults{
-	"server":          {phase: appkit.PhaseServe},
-	"config":          {phase: appkit.PhaseConfigure, reload: appkit.ReloadRestart},
-	"database":        {phase: appkit.PhaseBootstrap, priority: appkit.PriorityDatabase, reload: appkit.ReloadRestart, effect: "appkit:database-clients"},
-	"broker":          {phase: appkit.PhaseBootstrap, priority: appkit.PriorityBroker, reload: appkit.ReloadRestart, effect: "appkit:broker-clients"},
-	"cache":           {phase: appkit.PhaseBootstrap, priority: appkit.PriorityCache, reload: appkit.ReloadRestart, effect: "appkit:cache-clients"},
-	"registry":        {phase: appkit.PhaseBootstrap, priority: appkit.PriorityRegistry, reload: appkit.ReloadRestart, effect: "appkit:registrar-client"},
-	"metrics":         {phase: appkit.PhaseBootstrap, priority: appkit.PriorityMetrics, reload: appkit.ReloadRestart, effect: "appkit:metrics-server", teardown: []string{"logger"}},
-	"instrumentation": {phase: appkit.PhaseBootstrap, priority: appkit.PriorityMetrics, reload: appkit.ReloadRestart, effect: "appkit:instrumentation-%s"},
-	"storage":         {phase: appkit.PhaseBootstrap, priority: appkit.PriorityStorage, reload: appkit.ReloadRestart, effect: "appkit:storage-clients"},
-	"tracer":          {phase: appkit.PhaseBootstrap, priority: appkit.PriorityTracer, reload: appkit.ReloadRestart, effect: "appkit:tracer-shutdown"},
-	"client":          {phase: appkit.PhaseBootstrap, priority: appkit.PriorityClient, reload: appkit.ReloadStatic},
-	"audit":           {phase: appkit.PhaseBootstrap, priority: appkit.PriorityAudit, reload: appkit.ReloadReconcile, effect: "appkit:audit-restore", teardown: []string{"*"}},
-	"app":             {phase: appkit.PhaseBootstrap},
+	"server":          {phase: api.PhaseServe},
+	"config":          {phase: api.PhaseConfigure, reload: api.ReloadRestart},
+	"database":        {phase: api.PhaseBootstrap, priority: api.PriorityDatabase, reload: api.ReloadRestart, effect: "appkit:database-clients"},
+	"broker":          {phase: api.PhaseBootstrap, priority: api.PriorityBroker, reload: api.ReloadRestart, effect: "appkit:broker-clients"},
+	"cache":           {phase: api.PhaseBootstrap, priority: api.PriorityCache, reload: api.ReloadRestart, effect: "appkit:cache-clients"},
+	"registry":        {phase: api.PhaseBootstrap, priority: api.PriorityRegistry, reload: api.ReloadRestart, effect: "appkit:registrar-client"},
+	"metrics":         {phase: api.PhaseBootstrap, priority: api.PriorityMetrics, reload: api.ReloadRestart, effect: "appkit:metrics-server", teardown: []string{"logger"}},
+	"instrumentation": {phase: api.PhaseBootstrap, priority: api.PriorityMetrics, reload: api.ReloadRestart, effect: "appkit:instrumentation-%s"},
+	"storage":         {phase: api.PhaseBootstrap, priority: api.PriorityStorage, reload: api.ReloadRestart, effect: "appkit:storage-clients"},
+	"tracer":          {phase: api.PhaseBootstrap, priority: api.PriorityTracer, reload: api.ReloadRestart, effect: "appkit:tracer-shutdown"},
+	"client":          {phase: api.PhaseBootstrap, priority: api.PriorityClient, reload: api.ReloadStatic},
+	"audit":           {phase: api.PhaseBootstrap, priority: api.PriorityAudit, reload: api.ReloadReconcile, effect: "appkit:audit-restore", teardown: []string{"*"}},
+	"app":             {phase: api.PhaseBootstrap},
 }
 
 // Opt 单字段覆盖派生值（例外族/接管语义用；能派生就不要覆盖）。
 type Opt func(*provider)
 
 // Key 覆盖节点键（缺省 = 段路径）。
-func Key(k string) Opt { return func(p *provider) { p.node.Key = appkit.ResourceKey(k) } }
+func Key(k string) Opt { return func(p *provider) { p.node.Key = api.ResourceKey(k) } }
 
 // Kind 标注节点类别（server/database/logger/…；缺省不填，与既有手写一致）。
 func Kind(k string) Opt { return func(p *provider) { p.node.Kind = k } }
@@ -78,13 +78,13 @@ func Segments(paths ...string) Opt {
 }
 
 // At 覆盖阶段。
-func At(ph appkit.Phase) Opt { return func(p *provider) { p.node.Phase = ph } }
+func At(ph api.Phase) Opt { return func(p *provider) { p.node.Phase = ph } }
 
 // Priority 覆盖同阶段排序键。
 func Priority(n int) Opt { return func(p *provider) { p.node.Priority = n } }
 
 // Reload 覆盖热更策略。
-func Reload(r appkit.ReloadPolicy) Opt { return func(p *provider) { p.node.Reload = r } }
+func Reload(r api.ReloadPolicy) Opt { return func(p *provider) { p.node.Reload = r } }
 
 // Effect 覆盖停机 Effect 名；传空串删除。
 func Effect(name string) Opt { return func(p *provider) { p.node.EffectName = name } }
@@ -96,7 +96,7 @@ func Opaque() Opt { return func(p *provider) { p.node.Opaque = true } }
 func DependsOn(keys ...string) Opt {
 	return func(p *provider) {
 		for _, k := range keys {
-			p.node.DependsOn = append(p.node.DependsOn, appkit.ResourceKey(k))
+			p.node.DependsOn = append(p.node.DependsOn, api.ResourceKey(k))
 		}
 	}
 }
@@ -107,30 +107,30 @@ func TeardownAfter(keys ...string) Opt {
 	return func(p *provider) {
 		p.node.TeardownAfter = nil
 		for _, k := range keys {
-			p.node.TeardownAfter = append(p.node.TeardownAfter, appkit.ResourceKey(k))
+			p.node.TeardownAfter = append(p.node.TeardownAfter, api.ResourceKey(k))
 		}
 	}
 }
 
-// provider 是 Builder 产物：自持节点 + 构造闭包，实现 appkit.Provider。
+// provider 是 Builder 产物：自持节点 + 构造闭包，实现 api.Provider。
 type provider struct {
 	paths []string
-	node  appkit.Node
+	node  api.Node
 	build BuildFunc
 }
 
 func (p *provider) Segments() []string { return p.paths }
 
 // Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
-func (p *provider) Apply(d *appkit.Decl) { d.Providers = append(d.Providers, p) }
+func (p *provider) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) }
 
 // Plan 返回派生节点（恰好一个，与 contract 包手写形态一致）。
-func (p *provider) Plan(context.Context, appkit.PlanScope) ([]appkit.Node, error) {
-	return []appkit.Node{p.node}, nil
+func (p *provider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
+	return []api.Node{p.node}, nil
 }
 
 // Build 委托构造主体。
-func (p *provider) Build(ctx context.Context, s appkit.ApplyScope, n appkit.Node) (any, appkit.Cleanup, error) {
+func (p *provider) Build(ctx context.Context, s api.ApplyScope, n api.Node) (api.Products, api.Cleanup, error) {
 	return p.build(ctx, s, n)
 }
 
@@ -138,7 +138,7 @@ func (p *provider) Build(ctx context.Context, s appkit.ApplyScope, n appkit.Node
 //
 // path 的顶层段名必须命中段族表，否则 panic——接线期即失败（开发期错误），
 // 不留到运行期静默错排。新族后端先补段族表再接线。
-func New(path string, build BuildFunc, opts ...Opt) appkit.Provider {
+func New(path string, build BuildFunc, opts ...Opt) api.Provider {
 	if path == "" {
 		panic("segment: New(\"\") — 段路径不能为空")
 	}
@@ -155,8 +155,8 @@ func New(path string, build BuildFunc, opts ...Opt) appkit.Provider {
 	}
 	p := &provider{
 		paths: []string{path},
-		node: appkit.Node{
-			Key:      appkit.ResourceKey(path),
+		node: api.Node{
+			Key:      api.ResourceKey(path),
 			Segments: []string{path},
 			Phase:    fam.phase,
 			Priority: fam.priority,
@@ -165,7 +165,7 @@ func New(path string, build BuildFunc, opts ...Opt) appkit.Provider {
 		build: build,
 	}
 	for _, k := range fam.teardown {
-		p.node.TeardownAfter = append(p.node.TeardownAfter, appkit.ResourceKey(k))
+		p.node.TeardownAfter = append(p.node.TeardownAfter, api.ResourceKey(k))
 	}
 	if fam.effect != "" {
 		p.node.EffectName = strings.ReplaceAll(fam.effect, "%s", suffix)
@@ -177,4 +177,4 @@ func New(path string, build BuildFunc, opts ...Opt) appkit.Provider {
 }
 
 // 编译期断言：产物满足引擎词汇表接口。
-var _ appkit.Provider = (*provider)(nil)
+var _ api.Provider = (*provider)(nil)

@@ -10,6 +10,7 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // 约定装配：阶段 B 构建 → Broker 取用 → 停机 cleanup。
@@ -30,7 +31,7 @@ func TestAssemble_ContractBrokerLifecycle(t *testing.T) {
 		Kafka: &bootstrapv1.Broker_Kafka{Brokers: []string{"127.0.0.1:9092"}},
 	}
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)), prov)
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)), prov)
 	if _, ok := a.lookup("broker.kafka"); ok {
 		t.Fatal("Broker should be empty before Run (phase B not reached)")
 	}
@@ -76,7 +77,7 @@ func TestAssemble_BrokerSectionWithoutTable(t *testing.T) {
 		Kafka: &bootstrapv1.Broker_Kafka{Brokers: []string{"127.0.0.1:9092"}},
 	}
 
-	a := assembleForTest(t, cfg, WithHTTP(new(http.ServeMux)))
+	a := assembleForTest(t, cfg, api.WithHTTP(new(http.ServeMux)))
 	err := a.Run(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "no consumer") || !strings.Contains(err.Error(), "broker") {
 		t.Fatalf("expected no-consumer error for broker, got %v", err)

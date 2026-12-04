@@ -12,21 +12,22 @@ import (
 	"time"
 
 	bconf "github.com/kalandramo/bald/bconf"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
-func reconcileDomain(calls *int32) Domain {
-	return Domain{
+func reconcileDomain(calls *int32) api.Domain {
+	return api.Domain{
 		Name: "greet",
-		Declare: func(context.Context, PlanScope) ([]Node, error) {
-			return []Node{{
+		Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+			return []api.Node{{
 				Key:      "domain.greet.limiter",
 				Segments: []string{"logger"},
-				Phase:    PhaseWire,
-				Reload:   ReloadReconcile,
+				Phase:    api.PhaseWire,
+				Reload:   api.ReloadReconcile,
 			}}, nil
 		},
-		Wire: func(context.Context, *App) error { return nil },
-		Reconcile: func(_ context.Context, _ *App, node Node) error {
+		Wire: func(_ context.Context, rt api.Runtime) error { return nil },
+		Reconcile: func(_ context.Context, _ api.Runtime, node api.Node) error {
 			if node.Key != "domain.greet.limiter" {
 				return nil
 			}
@@ -37,33 +38,33 @@ func reconcileDomain(calls *int32) Domain {
 }
 
 func TestDomain_DeclareReconcileValidation(t *testing.T) {
-	base := func() Domain {
-		return Domain{
+	base := func() api.Domain {
+		return api.Domain{
 			Name: "greet",
-			Declare: func(context.Context, PlanScope) ([]Node, error) {
-				return []Node{{
+			Declare: func(context.Context, api.PlanScope) ([]api.Node, error) {
+				return []api.Node{{
 					Key:      "domain.greet.limiter",
 					Segments: []string{"logger"},
-					Phase:    PhaseWire,
-					Reload:   ReloadReconcile,
+					Phase:    api.PhaseWire,
+					Reload:   api.ReloadReconcile,
 				}}, nil
 			},
 		}
 	}
 	cases := []struct {
 		name string
-		mut  func(*Domain)
+		mut  func(*api.Domain)
 		want string
 	}{
-		{"no reconcile hook", func(d *Domain) { d.Wire = func(context.Context, *App) error { return nil } }, "requires Domain.Reconcile"},
-		{"no wire", func(d *Domain) {
-			d.Reconcile = func(context.Context, *App, Node) error { return nil }
+		{"no reconcile hook", func(d *api.Domain) { d.Wire = func(_ context.Context, rt api.Runtime) error { return nil } }, "requires Domain.Reconcile"},
+		{"no wire", func(d *api.Domain) {
+			d.Reconcile = func(context.Context, api.Runtime, api.Node) error { return nil }
 		}, "requires Domain.Wire"},
-		{"no segments", func(d *Domain) {
-			d.Wire = func(context.Context, *App) error { return nil }
-			d.Reconcile = func(context.Context, *App, Node) error { return nil }
+		{"no segments", func(d *api.Domain) {
+			d.Wire = func(_ context.Context, rt api.Runtime) error { return nil }
+			d.Reconcile = func(context.Context, api.Runtime, api.Node) error { return nil }
 			dom := d.Declare
-			d.Declare = func(ctx context.Context, s PlanScope) ([]Node, error) {
+			d.Declare = func(ctx context.Context, s api.PlanScope) ([]api.Node, error) {
 				nodes, err := dom(ctx, s)
 				if err == nil {
 					nodes[0].Segments = nil
@@ -76,7 +77,7 @@ func TestDomain_DeclareReconcileValidation(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			dom := base()
 			c.mut(&dom)
-			_, err := Compile(context.Background(), ConfigFile(writePlanConfig(t, "declare-reconcile", "")), dom)
+			_, err := Compile(context.Background(), api.ConfigFile(writePlanConfig(t, "declare-reconcile", "")), dom)
 			if err == nil {
 				t.Fatalf("Compile accepted invalid declarative reconcile node")
 			}
@@ -126,8 +127,8 @@ func TestDomain_ReconcileRegisteredAndApplied(t *testing.T) {
 	a.plan.mu.RLock()
 	cur := a.plan.current
 	a.plan.mu.RUnlock()
-	next := &Plan{App: cur.App, Role: cur.Role, InputHash: cur.InputHash}
-	next.Nodes = append([]Node(nil), cur.Nodes...)
+	next := &api.Plan{App: cur.App, Role: cur.Role, InputHash: cur.InputHash}
+	next.Nodes = append([]api.Node(nil), cur.Nodes...)
 	for i := range next.Nodes {
 		if next.Nodes[i].Key == "domain.greet.limiter" {
 			next.Nodes[i].DesiredHash = "changed"

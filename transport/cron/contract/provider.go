@@ -21,11 +21,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
-// AppProvider 返回消费契约 server.cron 段的 appkit.Provider（段路径
+// AppProvider 返回消费契约 server.cron 段的 api.Provider（段路径
 // "server.cron"；段缺失即被引擎跳过，合法）。
 //
 // 命名说明（store-gorm 同例）：本包既有 Provider（契约驱动的工厂函数）
@@ -34,20 +34,20 @@ import (
 // Build 语义：server.cron 段在 → 经既有工厂构造（seconds/gracefullyShutdown
 // 「未设置即用实现默认」，location 解析失败 fail-fast）→ 产物
 // transport.Server 落服务器列表 → cleanup 透传（cron 无外部资源，nil 合法）。
-func AppProvider(opts ...Option) appkit.Provider {
+func AppProvider(opts ...Option) api.Provider {
 	factory := Provider(opts...)
 	// 节点形状由段族表派生（server 族：PhaseServe，其余零值）——与迁移前
 	// 本包手写四件套逐字段一致；人只保留 Build 主体。
-	return segment.New("server.cron", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
+	return segment.New("server.cron", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 		serverSec := s.Config.GetServer()
 		if serverSec == nil {
-			return nil, nil, fmt.Errorf("transport/cron: server section is missing " +
+			return api.Products{}, nil, fmt.Errorf("transport/cron: server section is missing " +
 				"(provider matched by segment path; report this as a bug)")
 		}
 		srv, cleanup, err := factory(ctx, serverSec)
 		if err != nil {
-			return nil, nil, err
+			return api.Products{}, nil, err
 		}
-		return srv, appkit.CleanupFrom(cleanup), nil
+		return api.NewProducts(api.ServersProduct(srv)), api.CleanupFrom(cleanup), nil
 	})
 }

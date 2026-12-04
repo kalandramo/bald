@@ -30,39 +30,3 @@
 //
 //	appkit.MustServe(ctx, std.Standard(), myAuditProvider(storeProvider), ...)
 package appkit
-
-import (
-	"context"
-
-	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-
-	"github.com/kalandramo/bald/pkg/audit"
-)
-
-// 契约段 audit.backends 的取值（后端类型常量）。
-const (
-	// AuditTypeLog 是结构化日志后端（核心 LoggerAuditor，零依赖开箱
-	// 即用，std 内置无需 Provider 注册）。
-	AuditTypeLog = "log"
-	// AuditTypeStore 是落库后端（contrib/audit-gorm，业务注入 gorm 连接）。
-	AuditTypeStore = "store"
-	// AuditTypeStream 是 Redis Stream 异步后端（contrib/audit-stream，
-	// 业务注入 redis 客户端）。
-	AuditTypeStream = "stream"
-)
-
-// AuditProvider 按契约 Audit 段装配审计后端。
-//
-// res 是**已完成前置装配的资源容器**（阶段 B 的 database/cache/storage 等
-// 客户端）：审计后端若需 DB/Redis 连接，经此取用（如 store 后端取
-// storegorm.SQL.Resource(res) 的 *gorm.DB、stream 后端取
-// rediscontract.Redis.Resource(res)）。
-//
-// 为什么显式传 res：审计后端与 DB/Redis 是「消费者依赖生产者」——audit 段
-// 的构建序必须排在数据/缓存客户端之后，且把资源容器显式交给 provider：
-// 构造期即取真实实例，避免「构造期捕获取值函数 + 请求期首次解析」的惰性
-// 包装。
-//
-// 返回 (auditor, cleanup)：cleanup 承载后端资源释放（如 stream 后台
-// goroutine 停机 flush 尾批），由引擎挂 Effect 逆序回放。
-type AuditProvider func(ctx context.Context, cfg *bootstrapv1.Audit, res *App) (audit.Auditor, func(context.Context) error, error)

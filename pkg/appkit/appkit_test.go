@@ -16,6 +16,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bootstrap/config"
+	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
 	grpcserver "github.com/kalandramo/bald/transport/grpc"
 	httpserver "github.com/kalandramo/bald/transport/http"
@@ -71,9 +72,9 @@ func TestStop_TimeoutRespected(t *testing.T) {
 	srv.stopDelay = 30 * time.Millisecond
 
 	app := NewApp(
-		Name("bug1"),
-		StopTimeout(50*time.Millisecond),
-		Servers(srv),
+		api.Name("bug1"),
+		api.StopTimeout(50*time.Millisecond),
+		api.Servers(srv),
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -97,8 +98,8 @@ func TestStart_CrashCascadeStop(t *testing.T) {
 	bad.startErr = errors.New("boom")
 
 	app := NewApp(
-		Name("bug3"),
-		Servers(good, bad),
+		api.Name("bug3"),
+		api.Servers(good, bad),
 	)
 
 	err := app.Run(context.Background())
@@ -129,7 +130,7 @@ func TestRun_SuccessThenRetryDoesNotPanic(t *testing.T) {
 	withArgs(t, []string{})
 
 	srv := newMock("retry-once")
-	app := NewApp(Name("retry-once"), Servers(srv))
+	app := NewApp(api.Name("retry-once"), api.Servers(srv))
 
 	runOnce := func(tag string) (err error) {
 		defer func() {
@@ -163,7 +164,7 @@ func TestRun_SuccessThenRetryDoesNotPanic(t *testing.T) {
 // 防重入：重复调用 Run 应返回 ErrAlreadyRunning。
 func TestRun_NoReentrant(t *testing.T) {
 	srv := newMock("s")
-	app := NewApp(Name("reentrant"), Servers(srv))
+	app := NewApp(api.Name("reentrant"), api.Servers(srv))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -189,7 +190,7 @@ func TestRun_NoReentrant(t *testing.T) {
 // 可观察性：Run 结束后 Done() 应关闭。
 func TestObservability_DoneAndErr(t *testing.T) {
 	srv := newMock("obs")
-	app := NewApp(Name("obs"), Servers(srv))
+	app := NewApp(api.Name("obs"), api.Servers(srv))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -219,7 +220,7 @@ func TestRun_ConfigLoadFailureAllowsRetry(t *testing.T) {
 	withArgs(t, []string{})
 
 	// 用一个必然失败的 Bind 让 loadConfig 返回错误。
-	a := NewApp(Name("retry"), Bind("http", struct{}{}))
+	a := NewApp(api.Name("retry"), api.Bind("http", struct{}{}))
 
 	if err := a.Run(context.Background()); err == nil {
 		t.Fatal("Run succeeded, want config load error")
@@ -251,7 +252,7 @@ func TestRun_ConcurrentLoadConfigSafe(t *testing.T) {
 	withArgs(t, []string{})
 
 	srv := newMock("concurrent")
-	a := NewApp(Name("concurrent"), Servers(srv))
+	a := NewApp(api.Name("concurrent"), api.Servers(srv))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -294,11 +295,11 @@ func TestRegistry_RegisterDeregister(t *testing.T) {
 	srv := newMock("reg1")
 
 	app := NewApp(
-		ID("node-1"),
-		Name("svc"),
-		Version("v1"),
-		Registrar(reg),
-		Servers(srv),
+		api.ID("node-1"),
+		api.Name("svc"),
+		api.Version("v1"),
+		api.Registrar(reg),
+		api.Servers(srv),
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -340,10 +341,10 @@ func TestP0_StopPhasesOrderAndTimeout(t *testing.T) {
 	srv.stopDelay = 5 * time.Millisecond
 
 	app := NewApp(
-		Name("phased"),
-		StopTimeout(50*time.Millisecond),
-		Servers(srv),
-		BeforeStop(func(ctx context.Context) error {
+		api.Name("phased"),
+		api.StopTimeout(50*time.Millisecond),
+		api.Servers(srv),
+		api.BeforeStop(func(ctx context.Context) error {
 			record("beforeStop")
 			// 阶段1 应拿到的 ctx 有自己的 deadline（独立超时）。
 			if _, ok := ctx.Deadline(); !ok {
@@ -351,7 +352,7 @@ func TestP0_StopPhasesOrderAndTimeout(t *testing.T) {
 			}
 			return nil
 		}),
-		AfterStop(func(ctx context.Context) error {
+		api.AfterStop(func(ctx context.Context) error {
 			record("afterStop")
 			if _, ok := ctx.Deadline(); !ok {
 				t.Error("afterStop ctx has no deadline")
@@ -388,9 +389,9 @@ func TestP0_HookPanicIsolated(t *testing.T) {
 	srv.stopDelay = 2 * time.Millisecond
 
 	app := NewApp(
-		Name("panichook"),
-		Servers(srv),
-		BeforeStop(func(ctx context.Context) error {
+		api.Name("panichook"),
+		api.Servers(srv),
+		api.BeforeStop(func(ctx context.Context) error {
 			panic("boom in beforeStop")
 		}),
 	)
@@ -464,11 +465,11 @@ func TestAppKit_ConfigLoadedAndExposed(t *testing.T) {
 	var loadedAddr string
 	var app *App
 	app = NewApp(
-		Name("cfg-demo"),
-		ConfigFile(localPath),
-		RemoteConfig(remote),
-		Servers(srv),
-		BeforeStart(func(_ context.Context) error {
+		api.Name("cfg-demo"),
+		api.ConfigFile(localPath),
+		api.RemoteConfig(remote),
+		api.Servers(srv),
+		api.BeforeStart(func(_ context.Context) error {
 			m := app.Settings()
 			if m == nil {
 				t.Fatal("Settings() is nil in BeforeStart")
@@ -506,11 +507,11 @@ func TestAppKit_ConfigMissingFileNoError(t *testing.T) {
 	var loadedAddr string
 	var app *App
 	app = NewApp(
-		Name("cfg-demo"),
+		api.Name("cfg-demo"),
 		// 不传 ConfigFile：纯远程/纯 flag 配置，本地文件缺失不应报错。
-		RemoteConfig(remote),
-		Servers(srv),
-		BeforeStart(func(_ context.Context) error {
+		api.RemoteConfig(remote),
+		api.Servers(srv),
+		api.BeforeStart(func(_ context.Context) error {
 			loadedAddr = readSetting(app, "http.addr")
 			return nil
 		}),
@@ -536,11 +537,11 @@ func TestAppKit_MultiServerEndpointAggregation(t *testing.T) {
 	grpcSrv := grpcserver.NewGRPCServerWithRegister(&bootstrapv1.Server_Grpc{Addr: ":0"}, nil, nil)
 
 	app := NewApp(
-		ID("node-multi"),
-		Name("multi-svc"),
-		Version("v1.2.3"),
-		Registrar(reg),
-		Servers(grpcSrv, httpSrv),
+		api.ID("node-multi"),
+		api.Name("multi-svc"),
+		api.Version("v1.2.3"),
+		api.Registrar(reg),
+		api.Servers(grpcSrv, httpSrv),
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -608,9 +609,9 @@ func TestAppKit_MultiServerEndpointAggregation(t *testing.T) {
 func TestBuildInstance_NonRegistrableEndpointFiltered(t *testing.T) {
 	// 直接构造 App（不 Run）：buildInstance 是纯函数，无需启动 server。
 	app := NewApp(
-		ID("node-d16"),
-		Name("d16-svc"),
-		Servers(
+		api.ID("node-d16"),
+		api.Name("d16-svc"),
+		api.Servers(
 			&stubEndpointServer{ep: "cron://scheduler"}, // 进程内调度器：无端口
 			&stubEndpointServer{ep: "http://127.0.0.1:8080"},
 			&stubEndpointServer{ep: "asynq://10.0.0.1:6379"},
@@ -668,16 +669,16 @@ func (s *stubEndpointServer) Endpoint() string            { return s.ep }
 // OnRole 角色限定：Option 只落到匹配角色的 Decl 上——多角色二进制里同一份
 // 变体实现（如网关接线）只服务该传输面的角色，另一角色装配保持干净。
 func TestOption_OnRoleScoping(t *testing.T) {
-	scoped := OnRole("api", optionFunc(func(d *Decl) {
+	scoped := api.OnRole("api", optionFunc(func(d *api.Decl) {
 		d.Components = append(d.Components, planComponent{name: "gw"})
 	}))
 
-	worker := newDecl(WithRole("worker"), scoped)
+	worker := newDecl(api.WithRole("worker"), scoped)
 	if len(worker.Components) != 0 {
 		t.Errorf("scoped option leaked into role %q: %d component(s)", worker.Role, len(worker.Components))
 	}
 
-	api := newDecl(WithRole("api"), scoped)
+	api := newDecl(api.WithRole("api"), scoped)
 	if len(api.Components) != 1 || api.Components[0].Name() != "gw" {
 		t.Errorf("scoped option did not apply for role %q: %+v", api.Role, api.Components)
 	}

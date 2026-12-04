@@ -72,7 +72,7 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Provider() error = %v, want nil", err)
 	}
-	if _, ok := srv.(*sse.Server); !ok {
+	if _, ok := firstServerAny(srv).(*sse.Server); !ok {
 		t.Fatalf("srv type = %T, want *sse.Server", srv)
 	}
 }

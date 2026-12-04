@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/pkg/appkit/api"
+
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	log "github.com/kalandramo/bald/log"
@@ -49,19 +51,19 @@ func TestAssemble_ObservabilityProviderLifecycle(t *testing.T) {
 	)
 	exp := &fakeExposure{seq: &seq}
 	// metrics Provider：产物为暴露端 + flush cleanup（契约形状）。
-	metrics := segProvider{segs: []string{"metrics"}, build: func(_ context.Context, s ApplyScope) (any, Cleanup, error) {
+	metrics := segProvider{segs: []string{"metrics"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		if s.Config.GetMetrics() == nil {
 			t.Fatal("metrics provider must see the metrics section")
 		}
-		return exp, func(context.Context) error {
+		return api.NewProducts(api.Put[api.MetricsExposure](api.NewKey[api.MetricsExposure]("metrics"), exp)), func(context.Context) error {
 			flushAt.Store(seq.Add(1))
 			metricsFlush.Store(true)
 			return nil
 		}, nil
 	}}
 	// tracer 单独一个 Provider：验证同段族多 Provider 并存与独立 cleanup。
-	tracer := segProvider{segs: []string{"tracer"}, build: func(context.Context, ApplyScope) (any, Cleanup, error) {
-		return nil, func(context.Context) error { tracerSD.Store(true); return nil }, nil
+	tracer := segProvider{segs: []string{"tracer"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+		return api.Products{}, func(context.Context) error { tracerSD.Store(true); return nil }, nil
 	}}
 
 	a := assembleForTest(t, cfg, metrics, tracer)

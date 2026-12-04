@@ -3,6 +3,8 @@ package appkit
 import (
 	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // TestDefaultInstanceID_Unique 默认实例 ID 须全局唯一：hostname 前缀 + 随机后缀，
@@ -33,7 +35,7 @@ func TestInstanceID_SuffixLength(t *testing.T) {
 
 // TestIDOption_OverridesDefault 显式 ID Option 覆盖随机默认（K8s 固定 pod 名等场景）。
 func TestIDOption_OverridesDefault(t *testing.T) {
-	a := NewApp(ID("fixed-instance"))
+	a := NewApp(api.ID("fixed-instance"))
 	if a.id != "fixed-instance" {
 		t.Fatalf("ID option not applied: got %q", a.id)
 	}

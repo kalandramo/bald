@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
 // 本文件钉住两遍合并的配置命名空间语义：
@@ -26,7 +28,7 @@ import (
 func TestServe_AppNameRequired(t *testing.T) {
 	// 工作目录（appkit 包）下无 bald-app.yaml / --config：预装载找不到任何
 	// 配置源 → app.name 缺失 → fail-fast。
-	err := Serve(context.Background(), WithHTTP(new(http.ServeMux)))
+	err := Serve(context.Background(), api.WithHTTP(new(http.ServeMux)))
 	if err == nil {
 		t.Fatal("Serve without app.name succeeded; want fail-fast error")
 	}
@@ -64,8 +66,8 @@ func TestServe_NamespaceDerivedFromContractAndEnvWorks(t *testing.T) {
 	errCh := make(chan error, 1)
 	started := make(chan struct{})
 	go func() {
-		errCh <- Serve(ctx, StandardHTTPProvider(), StandardGRPCProvider(), ConfigFile(yamlPath), WithHTTP(new(http.ServeMux)),
-			AfterStart(func(context.Context) error {
+		errCh <- Serve(ctx, StandardHTTPProvider(), StandardGRPCProvider(), api.ConfigFile(yamlPath), api.WithHTTP(new(http.ServeMux)),
+			api.AfterStart(func(context.Context) error {
 				close(started)
 				return nil
 			}))
@@ -114,7 +116,7 @@ func TestServe_NamespaceDerivedFromContractAndEnvWorks(t *testing.T) {
 // TestNewApp_NamespaceFallsBackToName New 路径命名空间回退 Name（代码层
 // 稳定源，无自指）；缺省非空（config.Load 要求 Name 非空）。
 func TestNewApp_NamespaceFallsBackToName(t *testing.T) {
-	a := NewApp(Name("code-layer-ns"))
+	a := NewApp(api.Name("code-layer-ns"))
 	if a.cfgNamespace != "code-layer-ns" {
 		t.Fatalf("cfgNamespace = %q, want fallback to Name value", a.cfgNamespace)
 	}
