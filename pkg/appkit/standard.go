@@ -82,7 +82,7 @@ func (stdLoggerProvider) Plan(context.Context, PlanScope) ([]Node, error) {
 }
 
 // Build 构造日志后端。产物为 log.Logger（引擎 loggerSource 协议消费；
-// cleanup 交 curCleanup 原子换槽——文件/轮转句柄的释放与热更重建不泄漏）。
+// cleanup 交引擎 loggerSlot 原子换槽——文件/轮转句柄的释放与热更重建不泄漏）。
 func (p stdLoggerProvider) Build(_ context.Context, s ApplyScope, _ Node) (any, Cleanup, error) {
 	// l==nil：阶段 A（契约装载前）或契约无 logger 段——回退引导 bslog。
 	l := s.Config.GetLogger()

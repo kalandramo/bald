@@ -218,7 +218,8 @@ type BindDecl struct {
 	Opt    any
 }
 
-// defaultDecl 返回带缺省值的空声明（NewApp 与 assemble 的 kitOpts 共用的构造起点；
+// defaultDecl 返回带缺省值的空声明（NewApp 的构造起点；Serve 路径的运行期 Decl
+// 由 buildRuntimeDecl 显式合成，不经此缺省）；
 // 缺省值与旧 New 的结构体字面量逐字段一致：ID 随机实例后缀，元数据默认值，
 // 停机预算默认值。EffectTimeout/ComponentTimeout 刻意留 0=未声明，由
 // newFromDecl 从 stopTimeout 派生；探针路径同样不预填——空值即「未声明」，由

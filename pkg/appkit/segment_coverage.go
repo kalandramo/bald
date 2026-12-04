@@ -215,9 +215,9 @@ func familySubSegmentProblems(cfg *bootstrapv1.BootstrapConfig, spec *Decl, plan
 // consumedSegments 计算本次装配真实消费的顶层段。逐条对应段驱动装配的
 // 真实消费路径（以代码为准，勿凭段名推测）：
 //
-//   - app：无条件消费——元数据在装配构造期读入 kitOpts（bootstrap.go 的
-//     ID/Name/Version/Env/StopTimeout）；不在 Provider 循环（消费无条件，
-//     与「段在才构建」语义不同构）。
+//   - app：无条件消费——元数据在装配构造期读入运行期 Decl（bootstrap_assemble.go
+//     的 buildRuntimeDecl：ID/Name/Version/Env/StopTimeout）；不在 Provider 循环
+//     （消费无条件，与「段在才构建」语义不同构）。
 //   - logger：无条件消费——阶段 A 回退默认 bslog、阶段 B/热更按契约重建
 //     （段缺失 = 默认后端而非跳过）；logger Provider 覆盖经专用通道。
 //   - registry / tracer / metrics / database / cache / storage / ai /

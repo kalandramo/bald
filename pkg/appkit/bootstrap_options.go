@@ -124,7 +124,7 @@ type loggerSource interface {
 // StandardLoggerProvider 走同一条 provider 通道进 std）：
 // 引擎在三个时点调用 Provider.Build（阶段 A：Config=nil——框架在此保证启动
 // 日志可见；阶段 B/热更：Config=完整契约或候选），产物为 log.Logger，cleanup
-// 交由引擎的 curCleanup 原子换槽兑现。
+// 交由引擎的 loggerSlot 原子换槽兑现。
 type providerLoggerSource struct {
 	prov Provider
 	node Node

@@ -84,7 +84,7 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 		InputHash: inputHash(cfg),
 	}
 
-	// app 节点：框架无条件消费 app 段（元数据进 kitOpts），没有 Provider。
+	// app 节点：框架无条件消费 app 段（元数据在装配构造期读入 App），没有 Provider。
 	p.Nodes = append(p.Nodes, Node{
 		Key:      "app",
 		Kind:     "app",
@@ -357,7 +357,7 @@ func planFrom(ctx context.Context, d *Decl, cfg *bootstrapv1.BootstrapConfig, se
 	return p, nil
 }
 
-// appMetaFrom 取与 assemble 的 kitOpts 相同的元数据缺省值。
+// appMetaFrom 取与 assemble（buildRuntimeDecl）相同的元数据缺省值。
 func appMetaFrom(cfg *bootstrapv1.BootstrapConfig) AppMeta {
 	a := cfg.GetApp()
 	return AppMeta{

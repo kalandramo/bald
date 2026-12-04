@@ -286,7 +286,7 @@ func presentChildSegments(msg protoreflect.Message) []string {
 type providerPhase int
 
 const (
-	// phaseConstruct 构造期构建（config 段：层产出要进 kitOpts，先于 NewApp）。
+	// phaseConstruct 构造期构建（config 段：层产出先于 App 构造，经运行期 Decl 的 ConfigLayers 生效）。
 	phaseConstruct providerPhase = iota
 	// phaseStageB 阶段 B（Run 期框架 BeforeStart 钩子内、业务钩子之前）。
 	phaseStageB

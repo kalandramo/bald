@@ -1,10 +1,11 @@
 package appkit
 
-// 本文件收拢 assemble（bootstrap.go）里四块可独立成函数的装配逻辑。
+// 本文件收拢 assemble（bootstrap.go）里可独立成函数的装配逻辑：阶段 A Logger、
+// 构造期 config 层、运行期 Decl 的合成（buildRuntimeDecl）与装配末期收尾。
 // 拆分纪律：只搬「输入/输出闭合」的阶段；前向捕获变量（a / domainPlan /
-// domainReconcileKeys / curCleanup）与「注册序即执行序」的 kitOpts 核心序列
-// 仍留在 assemble 本体。每块都刻意保留原错误文案与回滚动作，避免把
-// 「失败时恢复全局 Logger」「Hook 资源释放」这类顺序敏感副作用悄悄改掉。
+// domainReconcileKeys）与「注册序即执行序」的 BeforeStart 核心序列仍留在
+// assemble 本体。每块都刻意保留原错误文案与回滚动作，避免把「失败时恢复
+// 全局 Logger」「Hook 资源释放」这类顺序敏感副作用悄悄改掉。
 
 import (
 	"context"

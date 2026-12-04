@@ -180,7 +180,7 @@ type SegmentUse struct {
 	Framework bool `json:"framework,omitempty"`
 }
 
-// AppMeta 是计划中的应用元数据（与装配期 kitOpts 的取值一致）。
+// AppMeta 是计划中的应用元数据（与装配期写入运行期 Decl 的取值一致）。
 type AppMeta struct {
 	ID      string `json:"id,omitempty"`
 	Name    string `json:"name"`
