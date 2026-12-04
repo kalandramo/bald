@@ -970,9 +970,14 @@ func TestGoWorkIsNotTracked(t *testing.T) {
 		t.Fatalf("goWorkTracked 夹具命中 %v，want 2 项——判据失效", got)
 	}
 	root := repoRoot(t)
+	// 无版本库检出（如 verify-published 的 git archive 副本）跳过：本判据在
+	// CI 主 test 作业的真实检出里照常执法，副本里失败不代表发布形态有问题。
+	if _, err := exec.Command("git", "-C", root, "rev-parse", "--git-dir").Output(); err != nil {
+		t.Skip("无 git 检出（发布形态副本）：go.work 跟踪判据在有版本库的作业中执行")
+	}
 	out, err := exec.Command("git", "-C", root, "ls-files").Output()
 	if err != nil {
-		t.Fatalf("git ls-files: %v（本闸门需要版本库，无 git 检出时不要指望它绿）", err)
+		t.Fatalf("git ls-files: %v", err)
 	}
 	var files []string
 	for _, line := range strings.Split(string(out), "\n") {
