@@ -30,11 +30,11 @@ bald 是一个 **SPI + 适配器 + 声明式装配** 的 Go 框架：契约层�
 | 配置契约 | `bconf` | protobuf 生成的强类型配置契约（`bootstrapv1.BootstrapConfig`、`appspec/v1`） | `bconf/proto/`、`bconf/gen/`、Taskfile `proto-contract`（`Taskfile.yml:63-67`） |
 | 配置源 | `bconfig` | 配置「从哪里读」：Reader/Watcher/Decoder + 10 个源包（`bconfig/{file,fs,env,http,etcd,consul,nacos,kubernetes,vault,apollo}`） | `bconfig/bconfig.go:3-16` |
 | 装配桥 | `bootstrap` | 分层合并内核（viper 已退役）+ 契约 `config` 段源工厂 + `logger` 段映射 + 远程配置驱动；`server` 段工厂已归位各族 contract（S3，N-1） | `bootstrap/config/config.go:1-17`、`bootstrap/log.go`、`transport/http/contract/contract.go:55`、`transport/grpc/contract/contract.go:91` |
-| 组合层 | `pkg/appkit`（根模块内的包树；S2 前才是 `bald/pkg` module） | v2 Provider `Plan`/`Build`/`Segments`、`Run`/`stopAll` 生命周期、`std` 标准装配、`mech`/`appcli`/`Domain` | `pkg/appkit/provider.go:1-24`、`pkg/appkit/appkit.go:561-703` |
+| 组合层 | `pkg/appkit`（根模块内的包树；S2 前才是 `bald/pkg` module） | v2 Provider `Plan`/`Build`/`Segments`、`Run`/`stopAll` 生命周期、`std` 标准装配、`mech`/`appcli`/`Domain` | `pkg/appkit/provider.go:1-24`、`pkg/appkit/appkit.go:352-707` |
 | 横切层 | `pkg/middleware`（统一契约 + 三桥 + `{bundle,gin,grpc}`） | 统一 `Handler`/`Middleware` 契约经三桥（GinHandler/Unary/StreamServerInterceptor）服务双协议，内置件一份实现（含 Observability）；gin/grpc 子包委托统一件，`bundle.Gin()`/`GRPCInterceptors()` 为 deprecated 兼容门面（方案 S） | `pkg/middleware/handler.go:13-16`、`pkg/middleware/bundle/bundle.go` |
 | SPI | `transport` `broker` `cache` `metrics` `registry` `ratelimit` `circuitbreaker` `retry` `encoding` `log` `health` `berrors` | 只有接口与少量通用工具 | `transport/server.go:14-22`、`broker/broker.go:9-33`、`cache/cache.go:28-69`、`registry/registry.go:62-75` |
 | 适配器 | `transport/*`(14) `broker/*`(2) `cache/*`(3) `registry/*`(4) `log/*`(5) `metrics/*`(2) `encoding/*`(3) `ratelimit/*`(2) `circuitbreaker/*`(1) `oss/s3`(1) `workflow/argo`(1) | 每个后端一个**包**——S2 扁平化后同属根模块，不再有各自 `go.mod`；`cobramcp` 是唯一仍是独立 module 的适配器。退役的后端（原「`transport/*` 19 个 module、`encoding/*` 12 个格式」那种口径）以根 `README.md`「未接线能力（reference-only）」一节为准 | `ls transport`、`scripts/list-modules.sh` |
-| 接入子包 | `*/contract`（实测 **28** 个，判据 `find . -type d -name contract`） | 把适配器注册成 appkit v2 Provider —— **这是适配器与装配层唯一的接缝** | `transport/gateway/contract/provider.go:32`、`registry/etcd/contract/provider.go:16` |
+| 接入子包 | `*/contract`（实测 **28** 个，判据 `find . -type d -name contract`） | 把适配器注册成 appkit v2 Provider —— **这是适配器与装配层唯一的接缝** | `transport/gateway/contract/provider.go:32`、`registry/etcd/contract/provider.go:38` |
 | 扩展 | `contrib/*`（9 个包，S2 起并入聚合根，不再是独立 module） | store-gorm/mongo、audit-*、authn-jwt、authz-casbin、config-nacos、observability-otlp、validation-protovalidate；`contrib/database` 只是目录（无 `.go` 也无 `go.mod`） | `contrib/store-gorm/conn.go` |
 | 代码生成 + 发布工具 | `github.com/kalandramo/bald/cli`（`cli/cmd/bald` + `cli/internal/{codegen,release}`） | `gen app/domain/proto/store` 从 `appspec.json` 产出 owned/seeded 文件树；`release plan/sync/changelog/tag` 驱动 4 单元的 tag 发布。该 module 的 `go.mod` **零 `replace`**、按 tag 消费 `bconf`——这是它区别于仓库根的唯一目的（风险评审 §3.4） | `cli/go.mod`、`cli/internal/codegen/appspec_tmpl_*.go` |
 | 样例 | `_example/bald` | 已迁入生成树的真实消费方 | `_example/bald/internal/bootstrap/assemble.gen.go:1-7,42-47` |
@@ -139,7 +139,7 @@ import `pkg/appkit` 的接缝消费者（可复跑判据：`find . -type d -name
 | SPI | 位置 | 方法 | 实现数 |
 |---|---|---|---|
 | `transport.Server` | `transport/server.go:14-22` | `Start(ctx)` `Stop(ctx)` `Endpoint()` | 10 个 server 面：`transport/{http,grpc,sse,cron,asynq,mcp,gateway,websocket,kafka,rabbitmq}`（与 Gate2 白名单同源；`mcp` 同样实现 `transport/mcp/server.go:106,186,233`，`transport/{web,client,subscribe}` 不是 server 包） |
-| `transport.Endpoint` 解析 | `transport/endpoint.go:26` `Extract` | 支持 `:0` 动态端口 | 由 `appkit.waitForEndpoints` 消费（`appkit.go:816-848`） |
+| `transport.Endpoint` 解析 | `transport/endpoint.go:26` `Extract` | 支持 `:0` 动态端口 | 由 `appkit.waitForEndpoints` 消费（`appkit.go:432-441`） |
 | `broker.Broker` | `broker/broker.go:9-33` | `Name/Options/Address/Init/Connect/Disconnect/Publish/Subscribe` + 泛型 `Subscribe[T]`(:36) | kafka/rabbitmq（`broker/redis` 已随 2026-11 精简退役） |
 | `cache.Cache` | `cache/cache.go:28-69` | `Get/Set/SetNX/GetMulti/Delete…` | local/redis（loadable 是**读穿组合器**，不是后端） |
 | `registry.Registrar` + `registry.Discovery` | `registry/registry.go:62`、`:70` | `Registrar`: `Register`/`Deregister`；`Discovery`: `GetService`/`Watch`（返回 `Watcher`，:78）。根包**没有一个叫 `Registry` 的类型**（后端实现侧有：`registry/{etcd,consul,nacos,kubernetes}` 各自的 `Registry` 结构体）——两面分开，注册端不必实现发现 | etcd/nacos（`{consul,kubernetes}` 已退役；`registry/inmemory` 是测试替身、`registry/cache` 是给 `Discovery` 套的读缓存） |

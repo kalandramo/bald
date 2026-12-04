@@ -63,18 +63,18 @@ digraph bald_flows {
 
     // ================= 子图 3：生命周期 =================
     subgraph cluster_life {
-        label="③ 生命周期（pkg/appkit/appkit.go:561-703 Run）";
+        label="③ 生命周期（pkg/appkit/appkit.go:352-517 Run）";
         style=rounded; color="#9aa7b8";
-        l1 [label="loadConfig → Resolve fail-fast\n pkg/appkit/appkit.go:574-598"];
-        l2 [label="beforeStart hooks\n pkg/appkit/appkit.go:604"];
-        l3 [label="components 按序启动\n pkg/appkit/appkit.go:614"];
-        l4 [label="errgroup 并发 Start 所有 Server\n pkg/appkit/appkit.go:624-630"];
-        l5 [label="waitForEndpoints（:0 解析，5s 上界）\n pkg/appkit/appkit.go:809-829"];
-        l6 [label="register 到发现服务\n pkg/appkit/appkit.go:643,840"];
-        l7 [label="afterStart → startedCh\n pkg/appkit/appkit.go:655-672"];
-        l8 [label="signal.Notify(SIGINT,SIGTERM)\n pkg/appkit/appkit.go:675-684"];
-        l9 [label="deregister（_ = 忽略错误）\n pkg/appkit/appkit.go:686-690"];
-        l10 [label="stopAll 五阶段\n pkg/appkit/appkit.go:715-750"];
+        l1 [label="loadConfig → Resolve fail-fast\n pkg/appkit/appkit.go:358-393"];
+        l2 [label="beforeStart hooks\n pkg/appkit/appkit.go:399-404"];
+        l3 [label="components 按序启动\n pkg/appkit/appkit.go:412-421"];
+        l4 [label="errgroup 并发 Start 所有 Server\n pkg/appkit/appkit.go:424-430"];
+        l5 [label="waitForEndpoints（:0 解析，5s 上界）\n pkg/appkit/appkit.go:432-441 → pkg/appkit/registry_lifecycle.go:65"];
+        l6 [label="register 到发现服务\n pkg/appkit/appkit.go:445-457 → pkg/appkit/registry_lifecycle.go:99"];
+        l7 [label="afterStart → startedCh\n pkg/appkit/appkit.go:460-482"];
+        l8 [label="signal.Notify(SIGINT,SIGTERM)\n pkg/appkit/appkit.go:486-493"];
+        l9 [label="deregister（_ = 忽略错误）\n pkg/appkit/appkit.go:498-503"];
+        l10 [label="stopAll 五阶段\n pkg/appkit/appkit.go:557-644"];
         l1 -> l2 -> l3 -> l4 -> l5 -> l6 -> l7 -> l8 -> l9 -> l10;
     }
 

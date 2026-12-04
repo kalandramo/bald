@@ -47,7 +47,7 @@
 
 ## ② 生命周期：`appkit.Run` / `stopAll`
 
-启动（`pkg/appkit/appkit.go:561-703`）：
+启动（`pkg/appkit/appkit.go:352-517`）：
 
 1. `loadConfig` → `Resolve` fail-fast（`pkg/appkit/appkit.go`）
 2. `beforeStart` 钩子
@@ -62,9 +62,9 @@
 `undo effects → BeforeStop → 并发 Stop（各自独立预算）→ AfterStop → components Dispose 反序`。
 - gRPC：`GracefulStop` + 超时兜底（`transport/grpc`）
 - HTTP：`Shutdown`（`transport/http`）
-- `runHook` 会 recover panic（`pkg/appkit/appkit.go:753-761`）
+- `runHook` 会 recover panic（`pkg/appkit/appkit.go:674-707`）
 
-健壮性上这是全仓最成熟的一块（CAS 重入保护、逐阶段独立预算派生）。曾经的裂缝 `_ = a.deregister(...)` 吞错与「5s 端点上界/hook 超时不可配」均已修：反注册失败经 `logDeregister` 上报（`pkg/appkit/appkit.go`），端点等待与钩子预算统一由 `phaseBudgetFor`（`pkg/appkit/types.go:11`）从 `app.stop_timeout` 派生，调用方 ctx 带截止期时以它为准（`waitForEndpoints`）。启动窗口内「调用方取消」与「某个 server 启动崩溃」也不再共用一条 `wait for endpoints canceled` 文案：`startupOutcome` 一条判据（调用方已取消**且**这一步的错误就是这条取消本身 → 正常停机退出 `nil`）挂在全部五处启动分支上——`beforeStart` 钩子、组件顺序启动、端点等待、服务注册、afterStart 钩子；errgroup 之后的三处先取 servers 的非取消启动错误，崩溃优先返回真实错误。见 `risk-review.md` §4.4。
+健壮性上这是全仓最成熟的一块（CAS 重入保护、逐阶段独立预算派生）。曾经的裂缝 `_ = a.deregister(...)` 吞错与「5s 端点上界/hook 超时不可配」均已修：反注册失败经 `logDeregister` 上报（`pkg/appkit/registry_lifecycle.go`），端点等待与钩子预算统一由 `phaseBudgetFor`（`pkg/appkit/types.go:11`）从 `app.stop_timeout` 派生，调用方 ctx 带截止期时以它为准（`waitForEndpoints`）。启动窗口内「调用方取消」与「某个 server 启动崩溃」也不再共用一条 `wait for endpoints canceled` 文案：`startupOutcome` 一条判据（调用方已取消**且**这一步的错误就是这条取消本身 → 正常停机退出 `nil`）挂在全部五处启动分支上——`beforeStart` 钩子、组件顺序启动、端点等待、服务注册、afterStart 钩子；errgroup 之后的三处先取 servers 的非取消启动错误，崩溃优先返回真实错误。见 `risk-review.md` §4.4。
 
 ---
 
@@ -72,7 +72,7 @@
 
 | 环节 | 状态 | 证据 |
 |---|---|---|
-| 注册 | **REAL** | `appkit.register`（`pkg/appkit/appkit.go:863`）→ `registry.Registrar` 契约（`registry/registry.go:62-67`）→ etcd：Validate → lease Grant → Put `<ns>/<name>/<id>` → 后台 `heartBeat`（`registry/etcd/registry.go:109-161`，goroutine 在 `:158`；断链重注册的等待见 `retreatPolicy.delay`，默认曲线 1s 起翻倍、截到 5min 叠 FullJitter，可被契约段 `registry.etcd.backoff` 改写） |
+| 注册 | **REAL** | `appkit.register`（`pkg/appkit/registry_lifecycle.go:99`）→ `registry.Registrar` 契约（`registry/registry.go:62-67`）→ etcd：Validate → lease Grant → Put `<ns>/<name>/<id>` → 后台 `heartBeat`（`registry/etcd/registry.go:109-161`，goroutine 在 `:158`；断链重注册的等待见 `retreatPolicy.delay`，默认曲线 1s 起翻倍、截到 5min 叠 FullJitter，可被契约段 `registry.etcd.backoff` 改写） |
 | 注销 | **REAL** | `registry/etcd/registry.go:164-187`（删 key、取消心跳、关租约） |
 | 发现 | **REAL（gateway 出站拨号）** | 地址以 `discovery://` 开头时装上 resolver（`GatewayServer.Start` → `grpc.WithResolvers(newDiscoveryBuilder(d))`，`transport/gateway/gateway_server.go:168`）→ `Build` 内 `GetService` 首次快照 + `Watch` 持续订阅（``pkg/grpcdiscovery/discovery.go:72,73``）；解析出的端点先归一化——`grpc://` 剥前缀、`http(s)://` 等其它面丢弃（`grpcAddressOf`，bald 注册的端点本来就带 scheme）。快照为空或快照报错都**只上报错误、不结束订阅**，后端注册后由推送自动接住 |
 | 发现的接线方式 | 配置驱动，消费方零代码 | `server.gateway.backend_grpc_addr` 写成 `discovery:///<服务名>` 即生效：`AppProvider.Build` 按当次 `ApplyScope` 注入惰性来源（`transport/gateway/contract/provider.go:84`），来源从 `App.Registrar()` 断言出 `registry.Discovery`（`discoveryFromScope`）；写 `host:port` 仍走原生 dns。服务名要按后端的真实命名写：内存/etcd 用 `ServiceInstance.Name`，**nacos 用 `<名>.<scheme>`**，故那里得写 `discovery:///<服务名>.grpc`。端到端判据：`discovery_e2e_test.go`（真应用注册 `grpc://` 端点 → 转码面 REST 拿到 gRPC 响应）+ `discovery_registry_e2e_test.go`（**etcd、nacos 各一轮真机**：注册前 503 → 注册后 200 → 注销后仍 200 → 后端下线 503） |
