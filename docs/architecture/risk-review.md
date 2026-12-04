@@ -2079,3 +2079,87 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
       rebalance/位移协调），硬塞进 Subscribe 会造出半支持语义（J8）。裁决：
       维持现状，真实需求出现再开独立入口（SubscribePartition 之类）。
     - **验活**：无（显式接受的现状，登记为设计边界而非缺陷）。
+
+## 11. 段 9 收敛后的架构复审发现（2026-12-04，A-1…A-10）
+
+> 来源：autoresearch 段 9（行为保全的简洁 Go 收敛，机判结构债 25→0）的全仓 X 光诊断。
+> 可机判单元已全部关闭（提交号见 `.auto` 台账与 ADR-8）；本节登记**当时判定需要改动
+> 公开契约或架构边界裁决而刻意未动的项**（A-1…A-4），以及复核坐实的残留小缺陷
+> （A-5…A-10）。复核基线：`main @ 69ae1960`（合并 origin/main @ v0.62.0/批 F 之后）。
+> 开放项入口同步登记为 `open-items.md` SEG9-A1…SEG9-A10。
+
+### A-1【架构边界】allow 矩阵把三对层双向边合法化（挂账，随大版本）
+
+`allow.families = [kernel, engine, kit, leaf]`（`.arch.json`）意味着适配器族被永久
+允许反向 import 装配内核。包级导入边实测三对双向并存：engine↔families（正向 7 /
+反向 42）、kernel↔families（13 / 2）、kit↔families（13 / 13）。判据可复跑：
+`go list -f '{{.ImportPath}}|{{join .Imports " "}}' ./...` 后按 `.arch.json` 的层前缀
+分组数边。双向边使「层」只约束编译可能性、不约束方向——archgate 不会拦
+families→engine 继续加边。收敛（Provider 词汇下沉窄接口）属破坏性改动，与 ADR-6 同窗口。
+
+### A-2【契约面】20 个 contract 包为 Provider 词汇整包 import pkg/appkit；ApplyScope 是服务定位器（挂账）
+
+判据：`find . -type d -name contract -not -path './_example/*' -not -path './cli/*'` 内
+非测试文件 import `"github.com/kalandramo/bald/pkg/appkit"` 的目录实测 20 个。它们只需
+要 `Provider`/`Decl`/`Node`/`ApplyScope`/`Cleanup` 词汇表，却连同引擎全部公开面一起
+依赖；`ApplyScope.App *App`（`pkg/appkit/provider.go:89`）让 Build 能取用任意资源面，
+是刻意留的口子，但消费面没有编译期收窄。修复属 API 形状改动（窄词汇包或 `segment`
+独立词表），随大版本。
+
+### A-3【产物契约】Build 返回 any、资源面按字符串键展开（挂账）
+
+`Build(ctx, s, n) (any, Cleanup, error)`（`pkg/appkit/provider.go:148`）的产物形状约定
+（map 子键=子段名）只活在文档与 `storeProductWith`（`pkg/appkit/bootstrap.go:314`）的
+字符串展开里，写错子键编译器不响。取用侧已有类型化句柄（`appkit.Key[T]`），落侧没有。
+类型化产物（泛型 Key 直落）属破坏性改动，随大版本。
+
+### A-4【接线方向】两个相反的接线方向并存，std 壳与对偶值是代价（挂账）
+
+`pkg/appkit/standard.go` 正向 import `transport/{http,grpc}/contract`（引擎认识适配器），
+同时 20 个 contract 包反向 import `pkg/appkit`（A-2）。为绕开 gateway 的模块环，
+`pkg/appkit/bootstrap_options.go:174` 还得独立声明对偶常量 `driverGRPCGateway`
+（与 gateway 侧同值，靠构造期互认兜底）。单方向化依赖 A-2 的窄接口先落地。
+
+### A-5【重复税】一次计划编译做两遍冲突裁决 + 拓扑排序（待修）
+
+`newProviderPlan` 先 `resolveNodeConflicts`（`pkg/appkit/provider.go:524`）+
+`topoOrder`（`pkg/appkit/provider.go:535`），`compilePlan` 随后经
+`planFrom → orderNodes`（`pkg/appkit/plan_compile.go:355`）把同一批节点再裁决+排序一次
+（orderNodes 内部同调这两件，`pkg/appkit/plan_order.go:84` 起）。J2 口径下同一不变量
+的第二份执行；机械可修（compile 路径复用前者已序结果），无需动 API。
+
+### A-6【入口多读】os.Args 在装配路径被读四处（待修）
+
+`pkg/appkit/serve.go:60`（--config 预扫）、`pkg/appkit/serve.go:69`（--plan 预扫）、
+`pkg/appkit/config_load.go:161` 与 `pkg/appkit/config_load.go:164`（两遍容错解析）、
+`pkg/appkit/appcli/appcli.go:218`（子命令前瞻）。各扫各的 flag 白名单，新增框架 flag
+要记得同时喂齐所有扫描点——现状靠注释维持。收敛为入口单次扫描产出 args 值对象，不改行为。
+
+### A-7【吞错】计划摘要把序列化错误咽成空串（待修，J4）
+
+`Plan.Hash`（`pkg/appkit/plan_explain.go:19`）与 `inputHash`
+（`pkg/appkit/plan_hash.go:72`）在 Marshal 出错时返回 `""`，而 `""` 会进计划缓存键
+(Role, InputHash)（`pkg/appkit/plan_cache.go:41`）并被 doctor 当「一致」对比——两条
+都失败的计划会互相「匹配」。身份不完整 fail-closed（J4）：摘要失败应上抛或落不可相等
+的哨兵。
+
+### A-8【三态建模】Decl 用值+旁路 set 位表达「未表态」（待修）
+
+`pkg/appkit/decl.go:177` 起 `probeLiveSet`/`probeReadySet`/`healthIntervalSet` 三个
+bool 旁路记录「业务是否显式表态」，值字段本身零值即缺省。三态靠成对字段维持，加一个
+可覆盖字段就要加一个 set 位。改显式可选值对象（`*T` 或 `Optional[T]`）在包内部即可，
+非破坏。
+
+### A-9【隐式跨包锁序】keywatch 的串行分发依赖上游包持锁跨回调（待修）
+
+`pkg/appkit/keywatch.go:79` 起注释写明：分发串行性的真正上游不变量是
+`bootstrap/config` 的 apply **持 notifyMu 跨越用户回调**；appkit 层锁外 fire 的互斥
+完全借这条隐性顺序成立。上游若改成「先放锁再回调」，本层静默失去串行保证。要么把
+串行化显式搬回 appkit 分发层，要么加静态守卫钉住上游不变量（注释不算守卫）。
+
+### A-10【段族表缺口】families 表没有 logger 与 workflow 行（待修）
+
+`pkg/appkit/segment/segment.go:46` 的段族表现值 13 个键，无 `logger`、无 `workflow`：
+接远端日志后端与 `workflow.argo` 时 `segment.New` 直接 panic，只能按 §2.3 手写四件套
+（指南已如实标注）。补 workflow 行是纯增量；logger 行要先想清楚两阶段专用通道与
+段驱动循环的语义边界，别把特殊通道伪装成普通族。
