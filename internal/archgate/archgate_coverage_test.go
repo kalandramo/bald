@@ -304,19 +304,24 @@ func TestMetaDeclarationsNameLiveTests(t *testing.T) {
 	}
 
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(info os.FileInfo) bool {
-		return strings.HasSuffix(info.Name(), "_test.go")
-	}, 0)
+	entries, err := os.ReadDir(".")
 	if err != nil {
-		t.Fatalf("解析本包测试源码: %v", err)
+		t.Fatalf("读取本包目录: %v", err)
 	}
 	live := map[string]bool{}
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				if fn, ok := decl.(*ast.FuncDecl); ok && strings.HasPrefix(fn.Name.Name, "Test") {
-					live[fn.Name.Name] = true
-				}
+	for _, entry := range entries {
+		// 逐文件解析本包测试源码。不用 parser.ParseDir：它自 Go 1.25 起弃用，
+		// 而它按 package 归组的能力对本判据没有用处——这里只要各文件里的 Test* 声明。
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, entry.Name(), nil, 0)
+		if err != nil {
+			t.Fatalf("解析本包测试源码: %v", err)
+		}
+		for _, decl := range file.Decls {
+			if fn, ok := decl.(*ast.FuncDecl); ok && strings.HasPrefix(fn.Name.Name, "Test") {
+				live[fn.Name.Name] = true
 			}
 		}
 	}
