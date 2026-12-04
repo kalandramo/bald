@@ -1,5 +1,5 @@
 {
-  "_note": "S3 六层互斥切分：层前缀按目录子树对齐（check-arch 的多命中判据要求层间不相交，族根与其子包不可分属两层，见 architecture-review-20261128 N-1/S3）。bconf 是独立 module，不在本模块包图内，其纯度由 forbid leaf 显式覆盖。R-8：包图范围与 tooling 豁免见 meta；graph() 只在根模块执行 go list ./...，meta.excluded_modules 逐项列出被跨过的子 module，避免 strict.require_layer_under 名义覆盖全 bald 前缀的名实不符。",
+  "_note": "S3 六层互斥切分 + 段 9 词汇下沉改九层（SEG9-A1…A4，2026-12-05）：api=声明词汇层（pkg/appkit/{api,segment,mech}），spi=族根接口与稳定件（各族根包 + log/bslog + bconfig/{file,env} + pkg/middleware 根），families=族实现与 contract（显式 `/*` 子树条目），compose=装配组合层（pkg/appkit/{std,appcli,backends}）。层前缀按目录子树对齐（layerOf 最长前缀胜；`*` 段通配走段边界）。bconf 是独立 module，不在本模块包图内，其纯度由 forbid leaf 显式覆盖。R-8：包图范围与 tooling 豁免见 meta；graph() 只在根模块执行 go list ./...，meta.excluded_modules 逐项列出被跨过的子 module。",
   "meta": {
     "scope": "root-module-only",
     "excluded_modules": [
@@ -15,11 +15,36 @@
     "ignore_hook": "整体豁免钩子未启用；若填入条目须逐条登记到 docs/architecture/current-architecture.md，判据 internal/archgate.TestIgnoreHookRequiresDocumentation 会核对。"
   },
   "layers": {
+    "leaf": [
+      "berrors"
+    ],
+    "spi": [
+      "transport",
+      "broker",
+      "cache",
+      "registry",
+      "metrics",
+      "log",
+      "health",
+      "encoding",
+      "oss",
+      "workflow",
+      "ratelimit",
+      "circuitbreaker",
+      "retry",
+      "selector",
+      "bconfig",
+      "log/bslog",
+      "bconfig/file",
+      "bconfig/env"
+    ],
+    "api": [
+      "pkg/appkit/api",
+      "pkg/appkit/segment",
+      "pkg/appkit/mech"
+    ],
     "kernel": [
       "bootstrap"
-    ],
-    "engine": [
-      "pkg/appkit"
     ],
     "kit": [
       "pkg/audit",
@@ -32,34 +57,43 @@
       "pkg/id",
       "pkg/metrics",
       "pkg/metricshttp",
-      "pkg/middleware",
       "pkg/semconv",
       "pkg/store",
       "pkg/storeerr",
       "pkg/stringcase",
       "pkg/testkit",
-      "pkg/validation"
+      "pkg/validation",
+      "pkg/middleware",
+      "pkg/middleware/response"
+    ],
+    "engine": [
+      "pkg/appkit"
     ],
     "families": [
-      "transport",
-      "broker",
-      "cache",
-      "registry",
-      "metrics",
-      "log",
-      "ratelimit",
-      "circuitbreaker",
-      "retry",
-      "selector",
-      "oss",
-      "workflow",
-      "contrib",
-      "health",
-      "encoding",
-      "bconfig"
+      "transport/*",
+      "broker/*",
+      "cache/*",
+      "registry/*",
+      "metrics/*",
+      "log/*",
+      "ratelimit/*",
+      "circuitbreaker/*",
+      "retry/*",
+      "selector/*",
+      "oss/*",
+      "workflow/*",
+      "health/*",
+      "encoding/*",
+      "bconfig/*",
+      "contrib/*",
+      "pkg/middleware/*",
+      "bconfig/env/*",
+      "bconfig/file/*"
     ],
-    "leaf": [
-      "berrors"
+    "compose": [
+      "pkg/appkit/std",
+      "pkg/appkit/appcli",
+      "pkg/appkit/backends"
     ],
     "tooling": [
       "tools",
@@ -73,7 +107,7 @@
         "github.com/kalandramo/bald/transport/http*",
         "github.com/kalandramo/bald/transport/grpc*"
       ],
-      "reason": "N-1 主判据（architecture-review-20261128）：bootstrap 是装配内核，不得认识具体协议服务器实现；S3 已把服务器工厂归位 transport/{http,grpc}/contract，本条现值 0 命中，触发能力由 internal/archgate 变异测试（注入 bootstrap→transport/http 合成边判红并点名本规则）钉住，防再倒挂"
+      "reason": "N-1 主判据 + SEG9-A1 收紧（2026-12-05）：bootstrap 是装配内核，不得认识具体协议服务器实现；allow.kernel 已不含 families/engine/compose，本条与层矩阵双保险，触发能力由 internal/archgate 变异测试钉住"
     },
     {
       "from": "github.com/kalandramo/bald/pkg",
@@ -95,33 +129,59 @@
     }
   ],
   "allow": {
-    "kernel": [
-      "families",
+    "leaf": [],
+    "spi": [
       "leaf"
     ],
-    "engine": [
+    "api": [
       "kernel",
       "kit",
-      "families",
+      "spi",
+      "leaf"
+    ],
+    "kernel": [
+      "api",
+      "spi",
       "leaf"
     ],
     "kit": [
-      "families",
+      "api",
+      "kernel",
+      "spi",
+      "leaf"
+    ],
+    "engine": [
+      "api",
+      "kernel",
+      "kit",
+      "spi",
       "leaf"
     ],
     "families": [
+      "api",
       "kernel",
-      "engine",
       "kit",
+      "spi",
       "leaf"
     ],
-    "leaf": [],
-    "tooling": [
-      "kernel",
+    "compose": [
+      "api",
       "engine",
+      "kernel",
       "kit",
       "families",
+      "spi",
       "leaf"
+    ],
+    "tooling": [
+      "api",
+      "engine",
+      "kernel",
+      "kit",
+      "families",
+      "spi",
+      "leaf",
+      "compose"
     ]
   },
   "strict": {

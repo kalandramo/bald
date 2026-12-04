@@ -12,7 +12,7 @@ checks:
 
 Provider/Domain/变体的声明式装配规则。完整论证与 L1–L5 口径见母文档《Bald 声明式装配设计》。
 
-- [assembly-r01] [强制] Provider 只有 v2 形态：Plan/Build 成对实现；Plan 必须是纯函数（不写文件、不发网络、不改全局、不读环境），Build 是唯一允许副作用的入口。
+- [assembly-r01] [强制] Provider 只有 v2 形态：Plan/Build 成对实现，词汇在 pkg/appkit/api（contract 包不 import 引擎）；Plan 必须是纯函数（不写文件、不发网络、不改全局、不读环境），Build 是唯一允许副作用的入口，产物用 api.Products 按导出 Key 显式登记。
 - [assembly-r02] [强制] Provider.Build 只在声明的段实际出现在契约时执行（段缺失=跳过，合法）；Build 内只读 ApplyScope.App 的资源面，不得写入。
 - [assembly-r03] [强制] 资源访问唯一入口是类型化 appkit.Key[T].Resource(app)（Provider 导出自己的 Key，如 storegorm.SQL）；不按字符串取资源。
 - [assembly-r04] [强制] 重复资源 Key 默认编译失败；覆盖必须恰一方标 Override: true 并给 Reason——双方都标 Override 同样编译失败。

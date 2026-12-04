@@ -248,8 +248,9 @@ func evaluate(cfg archConfig, nodes []pkgNode) []violation {
 			if tgt != "" && tgt != src && !allowed[tgt] {
 				out = append(out, violation{pkg: node.path, imp: imp,
 					rule: "层依赖越界: " + src + " 不允许依赖 " + tgt})
-				continue
 			}
+			// forbid 独立评估（不与越界互斥）：显式禁止规则必须始终可触发，
+			// 否则 allow 收紧后变异测试的「显式禁止」报错会静默退化。
 			for _, rule := range cfg.Forbid {
 				_, isLayer := cfg.Layers[rule.From]
 				hitFrom := rule.From == src
@@ -273,23 +274,40 @@ func evaluate(cfg archConfig, nodes []pkgNode) []violation {
 }
 
 // TestPackagesFullyLayered 镜像 check-arch --verify 的两条 FAIL 判据：
-// 一包多命中（层前缀不相交）与未归层包（新包绕过分层判定）。
+// 同长度前缀歧义与未归层包（新包绕过分层判定）。段 9 词汇下沉起允许
+// **严格嵌套**（pkg/appkit 引擎 ⊃ pkg/appkit/api 词汇层）：归属与 layerOf
+// 一致按最长前缀，只有同长度多命中才算歧义。
 func TestPackagesFullyLayered(t *testing.T) {
 	cfg, _ := loadContract(t)
 	for _, node := range graph(t, repoRoot(t)) {
-		var hits []string
+		longest := -1
+		var names []string
 		for name, prefixes := range cfg.Layers {
 			for _, prefix := range prefixes {
-				if layerPrefixMatch(node.path, prefix) {
-					hits = append(hits, name)
-					break
+				if !layerPrefixMatch(node.path, prefix) {
+					continue
+				}
+				if len(prefix) > longest {
+					longest = len(prefix)
+					names = []string{name}
+				} else if len(prefix) == longest {
+					dup := false
+					for _, n := range names {
+						if n == name {
+							dup = true
+							break
+						}
+					}
+					if !dup {
+						names = append(names, name)
+					}
 				}
 			}
 		}
-		if len(hits) > 1 {
-			t.Errorf("包 %s 同时命中多个层: %v（层前缀必须按目录子树互斥切分）", node.path, hits)
+		if len(names) > 1 {
+			t.Errorf("包 %s 被同长度前缀划入多个层: %v（嵌套层必须用严格更长前缀）", node.path, names)
 		}
-		if len(hits) == 0 {
+		if len(names) == 0 {
 			t.Errorf("包 %s 不属于任何层（新包会绕过分层判定，须先归层）", node.path)
 		}
 	}
