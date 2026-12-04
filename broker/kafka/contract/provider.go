@@ -4,8 +4,8 @@
 // pkg/appkit 段驱动装配的接入面：AppProvider() 消费契约 broker.kafka 段，
 // 复用 Provider 的构造逻辑，产物落引擎 broker 资源面，cleanup 断开连接。
 //
-// 段驱动接入面的四段逻辑（Segments/Apply/Plan/Build）由
-// broker/internal/brokerprovider 统一实现（S-5），本文件只声明本族的差异项。
+// 段驱动接入面由 broker/internal/brokerprovider 统一接入（S-5）：各族只声明
+// 差异项，四段骨架与节点元数据经 pkg/appkit/segment 的 segment.New 派生。
 package contract
 
 import (
