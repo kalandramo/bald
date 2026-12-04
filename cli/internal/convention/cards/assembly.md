@@ -22,3 +22,4 @@ Provider/Domain/变体的声明式装配规则。完整论证与 L1–L5 口径�
 - [assembly-r08] [强制] ReloadReconcile 只允许 bootstrap 阶段节点声明且必须有重建路径；database/cache/storage 一律 ReloadRestart。
 - [assembly-r09] [强制] 未声明为变体的环境注入必须 WithAmbient 显式登记（Name 必填）；已声明变体的身份禁止再 WithAmbient；变体 go:build 实现与 AppSpec.variants 声明计划期对账。
 - [assembly-r10] [建议] Opaque 节点守预算（默认 ≤3，超预算 WithOpaqueBudget 报错）；对外表述统一为「声明式装配（Lx）」并标注等级。
+- [assembly-r11] [建议] 契约包的段驱动 Provider（`<族>/<实现>/contract` 与 contrib 导出的 `AppProvider`）用 `pkg/appkit/segment` 的 `segment.New(<段路径>, build)` 构造，不手写 Segments/Apply/Plan：阶段、优先级、热更策略、停机 Effect 名从段族表派生，例外字段经 Opt 显式覆盖，新段族先补表再接线；完整的四件套只在节点元数据无法由段族表表达、或代码位于 `pkg/appkit` 内部（不能 import segment）时手写。
