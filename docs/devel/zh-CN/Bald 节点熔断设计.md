@@ -62,7 +62,7 @@ func WithCircuitBreaker(inner selector.Selector, reg *Registry) selector.Selecto
 
 1. 用 `reg.Healthy` 过滤出健康子集；子集为空 → 返回 `cb.ErrCircuitOpen`。
 2. 委托 `inner.Select(ctx, healthy)` 从健康子集选一个节点。
-3. `reg.Get` 取选中节点的熔断器，包裹内层 `DoneFunc`：先调内层 done（释放 inflight、更新 EWMA），再按 `DoneInfo.Err` 记 `MarkFailure`/`MarkSuccess`。失败口径取熔断契约的单一来源（`circuitbreaker.IsFailureError`，AR-18）——线上形态是 gRPC 的 `*status.Error`，按其 code 直传判定（berrors 码值与 codes.Code 一一对应）；4xx 与 Canceled 按「完成」记 `MarkSuccess`，健康节点不因业务 4xx 被硬排除。
+3. `reg.Get` 取选中节点的熔断器，包裹内层 `DoneFunc`：先调内层 done（释放 inflight、更新 EWMA），再按 `DoneInfo.Err` 记 `MarkFailure`/`MarkSuccess`。失败口径取熔断契约的单一来源（`circuitbreaker/failure.go`，AR-18）：**gRPC 的 `*status.Error` 按其 code 直传 `IsFailureCode`**（berrors 码值与 codes.Code 一一对应，见 `berrors/code_equivalence_test.go`）；**其余形态**（berrors 主形态与 context 哨兵）走 `IsFailureError`。4xx 与 Canceled 按「完成」记 `MarkSuccess`，健康节点不因业务 4xx 被硬排除。两分支的分类测试见 `selector/circuitbreaker/circuitbreaker_test.go` 的 `TestWithCircuitBreaker_FailureClassification`（含 status.Unavailable/NotFound/OK 三条）。
 
 装饰器实现 `selector.Selector`，可包裹任意内层策略（p2c/round_robin/weighted/random），也可经 `selector.MustRegister` 注册成命名策略：
 

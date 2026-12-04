@@ -39,7 +39,10 @@ type componentState struct {
 	declared []Component
 	started  []Component
 	disposed bool
-	timeout  time.Duration
+	// timeout 是组件 Start/Dispose 的独立预算；timeoutSet 区分显式声明与派生
+	// 值，语义同 effectLedger.timeoutSet（S-3）。
+	timeout    time.Duration
+	timeoutSet bool
 }
 
 // Component 是带生命周期的进程内基础设施（对照 transport.Server 的广义化：

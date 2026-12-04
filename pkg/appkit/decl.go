@@ -259,11 +259,13 @@ func newFromDecl(d Decl) *App {
 		done:         make(chan struct{}),
 		startedCh:    make(chan struct{}),
 		effects: effectLedger{
-			timeout: orDuration(d.EffectTimeout, budget),
+			timeout:    orDuration(d.EffectTimeout, budget),
+			timeoutSet: d.EffectTimeout > 0,
 		},
 		components: componentState{
-			declared: d.Components,
-			timeout:  orDuration(d.ComponentTimeout, budget),
+			declared:   d.Components,
+			timeout:    orDuration(d.ComponentTimeout, budget),
+			timeoutSet: d.ComponentTimeout > 0,
 		},
 		auditor: auditorSlot{
 			sink: d.Auditor,

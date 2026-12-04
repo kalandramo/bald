@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"go/build/constraint"
+	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -48,6 +50,24 @@ var variantNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 // domains[].name 是域目录/包名。只判非空时 `../../escaped` 这类值会让 gen app
 // 写出 --out，且 manifest 对 .. 路径永不回收——任意目录写入面（J7 fail-fast）。
 var nameShapeRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// safeRelativeRoot 判定 layout.root 是否是安全相对路径：允许 "." 与多层相对
+// 目录（如 build/out），拒绝 .. 穿越、绝对路径、Windows 盘符/UNC（R-2）。
+// 先统一分隔符再 Clean，避免 Windows 上 `a\..\..\b` 绕过 POSIX 风格的判据。
+func safeRelativeRoot(p string) bool {
+	if p == "" || p == "." {
+		return true
+	}
+	if filepath.IsAbs(p) || strings.ContainsRune(p, ':') {
+		return false
+	}
+	normalized := strings.ReplaceAll(p, `\`, "/")
+	if strings.HasPrefix(normalized, "/") {
+		return false
+	}
+	cleaned := path.Clean(normalized)
+	return cleaned != ".." && !strings.HasPrefix(cleaned, "../")
+}
 
 // depFieldRe 匹配域 Deps 结构体字段名：导出 Go 标识符（大写开头，驼峰/下划线）。
 var depFieldRe = regexp.MustCompile(`^[A-Z][A-Za-z0-9_]*$`)
@@ -106,6 +126,20 @@ func validateAppSpec(as *appspecv1.AppSpec) []error {
 	}
 	if as.GetMeta().GetModule() == "" {
 		add("meta.module is required (generated files import <module>/internal/...)")
+	}
+
+	// ---- layout：两个直接拼进写盘路径的字段（R-2）----
+	// apiserver_dir 是 internal/<apiserver_dir>/ 的单段目录名，必须过名字
+	// 白名单；root 是产出根，允许相对多层目录但不得越出 CWD。
+	if l := as.GetLayout(); l != nil {
+		if dir := l.GetApiserverDir(); dir != "" && !nameShapeRe.MatchString(dir) {
+			add("layout.apiserver_dir %q is not a valid directory name (must match ^[a-z][a-z0-9-]*$; "+
+				"it is joined into internal/<apiserver_dir>/ owned paths)", dir)
+		}
+		if root := l.GetRoot(); !safeRelativeRoot(root) {
+			add("layout.root %q is not a safe relative path (must stay inside the output root; "+
+				".. and absolute paths are rejected)", root)
+		}
 	}
 
 	// ---- components：kind 白名单 + name 唯一 ----

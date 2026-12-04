@@ -88,10 +88,39 @@ func bindFlags(fs *pflag.FlagSet, b BindDecl) error {
 	return nil
 }
 
+// validateBindPrefixes 在注册 flag 之前校验非空 prefix 不重复。
+//
+// pflag 对同名 flag 直接 panic（"flag redefined: <name>"），而重复 prefix 是
+// 声明侧的错误——同一配置段被 Bind 两次，两份声明的叶子 flag 必然撞名。
+// panic 消息里只有 flag 名，看不出冲突的是哪两条 Bind；这里按 prefix 查重，
+// 给出点名到 Bind(...) 的稳定错误。
+//
+// 只查完全相同的 prefix：父子段重叠（"biz" 与 "biz.notify"）是否真冲突取决于
+// 父段消息里有没有对应字段，静态判断会误伤合法声明，留给实际注册暴露。
+func validateBindPrefixes(binds []BindDecl) error {
+	seen := make(map[string]bool, len(binds))
+	for _, b := range binds {
+		// 空 prefix 不参与查重：PlainBinder 约定 prefix 为空、各自注册自有
+		// flag，多个 PlainBinder 并存是合法用法。
+		if b.Prefix == "" {
+			continue
+		}
+		if seen[b.Prefix] {
+			return fmt.Errorf("appkit: Bind(%q): 同一配置段被绑定两次——重复 prefix 会让同一 FlagSet 重复定义 flag（pflag 直接 panic）；请合并为一个 Bind 或改用不同段", b.Prefix)
+		}
+		seen[b.Prefix] = true
+	}
+	return nil
+}
+
 // loadConfig 在启动期加载配置：本地 --config 文件 + 环境变量 + 业务 flag + 可选远程配置中心。
 // 结果是 a.cfg.store（*config.Store），调用方经 Settings() 取快照并
 // Unmarshal 到业务 options。
 func (a *App) loadConfig() error {
+	// 先查声明侧冲突，避免 pflag 在注册阶段 panic（S-1）。
+	if err := validateBindPrefixes(a.cfg.bindings); err != nil {
+		return err
+	}
 	fs := pflag.NewFlagSet("bald", pflag.ContinueOnError)
 	fs.StringVar(&a.cfg.cfgFile, "config", a.cfg.cfgFile,
 		"Read configuration from specified FILE (JSON/YAML); "+

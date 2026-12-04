@@ -113,6 +113,22 @@ func (s *Server) Name() string {
 	return KindMCP
 }
 
+// Start 按 transport.Server 契约运行 MCP 服务。
+//
+// 绑定在返回前完成（":0" 动态端口可立即被 Endpoint() 读到）；随后按传输形态
+// 与 ctx 类型分流：
+//
+//   - 可取消 ctx（appkit errgroup / cobramcp 宿主）：stdio 与 SSE/HTTP 都阻塞
+//     到 ctx 取消、Serve 正常结束或 Serve 失败。Serve 失败非 nil 返回，
+//     errgroup 由此级联停机；
+//   - context.Background/TODO（Done()==nil，无取消通道）：SSE/HTTP 在绑定后
+//     立即返回，由 Stop 负责收尾——保留既有同步调用方的行为，Serve 的后续
+//     错误仍写入 s.err 并经 Stop 返回；stdio 始终阻塞，因为它的进程生命周期
+//     由 stdin 决定，没有可等待的取消信号；
+//   - in-process 无传输可等，绑定后立即返回。
+//
+// 无论哪条路径，Start 失败后调用方都应调用 Stop 释放监听资源（appkit 的
+// stopAll 已覆盖），与 transport/sse 的既有口径一致。
 func (s *Server) Start(ctx context.Context) error {
 	s.mu.RLock()
 	if s.err != nil {
@@ -129,15 +145,24 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.baseCtx = ctx
 
+	// serveErr 必须在任何 goroutine 启动前建立：Serve 的非预期退出由此上达
+	// Start，而不是只写进 s.err 等 Stop 才读（R-1）。缓冲 1 保证即使调用方
+	// 走 Background 兼容路径不接收，goroutine 也不会阻塞泄漏。
+	serveErr := make(chan error, 1)
+
 	// SSE/HTTP 同步完成端口绑定（绑定失败即刻返回错误，避免"启动成功但没在听"）；
 	// stdio 在后台 goroutine 内阻塞服务，in-process 不启动任何传输。
 	switch s.serverType {
 	case ServerTypeStdio:
 		go func() {
 			defer s.markDone()
-			if serveErr := server.ServeStdio(s.mcpServer); serveErr != nil {
-				s.setErr(fmt.Errorf("start MCP stdio server: %w", serveErr))
+			if err := server.ServeStdio(s.mcpServer); err != nil {
+				wrapped := fmt.Errorf("start MCP stdio server: %w", err)
+				s.setErr(wrapped)
+				serveErr <- wrapped
+				return
 			}
+			serveErr <- nil
 		}()
 
 	case ServerTypeSSE, ServerTypeHTTP:
@@ -187,11 +212,15 @@ func (s *Server) Start(ctx context.Context) error {
 			// ErrServerClosed：Shutdown 自己触发，预期停机；net.ErrClosed 仅在
 			// lnClosedByStop（Stop 的 listen-only 路径自己关的）时同为预期——
 			// 外部关闭 listener 的 accept 错误照记（TestServer_HTTPServeError）。
-			if serveErr := httpSrv.Serve(ln); serveErr != nil &&
-				!errors.Is(serveErr, http.ErrServerClosed) &&
-				!(errors.Is(serveErr, net.ErrClosed) && s.lnClosedByStop.Load()) {
-				s.setErr(fmt.Errorf("serve MCP %s server: %w", s.serverType, serveErr))
+			if err := httpSrv.Serve(ln); err != nil &&
+				!errors.Is(err, http.ErrServerClosed) &&
+				!(errors.Is(err, net.ErrClosed) && s.lnClosedByStop.Load()) {
+				wrapped := fmt.Errorf("serve MCP %s server: %w", s.serverType, err)
+				s.setErr(wrapped)
+				serveErr <- wrapped
+				return
 			}
+			serveErr <- nil
 		}()
 
 	case ServerTypeInProcess:
@@ -202,7 +231,29 @@ func (s *Server) Start(ctx context.Context) error {
 	logInfof("MCP server started, [%s][%s][%s] endpoint=%s",
 		s.serverName, s.serverVersion, s.serverType, s.Endpoint())
 
-	return nil
+	if s.serverType == ServerTypeStdio || ctx.Done() != nil {
+		select {
+		case err := <-serveErr:
+			return err
+		case <-ctx.Done():
+			// Serve 失败与外部取消可能同时就绪；select 随机取一路时不要
+			// 把真实失败吞成"正常停机"（appkit.abortStartup 依赖该错误）。
+			select {
+			case err := <-serveErr:
+				return err
+			default:
+				return nil
+			}
+		}
+	}
+	// Background/TODO 的 SSE/HTTP 兼容口：立即失败仍上达，晚到的失败留给
+	// Stop 从 s.err 读取（既有调用方语义不变）。
+	select {
+	case err := <-serveErr:
+		return err
+	default:
+		return nil
+	}
 }
 
 func (s *Server) Stop(ctx context.Context) error {

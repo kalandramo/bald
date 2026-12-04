@@ -15,6 +15,13 @@ func effectOpt(name string, undo func(ctx context.Context) error) Option {
 	return optionFunc(func(d *Decl) { d.Effects = append(d.Effects, EffectDecl{Name: name, Undo: undo}) })
 }
 
+// deferredEffectOpt 登记一条资源回收类效应（AR-1 分层：停机阶段 5，Dispose 之后逆序回放）。
+func deferredEffectOpt(name string, undo func(ctx context.Context) error) Option {
+	return optionFunc(func(d *Decl) {
+		d.Effects = append(d.Effects, EffectDecl{Name: name, Undo: undo, Deferred: true})
+	})
+}
+
 func effectTimeoutOpt(d time.Duration) Option {
 	return optionFunc(func(decl *Decl) { decl.EffectTimeout = d })
 }

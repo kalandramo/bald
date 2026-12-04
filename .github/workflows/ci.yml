@@ -162,6 +162,38 @@ jobs:
         working-directory: cli
         run: go run ./cmd/bald convention check --fail-on-findings --min-coverage 6
 
+  # 发布形态门禁（R-4）：上面的 test 作业只靠 GOWORK=off 挡住本机 go.work，
+  # 入库 go.mod 里的 4 条同仓 replace 仍会让「按声明版本解析依赖」偷换成
+  # 「吃检出目录的磁盘代码」。这条腿在临时树移除同仓 replace 后重新 build +
+  # test，声明指向未发布版本或代码只在 replace 形态下可编译都会判红。
+  # cli 是零 replace 独立 module，作为 dogfooding 对照组同轮跑。
+  published:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOPROXY: "https://goproxy.io|https://proxy.golang.org,direct"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+
+      - name: 发布形态门禁（移除同仓 replace，按声明版本构建）
+        run: sh scripts/verify-published.sh
+
+  # 引用核对（R-9）：与本地 `task check-cites` 同一脚本、同一 --strict 口径。
+  # 脚本按自身位置锚定仓库根、POSIX 分隔符归一化，Windows 与 Ubuntu 结果一致。
+  cites:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: check-cites 引用核对（problems > 0 即失败）
+        run: python3 docs/architecture/tools/check_cites.py --strict
+
   # 竞态门禁：普通 test 不启用 race detector，session manager / 热重载 /
   # 计划缓存 / 限流器等并发路径的竞争只能在这里被发现（代码注释里的
   # 「-race 可检出」不是保险）。

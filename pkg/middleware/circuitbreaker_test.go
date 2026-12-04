@@ -168,8 +168,8 @@ func TestCircuitBreaker_PanicReportsFailureAndRethrows(t *testing.T) {
 	}
 }
 
-// TestIsFailureCode 分类集合与面段熔断的失败判定同组（对齐 grpcmw failureCodes
-// 的既有口径——ResourceExhausted 刻意不在集合里）。
+// TestIsFailureCode 分类集合与面段熔断的失败判定同组——单一来源是熔断契约
+// circuitbreaker.IsFailureCode（ResourceExhausted 刻意不在集合里）。
 func TestIsFailureCode(t *testing.T) {
 	for _, tc := range []struct {
 		code uint32

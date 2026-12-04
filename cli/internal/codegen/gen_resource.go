@@ -200,6 +200,9 @@ func (o *resourceOptions) Run() error {
 		return o.checkFiles(files)
 	}
 	for _, f := range files {
+		if err := guardWithinRoot(o.OutRoot, f.Path); err != nil {
+			return err
+		}
 		if err := writeGuarded(filepath.Join(o.OutRoot, f.Path), f.Raw, f.Own, o.Force, o.ioStreams); err != nil {
 			return err
 		}
@@ -447,6 +450,9 @@ func domainSnippetJSON(name, protoPkg, goPkg string, services []string) string {
 func (o *resourceOptions) checkFiles(files []genFile) error {
 	var problems []string
 	for _, f := range files {
+		if err := guardWithinRoot(o.OutRoot, f.Path); err != nil {
+			return err
+		}
 		path := filepath.Join(o.OutRoot, f.Path)
 		have, err := os.ReadFile(path)
 		if err != nil {

@@ -9,7 +9,7 @@ import (
 )
 
 // grpcFailureCodes 是出站 gRPC 面计入熔断失败率的 status code 集合，与入站
-// 中间件（pkg/middleware/grpc.failureCodes）同一口径：只列下游服务侧的错。
+// 中间件及熔断契约 circuitbreaker.IsFailureCode 同一口径：只列下游服务侧的错。
 //
 // 客户端侧的错（InvalidArgument/NotFound/PermissionDenied/...）是调用方的
 // 问题，计入会让一个坏请求替全体开窗。ResourceExhausted 刻意不在集合里：

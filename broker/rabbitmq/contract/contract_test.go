@@ -10,6 +10,14 @@ import (
 	"testing"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/pkg/appkit"
+)
+
+// 生成物把 AppProvider() 直接 append 进 []appkit.Option（R-3 模板接线）：
+// 编译期钉住该形态，防止 Provider 返回值改型后生成物静默失配。
+var (
+	_ appkit.Option   = AppProvider()
+	_ []appkit.Option = []appkit.Option{AppProvider()}
 )
 
 // TestProviderMissingSection 覆盖 rabbitmq 段缺失分支。

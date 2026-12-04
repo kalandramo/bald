@@ -51,9 +51,10 @@ func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *Decl, logSrc 
 	// 负载不变量：hotReload/applyPlanChange 及协调器不得读取
 	// a.id/a.version/a.stopTimeout（写方在 Run goroutine，热更在 watch
 	// goroutine，无同步）——未来要在热更路径读这些字段需先加同步。
-	// 遗留冻结（AR-12 审阅 A1）：effectTimeout/componentTimeout 由
-	// phaseBudgetFor(预装载 stopTimeout) 在 newFromDecl 派生，未随刷新重算
-	// ——stop_timeout 只经远程/flag 层到达时，Dispose 与效应撤销仍用旧预算。
+	// 遗留冻结（AR-12 审阅 A1，S-3 已修）：effectTimeout/componentTimeout 由
+	// phaseBudgetFor(预装载 stopTimeout) 在 newFromDecl 派生；refreshIdentityFromContract
+	// 在刷新 stopTimeout 时同步重算这两个派生值（显式声明的预算不被覆盖），
+	// 故 stop_timeout 只经远程/flag 层到达时，Dispose 与效应撤销也用新预算。
 	if refreshIdentity {
 		a.refreshIdentityFromContract(cfg)
 	}

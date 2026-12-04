@@ -139,6 +139,11 @@ tasks:
     cmds:
       - go test . -run TestGeneratedMatchesProto -count=1
 
+  verify-published:
+    desc: 发布形态门禁（临时树移除同仓 replace，按 go.mod 声明版本 build + test）
+    cmds:
+      - sh scripts/verify-published.sh
+
   bconf-verify:
     desc: bconf 契约层模块验证（build + vet + test；含生成物与 proto 一致性）
     dir: bconf
@@ -332,6 +337,15 @@ tasks:
     dir: cli
     cmds:
       - go run ./cmd/bald convention check --fail-on-findings --min-coverage 6
+
+  # 引用核对（R-9）：脚本以自身位置锚定仓库根，POSIX 分隔符归一化后跨平台
+  # 结果一致；--strict 让 problems > 0 时非零退出。risk-review.md 的历史账目
+  # 按「只追加不改写」保留，其悬空引用是当时事实——核对口径以 problems 清单
+  # 为准，由人工确认新增条目不引入新的失效引用。
+  check-cites:
+    desc: 核对架构制品的 path:line 引用（跨平台一致，problems > 0 即失败）
+    cmds:
+      - python3 docs/architecture/tools/check_cites.py --strict
 
   # 本地集成依赖（etcd/consul/redis/nacos）：镜像/端口/env 与 CI 的
   # integration 作业 services 块同源，所以本地红与 CI 红说的是同一件事。

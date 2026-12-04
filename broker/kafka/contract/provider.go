@@ -3,15 +3,15 @@
 // （Provider 注册 func，Init + Connect）保留不动；本文件只**新增**对
 // pkg/appkit 段驱动装配的接入面：AppProvider() 消费契约 broker.kafka 段，
 // 复用 Provider 的构造逻辑，产物落引擎 broker 资源面，cleanup 断开连接。
+//
+// 段驱动接入面的四段逻辑（Segments/Apply/Plan/Build）由
+// broker/internal/brokerprovider 统一实现（S-5），本文件只声明本族的差异项。
 package contract
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/kalandramo/bald/broker"
+	"github.com/kalandramo/bald/broker/internal/brokerprovider"
 	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
 
 // AppProvider 返回消费契约 broker.kafka 段的 appkit.Provider（段路径
@@ -24,18 +24,12 @@ import (
 // 实际拨号推迟到首次 publish/subscribe）→ 产物 map[string]any{"kafka": broker}
 // 落引擎 broker 资源面 → cleanup 断开连接（停机逆序回放）。
 func AppProvider() appkit.Provider {
-	return segment.New("broker.kafka", func(ctx context.Context, s appkit.ApplyScope, _ appkit.Node) (any, appkit.Cleanup, error) {
-		brokerSec := s.Config.GetBroker()
-		if brokerSec == nil {
-			return nil, nil, fmt.Errorf("broker/kafka: broker section is missing " +
-				"(provider matched by segment path; report this as a bug)")
-		}
-		b, cleanup, err := Provider(ctx, brokerSec)
-		if err != nil {
-			return nil, nil, err
-		}
-		return map[string]any{"kafka": b}, appkit.CleanupFrom(cleanup), nil
-	}, segment.Kind("broker"))
+	return brokerprovider.New(brokerprovider.Spec{
+		Path:     "broker.kafka",
+		Resource: "kafka",
+		Label:    "broker/kafka",
+		Build:    Provider, // 签名一致，直接复用既有构造逻辑
+	})
 }
 
 // KafkaKey 是 broker.kafka 段产物的标准资源键（ADR-16）：map 形产物按

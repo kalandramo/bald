@@ -1918,3 +1918,601 @@ func sortedKeys(m map[string]bool) []string {
 	slices.Sort(out)
 	return out
 }
+
+var (
+	// 锚定到真正的调用行，避免注释或 desc 里出现名字就骗过判据。
+	publishedCIRunRe   = regexp.MustCompile(`(?m)^[[:space:]]*run:[[:space:]]*sh scripts/verify-published\.sh[[:space:]]*$`)
+	publishedTaskRunRe = regexp.MustCompile(`(?m)^[[:space:]]*- sh scripts/verify-published\.sh[[:space:]]*$`)
+)
+
+// publishedGateMissing 列出「发布形态」门禁链上缺失的环节。R-4 前 CI 只设
+// GOWORK=off，入库的 4 条同仓 replace 仍生效——CI 全绿只证明本机形态可编译。
+// 三处缺一不可：脚本本体、CI run 调用、Taskfile cmds 调用（本地与 CI 同源）。
+func publishedGateMissing(ci, taskfile string, scriptExists bool) []string {
+	var missing []string
+	if !scriptExists {
+		missing = append(missing, "scripts/verify-published.sh")
+	}
+	if !publishedCIRunRe.MatchString(ci) {
+		missing = append(missing, ".github/workflows/ci.yml 用 run 调用 verify-published")
+	}
+	if !publishedTaskRunRe.MatchString(taskfile) {
+		missing = append(missing, "Taskfile.yml 用 cmds 调用 verify-published")
+	}
+	return missing
+}
+
+// TestPublishedShapeGateWired 钉住 R-4：发布形态脚本必须存在且被 CI 与
+// Taskfile 同时挂接，防止再次只剩「GOWORK=off + 文档承诺」的空壳门禁。
+func TestPublishedShapeGateWired(t *testing.T) {
+	// 判据验活：空夹具必须报全三项，否则后面的实仓断言是空转。
+	if got := publishedGateMissing("", "", false); len(got) != 3 {
+		t.Fatalf("publishedGateMissing 空夹具命中 %v，want 3 项——判据失效", got)
+	}
+	root := repoRoot(t)
+	_, statErr := os.Stat(filepath.Join(root, "scripts", "verify-published.sh"))
+	ci, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatalf("读 ci.yml: %v", err)
+	}
+	tf, err := os.ReadFile(filepath.Join(root, "Taskfile.yml"))
+	if err != nil {
+		t.Fatalf("读 Taskfile.yml: %v", err)
+	}
+	if got := publishedGateMissing(string(ci), string(tf), statErr == nil); len(got) > 0 {
+		t.Errorf("发布形态门禁链不完整: %s", strings.Join(got, "; "))
+	}
+}
+
+// raceGapMissing 列出 race 差额清单的缺项：race-skip.txt 的每条整包豁免
+// 必须在人读清单里逐条登记（包前缀），且四类运行形态差额缺一不可。
+// 与 R-9 的治理判据不同轴：这里只钉「豁免与差额可枚举」，不重复检查文档链接。
+func raceGapMissing(skipFile, coverage string) []string {
+	var missing []string
+	for _, line := range strings.Split(skipFile, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if !strings.Contains(coverage, line) {
+			missing = append(missing, "整包豁免未登记: "+line)
+		}
+	}
+	for _, want := range []string{"integration", "example", "TestTree_", "proto"} {
+		if !strings.Contains(coverage, want) {
+			missing = append(missing, "差额类别缺失: "+want)
+		}
+	}
+	return missing
+}
+
+// TestRaceCoverageGapEnumeration 钉 R-7 关闭判据：差额清单缺失或空壳时判红，
+// 用例级豁免与 .github/race-skip.txt 必须同源。
+func TestRaceCoverageGapEnumeration(t *testing.T) {
+	if got := raceGapMissing("./x", ""); len(got) != 5 {
+		t.Fatalf("raceGapMissing 空夹具命中 %v，want 5 项——判据失效", got)
+	}
+	root := repoRoot(t)
+	skip, err := os.ReadFile(filepath.Join(root, ".github", "race-skip.txt"))
+	if err != nil {
+		t.Fatalf("读 race-skip.txt: %v", err)
+	}
+	coverage, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "race-coverage.md"))
+	if err != nil {
+		t.Fatalf("读 race-coverage.md: %v", err)
+	}
+	if got := raceGapMissing(string(skip), string(coverage)); len(got) > 0 {
+		t.Errorf("race 差额清单不完整: %s", strings.Join(got, "; "))
+	}
+}
+
+// citesGateMissing 列出「引用核对」门禁链上的缺项。R-9 前 check_cites.py
+// 用 p.split('/') 解析 Windows relpath 的反斜杠结果，跨平台口径不一致；
+// 且脚本只打印不设退出码、不在 Taskfile/CI 中，矛盾快照可以长期并存。
+func citesGateMissing(script, taskfile, ci string) []string {
+	var missing []string
+	for _, want := range []string{"replace(os.sep, '/')", "--strict", "sys.exit", "doc_path",
+		"if STRICT and blocking_problems > 0", "MISSING DOC"} {
+		if !strings.Contains(script, want) {
+			missing = append(missing, "check_cites.py 缺 "+want)
+		}
+	}
+	if !strings.Contains(taskfile, "check-cites") {
+		missing = append(missing, "Taskfile.yml 未暴露 check-cites")
+	}
+	if !strings.Contains(ci, "check-cites") {
+		missing = append(missing, ".github/workflows/ci.yml 未调用 check-cites")
+	}
+	return missing
+}
+
+// TestCitesGateWired 钉住 R-9：引用核对脚本必须跨平台归一化、支持严格退出码，
+// 并被 Taskfile 与 CI 同时挂接，防止四个矛盾快照再次长期并存。
+func TestCitesGateWired(t *testing.T) {
+	if got := citesGateMissing("", "", ""); len(got) != 8 {
+		t.Fatalf("citesGateMissing 空夹具命中 %v，want 8 项——判据失效", got)
+	}
+	root := repoRoot(t)
+	read := func(parts ...string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(append([]string{root}, parts...)...))
+		if err != nil {
+			t.Fatalf("读 %v: %v", parts, err)
+		}
+		return string(b)
+	}
+	script := read("docs", "architecture", "tools", "check_cites.py")
+	taskfile := read("Taskfile.yml")
+	ci := read(".github", "workflows", "ci.yml")
+	if got := citesGateMissing(script, taskfile, ci); len(got) > 0 {
+		t.Errorf("引用核对门禁链不完整: %s", strings.Join(got, "; "))
+	}
+}
+
+// proseCitesSnapshots 返回 README 正文区（口径说明到「校验工具与命令」之间）
+// 的散文数字快照。R-9 前同一文件并存四处矛盾的 checked cites 值；收敛后
+// 正文只保留「指向脚本的唯一口径」，历史数字留在下方修订史账目里。
+func proseCitesSnapshots(readme string) []string {
+	start := strings.Index(readme, "**引用核对的唯一口径**")
+	if start < 0 {
+		return []string{"缺「引用核对的唯一口径」锚点"}
+	}
+	head := readme[start:]
+	end := strings.Index(head, "## 校验工具与命令")
+	if end >= 0 {
+		head = head[:end]
+	}
+	var out []string
+	for _, line := range strings.Split(head, "\n") {
+		if strings.Contains(line, "checked cites:") || strings.Contains(line, "problems:") {
+			out = append(out, strings.TrimSpace(line))
+		}
+	}
+	return out
+}
+
+func TestReadmeHasNoProseCitesSnapshot(t *testing.T) {
+	if got := proseCitesSnapshots("**引用核对的唯一口径** x"); len(got) != 0 {
+		t.Fatalf("proseCitesSnapshots 空夹具命中 %v，want 0 项——判据失效", got)
+	}
+	if got := proseCitesSnapshots("**引用核对的唯一口径**\nchecked cites: 1\n"); len(got) != 1 {
+		t.Fatalf("proseCitesSnapshots 未检出散文快照: %v", got)
+	}
+	root := repoRoot(t)
+	readme, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "README.md"))
+	if err != nil {
+		t.Fatalf("读 README.md: %v", err)
+	}
+	for _, line := range proseCitesSnapshots(string(readme)) {
+		t.Errorf("README 正文仍有散文引用快照: %s", line)
+	}
+}
+
+// changelogRealDuplication 精确统计「有害冗余」：同一版本节内的重复 commit
+// 条目、重复版本标题、重复日期标题。刻意排除空行（统计口径噪声）与跨版本节
+// 的同一 commit（「每个模块一节」的设计下，跨模块共享提交属预期，不是缺陷）。
+// R-9 前用 `sort | uniq -c` 把这两类都算进去，得出 67.9% 的虚高冗余。
+func changelogRealDuplication(text string) []string {
+	var errs []string
+	var date, version string
+	seenDates, seenVersions := map[string]bool{}, map[string]bool{}
+	commitsInSection := map[string]bool{}
+	flush := func() { commitsInSection = map[string]bool{} }
+	for _, line := range strings.Split(text, "\n") {
+		s := strings.TrimSpace(line)
+		if strings.HasPrefix(s, "## ") {
+			date = s
+			flush()
+			if seenDates[s] {
+				errs = append(errs, "重复日期标题: "+s)
+			}
+			seenDates[s] = true
+			continue
+		}
+		if strings.HasPrefix(s, "### ") {
+			version = s
+			flush()
+			if seenVersions[s] {
+				errs = append(errs, "重复版本标题: "+s)
+			}
+			seenVersions[s] = true
+			continue
+		}
+		if strings.HasPrefix(s, "- `") {
+			key := version + "|" + s
+			if commitsInSection[key] {
+				errs = append(errs, "同版本节内重复条目: "+version+" § "+s)
+			}
+			commitsInSection[key] = true
+			_ = date
+		}
+	}
+	return errs
+}
+
+func TestChangelogHasNoRealDuplication(t *testing.T) {
+	// 判据验活：三类有害重复各注入一次，必须全部报红；设计性重复不得误报。
+	fake := "# 变更日志\n## 2026-01-01\n\n### a v1\n\n- `abc` feat: x\n- `abc` feat: x\n" +
+		"### a v1\n\n- `def` fix: y\n\n## 2026-01-01\n\n### b v2\n\n- `ghi` fix: z\n"
+	if got := changelogRealDuplication(fake); len(got) != 3 {
+		t.Fatalf("changelogRealDuplication 注入夹具命中 %v，want 3 项（节内重复/版本重复/日期重复各一）——判据失效", got)
+	}
+	// 跨版本节的同一 commit 是设计性共享，不得报红。
+	crossSection := "## d\n### a v1\n- `abc` feat: x\n### b v2\n- `abc` feat: x\n"
+	if got := changelogRealDuplication(crossSection); len(got) != 0 {
+		t.Fatalf("跨版本节共享提交被误判为冗余: %v", got)
+	}
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "CHANGELOG.md"))
+	if err != nil {
+		t.Fatalf("读 CHANGELOG.md: %v", err)
+	}
+	for _, err := range changelogRealDuplication(string(b)) {
+		t.Errorf("CHANGELOG 有害冗余: %s", err)
+	}
+}
+
+// TestDevFilesDeclareTrackedStatus 钉：.dev 的交接与诊断文件已入库，文首必须声明
+// 入库事实并给出可复跑的验活命令；且不得残留「不入库」这类已被事实推翻的陈述
+// （保留「当时计划」式注解同样是误导，直接清理即可）。
+func TestDevFilesDeclareTrackedStatus(t *testing.T) {
+	root := repoRoot(t)
+	for _, name := range []string{"HANDOVER.md", "smell.md"} {
+		b, err := os.ReadFile(filepath.Join(root, ".dev", name))
+		if err != nil {
+			t.Fatalf("读 .dev/%s: %v", name, err)
+		}
+		for _, prob := range devTrackedStatusProblems(string(b)) {
+			t.Errorf(".dev/%s: %s", name, prob)
+		}
+	}
+}
+
+// TestDevTrackedStatusProblems 用合成夹具验活：空文本必须同时报缺两条声明
+// （否则文件级用例可能因判据空转而假绿），含失效陈述必须点名到行号。
+func TestDevTrackedStatusProblems(t *testing.T) {
+	if got := devTrackedStatusProblems(""); len(got) != 2 {
+		t.Fatalf("空文本应报 2 条缺声明，got %v", got)
+	}
+	clean := "> 本文件已入库（`git ls-files .dev/x.md` 可验）。\n"
+	if got := devTrackedStatusProblems(clean); len(got) != 0 {
+		t.Errorf("合规文本不应报问题，got %v", got)
+	}
+	got := devTrackedStatusProblems(clean + "> 该文件不入库，仅本机。\n")
+	if len(got) != 1 || !strings.Contains(got[0], "不入库") || !strings.Contains(got[0], "第 2 行") {
+		t.Errorf("失效陈述应被点名到行号，got %v", got)
+	}
+}
+
+// devTrackedStatusProblems 返回 .dev 文件在「入库声明」上的问题。
+func devTrackedStatusProblems(text string) []string {
+	var probs []string
+	if !strings.Contains(text, "已入库") {
+		probs = append(probs, "缺「已入库」声明")
+	}
+	if !strings.Contains(text, "git ls-files") {
+		probs = append(probs, "入库声明未给可复跑的验活命令（git ls-files）")
+	}
+	for i, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "不入库") {
+			probs = append(probs, fmt.Sprintf("第 %d 行残留「不入库」陈述，与入库事实矛盾", i+1))
+		}
+	}
+	return probs
+}
+
+// TestOpenItemsClosedVocabulary 钉 R-9 的开放项清单：状态只能取闭集四值，
+// 每行必须有来源与关闭判据，且清单非空（防空表静默绿）。
+func TestOpenItemsClosedVocabulary(t *testing.T) {
+	closed := map[string]bool{"待修": true, "进行中": true, "挂账": true, "待同步": true}
+	parse := func(text string) (rows [][4]string, bad []string) {
+		inTable := false
+		for _, line := range strings.Split(text, "\n") {
+			s := strings.TrimSpace(line)
+			if !strings.HasPrefix(s, "|") {
+				inTable = false
+				continue
+			}
+			cells := strings.Split(strings.Trim(s, "|"), "|")
+			for i := range cells {
+				cells[i] = strings.TrimSpace(cells[i])
+			}
+			if len(cells) == 4 && cells[0] == "ID" {
+				inTable = true
+				continue
+			}
+			if !inTable || len(cells) != 4 || strings.HasPrefix(cells[0], "---") {
+				continue
+			}
+			if !closed[cells[2]] {
+				bad = append(bad, "闭集外状态 "+cells[2]+" @ "+cells[0])
+			}
+			if cells[3] == "" || cells[1] == "" {
+				bad = append(bad, "缺项名/来源与关闭判据 @ "+cells[0])
+			}
+			rows = append(rows, [4]string{cells[0], cells[1], cells[2], cells[3]})
+		}
+		return rows, bad
+	}
+	// 判据验活：闭集外状态与空判据必须各自报红。
+	if _, bad := parse("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n| X | x | 已修 | 源 |\n"); len(bad) == 0 {
+		t.Fatal("闭集外状态未被检出——判据失效")
+	}
+	if _, bad := parse("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n| X | x | 待修 |  |\n"); len(bad) == 0 {
+		t.Fatal("空判据未被检出——判据失效")
+	}
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "open-items.md"))
+	if err != nil {
+		t.Fatalf("读 open-items.md: %v", err)
+	}
+	rows, bad := parse(string(b))
+	for _, err := range bad {
+		t.Error(err)
+	}
+	if len(rows) < 3 {
+		t.Errorf("开放项清单只有 %d 行，空表会让「还剩哪些债」失去入口", len(rows))
+	}
+}
+
+// riskStatusCellsBold 统计风险册「严重度概览」表里状态格不以 ** 开头的数据行。
+// R-9 的历史状态列有 55 种自由文本，按「只追加不改写」不能逐条归一化；改为
+// 结构闭集：每个状态必须以 ** 粗体标签开头（已修 / 口径已定 / 部分收口 /
+// 登记为量化事实 …），自由文本只作标签后的备注。新增条目忘记加标签即报红。
+func riskStatusCellsBold(text string) (bad []string, examined int) {
+	inTable := false
+	for lineno, line := range strings.Split(text, "\n") {
+		s := strings.TrimSpace(line)
+		if !strings.HasPrefix(s, "|") {
+			inTable = false
+			continue
+		}
+		// 支持转义竖 \|：按未转义的分隔符切列。
+		cells := splitMarkdownRow(s)
+		if len(cells) == 5 && strings.TrimSpace(cells[0]) == "#" {
+			inTable = true
+			continue
+		}
+		if !inTable || len(cells) != 5 || strings.HasPrefix(strings.TrimSpace(cells[0]), "---") {
+			continue
+		}
+		examined++
+		status := strings.TrimSpace(cells[4])
+		if status == "" {
+			bad = append(bad, fmt.Sprintf("L%d 空状态格", lineno))
+			continue
+		}
+		if !strings.HasPrefix(status, "**") {
+			bad = append(bad, fmt.Sprintf("L%d 状态格缺粗体闭集标签: %s", lineno, status[:min(len(status), 40)]))
+		}
+	}
+	return bad, examined
+}
+
+// splitMarkdownRow 按未转义的 | 切一行 Markdown 表格。
+func splitMarkdownRow(s string) []string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "|")
+	s = strings.TrimSuffix(s, "|")
+	var out []string
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			b.WriteByte(s[i])
+			b.WriteByte(s[i+1])
+			i++
+			continue
+		}
+		if s[i] == '|' {
+			out = append(out, b.String())
+			b.Reset()
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	out = append(out, b.String())
+	return out
+}
+
+func TestRiskStatusHasClosedLabel(t *testing.T) {
+	// 判据验活：缺标签必须报红；带标签不误伤；转义竖 \| 不切列也要能报红。
+	header := "| # | 风险 | 严重度 | 置信度 | 状态 |\n|---|---|---|---|---|\n"
+	if got, n := riskStatusCellsBold(header + "| 1 | x | 中 | ✅ | 已修 |\n"); len(got) != 1 || n != 1 {
+		t.Fatalf("riskStatusCellsBold 缺标签夹具命中 %v/%d，want 1/1——判据失效", got, n)
+	}
+	if got, n := riskStatusCellsBold(header + "| 1 | x | 中 | ✅ | **已修**：细节 |\n"); len(got) != 0 || n != 1 {
+		t.Fatalf("带粗体标签的状态格被误判: %v/%d", got, n)
+	}
+	// 风险册正文确有含 \| 的 5 列行；若切列退化成 strings.Split 会静默跳过这些行。
+	esc := header + "| 2 | a \\| b | 中 | ✅ | 缺标签 |\n"
+	if got, n := riskStatusCellsBold(esc); len(got) != 1 || n != 1 {
+		t.Fatalf("转义竖夹具命中 %v/%d，want 1/1——splitMarkdownRow 退化", got, n)
+	}
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "risk-review.md"))
+	if err != nil {
+		t.Fatalf("读 risk-review.md: %v", err)
+	}
+	bad, examined := riskStatusCellsBold(string(b))
+	if examined < 50 {
+		t.Fatalf("只检查了 %d 行状态格（现役 60 行），判据空转", examined)
+	}
+	for _, err := range bad {
+		t.Error(err)
+	}
+}
+
+// TestCitesStrictExemptBoundary 钉 R-9：check_cites.py 的 STRICT_EXEMPT 只能含
+// 历史账目，现役制品（现状/流/图/门禁清单）进入豁免集合即判红，防止把失效
+// 引用挪进豁免文件绕过门禁。豁免集合从脚本源码派生，不写第二份名单。
+func TestCitesStrictExemptBoundary(t *testing.T) {
+	root := repoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "tools", "check_cites.py"))
+	if err != nil {
+		t.Fatalf("读 check_cites.py: %v", err)
+	}
+	src := string(b)
+	start := strings.Index(src, "STRICT_EXEMPT = {")
+	if start < 0 {
+		t.Fatal("脚本缺 STRICT_EXEMPT 声明")
+	}
+	body := src[start:]
+	end := strings.Index(body, "\n}")
+	if end < 0 {
+		t.Fatal("STRICT_EXEMPT 声明无闭括号")
+	}
+	block := body[:end]
+	// 硬约束：现役制品不得出现在豁免集合里。
+	for _, active := range []string{
+		"current-architecture.md", "flows.md", "flows.dot", "module-deps.dot",
+		"bald-c4.dsl", "README.md", "open-items.md", "race-coverage.md",
+	} {
+		if strings.Contains(block, active) {
+			t.Errorf("STRICT_EXEMPT 含现役制品 %s——失效引用可借此绕过门禁", active)
+		}
+	}
+	// 验活：历史账目必须仍在集合内，空集合会让上面断言空转。
+	for _, historical := range []string{"risk-review.md", "architecture-review-20261130.md", "onexai-gap-review.md"} {
+		if !strings.Contains(block, historical) {
+			t.Errorf("STRICT_EXEMPT 缺历史账目 %s——豁免边界退化", historical)
+		}
+	}
+}
+
+// phantomHistorical 是必须逐字保留问题陈述的历史账目：评审原文记录「当时
+// 引用了什么」，排期账本记录「要修什么」。两者出现幻影符号名是记录事实，
+// 不是失效引用——这与 check_cites.py 的 STRICT_EXEMPT 同一纪律：只豁免
+// 历史账目，现役制品一律不豁免。
+//
+// 豁免不是整文件放行：只有同一行里还带 phantomStatementMarkers 措辞的才算
+// 问题陈述，往这些文件新增「现役引用」式的句子仍会判红（见 TestNoPhantom…）。
+// 若陈述被清理干净，下方断言会报错要求同步删除豁免，不留空壳。
+var phantomHistorical = []string{
+	"docs/architecture/architecture-review-20261130.md",
+	"docs/architecture/architecture-review-20261130-remediation.md",
+}
+
+// phantomStatementMarkers 是「记录问题」而非「引用 API」的措辞标记。历史账目
+// 中的幻影符号必须与其中之一同行，才认定为陈述；这条约束把文件级豁免收窄
+// 成事实上的行级豁免。
+var phantomStatementMarkers = []string{"幻影", "不存在", "误引", "修正"}
+
+// phantomTextExts 是可能承载注释/文档的文本载体。只扫 .go/.md 会漏掉 CI 配置、
+// 脚本与契约文件里的同类误引（符号名是 Go 形状，写在哪都同样误导读者）。
+var phantomTextExts = []string{".go", ".md", ".yml", ".yaml", ".sh", ".json", ".proto"}
+
+// TestNoPhantomFailureSymbolRefs 钉 R-10c：熔断失败口径的幻影符号（历史上
+// 只存在于注释、实际包内从未定义）不得再被引用。三处曾被误引的符号在
+// circuitbreaker/failure.go 统一为 IsFailureCode/IsFailureError，注释与文档
+// 若再指回幻影符号，读者会照着找不存在的 API。
+//
+// 作用面是现行语料：本判据自身的符号表与 phantomHistorical 的陈述行以外。
+func TestNoPhantomFailureSymbolRefs(t *testing.T) {
+	root := repoRoot(t)
+	phantoms := []string{"grpcmw.IsFailureStatus", "pkg/middleware/grpc.failureCodes"}
+
+	// 判据不能扫自己的符号表，否则规则一写就红。用调用点定位，不硬编码相对路径。
+	self := ""
+	if _, file, _, ok := runtime.Caller(0); ok {
+		self = filepath.Clean(file)
+	}
+
+	// 历史账目先自校验：豁免语句必须仍在，且每条命中都带陈述措辞。
+	exempt := make(map[string]bool, len(phantomHistorical))
+	exemptStatements := 0
+	for _, rel := range phantomHistorical {
+		abs := filepath.Join(root, filepath.FromSlash(rel))
+		b, err := os.ReadFile(abs)
+		if err != nil {
+			t.Fatalf("历史账目 %s 不可读，豁免项失效: %v", rel, err)
+		}
+		for i, line := range strings.Split(string(b), "\n") {
+			if !containsAnyPhantom(line, phantoms) {
+				continue
+			}
+			if !containsAnyMarker(line, phantomStatementMarkers) {
+				t.Errorf("%s:%d 在豁免文件里引用幻影符号却无陈述措辞——豁免只覆盖问题陈述，不覆盖现役引用", rel, i+1)
+				continue
+			}
+			exemptStatements++
+		}
+		exempt[filepath.Clean(abs)] = true
+	}
+	// 验活：豁免项若一条陈述都不剩，说明账目被改写，豁免应删除。
+	if exemptStatements == 0 {
+		t.Fatal("历史账目里没有任何幻影符号陈述，phantomHistorical 应清空")
+	}
+
+	var hits []string
+	counts := make(map[string]int, len(phantomTextExts))
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			// .workbuddy 是本机未追踪的作业目录，不出现在 CI 检出里；
+			// 一并跳过以保证本地与 CI 判定同源（否则本地笔记可造出假红）。
+			if d.Name() == ".git" || d.Name() == ".workbuddy" ||
+				d.Name() == "node_modules" || d.Name() == "vendor" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		ext := filepath.Ext(d.Name())
+		if !slices.Contains(phantomTextExts, ext) {
+			return nil
+		}
+		clean := filepath.Clean(path)
+		if clean == self || exempt[clean] {
+			return nil
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		counts[ext]++
+		rel, _ := filepath.Rel(root, path)
+		for _, phantom := range phantoms {
+			for i, line := range strings.Split(string(b), "\n") {
+				if strings.Contains(line, phantom) {
+					hits = append(hits, fmt.Sprintf("%s:%d 引用幻影符号 %s", filepath.ToSlash(rel), i+1, phantom))
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("扫描幻影符号: %v", err)
+	}
+	// 验活分扩展名判定：只查总量会被 1100 余份 .go 稀释，把 .md 过滤写丢
+	// 也仍然过线，那正是幻影符号最常出现的载体。
+	if counts[".go"] < 500 {
+		t.Fatalf("只扫描了 %d 份 .go，判据空转", counts[".go"])
+	}
+	if counts[".md"] < 80 {
+		t.Fatalf("只扫描了 %d 份 .md，文档腿失效（量级约 113 份）", counts[".md"])
+	}
+	for _, hit := range hits {
+		t.Error(hit)
+	}
+}
+
+// containsAnyPhantom 报告文本是否含任一幻影符号。
+func containsAnyPhantom(text string, phantoms []string) bool {
+	for _, p := range phantoms {
+		if strings.Contains(text, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// containsAnyMarker 报告文本是否含任一措辞标记。
+func containsAnyMarker(text string, markers []string) bool {
+	for _, m := range markers {
+		if strings.Contains(text, m) {
+			return true
+		}
+	}
+	return false
+}

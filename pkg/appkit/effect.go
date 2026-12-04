@@ -37,7 +37,11 @@ import (
 type effectLedger struct {
 	mu      sync.Mutex
 	entries []effectEntry
-	timeout time.Duration
+	// timeout 是效应撤销阶段的独立预算；timeoutSet 记录它是否为声明显式给出：
+	// 派生值必须在 stop_timeout 刷新时重算，显式值不被覆盖（S-3，见
+	// refreshIdentityFromContract）。两者在装配期与首次同步时写入，之后只读。
+	timeout    time.Duration
+	timeoutSet bool
 }
 
 // effectEntry 是账本中的一条可逆效应：name 用于日志定位，undo 是逆操作。
