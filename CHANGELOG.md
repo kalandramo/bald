@@ -6,6 +6,28 @@
 
 ## 2026-12-05
 
+### cli v0.21.2
+
+- `c6adfff6` style(cli): appspec_gen/iostreams_guard gofmt 对齐漂移清理（无逻辑改动）
+- `1ffee68c` refactor(gates): .arch.json 九层重划 + archgate 嵌套前缀判据（SEG9-A1 执法面）
+- `480e5ef4` refactor(cli): codegen 模板发射 api 词汇 import——脚手架与段 9 词汇下沉同源
+- `e6b4d58d` docs(convention): 装配纪律卡新增 assembly-r11——段驱动契约 Provider 经 segment.New 派生节点元数据
+- `f103fc9b` fix(governance): 治理资产门禁化与开放项清单
+- `660062c8` fix(codegen): 接线 broker.rabbitmq 并将同源守卫改为双向判据
+- `0620a20b` fix(codegen): 封堵 layout 路径穿越并加写读侧边界守卫
+- `3df9e1e2` experiment: 段8批1（S1/S2）wiring 蒸馏卡 r01 机制换代 + 本批 gofmt：r01 从『context key 读写同源』（引用已删除的三个 *ContextWithValue helper）重写为 Family 同源口径——三个 options 面互不相通、跨面读是编译错误，段 7 Family 迁移已把『19 键错读』缺陷类结构性消灭；option_wiring_test.go gofmt（段 7 批 3 引入的格式债）。2。     hyp: 缺陷类被类型系统消灭后，记录它的蒸馏卡必须随机制换代否则误导新代码     next: 批 2（S3/S4）：Family 并发语义注释 + waitCtx 滞留边界     rollback: 卡与格式各自独立 Result: {"metric":2,"metrics":{"s1_card_stale_helpers":0,"s2_gofmt_dirty":0},"asi":{"hypothesis":"蒸馏卡随机制换代","next_action_hint":"批 2 注释补齐","rollback":"卡与格式独立"}}
+- `95188a26` experiment: 批1（D01/D02）cli 幽灵 require 归位 + example 死 replace 清除：appspec_tmpl 的 bald/log、bald/transport/mcp import 实为模板字符串（cli 从不真 import 嵌套 module），v0.6.1 两条 require 是 dx-flatten 收口漏网的永久冻结快照（仓内已无 log/go.mod，该路径无法再发版）；tidy 落 github.com/kalandramo/bald v0.57.0 // indirect（cobramcp v0.5.0 传递，N-1 归位惯例）；_example/bald/go.mod 死 replace（指向非 module 目录 ../../bconfig）删除。配套收口 S2 拓扑闸门：TestAggregateRootRequiresAreIntentional 改 requiresModulePathDirectly——无 // indirect 标记才算入边，闸门语义反而更精确（幽灵在时把记账行掩盖成『无入边』）。12→10。     hyp: 幽灵 require 是 S2 闸门误判的根因——闸门写在幽灵还在的时代，把 indirect 记账行也当入边     next: 批 2（D03）：框架契约总览 §0 模块表/依赖图旧口径刷新为 4 发布单元；改完跑 docscheck 全量     rollback: 闸门改动 requiresModulePathDirectly 独立成函数可回滚；go.mod 两处编辑独立
+- `824d8364` chore(deps): cli 归位 bconf v0.33.1（v0.61.0 批次工具宿主延期项）
+- `19603477` docs(convention): 新增 wiring 蒸馏卡——接线贯通纪律（审计批7）
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.21.2` | `bald` → `v0.57.0`, `bconf` → `v0.33.1`, `cobramcp` → `v0.5.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.63.0
 
 - `dffc9b2f` docs(architecture): §12.2 归因更正——cli published 红灯真因是提交不自洽而非发布次序（CI 1d5d4b20 实证）
