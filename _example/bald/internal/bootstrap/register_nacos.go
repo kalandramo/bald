@@ -42,19 +42,19 @@ func init() {
 // 节点形状（registry 族：Bootstrap/PriorityRegistry/ReloadRestart/effect
 // appkit:registrar-client）由段族表派生，与迁移前手写四件套逐字段一致；
 // Kind 是本项目计划断言的既有标注，显式保留。
-var nacosRegistrarProvider = segment.New("registry", func(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
+var nacosRegistrarProvider = segment.New("registry", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 	rcfg := s.Config.GetRegistry()
 	if rcfg == nil {
-		return nil, nil, nil
+		return api.Products{}, nil, nil
 	}
 	if rcfg.GetType() != nacoscontract.Type {
-		return nil, nil, fmt.Errorf("nacos: registry.type = %q, want %q (this provider only assembles nacos)", rcfg.GetType(), nacoscontract.Type)
+		return api.Products{}, nil, fmt.Errorf("nacos: registry.type = %q, want %q (this provider only assembles nacos)", rcfg.GetType(), nacoscontract.Type)
 	}
 	reg, cleanup, err := nacoscontract.Provider(ctx, rcfg)
 	if err != nil {
-		return nil, nil, err
+		return api.Products{}, nil, err
 	}
-	return reg, func(context.Context) error {
+	return api.NewProducts(api.Put[any](api.NewKey[any]("registry"), reg)), func(context.Context) error {
 		if cleanup != nil {
 			cleanup()
 		}
