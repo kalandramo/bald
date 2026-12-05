@@ -2183,6 +2183,15 @@ bool 旁路记录「业务是否显式表态」，值字段本身零值即缺省
   （provider + 域声明/兼容 + 组件 + app，跨集 DependsOn 要求全局 Kahn 拓扑，
   子集序不可复用）。不变量的实现份数始终为一（orderNodes 单函数），登记时把
   「跑两遍」误判为「两份实现」。open-items 行移除，判据关闭。
+
+**§12 归因更正（2026-12-05 追加，CI `1d5d4b20` 实证）**：我曾把上一轮
+`cli:build-test` 红灯归因为「模板依赖未发布 api 包的发布次序约束」——**归因错了**。
+补齐跨模块消费面（`transport/gateway/contract` 的 Setting 迁移漏提交）后同一门禁
+判绿：真因是提交不自洽（工作树绿、HEAD 红）。教训：跨签名改动按
+`scripts/verify-published.sh`（`git archive HEAD` 干净检出）验证；带 `//go:build`
+tag 的示例文件（`_example/bald/internal/bootstrap/register_nacos.go`，nacos 变体）
+默认构建覆盖不到，需 `-tags {默认, grpcgw, "grpcgw nacos"}` 三态全扫——这两条
+正是 CI 的 published 与 example 作业各自抓到一处的位置。
 - **A-6 收口**：框架 flag 的 argv 读取点收敛为 `declArgs`（Serve/Doctor 各调一次、
   快照存 `api.Decl.Args`），`config_load` 的两遍 FlagSet 解析改消费 `App.argv()`
   （构造期快照，零值回退 os.Args[1:]）——新增框架 flag 不再存在「记得喂齐四处」
