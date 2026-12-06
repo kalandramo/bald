@@ -2938,3 +2938,40 @@ func TestDependencyBudgetMatchesSnapshot(t *testing.T) {
 		}
 	}
 }
+
+// TestReadmeFirstRunMatchesConsumerSmoke 钉住「纸面路径 == 判据路径」。
+//
+// README 的「第一步」与 scripts/consumer-smoke.sh 必须给**同一串命令**：前者是
+// 陌生人的第一步，后者是 CI 每轮真跑的那条路。两者一分叉，README 就退回成承诺
+// ——2026-12-06 之前正是如此（README 教 `go mod tidy`，而它当时必失败）。
+//
+// 同步源是脚本里的 `# README-CMD <命令>` 注释行：加一条命令只需在那处补一行，
+// 判据自动跟着走，不需要在两侧各维护一份清单。
+func TestReadmeFirstRunMatchesConsumerSmoke(t *testing.T) {
+	root := repoRoot(t)
+	script, err := os.ReadFile(filepath.Join(root, "scripts", "consumer-smoke.sh"))
+	if err != nil {
+		t.Fatalf("read consumer-smoke.sh: %v", err)
+	}
+	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
+	if err != nil {
+		t.Fatalf("read README.md: %v", err)
+	}
+	const mark = "# README-CMD "
+	var cmds []string
+	for _, line := range strings.Split(string(script), "\n") {
+		if i := strings.Index(line, mark); i >= 0 {
+			cmds = append(cmds, strings.TrimSpace(line[i+len(mark):]))
+		}
+	}
+	// 防空转：同步块被删掉时本判据什么都不判，必须报红。
+	if len(cmds) < 5 {
+		t.Fatalf("consumer-smoke.sh 的 README-CMD 同步块只有 %d 条命令——判据已空转", len(cmds))
+	}
+	body := string(readme)
+	for _, cmd := range cmds {
+		if !strings.Contains(body, cmd) {
+			t.Errorf("README 第一步缺命令 %q（与 scripts/consumer-smoke.sh 逐字不一致）", cmd)
+		}
+	}
+}

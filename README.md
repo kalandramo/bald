@@ -19,7 +19,20 @@
 
 ## 第一步：生成并跑起一个服务（约 5 分钟）
 
-在 Go module 根目录放一份 `appspec.json`（最小声明只需 `meta` + `bootstrap.server`）：
+这一节不是示意：`scripts/consumer-smoke.sh` 在**空目录**里逐字跑它（CI 的
+`consumer` 作业），断言 `go mod tidy` 通过、`go build` 通过、`/healthz` 返回 200、
+`SIGTERM` 后退出码 0。命令一旦对不上，`docscheck` 判红。
+
+**1. 装 CLI**（它住在独立 module，零 `replace`，所以 `go install` 装得上）：
+
+```bash
+go install github.com/kalandramo/bald/cli/cmd/bald@latest
+```
+
+把 `@latest` 换成具体 tag 就钉住生成器行为。只有要改生成器本身、或你的代理还没索引到
+新 tag 时才需要源码检出：`git clone https://github.com/kalandramo/bald.git && cd bald/cli && go install ./cmd/bald`。
+
+**2. 在你的服务目录里写一份最小声明** `appspec.json`（只需 `meta` + `bootstrap.server`）：
 
 ```json
 {
@@ -37,24 +50,23 @@
 }
 ```
 
-然后生成、拉起：
+**3. 生成、构建、跑起来**：
 
 ```bash
-# CLI 住在独立 module github.com/kalandramo/bald/cli（go.mod 零 replace），
-# 所以这一条装得上——它曾经是纸面承诺，原因见风险评审 §3.4：
-go install github.com/kalandramo/bald/cli/cmd/bald@latest
-
-cd /path/to/demo-svc        # 进你的服务目录
-go mod init github.com/you/demo-svc   # 尚未 init 时执行，与 meta.module 一致
+go mod init github.com/you/demo-svc
 bald gen app --spec appspec.json
-go mod tidy && go run ./cmd/demo-svc
+go mod tidy
+go build -o demo-svc ./cmd/demo-svc
+./demo-svc
 ```
 
-把 `@latest` 换成具体 tag（如 `@v0.21.2`）就钉住生成器行为。只有要改生成器本身、或你用的代理还没索引到新 tag 时才需要源码检出：`git clone https://github.com/kalandramo/bald.git && cd bald/cli && go install ./cmd/bald`——注意 `cli/` 目录只在拆分之后的 ref 上存在。
+生成器会把根模块 `github.com/kalandramo/bald` 的 require 直接写进 `go.mod`——那不是版本
+映射，是**布局锚点**：不锚的话 `go mod tidy` 会命中代理上扁平化前的旧子模块，直接在
+`pkg/audit` 上报 ambiguous import。其余依赖仍由 `go mod tidy` 自己推导。库面只有根模块
+一条 require（`bconf` 契约 proto 与 `cobramcp` MCP 桥接仍需单独 require），`cli` 是工具
+module，不进 `go.mod`。
 
-`go mod tidy` 拉的是库模块，按各自的 tag 锁版本。2026-11 起库面已收敛进**根模块**：`go get github.com/kalandramo/bald@v0.57.0` 一条 require 即可导入全部能力包（appkit/store/authn/transport/contrib/…）；仅 `bconf`（契约 proto）与 `cobramcp`（MCP 桥接）仍需单独 require——它们与 `cli` 是仓内其余的独立 module（全仓共 4 个）。`cli` 是工具 module，不是库依赖。
-
-一条命令生成整套可编译骨架。跑起来之后验两件事——探针返回 200，业务面由生成的路由承接：
+**4. 验两件事**：
 
 ```bash
 curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz   # 200

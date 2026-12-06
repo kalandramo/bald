@@ -25,6 +25,16 @@
 # ubuntu 上跑全五条。
 set -eu
 
+# --- README 同步块（逐字）：下面的命令必须原样出现在 README「第一步」的 bash
+# 围栏里，由 docscheck 的 TestReadmeFirstRunMatchesConsumerSmoke 对账。
+# 纸面路径与判据路径一旦分叉，「5 分钟能跑通」就重新变成承诺而不是事实。
+# README-CMD go mod init github.com/you/demo-svc
+# README-CMD bald gen app --spec appspec.json
+# README-CMD go mod tidy
+# README-CMD go build -o demo-svc ./cmd/demo-svc
+# README-CMD ./demo-svc
+# README-CMD curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz
+
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/bald-consumer.XXXXXX")
@@ -45,15 +55,18 @@ fi
 mkdir -p "$work/svc"
 cd "$work/svc"
 
-module=github.com/kalandramo-sandbox/consumer-smoke
-go mod init "$module" >/dev/null 2>&1
+# README「第一步」里这几条命令必须与本脚本逐字一致（docscheck 的
+# TestReadmeFirstRunMatchesConsumerSmoke 对账）——纸面路径与判据路径一旦分叉，
+# 「5 分钟能跑通」就又是承诺而不是事实。
+go mod init github.com/you/demo-svc
 
 # 最小 appspec：只需 meta + bootstrap.server（README 第一屏的同一份形状）。
 cat > appspec.json <<'JSON'
 {
   "meta": {
-    "name": "demo",
-    "module": "github.com/kalandramo-sandbox/consumer-smoke"
+    "name": "demo-svc",
+    "module": "github.com/you/demo-svc",
+    "desc": "我的第一个 bald 服务"
   },
   "bootstrap": {
     "server": {
@@ -96,7 +109,7 @@ if [ "$legacy" != "" ]; then
 fi
 
 # 4. 构建。
-GOWORK=off go build -o ./demo-svc ./cmd/demo >build.log 2>&1 || {
+GOWORK=off go build -o demo-svc ./cmd/demo-svc >build.log 2>&1 || {
   echo "::error::go build 失败"; cat build.log; exit 1
 }
 
