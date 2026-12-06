@@ -6,6 +6,21 @@
 
 ## 2026-12-06
 
+### bald v0.67.0
+
+- `11e2361e` feat: 错误码注册表 + gen --check --json；门面 API 快照门禁（P1-5 / P1-6）
+- `e51d2609` docs: 稳定性分级与 P1 账目回填（P1-7 / P1-9）
+- `7999836d` chore(release): 发布 cli v0.23.0（生成树从门面起步 + 角色枚举）
+- 新增导出声明：errcode.All, errcode.Code, errcode.CodeAssemblyFailed, errcode.CodeBadOverride, errcode.CodeConfigLoad, errcode.CodeDuplicateSegment, errcode.CodeEmptyAssembly, errcode.CodeGenDrift, errcode.CodeGenSpecInvalid, errcode.CodePlanCompile, errcode.CodeProviderBuild, errcode.CodeUnconsumedSeg, errcode.CodeUnknownKey, errcode.CodeUnknownRole, errcode.Entry, errcode.Error, errcode.Error.Error, errcode.Error.Unwrap, errcode.From, errcode.Lookup, errcode.MustLookup, errcode.Wrap, errcode.WrapIf
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.67.0` | `bconf` → `v0.34.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### cli v0.23.0
 
 - `8b9ced74` feat(codegen): 角色改成类型化枚举，未知角色报可用清单（P1-4）
