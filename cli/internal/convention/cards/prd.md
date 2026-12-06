@@ -4,14 +4,14 @@ title: PRD 方法论
 level: 强制
 category: core
 sources:
-  - docs/architecture/onexai-gap-review.md
+  - docs/历史/评审/onexai-gap-review.md
 checks:
   - prd-prompt-seam
   - prd-structure
 ---
 # PRD 方法论
 
-AI 驱动开发的 PRD 格式、工作流与最佳实践（onexai `convention prd` 的 bald 对应卡；格式锚点是 docs/architecture/onexai-gap-review.md §2.5–§2.6 记录的 prompt→PRD 翻译样例）。
+AI 驱动开发的 PRD 格式、工作流与最佳实践（onexai `convention prd` 的 bald 对应卡；格式锚点是 docs/历史/评审/onexai-gap-review.md §2.5–§2.6 记录的 prompt→PRD 翻译样例）。
 
 工作流：人写需求描述（docs/prd/<name>.prompt.md，自然语言 + 能力清单）→ AI 会话翻译成 PRD（docs/prd/<name>.prd.md，翻译前先查规范）→ PRD 的用户故事是后续设计与实现的验收基准。
 

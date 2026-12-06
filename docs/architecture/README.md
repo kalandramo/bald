@@ -6,13 +6,13 @@
 |---|---|
 | 这个仓库现在是什么结构 | [current-architecture.md](current-architecture.md) |
 | 哪里有风险、消解条件与动手顺序 | [risk-review.md](risk-review.md) |
-| 架构债登记了什么、还剩什么 | [architecture-debt-remediation.md](architecture-debt-remediation.md)（ADR-1…18，含 2026-11-26 状态复核与 2026-11-29 余量回填） |
-| 最近一轮架构评审查出了什么 | [architecture-review-20261130.md](architecture-review-20261130.md)（独立复审 R-1…R-10 + 5 条次级观察；基线 `f0017d6f`） |
-| 这些发现怎么排期修复 | [architecture-review-20261130-remediation.md](architecture-review-20261130-remediation.md)（批次 A–F、逐条判据与闸门、继承挂账） |
-| 上一轮架构评审查出了什么 | [architecture-review-20261128.md](architecture-review-20261128.md)（增量 N-1…N-7；N-1 附冻结规格，N-7 四面生成接线已随 bconf v0.33.0 / cli v0.20.0 落地） |
+| 架构债登记了什么、还剩什么 | [architecture-debt-remediation.md](../历史/迁移/architecture-debt-remediation.md)（ADR-1…18，含 2026-11-26 状态复核与 2026-11-29 余量回填） |
+| 最近一轮架构评审查出了什么 | [architecture-review-20261130.md](../历史/评审/architecture-review-20261130.md)（独立复审 R-1…R-10 + 5 条次级观察；基线 `f0017d6f`） |
+| 这些发现怎么排期修复 | [architecture-review-20261130-remediation.md](../历史/评审/architecture-review-20261130-remediation.md)（批次 A–F、逐条判据与闸门、继承挂账） |
+| 上一轮架构评审查出了什么 | [architecture-review-20261128.md](../历史/评审/architecture-review-20261128.md)（增量 N-1…N-7；N-1 附冻结规格，N-7 四面生成接线已随 bconf v0.33.0 / cli v0.20.0 落地） |
 | 请求/消息/生命周期怎么流 | [flows.md](flows.md) |
-| bald 的 AI 化（规范蒸馏卡 / CLI 通道）还缺什么 | [onexai-gap-review.md](onexai-gap-review.md) §4 状态总览、§7 CLI 缺口复核 |
-| 框架哪里对用户不友好、快赢排期 | [developer-experience-review.md](developer-experience-review.md) |
+| bald 的 AI 化（规范蒸馏卡 / CLI 通道）还缺什么 | [onexai-gap-review.md](../历史/评审/onexai-gap-review.md) §4 状态总览、§7 CLI 缺口复核 |
+| 框架哪里对用户不友好、快赢排期 | [developer-experience-review.md](../历史/评审/developer-experience-review.md) |
 | 传输统一（方案 S）的取舍依据 | `docs/devel/zh-CN/Bald 中间件设计.md` §传输统一的取舍 |
 
 生成日期 **2026-11-01**（`main` @ `ca981b1`），由架构可视化插件的 `system-modeler` / `flow-visualizer` / `risk-quality-reviewer` 三条场景技能产出，格式源使用 `c4model`（Structurizr DSL）与 `graphviz`（DOT）。历次重核的修订注记收敛在文末「修订记录」，不占导航位。
@@ -25,15 +25,14 @@
 | `flows.md` | 请求/消息/生命周期/发现/缓存/可观测怎么流；哪些真接线 | 现状，引用已逐条核对 |
 | `flows.dot` | 上述主流程的图源 | **已渲染**：`dot -Tsvg` 退出码 0、stderr 为空（40 节点 / 39 边） |
 | `risk-review.md` | 哪里有风险、严重度、消解条件、动手顺序 | 含自评局限一节（§9） |
-| `architecture-debt-remediation.md` | ADR-1…18 架构债登记与排期：哪些已修、哪些立项、余量在哪 | 实登 17 条（`ADR-17` 号位空缺），标题状态全部 ✅；余量与挂账见文末「状态复核」——ADR-6 远期 proto 裁剪、`pkg/` 改名（永久挂账）、ADR-8 `appkit.go` 1035 行。2026-11-29 回填 ADR-8/9/12/15 现值 |
-| `onexai-gap-review.md` | 对照 OneX Harness AI Coding（onexai）的九层依赖清单，bald 有什么、缺什么；含规范蒸馏卡目录（§5）与 `bald convention` CLI + cobramcp 挂载落地设计（§6）、实战走查复核的 CLI 缺口清单（§7） | 2026-11-07 首版；P0 与 P1-4/5 已落地（§4 状态总览），P1-6…8 与 P2 未做；§7 复核于 2026-11-15 |
-| `developer-experience-review.md` | 用户视角的框架体检：四类用户旅程（新手/业务开发/维护者/AI 会话）的摩擦点清单（DX-1…17，实证采集），含快赢清单（7 项按性价比排序） | 2026-11-11 首版；留待优化，修复时逐条勾销 |
-| `architecture-review-20261128.md` | 增量评审（`main` @ `058f4756`，参照消费者 `bald-admin`）：新登 N-1 http/grpc 装配缝双轨与 bootstrap→transport 倒挂（附冻结收敛规格）；执行 N-2 `_example` logger 示范收口、N-3 Bind 注释失真修正、N-4 cobramcp 双引擎遍历收敛；核销 N-5 cli 原子写、降级 N-6 bconf 双折叠 | 2026-11-28 首版；N-1 已随 dx-flatten S3 执行（风险登记 #56），N-7 登记冻结归 bconf 窗口；S4 收口见风险登记 #57（2026-11-29） |
-| `architecture-review-20261130.md` | 独立复审（`main` @ `f0017d6f`）：R-1 MCP `Start` 假启动、R-2 `apiserver_dir` 穿越、R-3 broker.rabbitmq 零接线等 10 条发现 + 5 条次级观察，含证据等级与关闭判据 | 2026-11-30 首版（外部评审，本轮以新增文件登记入仓） |
-| `architecture-review-20261130-remediation.md` | 上述发现的修复排期：批次 A–F、逐条修正动作/关闭判据/闸门/人日，继承挂账与统一实施纪律 | 2026-11-30 首版；R-10 与次级观察已逐条回读源码验真 |
 | `open-items.md` | **还剩哪些架构债**：唯一开放项入口，闭集状态 + 来源与关闭判据（R-9） | 2026-12-02 首版；`docscheck.TestOpenItemsClosedVocabulary` 逐行校验状态闭集与非空 |
 | `race-coverage.md` | race 门禁的四类覆盖差额与整包豁免包清单（R-7） | 2026-12-02 首版；与 `.github/race-skip.txt` 同源 |
 | `render/*.svg` | 上面两份 `.dot` 与 `.dsl` 三张视图的渲染快照 | 由 graphviz 16.1.0 生成，改源后需重跑（见「校验工具与命令」） |
+
+> **已迁出本目录**：评审原文与架构债排期（2026-11 以来的各轮评审、AI 化缺口对照、
+> DX 体检、ADR-1…18 历史排期）已按「现役 / 历史」分层迁至 `docs/历史/`，
+> 索引见[评审](../历史/评审/README.md)与[迁移](../历史/迁移/README.md)。
+> 本目录只保留现役制品：现状、流、图、风险登记册、开放项清单、race 覆盖。
 
 > **引用核对的唯一口径**：`task check-cites`（= `python3 docs/architecture/tools/check_cites.py --strict`）。脚本把制品里每个 `路径:行号` 抽出（行内省略文件名的简写按就近文件解析），逐条打开源文件回读该行；按脚本自身位置锚定仓库根、POSIX 分隔符归一化，Windows 与 POSIX 结果一致。`--strict` 只对**非历史账目**制品的失效引用判红——`risk-review.md` 按「只追加不改写」保留当时快照，其悬空引用属历史事实，豁免清单在脚本输出中显式打印。当前结果以 `task check-cites` 输出为准，**本文件正文区不再记录散文快照**（2026-11-02…11-29 的四处数字属历史轮次，保留在下方修订史账目，不代表当前口径；机器判据 `TestReadmeHasNoProseCitesSnapshot` 按正文区判定）。
 >

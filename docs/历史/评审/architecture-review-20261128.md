@@ -1,6 +1,6 @@
 # bald 增量架构评审（2026-11-28）
 
-> **基线**：`main` @ `058f4756`。评审视角 = 增量：architecture-review-20261118（AR-1…31，已全部关闭；过程稿已删，仍被源码引用的三条结论留在 risk-review §58）、[architecture-debt-remediation.md](architecture-debt-remediation.md)（ADR-1…18）、`.dev/smell.md`（C/W/S 层，2026-11-26 回填）、risk-review §7.x 登记册已收录条目**一律不重报**；登记过而未执行的，本轮执行或核销并在此标注。
+> **基线**：`main` @ `058f4756`。评审视角 = 增量：architecture-review-20261118（AR-1…31，已全部关闭；过程稿已删，仍被源码引用的三条结论留在 risk-review §58）、[architecture-debt-remediation.md](../迁移/architecture-debt-remediation.md)（ADR-1…18）、`.dev/smell.md`（C/W/S 层，2026-11-26 回填）、risk-review §7.x 登记册已收录条目**一律不重报**；登记过而未执行的，本轮执行或核销并在此标注。
 > **参照系**：消费者 `../bald-admin`（12 域生产范式）与 `_example/bald`（用户照抄模板）。
 > **判据**：设计判据 J1–J9；死代码按 J1 只登记不删除。
 > **证据等级**：【已复现】= 实跑命令/测试；【读码确证】= 完整推理链；本轮无【疑似】级条目。

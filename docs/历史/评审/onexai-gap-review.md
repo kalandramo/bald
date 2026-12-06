@@ -691,7 +691,7 @@ P0 两项合计不改任何产品面（只加 checker 与一行输出），却�
 
 ## 附：证据索引
 
-- bald 侧结论来自 2026-11-07 对仓库的实盘清点（cli/internal/codegen、pkg/appkit、cobramcp、ai/、Taskfile.yml、.github/workflows、docs 三层、_example/bald），关键路径均在上文出现；架构与质量门禁的细节见 [risk-review.md](risk-review.md) 与 [current-architecture.md](current-architecture.md)。
+- bald 侧结论来自 2026-11-07 对仓库的实盘清点（cli/internal/codegen、pkg/appkit、cobramcp、ai/、Taskfile.yml、.github/workflows、docs 三层、_example/bald），关键路径均在上文出现；架构与质量门禁的细节见 [risk-review.md](../../architecture/risk-review.md) 与 [current-architecture.md](../../architecture/current-architecture.md)。
 - §5–§6 设计所依赖的具体事实，均经代码回读核实：
   - `cobramcp/annotations.go` 提供 `AnnotationReadOnly / AnnotationDestructive / AnnotationIdempotent / AnnotationOutputJSON`（后者把 JSON stdout 直出 `structuredContent.data`）；`cobramcp/README.md` 明确移除了 `mcp claude` 子命令（Claude Desktop 不支持），提供 `mcp start/stream/tools` 与 `vscode|cursor enable|disable|list`、`Config.Selectors`（`AllowCmdsContaining` / flag 过滤 / middleware）、`Config.CommandName` 防撞名；
   - `cli/cmd/bald/main.go`：根命令只挂 `codegen.NewCommand()` 与 `release.NewCommand()`，加 `convention` 即第三节；CLI 是独立 module（零 replace，README §仓库结构 与 risk-review §3.4），决定蒸馏卡只能 embed 在 `cli/` 内；

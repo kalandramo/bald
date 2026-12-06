@@ -12,7 +12,7 @@
 报告 §九 的 14 条建议里，**2 条已完成**（DX-6 报错锚点、DX-1 生成树 `go.mod`）、**6 条已有账目或既有工具**可复用（DX-17 JSON 输出、`risk-review` §3 依赖论证、`check-cites`、`archgate` 变异手法、九层执法面、ADR-6/ADR-PKG 挂账）。真正要动的是 **三件事 + 一条主线**：
 
 1. **采用门槛**（LICENSE、治理文件、README 第一屏）——0.5 人日就能解掉最大的法律与理解障碍，必须先做。
-2. **文档单一事实源**（current/history 拆分 + facts 断言门禁）——报告说「文档失真」的根因，不是错字，是同一句话有三个副本。
+2. **文档单一事实源**（现状/历史分层 + 派生断言门禁）——报告说「文档失真」的根因，不是错字，是同一句话有三个副本。
 3. **默认行为收紧**（重复段报错 + 显式 Override）——唯一会碰运行语义、且会破坏既有消费者的改动，要单独 ADR，并定下「一步到位、无逃生阀」（2026-12-06 决策）。
 4. 主线：**公开门面收敛**（`assembly` → `app`），但它必须排在 2、3 之后，否则新门面会继承旧文档的混乱口径。
 
@@ -55,7 +55,7 @@
 | 里程碑 | 周 | 交什么 | 判据（全绿才过） |
 |---|---|---|---|
 | **M1 采用门槛清除** | W1–W2（12/07–12/20） | LICENSE（Apache-2.0，© kalandramo）、治理 4 件、README 第一屏 v1 | pkg.go.dev 显示 Apache-2.0；首次访问者 5 分钟能说出「Bald 是什么、怎么跑」 |
-| **M2 文档单一事实源** | W3–W4（12/21–01/03） | current/history/concepts/reference 分层、派生清单扩两条断言（CLI 命令面 + 直接依赖）、内部代号清零 | 篡改 CLI 子命令或直接依赖任一处必红；不新建第二套发布单元/包清单；用户文档零批次号 |
+| **M2 文档单一事实源** | W3–W4（12/21–01/03） | 概念/参考/历史/决策 分层、派生清单扩两条断言（CLI 命令面 + 直接依赖）、内部代号清零 | 篡改 CLI 子命令或直接依赖任一处必红；不新建第二套发布单元/包清单；用户文档零批次号 |
 | **M3 默认行为收紧 + 真实消费者验证** | W5–W6（01/04–01/17） | 重复段报错（一步到位，无逃生阀）、`app.Override`、仓外消费者 CI、`v0.64.0` | 双 Provider 同段必报错且列出两个 ID；仓内无 `AllowLastWins` 类符号；空目录 gen→build→run→SIGTERM 全绿 |
 | **M4 公开门面 v1** | W7–W8（01/18–01/31） | `assembly` + `app` 两个稳定门面、quickstart 改走 `app.MustRun`、角色枚举 | quickstart 示例只 import `app`；旧 `pkg/appkit/api` 路径仍可用（类型别名，删除面 0） |
 | **M5 诊断与兼容基线** | W9–W12（02/01–02/28） | 错误码 + `--json`、API diff 门禁、稳定性分级、依赖预算基线 | 每类启动失败有唯一码且文档可达；预算基线入仓并可逐版对比 |
@@ -97,11 +97,11 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 
 | ID | 项 | 人日 | 交付物 | 闸门 | 关闭判据 |
 |---|---|---:|---|---|---|
-| **P0-4** | 目录骨架 | 1.0 | `docs/concepts/`、`docs/reference/`、`docs/history/{migrations,reviews,risk-register}/`、`docs/architecture/decisions/`；迁移清单（每个现文件去向） | `go test ./internal/docscheck/` | 清单里每个现有文件都有「留 / 移 / 合并」三态之一；无孤儿链接 |
-| **P0-5** | `current-architecture.md` 拆分 | 1.5 | `docs/architecture/current.md`（只写当前事实）+ 历史段迁 `docs/history/migrations/` | `task check-cites` | `current.md` 正文不出「曾经 / 迁移前 / 上一轮 / SEG9-A1 / N-1 / R-8」；`check-cites --strict` 绿（历史账目走既有豁免清单） |
+| **P0-4** | 目录骨架 | 1.0 | `docs/概念/`、`docs/参考/`、`docs/历史/{评审,迁移}/`、`docs/架构决策/`；迁移清单（每个现文件去向） | `go test ./internal/docscheck/` | 清单里每个现有文件都有「留 / 移 / 改 / 合并」四态之一；无孤儿链接 |
+| **P0-5** | `current-architecture.md` 拆分 | 1.5 | `docs/architecture/current-architecture.md` 改写为只写当前事实（文件名不变，避免 8 处 `docscheck` 硬编码路径连带改）+ 历史段迁 `docs/历史/迁移/` | `task check-cites` | 改写后的正文不出「曾经 / 迁移前 / 上一轮 / SEG9-A1 / N-1 / R-8」；`check-cites --strict` 绿（历史账目走既有豁免清单） |
 | **P0-6** | 代号与过时表述清扫 | 0.5 | README、`docs/guide/zh-CN/quickstart/README.md:74`、`用 bald CLI 起步新服务.md:253`、introduction 的 `L1/L3/L5` | `go test ./internal/docscheck/` | 用户文档（README + `docs/guide/`）零内部批次号；两处「各按自己的 tag 解析」改成四发布单元口径 |
 | **P0-7** | 派生断言扩面（不新建事实文件） | 1.0 | 复用 `scripts/list-modules.sh` + 文档 ` ```module-list ` 块 + 既有 `TestModuleListMatchesDerivation`；新增 `internal/docscheck` 两条断言：CLI 命令面清单（`gen/compose/convention/ide/prd/release/mcp`）、根模块直接依赖快照（63 条，接 P0-10） | `go test ./internal/docscheck/` | 删/加一个 CLI 子命令必红；直接依赖增删必红并指向 `dependency-budget.md`；**不出现第二份发布单元或包清单**（J2）；篡改一处必红的自证参照 `archgate` 的 `TestForbidMutationGuardIsNotVacuous` |
-| **P0-8** | ADR 模板 + 首份 ADR | 1.0 | `docs/architecture/decisions/ADR-0001-重复段默认报错.md`（含 last-wins 现状、破坏面、受影响调用点清单、一步到位的理由与回滚方式） | `go test ./internal/docscheck/` | ADR 含「背景 / 决定 / 备选 / 迁移 / 关闭判据 / 回滚」六段；明确写「不设逃生阀」及其代价；被 P0-11 的实现引用 |
+| **P0-8** | ADR 模板 + 首份 ADR | 1.0 | `docs/架构决策/ADR-0001-重复段默认报错.md`（含 last-wins 现状、破坏面、受影响调用点清单、一步到位的理由与回滚方式） | `go test ./internal/docscheck/` | ADR 含「背景 / 决定 / 备选 / 迁移 / 关闭判据 / 回滚」六段；明确写「不设逃生阀」及其代价；被 P0-11 的实现引用 |
 
 ### 4.3 P0-9…P0-13：真实消费者验证与默认收紧（W4–W6，7.5 人日）
 
@@ -128,7 +128,7 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 |---|---|---:|---|---|---|
 | **P1-5** | 统一错误码 + `--json` | 2.5 | `BALD-Exxx` 注册表（码 → 消息模板 → 文档链接 → 修复建议）、启动错误同源、`doctor/check/plan --json` 的 JSON Schema | `task lint`、`go test ./internal/docscheck/` | 每类启动失败唯一码；码表每条链接可达（`check-cites` 覆盖）；JSON 输出过 Schema 校验。**接既有 DX-17，不新开第二条错误通道** |
 | **P1-6** | API diff 门禁草案 | 1.5 | `scripts/api-diff.sh` + 首份 `api`/`assembly` 符号快照 | `task lint` | 删符号/改签名/改接口方法三类必报；快照入仓可逐版对比；先只对 `app`/`assembly` 生效，`transport` 等稳定包下一季扩 |
-| **P1-7** | 稳定性分级 | 1.0 | Stable / Experimental / Internal 三档清单 + 弃用与配置字段删除流程 | `go test ./internal/docscheck/` | `Reconcile`、MCP、动态挂载明确标 Experimental；`archgate` 规则与批次代号标 Internal；清单进 `docs/reference/` |
+| **P1-7** | 稳定性分级 | 1.0 | Stable / Experimental / Internal 三档清单 + 弃用与配置字段删除流程 | `go test ./internal/docscheck/` | `Reconcile`、MCP、动态挂载明确标 Experimental；`archgate` 规则与批次代号标 Internal；清单进 `docs/参考/` |
 | **P1-8** | Q2 立项文档 | 1.0 | 三份 ADR 草案：段路径类型化、Reconcile 五策略与 Replace 原子切换、App-scoped Runtime | — | 每份含「影响面 / 关闭判据 / 需要先改哪些门禁」；不做实现 |
 | **P1-9** | 季度复盘 + 账目回填 | 0.5 | `open-items.md` 新增本轮开放项（含状态与关闭判据）、本文件回填提交号 | `go test ./internal/docscheck/`（`TestOpenItemsClosedVocabulary`） | 状态只用闭集四值；关闭项从表**移除**而非改「已修」 |
 
@@ -195,7 +195,7 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 | ID | 风险 | 触发信号 | 对策 | 影响排期 |
 |---|---|---|---|---|
 | R1 | 重复段报错打破既有消费者（已定一步到位，无逃生阀） | `_example` 或仓外 CI 出现 >10 处调用点需改 | ① 先全仓 codemod 逐条显式化，再改默认 ② 报错文本给可直接粘的 `Override` 片段 ③ CHANGELOG 迁移段 + 「受影响调用点」清单 ④ 发布前冻结新增 Provider 合并窗口一天 | 不延期；若溢出从 Q2 候补扣等量人日 |
-| R2 | 文档拆分让 `check-cites` 大面积红 | `--strict` 红点 >20 | 按目录分批搬（先 history，再 concepts）；豁免清单显式打印，不用通配掩盖 | W2 +0.5 |
+| R2 | 文档拆分让 `check-cites` 大面积红 | `--strict` 红点 >20 | 按目录分批搬（先 历史，再 概念）；豁免清单显式打印，不用通配掩盖 | W2 +0.5 |
 | R3 | facts 门禁与既有 `TestReadmeHasNoProseCitesSnapshot` 规则打架 | 两条测试对同一段给出相反要求 | 先读现有断言再设计 facts 字段；冲突时改 facts 粒度，不改既有判据 | W3 +1 |
 | R4 | 春节前后产能塌方 | W9 未完成 P1-4 + P1-5 起步 | W10 已空；溢出顺延到 W11，发布窗口让位 | 吸收 |
 | R5 | 新包触碰九层门禁 | `archgate` 报反向依赖 | `app`/`assembly` 落 compose 层；先改 `.arch.json` 再写代码，`mutation` 自证 | W7 +0.5 |
@@ -228,4 +228,6 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 
 总预算 **28.5 人日**（P0 15.5 + P1 13.0），其中 **8.0 人日**（P0-1…P0-8）用于「让别人敢用」，这是本轮性价比最高的部分。
 
-> 变更记录：2026-12-06 按业主决策改三处——LICENSE 定为 Apache-2.0（© kalandramo）；P0-7 由「新建 facts.yml」改为「扩既有派生断言」（−0.5 人日）；P0-11 取消逃生阀、一步到位（−0.5 人日）。总计 29.5 → 28.5。
+> 变更记录：2026-12-06 按业主决策改四处——LICENSE 定为 Apache-2.0（© kalandramo）；P0-7 由「新建 facts.yml」改为「扩既有派生断言」（−0.5 人日）；P0-11 取消逃生阀、一步到位（−0.5 人日）；新目录一律中文（`概念/参考/历史/架构决策`），`docs/architecture/` 保持英文并单列理由（见 `docs/文档迁移清单.md` §一）。总计 29.5 → 28.5。
+>
+> 执行记录：2026-12-06 分支 `dev/arch-q1`。P0-1（LICENSE）、P0-2（治理 6 件）、P0-3（README 首屏 v1）、P0-4（中文骨架 + 6 份历史账目迁移 + 迁移清单）已完成并过门禁；P0-5 待开。

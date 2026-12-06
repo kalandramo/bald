@@ -2393,8 +2393,8 @@ func TestCitesStrictExemptBoundary(t *testing.T) {
 // 问题陈述，往这些文件新增「现役引用」式的句子仍会判红（见 TestNoPhantom…）。
 // 若陈述被清理干净，下方断言会报错要求同步删除豁免，不留空壳。
 var phantomHistorical = []string{
-	"docs/architecture/architecture-review-20261130.md",
-	"docs/architecture/architecture-review-20261130-remediation.md",
+	"docs/历史/评审/architecture-review-20261130.md",
+	"docs/历史/评审/architecture-review-20261130-remediation.md",
 }
 
 // phantomStatementMarkers 是「记录问题」而非「引用 API」的措辞标记。历史账目

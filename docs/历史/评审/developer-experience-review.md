@@ -42,7 +42,7 @@
 > - **DX-25**：quickstart §3 重排为「预设起步 → 字段参考 → 从预设到手写的演进」三段式。
 方法：沿「新用户 → 业务开发者 → 框架维护者 → AI 会话」四类真实用户
 > 的旅程逐步走查，实证采集 CLI 真实输出与报错（标注【实证】的条目都有当次运行的原始输出
-> 或一手踩坑记录佐证）；与 [risk-review.md](risk-review.md) 不重叠——那里记框架内部风险，
+> 或一手踩坑记录佐证）；与 [risk-review.md](../../architecture/risk-review.md) 不重叠——那里记框架内部风险，
 > 本文只记**使用者感知**的摩擦。每条给优化方向（一句话级，不展开设计），严重度：
 > **P0**＝第一小时必卡/造成坏产物；**P1**＝高频摩擦或长期演进债；**P2**＝边缘改进。
 
@@ -233,7 +233,7 @@ convention check 已有 --json ✓，其余诊断面未跟上。
 
 ## 附：与既有制品的关系
 
-- [risk-review.md](risk-review.md)：框架内部风险与消解条件——本文是其**用户感知面**的补充，不重复登记。
+- [risk-review.md](../../architecture/risk-review.md)：框架内部风险与消解条件——本文是其**用户感知面**的补充，不重复登记。
 - [onexai-gap-review.md](onexai-gap-review.md) §4：AI 化缺口清单——本文 DX-16/17 与其 P1-7
   （review 工作流）相邻，落地时合并排期。
 - 本文的实证输出（preset next 提示、Gate1 报错、`go build` 崩溃、`--spec is required`）

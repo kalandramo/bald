@@ -52,7 +52,7 @@ type Provider interface {
 > **退役面别再照抄**（2026-11 精简）：`broker/redis`、`transport/{tcp,http3,graphql,webrtc,redis}`、
 > `oss/minio`、`metrics/datadog`、`registry/{consul,kubernetes}` 都不在仓内。坑在这里：除
 > `server.rocketmq` 已 `reserved`，**退役面的段字段仍留在 `bootstrap/v1` 的 proto 里**——proto
-> 裁剪属 breaking，随大版本做（`docs/architecture/architecture-debt-remediation.md` ADR-6）。
+> 裁剪属 breaking，随大版本做（`docs/历史/迁移/architecture-debt-remediation.md` ADR-6）。
 > 所以 YAML 写 `server.tcp:` 不会报「未知字段」，而是**声明期被 Gate2 拒**：
 > `server face(s) declared but not implemented in this repo`。
 

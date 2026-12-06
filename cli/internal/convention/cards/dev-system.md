@@ -4,7 +4,7 @@ title: 标准化开发体系
 level: 强制
 category: core
 sources:
-  - docs/architecture/onexai-gap-review.md
+  - docs/历史/评审/onexai-gap-review.md
   - docs/devel/zh-CN/设计判据.md
 checks: []
 ---

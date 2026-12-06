@@ -23,12 +23,12 @@ FILES = [
     'docs/architecture/README.md',
     # R-9 补全：此前这六份含 path:line 引用的制品不在 FILES，把失效引用挪进来
     # 即可绕过 CI。全部纳入检查，历史账目统一进 STRICT_EXEMPT（见下）。
-    'docs/architecture/architecture-debt-remediation.md',
-    'docs/architecture/architecture-review-20261128.md',
-    'docs/architecture/architecture-review-20261130.md',
-    'docs/architecture/architecture-review-20261130-remediation.md',
-    'docs/architecture/developer-experience-review.md',
-    'docs/architecture/onexai-gap-review.md',
+    'docs/历史/迁移/architecture-debt-remediation.md',
+    'docs/历史/评审/architecture-review-20261128.md',
+    'docs/历史/评审/architecture-review-20261130.md',
+    'docs/历史/评审/architecture-review-20261130-remediation.md',
+    'docs/历史/评审/developer-experience-review.md',
+    'docs/历史/评审/onexai-gap-review.md',
     'docs/architecture/open-items.md',
     'docs/architecture/race-coverage.md',
 ]
@@ -82,12 +82,12 @@ def lines_of(rel):
 # open-items.md / race-coverage.md）不在此列，其失效引用一律判红。
 STRICT_EXEMPT = {
     'docs/architecture/risk-review.md',
-    'docs/architecture/architecture-debt-remediation.md',
-    'docs/architecture/architecture-review-20261128.md',
-    'docs/architecture/architecture-review-20261130.md',
-    'docs/architecture/architecture-review-20261130-remediation.md',
-    'docs/architecture/developer-experience-review.md',
-    'docs/architecture/onexai-gap-review.md',
+    'docs/历史/迁移/architecture-debt-remediation.md',
+    'docs/历史/评审/architecture-review-20261128.md',
+    'docs/历史/评审/architecture-review-20261130.md',
+    'docs/历史/评审/architecture-review-20261130-remediation.md',
+    'docs/历史/评审/developer-experience-review.md',
+    'docs/历史/评审/onexai-gap-review.md',
 }
 
 checked, problems, bare_ok, bare_bad = set(), 0, 0, 0

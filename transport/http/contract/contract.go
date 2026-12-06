@@ -4,7 +4,7 @@
 //
 // 为什么在本包而不是 bootstrap：其余能力面的「契约段 → 具体实现」知识一律住在
 // `X/contract`，唯独 http/grpc 两面曾把工厂放在 bootstrap kernel（评审 N-1，
-// docs/architecture/architecture-review-20261128.md）——kernel 因此反向 import
+// docs/历史/评审/architecture-review-20261128.md）——kernel 因此反向 import
 // 两个具体传输实现，同一个角色两套装配形状。本包把两面并回单一模式：
 // bootstrap 不再认识 transport/http。
 //
