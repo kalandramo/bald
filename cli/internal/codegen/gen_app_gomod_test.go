@@ -2,8 +2,10 @@ package codegen
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -73,7 +75,7 @@ func TestSeedGoMod_AnchorsRootModule(t *testing.T) {
 // TestDefaultLibVersionMatchesChangelog 让「生成树该配哪个库版本」只有一个出处：
 // CHANGELOG 最新的根模块小节。发版时若忘了改 defaultLibVersion，生成树就会
 // 钉在一个不存在的版本上（`go mod tidy` 报 unknown revision），本判据在合并前拦住。
-func TestDefaultLibVersionMatchesChangelog(t *testing.T) {
+func TestDefaultLibVersionIsReleasedAndNotAhead(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "CHANGELOG.md"))
 	if err != nil {
 		t.Fatalf("read CHANGELOG.md: %v", err)
@@ -82,9 +84,47 @@ func TestDefaultLibVersionMatchesChangelog(t *testing.T) {
 	if m == nil {
 		t.Fatal("CHANGELOG 里没有 `### bald vX.Y.Z` 小节：判据失去出处")
 	}
-	if got := string(m[1]); got != defaultLibVersion {
-		t.Fatalf("defaultLibVersion=%s，但 CHANGELOG 最新根模块小节是 %s——发版时两处必须同步", defaultLibVersion, got)
+	latest := string(m[1])
+
+	// 判据一：不能锚在「比最新发布还新」的版本上——生成树会去拉一个不存在的 tag。
+	// 放宽成「不新于最新」而不是「等于最新」：只改文档的根模块发版（如 v0.66.0）
+	// 不需要逼着生成器跟着跳版本，否则每次文档发版都要连带一次 cli 发版。
+	if cmpSemver(defaultLibVersion, latest) > 0 {
+		t.Fatalf("defaultLibVersion=%s 比 CHANGELOG 最新根模块版本 %s 还新——生成树会锚到不存在的 tag", defaultLibVersion, latest)
 	}
+	// 判据二：必须是真实存在的 tag。仓外副本（git archive）没有版本库，跳过这一半；
+	// CI 主 test 作业在真实检出里照常执法。
+	if _, err := exec.Command("git", "rev-parse", "--git-dir").Output(); err == nil {
+		if out, err := exec.Command("git", "tag", "--list", defaultLibVersion).Output(); err != nil {
+			t.Fatalf("git tag --list: %v", err)
+		} else if strings.TrimSpace(string(out)) == "" {
+			t.Fatalf("defaultLibVersion=%s 不是已发布的 tag——生成树会锚到一个拉不到的版本", defaultLibVersion)
+		}
+	}
+}
+
+// cmpSemver 比较 vX.Y.Z 三个数值段（-1/0/1）。刻意不处理预发布后缀：本仓的
+// 发版 tag 都是纯语义版本，出现后缀应当先改这里而不是猜。
+func cmpSemver(a, b string) int {
+	parse := func(s string) [3]int {
+		var out [3]int
+		s = strings.TrimPrefix(s, "v")
+		for i, part := range strings.SplitN(s, ".", 3) {
+			n, _ := strconv.Atoi(part)
+			out[i] = n
+		}
+		return out
+	}
+	x, y := parse(a), parse(b)
+	for i := 0; i < 3; i++ {
+		if x[i] != y[i] {
+			if x[i] < y[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
 }
 
 // TestAnchorGoMod_WhenGoModInitRanFirst 钉住 README 的真实起步顺序：
