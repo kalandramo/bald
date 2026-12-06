@@ -25,6 +25,8 @@
 | ADR-6 | 远期 proto 裁剪（21 面 + reserved） | 挂账 | `architecture-debt-remediation.md`；规格已冻结，随下一个大版本第一动作 |
 | ADR-PKG | `pkg/` 改名 | 挂账 | 同上；ADR-16 永久挂账，不重开 |
 | NACOS-SNAPSHOT | §7.13 第二面：快照把限流静默成「配置没变」 | 挂账 | `risk-review.md` §7.13；唯一开关 `DisableUseSnapShot` 会删离线快照能力，owner-gated |
+| P1-5 | 统一错误码 + `--json`：`BALD-Exxx` 注册表（码 → 模板 → 文档链接 → 修复建议），启动错误同源，`doctor/plan --json` 过 Schema | 待修 | 排期 P1-5；接既有 DX-17，不新开第二条错误通道；关闭判据：每类启动失败有唯一码、码表每条链接可达（`check-cites`）、JSON 输出过 Schema 校验 |
+| P1-6 | API diff 门禁：`scripts/api-diff.sh` + `app`/`assembly` 符号快照 | 待修 | 排期 P1-6；关闭判据：删符号/改签名/改接口方法三类必报，快照入仓可逐版对比，先只覆盖两个门面 |
 | CHECK-ARCH-SYNC | `globMatch` 段边界与仓外 `check-arch.py` 的裸前缀语义差异 | 待同步 | `.arch.json meta.glob_match` + R-8 实施记录；脚本在用户技能目录不在本仓，同步前以 Go 判据为准 |
 
 ## 维护纪律

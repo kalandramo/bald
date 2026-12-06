@@ -240,3 +240,20 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > - `BUF-CRUD-BUILD`：buf 缓存目录在本机不可解析时退回 cwd，被模块根 `.` 吞成「同一 proto 被编译两次」，protoc 报 `field number used more than once`。判据改为把 `BUF_CACHE_DIR` 钉到模块目录之外。
 >
 > 两项均已从 `open-items.md` 关闭（按维护纪律移除行，不留在表里改状态）。剩余为 P1 批（W7–W12：公开门面 `app`/`assembly`、诊断 JSON、API diff 门禁等）。
+>
+> **P1 执行记录（2026-12-06）**
+>
+> - P1-1 / P1-2（公开门面）✅ `ad381c89`：`assembly`（api 层，纯别名 + 一行转发）与 `app`（compose 层）；
+>   导出面以 `docs/参考/公开门面.md` 的围栏表为单一真相，靠反射别名判据 + 表面判据守；旧路径删除面 0。
+>   随 `v0.65.0` 发布（导出面 +30）。
+> - P1-3（生成器改线）✅ `08630e69`：生成树 `[]app.Option` + `app.Standard/ConfigFile/…`，主入口 `app.MustRun`；
+>   `_example` 重派生零差异；`TestGenAppUsesFacadeVocabulary` 守词汇归属。随 `v0.66.0`（root，文档面）与
+>   `cli v0.23.0` 发布。
+> - P1-4（角色枚举）✅ `8b9ced74`：多角色树生成 `roles.gen.go`（`type Role` + 常量 + `ParseRole`，
+>   未知角色报可用清单）；`_example` 的 `TestParseRole_ListsAvailableRoles` 在真实生成物上验运行时行为。
+>   随 `cli v0.23.0` 发布。
+> - P1-7（稳定性分级）✅：`docs/参考/稳定性分级.md` 三档 + 弃用流程，`TestStabilityTiers` 核对条目
+>   真实存在与档位样本（变异验活：写一个不存在的 `transport/mcpp` 即红）。
+> - P1-9（账目回填）✅：`open-items.md` 新增 P1-5 / P1-6 两条（待修 + 关闭判据），本节回填提交号。
+> - **P1-5（错误码 + --json）与 P1-6（API diff 门禁）未开工**，已登记为开放项；两者都需要先定
+>   命名/工具链口径（错误码命名空间、Schema 校验工具、快照格式），不宜顺手开工。
