@@ -5,6 +5,7 @@ package docscheck
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -2666,4 +2667,168 @@ func userDocBatchReHits(line string) []string {
 		return nil
 	}
 	return userDocBatchIdRe.FindAllString(line, -1)
+}
+
+// fencedLines 取出 ```<tag> 围栏里的非空、非注释行（CLI 与依赖两份清单共用
+// 同一套解析，避免两处各写一份标准）。
+func fencedLines(text, tag string) []string {
+	open := "```" + tag
+	var out []string
+	in := false
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !in {
+			if trimmed == open {
+				in = true
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "```") {
+			break
+		}
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		out = append(out, trimmed)
+	}
+	return out
+}
+
+// rootDirectDeps 从根 go.mod 派生 direct（非 indirect）require 的模块路径。
+// 用 `go mod edit -json` 而不是手解析文本：require 块可出现多处、带注释与
+// indirect 标记，正则解析会在下一次格式变化时静默漏项。
+func rootDirectDeps(t *testing.T, root string) []string {
+	t.Helper()
+	cmd := exec.Command("go", "mod", "edit", "-json")
+	cmd.Dir = root
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go mod edit -json: %v", err)
+	}
+	var mod struct {
+		Require []struct {
+			Path     string
+			Indirect bool
+		}
+	}
+	if err := json.Unmarshal(out, &mod); err != nil {
+		t.Fatalf("解析 go.mod JSON: %v", err)
+	}
+	var deps []string
+	for _, r := range mod.Require {
+		if !r.Indirect {
+			deps = append(deps, r.Path)
+		}
+	}
+	slices.Sort(deps)
+	return deps
+}
+
+// TestDirectDepsMatchSnapshot 钉 P0-7：直接依赖只有一份清单，住在
+// docs/参考/直接依赖.md 的 ```direct-deps 围栏里，由本测试与 go.mod 对账。
+// 判据的用意不是「依赖少」，而是「每加一条都有人表态」——依赖悄悄膨胀是
+// 开源框架最常见的隐性债，而 go.mod 本身不记录理由。
+func TestDirectDepsMatchSnapshot(t *testing.T) {
+	// 验活：两条清单的对称差必须能报出来。
+	if got := depSetDiff([]string{"a", "b"}, []string{"b", "c"}); len(got) != 2 {
+		t.Fatalf("depSetDiff 命中 %v，want 2——判据失效", got)
+	}
+
+	root := repoRoot(t)
+	got := rootDirectDeps(t, root)
+	if len(got) < 40 {
+		t.Fatalf("只派生到 %d 条直接依赖——解析失效，判据会空转", len(got))
+	}
+
+	docPath := filepath.Join(root, "docs", "参考", "直接依赖.md")
+	raw, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatalf("读 %s: %v", docPath, err)
+	}
+	want := fencedLines(string(raw), "direct-deps")
+	if len(want) == 0 {
+		t.Fatal("文档里没有 direct-deps 围栏——清单消失，判据已空转")
+	}
+	slices.Sort(want)
+	for _, d := range depSetDiff(want, got) {
+		if slices.Contains(got, d) {
+			t.Errorf("直接依赖 %q 不在 docs/参考/直接依赖.md 的清单里——新增依赖要在 PR 里写清它服务哪个包，并更新本文件", d)
+			continue
+		}
+		t.Errorf("文档列了已不存在的直接依赖 %q——该行应随 go.mod 删除", d)
+	}
+}
+
+// depSetDiff 返回两个集合的对称差（任一侧独有的元素），已排序。
+func depSetDiff(a, b []string) []string {
+	set := func(xs []string) map[string]bool {
+		m := map[string]bool{}
+		for _, x := range xs {
+			m[x] = true
+		}
+		return m
+	}
+	ma, mb := set(a), set(b)
+	var out []string
+	for _, x := range a {
+		if !mb[x] {
+			out = append(out, x)
+		}
+	}
+	for _, x := range b {
+		if !ma[x] {
+			out = append(out, x)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// adrRequiredSections 是 ADR 的最小结构：缺一段就等于只记了结论没记过程，
+// 半年后没人能判断该不该推翻它。
+var adrRequiredSections = []string{"## 背景", "## 决定", "## 备选", "## 迁移", "## 关闭判据", "## 回滚"}
+
+// TestADRsHaveRequiredSections 钉 P0-8：docs/架构决策/ 下每份 ADR（README 除外）
+// 六段齐全。判据刻意只查标题存在，不查内容质量——内容质量没有机器判据，
+// 但「有没有写回滚方案」是可以判的，而它恰好是最容易被跳过的一段。
+func TestADRsHaveRequiredSections(t *testing.T) {
+	// 验活：缺一段必须能被检出。
+	if got := missingADRSections("# x\n\n## 背景\n## 决定\n"); len(got) != len(adrRequiredSections)-2 {
+		t.Fatalf("ma 缺段检出 %d 个，want %d——判据失效", len(got), len(adrRequiredSections)-2)
+	}
+
+	root := repoRoot(t)
+	dir := filepath.Join(root, "docs", "架构决策")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("读 docs/架构决策: %v", err)
+	}
+	checked := 0
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasPrefix(name, "ADR-") || !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		checked++
+		raw, readErr := os.ReadFile(filepath.Join(dir, name))
+		if readErr != nil {
+			t.Fatalf("读 %s: %v", name, readErr)
+		}
+		for _, missing := range missingADRSections(string(raw)) {
+			t.Errorf("docs/架构决策/%s 缺 %q 段——ADR 六段齐全才算写完", name, missing)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("docs/架构决策/ 下没有任何 ADR——判据空转（首份应为 ADR-0001）")
+	}
+}
+
+func missingADRSections(text string) []string {
+	var missing []string
+	for _, h := range adrRequiredSections {
+		if !strings.Contains(text, h) {
+			missing = append(missing, h)
+		}
+	}
+	return missing
 }

@@ -26,6 +26,7 @@
 | ADR-PKG | `pkg/` 改名 | 挂账 | 同上；ADR-16 永久挂账，不重开 |
 | NACOS-SNAPSHOT | §7.13 第二面：快照把限流静默成「配置没变」 | 挂账 | `risk-review.md` §7.13；唯一开关 `DisableUseSnapShot` 会删离线快照能力，owner-gated |
 | CHECK-ARCH-SYNC | `globMatch` 段边界与仓外 `check-arch.py` 的裸前缀语义差异 | 待同步 | `.arch.json meta.glob_match` + R-8 实施记录；脚本在用户技能目录不在本仓，同步前以 Go 判据为准 |
+| BUF-CRUD-BUILD | `TestGenProto_CRUD_BufBuild` 在本机 buf 上因 `google/api/*` 与 `buf/validate/*` 被两个 BSR 模块重复引入而失败（`field number ... used more than once`） | 待修 | 基线 `f4fb4f2a` 复现，与 Q1 文档排期无关；关闭判据：`cd cli && go test ./internal/codegen/ -run TestGenProto_CRUD_BufBuild` 在本机 buf 上绿（CI 无 buf 时该腿 Skip，故长期不可见） |
 
 ## 维护纪律
 

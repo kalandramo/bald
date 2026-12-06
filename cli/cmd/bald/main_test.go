@@ -11,6 +11,8 @@ package main
 //     逐个判，而不是维护一份允许清单
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -132,4 +134,97 @@ func TestMCPSurface_GenVerifyIsReadOnlyByConstruction(t *testing.T) {
 			t.Errorf("gen verify must not carry a write flag --%s (its MCP readOnlyHint would become a lie)", f.Name)
 		}
 	})
+}
+
+// allCommandPaths 遍历真实命令树的全部节点（含中间层），产出空格分隔的路径。
+// 跳过 cobra 自带的 help/completion 与隐藏命令——它们不是产品命令面。
+func allCommandPaths(root *cobra.Command) []string {
+	var out []string
+	var walk func(*cobra.Command, string)
+	walk = func(c *cobra.Command, prefix string) {
+		for _, child := range c.Commands() {
+			if child.Hidden {
+				continue
+			}
+			switch child.Name() {
+			case "help", "completion":
+				continue
+			}
+			p := child.Name()
+			if prefix != "" {
+				p = prefix + " " + p
+			}
+			out = append(out, p)
+			walk(child, p)
+		}
+	}
+	walk(root, "")
+	return out
+}
+
+// fencedList 取出 ```<tag> 围栏里的非空、非注释行。
+func fencedList(text, tag string) []string {
+	open := "```" + tag
+	lines := strings.Split(text, "\n")
+	var out []string
+	in := false
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if !in {
+			if trimmed == open {
+				in = true
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "```") {
+			break
+		}
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+			continue
+		}
+		out = append(out, trimmed)
+	}
+	return out
+}
+
+// TestCommandSurfaceMatchesDoc 钉 P0-7：CLI 命令面只有一份清单，住在
+// docs/参考/CLI 命令面.md 的 ```cli-commands 围栏里，由本测试与真实命令树对账。
+// 加/删/改名任一命令而不更新文档，这里就红——README 与 guide 引用的命令名
+// 因此不会静默失效。
+func TestCommandSurfaceMatchesDoc(t *testing.T) {
+	got := allCommandPaths(newRootCommand())
+	if len(got) < 20 {
+		t.Fatalf("命令树只有 %d 个节点——遍历失效，判据会空转", len(got))
+	}
+
+	docPath := filepath.Join("..", "..", "..", "docs", "参考", "CLI 命令面.md")
+	raw, err := os.ReadFile(docPath)
+	if err != nil {
+		t.Fatalf("读 %s: %v\n实际命令面：\n%s", docPath, err, strings.Join(got, "\n"))
+	}
+	want := fencedList(string(raw), "cli-commands")
+	if len(want) == 0 {
+		t.Fatalf("文档里没有 cli-commands 围栏——清单消失，判据已空转\n实际命令面：\n%s", strings.Join(got, "\n"))
+	}
+
+	inDoc := map[string]bool{}
+	for _, w := range want {
+		inDoc[w] = true
+	}
+	inCode := map[string]bool{}
+	for _, g := range got {
+		inCode[g] = true
+	}
+	// 文档写了但代码没有：文档在教用户敲不存在的命令。
+	for _, w := range want {
+		if !inCode[w] {
+			t.Errorf("文档列了不存在的命令 %q——请删除或改名", w)
+		}
+	}
+	// 代码有但文档没写：用户无从发现。
+	for _, g := range got {
+		if !inDoc[g] {
+			t.Errorf("命令 %q 未出现在 docs/参考/CLI 命令面.md 的 cli-commands 围栏里", g)
+		}
+	}
 }

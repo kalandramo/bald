@@ -10,6 +10,9 @@
 
 ## 现在的内容
 
-（P0-7 落地后由派生断言接入：CLI 命令面清单、根模块直接依赖预算。当前为空。）
+| 文件 | 断言 | 派生源 |
+|---|---|---|
+| [CLI 命令面.md](CLI%20命令面.md) | `TestCommandSurfaceMatchesDoc`（在 `cli/cmd/bald`） | 真实命令树 |
+| [直接依赖.md](直接依赖.md) | `TestDirectDepsMatchSnapshot`（在 `internal/docscheck`） | `go mod edit -json` |
 
-空目录不是问题；塞进没有判据的内容才是问题。
+两份都是快照：改了源头不改文档，`go test` 即红。体量数字（`go.sum` 行数、构建时长、二进制大小）不在这里，归 `docs/architecture/dependency-budget.md`（P0-10）。
