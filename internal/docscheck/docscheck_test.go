@@ -2905,6 +2905,14 @@ func depBudgetSnapshot(t *testing.T, root string) map[string]string {
 // 做 diff 时比的是两个不同提交的数——那比没有基线更坏，因为它看起来有据可依。
 func TestDependencyBudgetMatchesSnapshot(t *testing.T) {
 	root := repoRoot(t)
+	// 无版本库检出（verify-published 的 git archive 副本）跳过：那份副本里同仓
+	// replace 已被移除、go.sum 由 `go mod tidy` 按代理重新解析生成，行数与仓内
+	// replace 形态天然差几行（实测 1750 vs 1748），而每一行都是合法的发布形态。
+	// 拿它判「文档与基线不一致」是把形态差异当成漂移。本判据在主 test 作业的
+	// 真实检出里照常执法。
+	if _, err := exec.Command("git", "-C", root, "rev-parse", "--git-dir").Output(); err != nil {
+		t.Skip("无 git 检出（发布形态副本）：依赖面基线与 replace 形态绑定，副本里 go.sum 由 tidy 重新生成")
+	}
 	doc, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "dependency-budget.md"))
 	if err != nil {
 		t.Fatalf("read dependency-budget.md: %v", err)
