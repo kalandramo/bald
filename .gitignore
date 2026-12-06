@@ -60,3 +60,7 @@ autoresearch-dashboard.html
 # 不是项目制品——入库后别人的 agent 笔记会进检出，也会污染 git status。
 # docscheck 的幻影符号扫描本就按目录名跳过它，此处只是让版本库口径一致。
 .workbuddy/
+
+# Windows 缓存目录在部分工具里被展开成字面目录名 %SystemDrive%，
+# `git add -A` 会把整棵缓存树收进来（曾误入库三个 .db，见 2026-12-06 提交）。
+%SystemDrive%/
