@@ -8,9 +8,11 @@ import (
 	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
-// overrideWarnings 把「同一段路径被多次声明、末者胜」的隐式覆盖显式化。
-// 段级覆盖仅产生告警（不改变末者胜）；节点级同 Key 冲突走 resolveNodeConflicts
-// （Override + Reason 裁决），本函数让隐式段覆盖在计划里同样可见。
+// overrideWarnings 把「已授权的段覆盖」记进计划视图。
+//
+// v0.64.0 起同段多声明本身是编译错误（ADR-0001），能走到这里的都是登记过
+// [api.OverrideSegment] 的组合。本函数因此不再是「隐式覆盖的事后披露」，而是
+// 把**谁被谁接管、理由是什么**落到 `--plan` 里——计划是覆盖的唯一可审阅面。
 //
 // 文案必须带**声明序**与文档出口：在「AppSpec 声明该面 + custom.go 追加带装饰的
 // 同段 Provider」这条配方下，loser 与 winner 常常是同一个类型（contract.appProvider），
@@ -36,13 +38,20 @@ func overrideWarnings(d *api.Decl) []api.Diagnostic {
 		idxs := owners[path]
 		winIdx := idxs[len(idxs)-1]
 		winner := d.Providers[winIdx]
+		reason := ""
+		for _, o := range d.SegmentOverrides {
+			if o.Path == path {
+				reason = o.Reason
+				break
+			}
+		}
 		for _, li := range idxs[:len(idxs)-1] {
 			out = append(out, api.Diagnostic{
 				Level:   api.DiagWarn,
 				Code:    "override",
 				Subject: path,
-				Message: fmt.Sprintf("segment %q has %d declarations: #%d %T is overridden by #%d %T (last declaration wins); %s",
-					path, len(idxs), li, d.Providers[li], winIdx, winner, docsHintOverride),
+				Message: fmt.Sprintf("segment %q has %d declarations: #%d %T is overridden by #%d %T (authorized by api.OverrideSegment: %s); %s",
+					path, len(idxs), li, d.Providers[li], winIdx, winner, reason, docsHintOverride),
 			})
 		}
 	}

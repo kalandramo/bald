@@ -203,7 +203,7 @@ my-service/
 
 > ⚠️ 本节的面段链（`server.{http,grpc}.middleware` → `FromMiddleware`）已 deprecated（保留至下一 major）。新声明的横切规则改用统一段 `server.unified_middleware`（路由级 selector + 双面链头生效），见《Bald 统一中间件契约》；两链并存期不冲突，但避免同一职责两边都配。旧工程的 `NewRouter() *gin.Engine` 在重生成后编译失败，迁移三步见《代码生成工具设计》§8 与本指南 §4.4。
 
-生成器表达不了的接线（第三方 Provider、`Registrar`、gRPC 链钩子 `newGRPCChain` 的登记、`WithGRPCOptions`（要在链里用业务 `BeforeStart` 建的运行期资源才需要它）、`WithHealth` 覆盖、`WithOpaqueBudget`、业务 CLI 子命令、变体的应用级接线）放在两个 seeded 钩子文件里：`internal/bootstrap/custom.go` 的 `customOptions(role)` 追加在 `Options()` 末尾（同名单值字段末者胜），`cmd/<app>/app/custom.go` 的 `customSubcommands()` 与默认 serve 并存；带 `//go:build` 的文件在 `init()` 里登记 `variantOpts["<name>"]`，生成物 `variant_<name>.gen.go` 经 `customVariantOpts` 取出。
+生成器表达不了的接线（第三方 Provider、`Registrar`、gRPC 链钩子 `newGRPCChain` 的登记、`WithGRPCOptions`（要在链里用业务 `BeforeStart` 建的运行期资源才需要它）、`WithHealth` 覆盖、`WithOpaqueBudget`、业务 CLI 子命令、变体的应用级接线）放在两个 seeded 钩子文件里：`internal/bootstrap/custom.go` 的 `customOptions(role)` 追加在 `Options()` 末尾（同名单值字段末者胜；但**同一个契约段**被两个 Provider 声明时，v0.64.0 起必须先用 `api.OverrideSegment("<段路径>", "<理由>")` 显式授权，否则启动报错——见 [Provider 接入 §3.1](Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md#31-生成树里给某个服务面加业务装饰)），`cmd/<app>/app/custom.go` 的 `customSubcommands()` 与默认 serve 并存；带 `//go:build` 的文件在 `init()` 里登记 `variantOpts["<name>"]`，生成物 `variant_<name>.gen.go` 经 `customVariantOpts` 取出。
 
 归属三态语义：**生成物（owned）**——每次重写，已存在时需 `--adopt` 放行；**生成一次（seeded）**——`seed/`、`apiserver.go` 与两个 `custom.go` 接线钩子，不存在才落盘（重生成输出 `kept:`，`--adopt` 也不覆盖），此后归你维护；**用户物**——`appspec.json` 与业务代码，生成器永不读写。
 

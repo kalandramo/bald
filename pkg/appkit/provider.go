@@ -42,6 +42,7 @@ package appkit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -259,9 +260,14 @@ func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.Bootstra
 		return nil, fmt.Errorf("appkit: WithOpaqueBudget(%d): budget must be >= 0 (0 = unmanaged)", d.OpaqueBudget)
 	}
 
-	// 1. 路径末者胜：收集每条路径的末声明者（后声明覆盖先声明——std 默认
-	// 后端可被用户覆盖）。
-	lastOwner := map[string]int{}
+	// 1. 路径归属：先收集每条路径的**全部**声明者，再按「同段多声明是否被
+	// 显式授权」裁决。
+	//
+	// v0.64.0 起同段多声明默认是硬错误（ADR-0001）。此前是静默末者胜，于是
+	// 「手误写了两遍」与「刻意替换框架默认后端」在日志上无法区分，且声明顺序
+	// 成了隐式 API。唯一合法通道是 api.OverrideSegment 登记过的路径：那时末位
+	// 声明者接管（顺序语义不变，但有人写了理由）。
+	ownersByPath := map[string][]int{}
 	for i, p := range d.Providers {
 		segs := p.Segments()
 		if len(segs) == 0 {
@@ -271,7 +277,46 @@ func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.Bootstra
 			if s == "" {
 				return nil, fmt.Errorf("appkit: provider %T declares an empty segment path", p)
 			}
-			lastOwner[s] = i
+			ownersByPath[s] = append(ownersByPath[s], i)
+		}
+	}
+
+	overrides := map[string]string{}
+	for _, o := range d.SegmentOverrides {
+		if o.Path == "" {
+			return nil, fmt.Errorf("appkit: OverrideSegment: empty segment path (want a BootstrapConfig field path like \"server.http\")")
+		}
+		if strings.TrimSpace(o.Reason) == "" {
+			return nil, fmt.Errorf("appkit: OverrideSegment(%q): empty reason; the reason is the only information this authorization carries", o.Path)
+		}
+		if _, dup := overrides[o.Path]; dup {
+			return nil, fmt.Errorf("appkit: OverrideSegment(%q): declared more than once; exactly one authorization per segment path", o.Path)
+		}
+		overrides[o.Path] = o.Reason
+	}
+
+	lastOwner := map[string]int{}
+	var conflicts []string
+	for _, path := range sortedSegmentPaths(ownersByPath) {
+		idxs := ownersByPath[path]
+		if len(idxs) == 1 {
+			lastOwner[path] = idxs[0]
+			continue
+		}
+		if _, ok := overrides[path]; !ok {
+			conflicts = append(conflicts, duplicateSegmentConflict(path, idxs, d))
+			continue
+		}
+		lastOwner[path] = idxs[len(idxs)-1]
+	}
+	if len(conflicts) > 0 {
+		return nil, errors.New(strings.Join(conflicts, "\n"))
+	}
+	// 登记了却无人声明该路径：几乎总是路径写错，静默忽略等于把「覆盖没生效」
+	// 这件事故意藏起来。
+	for _, path := range sortedOverridePaths(overrides) {
+		if _, ok := ownersByPath[path]; !ok {
+			return nil, fmt.Errorf("appkit: OverrideSegment(%q): no provider declares this segment path; the path is likely misspelled (see: docs/架构决策/ADR-0001-重复段默认报错.md)", path)
 		}
 	}
 	owned := map[int]bool{}

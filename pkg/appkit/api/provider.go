@@ -140,8 +140,9 @@ func asLive(rt Runtime) (Runtime, bool) {
 // Provider 消费契约段并构建该段产物（v2）。
 //
 // Segments 声明**契约段路径**：顶层段名（"database"、"audit"）或子段路径
-// （"database.sql"、"server.http"）。路径按精确匹配做末者胜：后声明的
-// Provider 接管同一路径（覆盖 std 默认后端），不同路径并存。
+// （"database.sql"、"server.http"）。不同路径并存；同一路径被多个 Provider
+// 声明时**默认编译报错**（v0.64.0 起，ADR-0001）——唯一例外是 [OverrideSegment]
+// 登记过的路径，此时末位声明者接管（覆盖 std 默认后端）。
 //
 // Plan 必须是纯函数：不写文件、不发网络、不改全局、不构造实例。返回的节点
 // 必须包含 Key 与 Phase；Segments 缺省取 Segments()；Kind/Origin/Reload 缺省

@@ -31,6 +31,10 @@ import (
 // customOptions 返回应用自定义接线，生成物在 Options() 末尾展开它：追加
 // 在末尾 = 同名单值字段末者胜，因此可以覆盖生成的面/健康检查/拦截器默认值。
 //
+// 注意两类「覆盖」规则不同：单值字段（健康检查、拦截器链、Opaque 预算）直接
+// 末者胜；但**同一个契约段**被两个 Provider 声明时默认编译报错，接管前必须先写
+// api.OverrideSegment("<段路径>", "<为什么替换>") 显式授权（ADR-0001）。
+//
 // 多角色树里 role 是当前角色名（接线按角色分叉），单角色树为空串。
 func customOptions(role string) []api.Option {
 {{- if .MultiRole}}

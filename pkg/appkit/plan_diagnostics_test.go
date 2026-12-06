@@ -12,10 +12,13 @@ import (
 // 声明在「声明照旧 + custom 装饰末者胜」这条配方下，两条 Provider 往往是同一个类型
 // ——只报 %T 等于什么都没报。文案必须给出声明序（谁覆盖谁）与文档出口锚点。
 func TestOverrideWarnings_NamesDeclarationAndDoc(t *testing.T) {
-	d := &api.Decl{Providers: []api.Provider{
-		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server"}),
-		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server"}),
-	}}
+	d := &api.Decl{
+		Providers: []api.Provider{
+			fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server"}),
+			fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server"}),
+		},
+		SegmentOverrides: []api.SegmentOverride{{Path: "server.sse", Reason: "decorated接线替换生成接线"}},
+	}
 	ws := overrideWarnings(d)
 	if len(ws) != 1 {
 		t.Fatalf("overrideWarnings = %+v, want 1", ws)
@@ -24,9 +27,10 @@ func TestOverrideWarnings_NamesDeclarationAndDoc(t *testing.T) {
 	for _, want := range []string{
 		`segment "server.sse" has 2 declarations`,
 		"#0", "#1",
-		"last declaration wins",
+		"authorized by api.OverrideSegment",
 		"see: docs/guide/zh-CN/Provider 接入 - contract.AppProvider",
 		"#31-生成树里给某个服务面加业务装饰",
+		"decorated接线替换生成接线",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("override 诊断缺 %q:\n%s", want, got)
@@ -44,6 +48,7 @@ func TestOverrideWarnings_NamesDeclarationAndDoc(t *testing.T) {
 func TestOverrideWarnings_LoserProviderNeverPlans(t *testing.T) {
 	cfgPath := writePlanConfig(t, "override-msg", "server:\n  sse:\n    addr: \"127.0.0.1:0\"\n")
 	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.OverrideSegment("server.sse", "decorated接线替换生成接线"),
 		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
 		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
 	)

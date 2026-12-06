@@ -302,3 +302,22 @@ func WithGRPCOptionsContract(fn GRPCOptionsContractFunc) Option {
 func WithExtraServerFunc(fn func(context.Context) (transport.Server, error)) Option {
 	return optionFunc(func(d *Decl) { d.ServersFunc = append(d.ServersFunc, fn) })
 }
+
+// OverrideSegment 显式授权「某条契约段路径可以被接管」，并给出一句理由。
+//
+// 没有这条授权时，同一条段路径被两个 Provider 声明会让 Compile 直接报错
+// （v0.64.0 起；此前是静默末者胜）。接管者仍是该路径的**末位声明者**——本
+// Option 不改变装配顺序，它把「靠顺序静默生效」变成「有人写了理由的显式决定」。
+//
+// 典型用法（AppSpec 声明了某面、又在 customOptions 里追加带装饰的同段
+// Provider）：保留生成的裸接线不动，追加：
+//
+//	api.OverrideSegment("server.http", "接入自研 HTTP 栈，替换 std 默认后端")
+//
+// 理由必须非空；同一路径登记两次、或登记了却没有任何 Provider 声明该路径，
+// 都在编译期报错（后者通常是路径写错）。
+func OverrideSegment(path, reason string) Option {
+	return optionFunc(func(d *Decl) {
+		d.SegmentOverrides = append(d.SegmentOverrides, SegmentOverride{Path: path, Reason: reason})
+	})
+}

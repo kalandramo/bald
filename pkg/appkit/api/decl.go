@@ -123,12 +123,19 @@ type Decl struct {
 	// ---- 段驱动 Provider（Providers/WithUnimplementedSegments 声明；
 	// std.Standard() 与第三方 Provider 经 Apply 追加） ----
 	// Providers 是段驱动装配的全部 Provider（含 std.Standard() 打包的框架
-	// 自有后端；按精确段路径末者胜——后声明覆盖先声明）。NewApp 路径不消费
+	// 自有后端）。同段多声明默认编译报错，例外见 SegmentOverrides。NewApp 路径不消费
 	// 本字段（段驱动装配只有 Serve 一条路径，同 Domains）。
 	Providers []Provider
 	// UnimplementedSegments 是 L3 覆盖检查的白名单（WithUnimplementedSegments
 	// 追加）：契约已声明、框架尚无消费者的段，显式豁免启动期报错。
 	UnimplementedSegments []string
+	// SegmentOverrides 是**显式覆盖授权**（OverrideSegment 追加）：同一段路径
+	// 被多个 Provider 声明时，只有登记过的路径才允许接管，未登记即编译报错。
+	//
+	// 接管者仍是该路径的**末位声明者**——本字段不改变装配顺序，只把「靠顺序
+	// 静默生效」变成「有人写了理由的显式决定」。理由为空、同路径登记两次、
+	// 登记了却无人声明，都在编译期报错。
+	SegmentOverrides []SegmentOverride
 	// OpaqueBudget 是 Opaque 节点数的告警预算（WithOpaqueBudget 写入；
 	// 0 = 不设预算）。超预算只产计划警告，不阻断装配——计量恒可见
 	// （Plan.OpaqueCount），CI 可自行设门。
@@ -184,6 +191,13 @@ type EffectDecl struct {
 	// BeforeStop）；true = 资源回收类（停机阶段 5，Dispose 之后——server
 	// 排空与钩子期间组件依赖的资源必须仍然可用）。
 	Deferred bool
+}
+
+// SegmentOverride 是一条显式覆盖授权：Path 是契约段路径，Reason 是人读理由
+// （强制非空——「为什么允许被覆盖」是这个机制唯一的信息量）。
+type SegmentOverride struct {
+	Path   string
+	Reason string
 }
 
 // RequireDecl 是组件能力依赖声明（mech.Requires 的写入面；

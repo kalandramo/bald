@@ -498,6 +498,7 @@ func TestPlan_GlobalMeterProviderSingleOwnerPerProvider(t *testing.T) {
 func TestPlan_GlobalMeterProviderReadsSegmentsNotProviders(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter-custom-owner", globalMeterYAML)
 	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
+		api.OverrideSegment("metrics", "自定义 metrics owner 接管全局 MeterProvider（本用例要判的正是这条粗粒度拒绝）"),
 		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
 		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
 		planCountingProvider{segs: []string{"instrumentation.otlp"}, calls: new(int32)},

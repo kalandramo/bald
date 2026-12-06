@@ -489,9 +489,10 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 		return api.NewProducts(api.ServersProduct(&probeServer{name: "gateway", started: &atomic.Bool{}, mark: func(string) {}})), nil, nil
 	}}
 
-	// ① WithHTTP 与接管 Provider 同时声明、driver 留空 → fail-fast：两个面竞争
-	//    同一端口，必须由配置显式表态（显式 > 隐式）。
+	// ① WithHTTP 与接管 Provider 同时声明（已显式授权覆盖）、driver 留空 →
+	//    fail-fast：两个面竞争同一端口，必须由配置显式表态（显式 > 隐式）。
 	_, err := assembleForTestErr(bconf.NewBootstrap(),
+		api.OverrideSegment("server.http", "转码面 Provider 接管 HTTP 段（本用例判的是接管后 driver 必须显式表态）"),
 		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 		api.WithHTTP(new(http.ServeMux)), gwLike)
 	if err == nil || !strings.Contains(err.Error(), "driver") {
@@ -501,12 +502,13 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 		t.Fatalf("takeover provider built %d times before fail-fast", builds.Load())
 	}
 
-	// ② 同样双声明 + driver=grpc-gateway → 段归属末者胜：接管 Provider 独占
-	//    HTTP 面，gin handler 被显式替代（std HTTP 不构造）。
+	// ② 同样双声明 + 显式 OverrideSegment + driver=grpc-gateway → 接管 Provider
+	//    独占 HTTP 面（末位声明者胜），gin handler 被显式替代（std HTTP 不构造）。
 	cfg2 := bconf.NewBootstrap()
 	dynamicAddr(cfg2)
 	cfg2.GetServer().GetHttp().Driver = api.DriverGRPCGateway
 	a2 := assembleForTest(t, cfg2,
+		api.OverrideSegment("server.http", "转码面 Provider 接管 HTTP 段"),
 		stubStandardHTTPProvider(), stubStandardGRPCProvider(),
 		api.WithHTTP(new(http.ServeMux)), gwLike)
 	runBriefly(t, a2, 50*time.Millisecond)
@@ -524,7 +526,9 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 	//    域路由的 HTTP 面判据同源于此。
 	cfg3 := bconf.NewBootstrap()
 	dynamicAddr(cfg3)
-	a3 := assembleForTest(t, cfg3, stubStandardHTTPProvider(), stubStandardGRPCProvider(), gwLike)
+	a3 := assembleForTest(t, cfg3,
+		api.OverrideSegment("server.http", "转码面 Provider 独占 HTTP 段（无 WithHTTP）"),
+		stubStandardHTTPProvider(), stubStandardGRPCProvider(), gwLike)
 	runBriefly(t, a3, 50*time.Millisecond)
 	if len(a3.servers) != 1 {
 		t.Fatalf("servers = %d, want 1", len(a3.servers))
