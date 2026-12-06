@@ -26,8 +26,6 @@
 | ADR-PKG | `pkg/` 改名 | 挂账 | 同上；ADR-16 永久挂账，不重开 |
 | NACOS-SNAPSHOT | §7.13 第二面：快照把限流静默成「配置没变」 | 挂账 | `risk-review.md` §7.13；唯一开关 `DisableUseSnapShot` 会删离线快照能力，owner-gated |
 | CHECK-ARCH-SYNC | `globMatch` 段边界与仓外 `check-arch.py` 的裸前缀语义差异 | 待同步 | `.arch.json meta.glob_match` + R-8 实施记录；脚本在用户技能目录不在本仓，同步前以 Go 判据为准 |
-| SHUTDOWN-STOPPED-LOG | 停机收尾的 `appkit stopped` 落在装配前那把 logger 上，配置后端看不到（`stopAll` 阶段 5 末尾 `logSlot.restore()` 先恢复全局 logger，之后才打这一行） | 待修 | 2026-12-06 CI `consumer` 作业实测：SIGTERM 后 rc=0、日志有「received signal」、无「stopped」；关闭判据：`scripts/consumer-smoke.sh` 的停机腿可直接断言日志含 `appkit stopped`（现在只能断言 received signal），或明确记录「收尾日志不进配置后端」为设计口径并同步到用户文档 |
-| BUF-CRUD-BUILD | `TestGenProto_CRUD_BufBuild` 在本机 buf 上因 `google/api/*` 与 `buf/validate/*` 被两个 BSR 模块重复引入而失败（`field number ... used more than once`） | 待修 | 基线 `f4fb4f2a` 复现，与 Q1 文档排期无关；关闭判据：`cd cli && go test ./internal/codegen/ -run TestGenProto_CRUD_BufBuild` 在本机 buf 上绿（CI 无 buf 时该腿 Skip，故长期不可见） |
 
 ## 维护纪律
 

@@ -232,4 +232,11 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >
 > 执行记录：2026-12-06 分支 `dev/arch-q1`。P0-1（LICENSE）、P0-2（治理 6 件）、P0-3（README 首屏 v1）、P0-4（中文骨架 + 6 份历史账目迁移 + 迁移清单）、P0-5（现状视图重写 + 分层前全文留档 + 索引修订记录迁出 + 机器判据）、P0-6（用户文档编号清扫 + 四单元口径 + 机器判据）、P0-7（CLI 命令面 + 直接依赖两份清单与派生断言）、P0-8（ADR 模板 + ADR-0001 + 六段判据）已完成并过门禁；W2 收口，M2 达成。附带登记既有失败 `BUF-CRUD-BUILD`（基线即红，与本轮无关）。P0-9（仓外消费者端到端：`scripts/consumer-smoke.sh` + CI 双作业）已完成——**该工作包当场暴露并修掉一个发布阻断缺陷**：扁平化前的独立模块（`bald/pkg`、`bald/health`…）仍在 Go 代理上提供 `pkg/...` 前缀，生成树 go.mod 若不显式锚定根模块，`go mod tidy` 就在 `pkg/audit` 上撞 ambiguous import；README 的 5 分钟路径实测是断的。修法三件：seedGoMod 写 require 锚点、新增 anchorGoMod 覆盖「`go mod init` 先行」的 README 顺序、defaultLibVersion 与 CHANGELOG 对账。P0-10（依赖面基线：`scripts/dep-budget.sh` 稳定段 + `docs/architecture/dependency-budget.md` + `TestDependencyBudgetMatchesSnapshot`）已完成——二进物体积一项按「只在真实消费者上才有意义」移到 `consumer-smoke.sh` 输出 `svc-binary-bytes`，避免同一件事量两遍；冷构建耗时列为 advisory，不进快照也不判红。P0-11（重复段默认报错 + `api.OverrideSegment`，一步到位、无逃生阀）已完成——**仓内实测命中 2 处刻意的接管**（`_example` 的 `logger` 与 `-tags grpcgw` 的 `server.http`），两者在旧语义下与「手误写两遍」日志同形，正是本改动要终结的形态。验收 33 腿 / 232 条判据全绿，`_example` 生成树 `--check` 零差异，仓内零 `AllowLastWins` 残留。P0-12（README 第一屏与 `consumer-smoke.sh` 逐字对应 + `TestReadmeFirstRunMatchesConsumerSmoke`）已完成；顺带修掉 README 里 `go get bald@v0.57.0` 这条过时版本与「一条 require 即可」的含糊说法。P0-13 已完成并发布：`dev/arch-q1` 快进合入 `main`（16 个提交），发布 **`bald v0.64.0`**（tag → `adb69609`，minor）与 **`cli v0.22.0`**（tag → `a7acaa33`）；CHANGELOG 已由生成器写入，破坏性变更带「迁移」小节。发布窗口里 `TestDefaultLibVersionMatchesChangelog` 按设计判红（生成树锚点还停在 v0.63.0），跟进后再放行——这正是它存在的场景。发布后实测两条消费者链路（仓内源码 CLI 与 `go install @v0.22.0`）都从空目录跑到 `/healthz` 200。
 >
-> **M1–M3 全部收口**（P0-1…P0-13）。P0-9 当场揭出的发布阻断缺陷（生成树 go.mod 未锚根模块 → 外部消费者 `go mod tidy` 必失败）已随 v0.64.0/v0.22.0 修复并对外验证。剩余为 P1 批（W7–W12：公开门面 `app`/`assembly`、诊断 JSON、API diff 门禁等）。
+> **M1–M3 全部收口**（P0-1…P0-13）。P0-9 当场揭出的发布阻断缺陷（生成树 go.mod 未锚根模块 → 外部消费者 `go mod tidy` 必失败）已随 v0.64.0/v0.22.0 修复并对外验证。
+>
+> 收口后追加两笔（非排期内，由门禁自己揪出来）：
+>
+> - `SHUTDOWN-STOPPED-LOG`：收尾的 `appkit stopped` 落在恢复后的 nop logger 上，配置后端看不到。logger 恢复从停机阶段 5 改到 Run 退出的最后一刻执行（`App.closeLogger`），并补 `TestShutdown_StoppedLogReachesConfiguredBackend`（变异验活：把恢复放回账本即红）。
+> - `BUF-CRUD-BUILD`：buf 缓存目录在本机不可解析时退回 cwd，被模块根 `.` 吞成「同一 proto 被编译两次」，protoc 报 `field number used more than once`。判据改为把 `BUF_CACHE_DIR` 钉到模块目录之外。
+>
+> 两项均已从 `open-items.md` 关闭（按维护纪律移除行，不留在表里改状态）。剩余为 P1 批（W7–W12：公开门面 `app`/`assembly`、诊断 JSON、API diff 门禁等）。
