@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -262,14 +263,25 @@ func runGenAppSpec(spec, out string, adopt, check bool, streams ioStreams) error
 	if err != nil {
 		return err
 	}
+	// README 的起步路径是 `go mod init` 先于 `gen app`，此时 seedGoMod 按
+	// 「已存在不覆盖」跳过，锚点就丢了——而丢了锚点的树 `go mod tidy` 必撞
+	// ambiguous import。所以已有 go.mod 时补这一行（幂等，不重排用户的 require）。
+	anchored, err := anchorGoMod(root, streams)
+	if err != nil {
+		return err
+	}
 	fmt.Fprintln(streams.Out, "next: appspec.json is the declaration truth source; edit it and rerun with --check to verify, --adopt to regenerate owned files (seeded files are kept, user files are never touched, stale owned files are removed)")
 	if seeded {
 		// DX-1：新用户第一小时的必卡点——树有了但没有 go.mod，go build 报
-		// "directory prefix does not contain main module" 且无出口。骨架只含
-		// module/go 两行，require 由 go mod tidy 从 import 集推导（权威且免
-		// 维护版本映射）。
+		// "directory prefix does not contain main module" 且无出口。骨架含
+		// module/go/require 三行：require 根模块是**布局锚点**（扁平化前的
+		// 同名模块仍在代理上，不锚会让 tidy 报 ambiguous），不是版本映射；
+		// 其余依赖仍由 go mod tidy 从 import 集推导。
 		fmt.Fprintln(streams.Out, `next: run "go mod tidy" to resolve module requirements (needs network), then "go build ./..."`)
-		fmt.Fprintln(streams.Out, `next: requirements follow each module's published tag; cross-check cli vs bald libs against the "本批版本配套" table in CHANGELOG.md (DX-11)`)
+		fmt.Fprintf(streams.Out, "next: the skeleton pins %s as the assembly-library baseline; requirements otherwise follow each module's published tag (cross-check the \"本批版本配套\" table in CHANGELOG.md)\n", libVersion())
+	}
+	if anchored {
+		fmt.Fprintln(streams.Out, `next: run "go mod tidy" to resolve module requirements (needs network), then "go build ./..."`)
 	}
 	// scaffold 卡（scaffold-r02/r03）的落地：生成后必做步骤显式打印——生成树
 	// 「能编译」不等于「已就绪」，规范通道与门禁接线都在这几步。
@@ -278,8 +290,8 @@ func runGenAppSpec(spec, out string, adopt, check bool, streams ioStreams) error
 	return nil
 }
 
-// seedGoMod 在生成树缺 go.mod 时补一份骨架（module + go 两行）。它**不进
-// manifest**：go.mod 落盘即归用户维护（加依赖、改版本都是用户的日常），
+// seedGoMod 在生成树缺 go.mod 时补一份骨架（module + go + require 锚点）。它
+// **不进 manifest**：go.mod 落盘即归用户维护（加依赖、改版本都是用户的日常），
 // --check 与 adopt 都不追踪它——gen 只在缺失时补这一次（os.Stat 缺席才写）。
 // go 版本取 goMinorVersion()（编译 cli 的 Go 的主次版本，1.NN 形式）：编译出
 // 这把 cli 的 Go 必然 ≥ bald 模块要求的版本（cli go.mod 的 go 指令是下界），
@@ -292,14 +304,48 @@ func seedGoMod(root, module string, streams ioStreams) (bool, error) {
 	} else if !os.IsNotExist(err) {
 		return false, fmt.Errorf("stat %s: %w", p, err)
 	}
-	// go 指令必须是 1.NN 形式：runtime.Version() 带 "go" 前缀（go1.27.4），
+	// go 指令必须是 1.NN 形式：runtime.Version() 带 "go" 前缀（go1.27.1），
 	// 原样拼进 go 指令每个新生成树的第一次 `go mod tidy` 都会失败。
 	// goMinorVersion 是同一语义的既有实现（剥前缀、取主次版本）。
-	content := fmt.Sprintf("module %s\n\ngo %s\n", module, goMinorVersion())
+	//
+	// require 根模块一行不是「版本映射」，是**布局锚点**：扁平化前的独立模块
+	// （bald/pkg、bald/health …）仍在代理上提供同名包前缀，不锚住就会让
+	// `go mod tidy` 在 `pkg/audit` 上报 ambiguous import。理由见
+	// defaultLibVersion 的注释。生成树只需根模块 + bconf，后者由 tidy 正常推导。
+	content := fmt.Sprintf("module %s\n\ngo %s\n\nrequire github.com/kalandramo/bald %s\n",
+		module, goMinorVersion(), libVersion())
 	if err := fsatomic.WriteFile(p, []byte(content), 0o644); err != nil {
 		return false, err
 	}
 	fmt.Fprintln(streams.Out, "generated:", p, "(skeleton)")
+	return true, nil
+}
+
+// rootRequireRe 匹配 go.mod 里对根模块（而非 bald/bconf 等同前缀子模块）的
+// require 行，两种写法都认：require 块内一行，或单行 `require x v`。
+// 收尾必须跟 `[ 	]+v`——`github.com/kalandramo/bald/bconf` 不该命中。
+var rootRequireRe = regexp.MustCompile(`(?m)^[ 	]*(?:require[ 	]+)?github\.com/kalandramo/bald[ 	]+v`)
+
+// anchorGoMod 保证已有 go.mod 显式 require 根模块——README 的起步路径是
+// `go mod init` 先于 `gen app`，seedGoMod 在这种情况下不覆盖，锚点会丢。
+//
+// 只追加、不重排、不改已有 require：用户自己的版本 pin 优先（他自己钉的
+// 版本若与生成树 API 不匹配，`go build` 会立刻报出来，比静默改写更诚实）。
+func anchorGoMod(root string, streams ioStreams) (bool, error) {
+	p := filepath.Join(root, "go.mod")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return false, fmt.Errorf("read %s: %w", p, err)
+	}
+	s := string(b)
+	if rootRequireRe.MatchString(s) {
+		return false, nil
+	}
+	s = strings.TrimRight(s, "\n") + "\n\nrequire github.com/kalandramo/bald " + libVersion() + "\n"
+	if err := fsatomic.WriteFile(p, []byte(s), 0o644); err != nil {
+		return false, err
+	}
+	fmt.Fprintf(streams.Out, "anchored: %s (require github.com/kalandramo/bald %s)\n", p, libVersion())
 	return true, nil
 }
 

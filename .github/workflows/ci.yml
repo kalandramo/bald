@@ -47,6 +47,11 @@ on:
   # 实测（2026-11-04）这一条不需要任何前置：main 当时还没有 `workflow_dispatch`，
   # 按分支 ref 触发照样产出 run 41823701064。所以不必先合一个「只加这个键」的使能提交。
   workflow_dispatch:
+  # 每周跑一次仓外消费者作业（用**已发布** CLI）：这是「今天上网装 bald 的人
+  # 会得到什么」的唯一实况。它与 push/PR 上那条（用仓内源码构建的 CLI）分工不同：
+  # 前者抓线上真值，后者抓合并前的模板漂移。两者都红才说明发布链本身坏了。
+  schedule:
+    - cron: "0 3 * * 1"
 
 permissions:
   contents: read
@@ -835,6 +840,62 @@ jobs:
   # 为什么整条作业不判红：地基阶段先攒趋势与逐包缺口；逐包补到 100% 后，再把下面
   # coverage.sh 的调用加上 `--gate 100` 翻成硬门（届时 remove continue-on-error）。
   # checkout 之外的步全设 continue-on-error——下载/artifact 缺失属平台面，不该把 main 弄红。
+  # 仓外消费者端到端（P0-9）：空目录 → go mod init → gen app → tidy → build →
+  # 起进程 → /healthz 200 → SIGTERM 优雅停机。判据全在 scripts/consumer-smoke.sh
+  # （本地 `sh scripts/consumer-smoke.sh` 同一条脚本、同一套断言）。
+  #
+  # 为什么这条不能省：`_example/bald` 的 go.mod 带 `replace => ../..`，所以仓内
+  # 示例永远走磁盘代码；「按 tag 解析」这条路只有真消费者能证。2026-12-06 实测
+  # 它是断的（旧 CLI 生成的 go.mod 不带根模块 require，消费者在 pkg/audit 上
+  # 撞 ambiguous import）——正是本作业要长期守住的东西。
+  #
+  # 本作业用**仓内源码**构建 CLI：抓「模板/生成器改动」在合并前的漂移。已发布
+  # CLI 的真值由 consumer-published 作业（每周 + 手动）单独判。
+  consumer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOPROXY: "https://goproxy.io|https://proxy.golang.org,direct"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+
+      - name: 仓外消费者端到端（源码构建的 CLI）
+        run: sh scripts/consumer-smoke.sh
+
+  # 同一套判据，换成**已发布 tag** 的 CLI：`go install ...@latest`，不碰仓内
+  # 任何目录。它回答的是「今天照着 README 做的陌生人会怎样」。
+  #
+  # 预期：在下一个 cli tag（P0-13 发布）之前这条会红——已发布的 cli v0.21.x
+  # 生成的 go.mod 没有根模块 require。红是对的：它如实报告发布物坏了。修完后
+  # 自然转绿，不需要改本作业。
+  consumer-published:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOPROXY: "https://goproxy.io|https://proxy.golang.org,direct"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+
+      - name: 装已发布的 CLI（不引用仓内路径）
+        run: |
+          set -e
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/kalandramo/bald/cli/cmd/bald@latest
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: 仓外消费者端到端（已发布 CLI）
+        run: sh scripts/consumer-smoke.sh
+        env:
+          BALD_CLI: "bald"
+
   coverage:
     needs: [test, integration]
     runs-on: ubuntu-latest

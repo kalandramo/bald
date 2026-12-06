@@ -132,6 +132,23 @@ func goMinorVersion() string {
 	return v
 }
 
+// defaultLibVersion 是生成树 go.mod 显式 require 的库版本。
+//
+// 为什么必须写死一个版本、不能让 `go mod tidy` 自己推导：2026-11 扁平化把库面
+// 收进根模块后，旧的独立模块 `github.com/kalandramo/bald/pkg`、`.../health`、
+// `.../transport` 等**仍留在 Go 代理上**（已发布的版本删不掉）。生成树的 import
+// 是 `github.com/kalandramo/bald/pkg/appkit/api` 这类路径，Go 解析时按「最长模块
+// 路径前缀」可命中旧模块，于是 `pkg/audit` 同时出现在根模块 v0.63.0 与旧模块
+// pkg@v0.18.0 里 —— `go mod tidy` 直接以 ambiguous import 失败。
+//
+// 显式 require 根模块把解析锚在扁平化后的布局上，旧模块不再进入构建列表。
+// 版本值由 CHANGELOG 的最新根模块小节背书（TestDefaultLibVersionMatchesChangelog），
+// 发版时随 CHANGELOG 一起更新。
+const defaultLibVersion = "v0.63.0"
+
+// libVersion 返回生成树 go.mod 该 require 的根模块版本。
+func libVersion() string { return defaultLibVersion }
+
 // variantSlot 是一个变体在生成期的派生视图：When 是规范化的 Go 构建约束
 // 表达式（build_tags 已按 && 连接），BuildLine 是落进实现文件头的
 // //go:build 行，Detail 是人读说明；Components/Patches 是命中增量的声明面。

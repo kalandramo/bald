@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -42,5 +43,85 @@ func TestSeedGoMod_WritesValidGoDirective(t *testing.T) {
 	}
 	if !regexp.MustCompile(`^[1-9][0-9]*(\.[0-9]+){1,2}$`).Match(goLine[1]) {
 		t.Fatalf("go 指令版本无效 %q（修复前是 runtime.Version() 的 go1.NN 原文）:\n%s", goLine[1], data)
+	}
+}
+
+// TestSeedGoMod_AnchorsRootModule 钉住「显式 require 根模块」这条布局锚点。
+//
+// 立规的因由（2026-12-06 实测）：不锚时 `go mod tidy` 在真实消费者目录里直接失败——
+//
+//	ambiguous import: found package github.com/kalandramo/bald/pkg/audit
+//	  in multiple modules: bald v0.63.0 与 bald/pkg v0.18.0
+//
+// 扁平化把库面收进根模块，但旧独立模块仍留在代理上提供 `pkg/...` 前缀。
+// 这条 require 不是版本映射，是让解析锚定在扁平化后的布局上。
+func TestSeedGoMod_AnchorsRootModule(t *testing.T) {
+	root := t.TempDir()
+	if _, err := seedGoMod(root, "example.com/consumer", NewDefaultIOStreams()); err != nil {
+		t.Fatalf("seedGoMod: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatalf("read go.mod: %v", err)
+	}
+	want := "require github.com/kalandramo/bald " + libVersion()
+	if !strings.Contains(string(data), want) {
+		t.Fatalf("骨架缺布局锚点 %q（缺了真实消费者会在 pkg/audit 上撞 ambiguous）:\n%s", want, data)
+	}
+}
+
+// TestDefaultLibVersionMatchesChangelog 让「生成树该配哪个库版本」只有一个出处：
+// CHANGELOG 最新的根模块小节。发版时若忘了改 defaultLibVersion，生成树就会
+// 钉在一个不存在的版本上（`go mod tidy` 报 unknown revision），本判据在合并前拦住。
+func TestDefaultLibVersionMatchesChangelog(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "CHANGELOG.md"))
+	if err != nil {
+		t.Fatalf("read CHANGELOG.md: %v", err)
+	}
+	m := regexp.MustCompile(`(?m)^### bald (v[0-9]+\.[0-9]+\.[0-9]+)$`).FindSubmatch(raw)
+	if m == nil {
+		t.Fatal("CHANGELOG 里没有 `### bald vX.Y.Z` 小节：判据失去出处")
+	}
+	if got := string(m[1]); got != defaultLibVersion {
+		t.Fatalf("defaultLibVersion=%s，但 CHANGELOG 最新根模块小节是 %s——发版时两处必须同步", defaultLibVersion, got)
+	}
+}
+
+// TestAnchorGoMod_WhenGoModInitRanFirst 钉住 README 的真实起步顺序：
+// `go mod init` 先于 `gen app`，此时 seedGoMod 不覆盖，锚点必须由
+// anchorGoMod 补上——否则消费者照样在 pkg/audit 上撞 ambiguous import。
+func TestAnchorGoMod_WhenGoModInitRanFirst(t *testing.T) {
+	root := t.TempDir()
+	pre := "module example.com/consumer\n\ngo 1.27\n"
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte(pre), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	anchored, err := anchorGoMod(root, NewDefaultIOStreams())
+	if err != nil {
+		t.Fatalf("anchorGoMod: %v", err)
+	}
+	if !anchored {
+		t.Fatal("已有 go.mod 但缺根模块 require 时应补锚点")
+	}
+	data, _ := os.ReadFile(filepath.Join(root, "go.mod"))
+	if !strings.Contains(string(data), "require github.com/kalandramo/bald "+libVersion()) {
+		t.Fatalf("锚点未写入:\n%s", data)
+	}
+	// 幂等：第二次不再改，且不动已有内容。
+	again, err := anchorGoMod(root, NewDefaultIOStreams())
+	if err != nil || again {
+		t.Fatalf("二次 anchorGoMod 应无操作: again=%v err=%v", again, err)
+	}
+	if !strings.Contains(string(data), "module example.com/consumer") {
+		t.Fatal("锚点操作丢失了 module 行")
+	}
+	// 已钉了别的版本时尊重用户的 pin，不再追加第二行。
+	root2 := t.TempDir()
+	pinned := "module example.com/consumer\n\ngo 1.27\n\nrequire github.com/kalandramo/bald v0.99.0\n"
+	if err := os.WriteFile(filepath.Join(root2, "go.mod"), []byte(pinned), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if anchored2, err := anchorGoMod(root2, NewDefaultIOStreams()); err != nil || anchored2 {
+		t.Fatalf("用户已 pin 根模块时不应再追加: anchored=%v err=%v", anchored2, err)
 	}
 }
