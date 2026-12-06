@@ -4,6 +4,40 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-06
+
+### bald v0.64.0
+
+- `37e198ac` fix(docscheck): 依赖面基线判据在发布形态副本里跳过
+- `bdf88b09` docs(排期): 回填 P0-9…P0-12 与 P0-13 前置状态
+- `250c0403` docs: README 第一步与消费者判据逐字对齐（P0-12）
+- `6a1c3b76` feat(appkit)!: 同段多声明默认报错，覆盖走 api.OverrideSegment（P0-11） **(breaking)**
+- `87c8f5ea` feat(dep-budget): 依赖面基线入仓并接判据（P0-10）
+- `3c762076` fix(codegen): 生成树 go.mod 锚定根模块——修复外部消费者 tidy 失败（P0-9）
+- `015bf030` docs: 命令面与依赖各立一份清单并接机器判据（P0-7）；ADR 模板与首份 ADR（P0-8）
+- `b5b13e6d` docs: 用户文档清掉内部批次号，依赖口径改四发布单元（P0-6）
+- `27143c3a` docs: current-architecture 只写现状，历史叙述整份留档（P0-5）
+- `715db630` docs: 文档分层落地——中文骨架 + 6 份历史账目迁出（P0-4）
+- `6a40fc8a` docs: 架构优化排期（Q1 12 周 / 28.5 人日）
+- `f2ba994e` docs: README 第一屏改为用户任务视角（P0-3 v1）
+- `b8652af5` docs: 补治理文件与 PR/issue 模板（P0-2）
+- `722182a2` chore: 补 Apache-2.0 LICENSE（版权主体 kalandramo）
+- `f4fb4f2a` docs：架构优化文档
+- `64f48774` chore(release): 发布 cli v0.21.2（段 9 码模板与门禁判据批次，零 replace 宿主）
+- 新增导出声明：pkg/appkit/api.OverrideSegment, pkg/appkit/api.SegmentOverride
+
+#### 迁移
+
+- `6a1c3b76` 同一契约段被两个 Provider 声明时，Compile 直接报错；此前是静默末者胜，不再可用。迁移：给接管方在装配选项里加一行 api.OverrideSegment("<段路径>", "<为什么替换>")（例如 server.http / logger）；不打算接管则删掉重复的那个 Provider，或从 appspec.json 关掉该面。报错文本会列出两个声明者并给出可直接粘贴的该行片段。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.64.0` | `bconf` → `v0.34.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-05
 
 ### cli v0.21.2
