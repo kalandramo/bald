@@ -22,7 +22,7 @@ import (
 // 此前靠「声明在 std.Standard() 之后」静默生效。契约 server.http.driver 留空即可。
 func init() {
 	variantOpts["grpcgw"] = []api.Option{
-		api.OnRole(RoleAPI,
+		api.OnRole(string(RoleApi),
 			api.OverrideSegment("server.http", "grpc-gateway 转码面接管 HTTP 端口，替换 gin 面"),
 			api.WithHTTP(nil),
 			gatewaycontract.HTTPProvider(registerGateway),

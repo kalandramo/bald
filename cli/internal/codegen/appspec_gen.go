@@ -83,10 +83,11 @@ type treeView struct {
 	MultiRole bool       // meta.roles 非空（模板用它选单角色/多角色分支）
 
 	// 以下两字段由 buildTree 渲染角色文件时按角色覆写（模板只读它们）：
-	CmdName  string // cmd/<cmd_name>/；单角色 == AppName
-	RoleName string // 当前渲染的角色名；单角色为空串
+	CmdName   string // cmd/<cmd_name>/；单角色 == AppName
+	RoleName  string // 当前渲染的角色名；单角色为空串
+	RoleConst string // 当前角色的枚举常量名（api → RoleApi）；单角色为空串
 
-	// RoleExpr 是 customOptions 的实参表达式（多角色 = role 变量，单角色 =
+	// RoleExpr 是 customOptions 的实参表达式（多角色 = string(role) 转换，单角色 =
 	// 空串字面量）：自定义接线钩子对两种形态同一签名，生成物只做拼装。
 	RoleExpr string
 
@@ -166,6 +167,7 @@ type variantSlot struct {
 type roleSlot struct {
 	Name         string                  // meta.roles.name
 	GoName       string                  // 角色名转 Go 标识（api → Api；domainOptions<GoName>）
+	ConstName    string                  // roles.gen.go 里的常量名（api → RoleApi）
 	CmdName      string                  // <app>-<role>；单角色 == AppName
 	ConfigFile   string                  // configs/<app>.yaml 或 configs/<app>-<role>.yaml
 	Domains      []*appspecv1.DomainSpec // 该角色承载的域（AppSpec.domains 声明序）
@@ -311,11 +313,12 @@ func (v *treeView) buildRoles(as *appspecv1.AppSpec, bs *bootstrapv1.BootstrapCo
 		}}
 		return
 	}
-	v.RoleExpr = "role"
+	v.RoleExpr = "string(role)"
 	for _, r := range roles {
 		s := roleSlot{
 			Name:       r.GetName(),
 			GoName:     goName(r.GetName()),
+			ConstName:  "Role" + goName(r.GetName()),
 			CmdName:    v.AppName + "-" + r.GetName(),
 			ConfigFile: "configs/" + v.AppName + "-" + r.GetName() + ".yaml",
 			Domains:    domainsOf(as, r.GetDomains()),

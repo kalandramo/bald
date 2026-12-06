@@ -192,11 +192,13 @@ func TestMachineGuard_RoleFieldUnregisteredRed(t *testing.T) {
 }
 
 // TestTree_RoleFanoutLayout 钉两角色时的完整落盘集合：共享文件仍一份，
-// cmd 与 configs 按角色各一份（18 项 = 7 共享 + 6 cmd + 2 config + 3 seed）。
+// cmd 与 configs 按角色各一份；多角色树另有一份 roles.gen.go（角色枚举，
+// P1-4：类型化角色名，未知角色在 ParseRole 处报出可用清单）。
 func TestTree_RoleFanoutLayout(t *testing.T) {
 	files, _ := renderAppTree(t, fanoutFixture(t))
 	want := []string{
 		filepath.Join("internal", "bootstrap", "assemble.gen.go"),
+		filepath.Join("internal", "bootstrap", "roles.gen.go"),
 		filepath.Join("internal", "bootstrap", "domains.gen.go"),
 		filepath.Join("internal", "bootstrap", "custom.go"),
 		filepath.Join("internal", "apiserver", "layering_invariant_test.go"),
@@ -249,14 +251,15 @@ func TestTree_RoleFanoutDiverges(t *testing.T) {
 	if apiCmd == runnerCmd {
 		t.Error("两角色的 command.go 逐字节相同：扇出空转")
 	}
-	if !strings.Contains(apiCmd, `bootstrap.Options("api")`) {
+	// P1-4 起角色是类型化常量：cmd 里写 RoleApi 而不是 "api"（拼错编译期就红）。
+	if !strings.Contains(apiCmd, `bootstrap.Options(bootstrap.RoleApi)`) {
 		t.Errorf("api command.go 必须按角色调 Options，got:\n%s", apiCmd)
 	}
-	if !strings.Contains(runnerCmd, `bootstrap.Options("runner")`) {
+	if !strings.Contains(runnerCmd, `bootstrap.Options(bootstrap.RoleRunner)`) {
 		t.Errorf("runner command.go 必须按角色调 Options，got:\n%s", runnerCmd)
 	}
-	if !strings.Contains(rendered, "func Options(role string)") {
-		t.Error("多角色时 assemble.gen.go 必须生成 Options(role string)")
+	if !strings.Contains(rendered, "func Options(role Role)") {
+		t.Error("多角色时 assemble.gen.go 必须生成 Options(role Role)")
 	}
 	if !strings.Contains(rendered, "func domainOptionsForRole(role string)") {
 		t.Error("多角色时 domains.gen.go 必须生成 domainOptionsForRole")

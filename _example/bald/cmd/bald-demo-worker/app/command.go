@@ -21,7 +21,7 @@ func Execute() error {
 		// 唯一装配入口：Options() 是 AppSpec 的装配投影（assemble.gen.go）。
 		// 失败在 MustRun 内记日志并以非零码退出。
 		// 多角色：本 cmd 只装配 worker 这一个角色的面与域清单。
-		app.MustRun(context.Background(), bootstrap.Options("worker")...)
+		app.MustRun(context.Background(), bootstrap.Options(bootstrap.RoleWorker)...)
 		return nil
 	},
 		appcli.WithPlugins(),
@@ -30,7 +30,7 @@ func Execute() error {
 		appcli.WithSubcommands(customSubcommands()...),
 		// doctor：与 serve 同一份装配 Options——报告必须与真实启动同源。
 		appcli.WithDoctor(func(ctx context.Context) error {
-			return appkit.Doctor(ctx, bootstrap.Options("worker")...)
+			return appkit.Doctor(ctx, bootstrap.Options(bootstrap.RoleWorker)...)
 		}),
 	)
 }

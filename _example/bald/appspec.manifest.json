@@ -31,7 +31,7 @@
     {
       "path": "cmd/bald-demo-api/app/command.go",
       "ownership": "owned",
-      "hash": "f483b1570af814db02c4813212de3f60c95e803418f563d93ac52747b1790bbc"
+      "hash": "5fb12c9779ab3466e5ff725cb2acf857de84fa8cf42661600aefe4bb374043b2"
     },
     {
       "path": "cmd/bald-demo-api/app/custom.go",
@@ -46,7 +46,7 @@
     {
       "path": "cmd/bald-demo-worker/app/command.go",
       "ownership": "owned",
-      "hash": "bb3bc738893ac5fee3ff78a40eb12605fe8ee2dc02d50f104290618873541148"
+      "hash": "4c408b41015389732465c3b2c468bc1039d7a8a450f8e20077a08702604bf4a4"
     },
     {
       "path": "cmd/bald-demo-worker/app/custom.go",
@@ -81,7 +81,7 @@
     {
       "path": "internal/bootstrap/assemble.gen.go",
       "ownership": "owned",
-      "hash": "2541ece1561253f456307a1b051bfd7e9b8333a6e4ea310131143b0681f05df1"
+      "hash": "7c0fd22b172ab21e24ec95b8e624f7141e86af263319672e50f9bf3d6a75d8a4"
     },
     {
       "path": "internal/bootstrap/custom.go",
@@ -92,6 +92,11 @@
       "path": "internal/bootstrap/domains.gen.go",
       "ownership": "owned",
       "hash": "13084ea051f4b1bb054cad15f24849973b218f3c642803c289201daf826db8da"
+    },
+    {
+      "path": "internal/bootstrap/roles.gen.go",
+      "ownership": "owned",
+      "hash": "23b35871d40af5fba2443d5d4ca3e91b58ddc2b78024945c16053994d24dcd4f"
     },
     {
       "path": "internal/bootstrap/seed/policies.go",

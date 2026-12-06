@@ -54,12 +54,12 @@ func TestClientGRPCSegmentReachesSelf(t *testing.T) {
 		t.Fatalf("register self instance: %v", err)
 	}
 
-	cfg := roleConfigWithClient(t, configFileForRole(RoleAPI), "self", "discovery:///bald-demo")
+	cfg := roleConfigWithClient(t, configFileForRole(string(RoleApi)), "self", "discovery:///bald-demo")
 
 	// 取用探针必须经 Serve 的真实装配链：NewApp+a.Run 不消费契约段，
 	// 资源面上永远不会有 client 产物。
 	probe := &clientProbe{conns: make(chan *grpc.ClientConn, 1)}
-	opts := append(Options(RoleAPI),
+	opts := append(Options(RoleApi),
 		api.ConfigFile(cfg),
 		api.Registrar(reg),
 		probe,

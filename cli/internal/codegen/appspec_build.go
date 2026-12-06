@@ -29,6 +29,7 @@ func buildTree(v *treeView, cfgs map[string][]byte) ([]genFile, error) {
 		rv := *v
 		rv.CmdName = slot.CmdName
 		rv.RoleName = slot.Name
+		rv.RoleConst = slot.ConstName
 		if err := addIn(&rv, filepath.Join("cmd", rv.CmdName, "main.go"), mainTmpl, owned, true); err != nil {
 			return nil, err
 		}
@@ -48,6 +49,13 @@ func buildTree(v *treeView, cfgs map[string][]byte) ([]genFile, error) {
 	}
 	if err := add(filepath.Join("internal", "bootstrap", "assemble.gen.go"), assembleTmpl, owned, true); err != nil {
 		return nil, err
+	}
+	// 多角色树才有角色枚举：单角色树的 Options() 无参，产出一份「只有一个角色
+	// 的枚举」只会给使用者多一个要读的文件。
+	if v.MultiRole {
+		if err := add(filepath.Join("internal", "bootstrap", "roles.gen.go"), rolesTmpl, owned, true); err != nil {
+			return nil, err
+		}
 	}
 	// 变体投影只在声明了 variants 时落盘：未声明的树逐个字节与引入前一致
 	// （assemble.gen.go 也不出现 variantOptions 调用）。

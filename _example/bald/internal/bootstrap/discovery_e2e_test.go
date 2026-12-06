@@ -64,7 +64,7 @@ func TestGatewayBackendViaDiscovery(t *testing.T) {
 	// 合树前折回规范键），但这里要同时改监听地址和后端（换成服务名），一份补丁
 	// 文件比两个 env 更贴近网关配置本来的书写面。
 	// 唯一的改动点：后端不写 host:port，写服务名。
-	cfg := roleConfigWithGateway(t, configFileForRole(RoleAPI), gwAddr, "discovery:///bald-demo")
+	cfg := roleConfigWithGateway(t, configFileForRole(string(RoleApi)), gwAddr, "discovery:///bald-demo")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	errCh := make(chan error, 1)
@@ -73,7 +73,7 @@ func TestGatewayBackendViaDiscovery(t *testing.T) {
 	// 装配接的是真 nacos，服务名口径变成 <名>.grpc（见
 	// TestNacosDiscoveryNameCarriesSchemeSuffix），discovery:///bald-demo 就一个实例
 	// 也拿不到。后端本身由 discovery_registry_e2e_test.go 按契约段那三条判。
-	opts := append(Options(RoleAPI),
+	opts := append(Options(RoleApi),
 		api.ConfigFile(cfg),
 		api.Registrar(inmemory.New()),
 		gatewaycontract.AppProvider(registerGreet),

@@ -28,7 +28,7 @@ import (
 
 // TestWorkerRoleServesGRPCOnly worker 只装配 gRPC 面（契约无 server.http，也不装域）。
 func TestWorkerRoleServesGRPCOnly(t *testing.T) {
-	target, httpAddr, stop := startRole(t, RoleWorker)
+	target, httpAddr, stop := startRole(t, string(RoleWorker))
 	defer stop()
 	if httpAddr != "" {
 		t.Fatalf("worker role must not open an HTTP face, got %q", httpAddr)

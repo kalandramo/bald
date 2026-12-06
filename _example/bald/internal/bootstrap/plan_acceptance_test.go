@@ -16,7 +16,7 @@ import (
 func TestPlan_ReferenceProject(t *testing.T) {
 	t.Chdir(filepath.Join("..", ".."))
 
-	opts := Options(RoleAPI)
+	opts := Options(RoleApi)
 	if len(opts) == 0 {
 		t.Fatal("Options(api) returned no assembly; role wiring is broken")
 	}

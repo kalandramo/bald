@@ -43,13 +43,13 @@ import (
 // TestE2E_HTTPContractRateLimit 证明 server.http.middleware.rate_limit 真的进了
 // gin 链：契约桶打满后第二个请求 429。
 func TestE2E_HTTPContractRateLimit(t *testing.T) {
-	cfg := roleConfigOver(t, RoleAPI, func(doc map[string]any) {
+	cfg := roleConfigOver(t, string(RoleApi), func(doc map[string]any) {
 		setContractMiddleware(t, doc, "http", map[string]any{
 			"rate_limit": map[string]any{"rate": 1, "burst": 1},
 		})
 	})
 
-	_, httpAddr, stop := startRoleWithConfig(t, RoleAPI, cfg)
+	_, httpAddr, stop := startRoleWithConfig(t, string(RoleApi), cfg)
 	defer stop()
 
 	if code, body := postGreet(t, httpAddr, greetPayload); code != http.StatusOK {
@@ -64,13 +64,13 @@ func TestE2E_HTTPContractRateLimit(t *testing.T) {
 // 真的进了 unary 链，拒绝形态是 RESOURCE_EXHAUSTED + Reason=RATE_LIMITED
 // （链首 ErrorInterceptor 收口，Reason 不丢）。
 func TestE2E_GRPCContractRateLimit(t *testing.T) {
-	cfg := roleConfigOver(t, RoleAPI, func(doc map[string]any) {
+	cfg := roleConfigOver(t, string(RoleApi), func(doc map[string]any) {
 		setContractMiddleware(t, doc, "grpc", map[string]any{
 			"rate_limit": map[string]any{"rate": 1, "burst": 1},
 		})
 	})
 
-	grpcAddr, _, stop := startRoleWithConfig(t, RoleAPI, cfg)
+	grpcAddr, _, stop := startRoleWithConfig(t, string(RoleApi), cfg)
 	defer stop()
 
 	cli := newClient(t, grpcAddr)
@@ -100,14 +100,14 @@ func TestE2E_GRPCContractRateLimit(t *testing.T) {
 // 响应超时：handler 按 biz.greet.delay 占住 600ms，契约给 50ms 预算，客户端拿到
 // 503 而不是等满 600ms 的 200。
 func TestE2E_HTTPContractTimeout(t *testing.T) {
-	cfg := roleConfigOver(t, RoleAPI, func(doc map[string]any) {
+	cfg := roleConfigOver(t, string(RoleApi), func(doc map[string]any) {
 		setContractMiddleware(t, doc, "http", map[string]any{
 			"timeout": map[string]any{"default_timeout_ms": 50},
 		})
 		setBizGreetDelay(t, doc, "600ms")
 	})
 
-	_, httpAddr, stop := startRoleWithConfig(t, RoleAPI, cfg)
+	_, httpAddr, stop := startRoleWithConfig(t, string(RoleApi), cfg)
 	defer stop()
 
 	code, toHeaders := greetStatusAtHeaders(t, httpAddr)
@@ -126,14 +126,14 @@ func TestE2E_HTTPContractTimeout(t *testing.T) {
 // handler 可见的 ctx：gRPC 侧不做「提前返回」（见 grpcmw.TimeoutInterceptor 的
 // 取舍），到期表现为 handler 主动交出 DEADLINE_EXCEEDED。
 func TestE2E_GRPCContractTimeout(t *testing.T) {
-	cfg := roleConfigOver(t, RoleAPI, func(doc map[string]any) {
+	cfg := roleConfigOver(t, string(RoleApi), func(doc map[string]any) {
 		setContractMiddleware(t, doc, "grpc", map[string]any{
 			"timeout": map[string]any{"default_timeout_ms": 50},
 		})
 		setBizGreetDelay(t, doc, "600ms")
 	})
 
-	grpcAddr, _, stop := startRoleWithConfig(t, RoleAPI, cfg)
+	grpcAddr, _, stop := startRoleWithConfig(t, string(RoleApi), cfg)
 	defer stop()
 
 	cli := newClient(t, grpcAddr)
@@ -168,7 +168,7 @@ func TestE2E_GRPCContractTimeout(t *testing.T) {
 // 填过的缓冲），失败率永远打不满，第三发仍是 504。所以「第三发是 503」同时
 // 证明了接线与顺序。
 func TestE2E_HTTPContractCircuitBreaker(t *testing.T) {
-	cfg := roleConfigOver(t, RoleAPI, func(doc map[string]any) {
+	cfg := roleConfigOver(t, string(RoleApi), func(doc map[string]any) {
 		setContractMiddleware(t, doc, "http", map[string]any{
 			"timeout": map[string]any{"default_timeout_ms": 50, "status_code": 504},
 			// window_ms=60000 而不是默认 10000：这一条要的是「两次失败攒够样本」，
@@ -180,7 +180,7 @@ func TestE2E_HTTPContractCircuitBreaker(t *testing.T) {
 		setBizGreetDelay(t, doc, "600ms")
 	})
 
-	_, httpAddr, stop := startRoleWithConfig(t, RoleAPI, cfg)
+	_, httpAddr, stop := startRoleWithConfig(t, string(RoleApi), cfg)
 	defer stop()
 
 	// 前两发必须真进 handler 并被超时判成 504：min_requests=2 之前不该开窗。
@@ -201,14 +201,14 @@ func TestE2E_HTTPContractCircuitBreaker(t *testing.T) {
 // 那一层根本不在链上（现有部署行为不变）。少了这条，上一条的 503 就分不清是
 // 「契约段生效」还是「框架默认挂了个熔断器」。
 func TestE2E_HTTPCircuitBreakerAbsentDoesNotTrip(t *testing.T) {
-	cfg := roleConfigOver(t, RoleAPI, func(doc map[string]any) {
+	cfg := roleConfigOver(t, string(RoleApi), func(doc map[string]any) {
 		setContractMiddleware(t, doc, "http", map[string]any{
 			"timeout": map[string]any{"default_timeout_ms": 50, "status_code": 504},
 		})
 		setBizGreetDelay(t, doc, "600ms")
 	})
 
-	_, httpAddr, stop := startRoleWithConfig(t, RoleAPI, cfg)
+	_, httpAddr, stop := startRoleWithConfig(t, string(RoleApi), cfg)
 	defer stop()
 
 	for i := 1; i <= 4; i++ {
@@ -223,7 +223,7 @@ func TestE2E_HTTPCircuitBreakerAbsentDoesNotTrip(t *testing.T) {
 // （服务侧失败口径里的一员），拒绝形态是 UNAVAILABLE + Reason=CIRCUIT_OPEN，且
 // 经链首 ErrorInterceptor 收口后 Reason 不丢。
 func TestE2E_GRPCContractCircuitBreaker(t *testing.T) {
-	cfg := roleConfigOver(t, RoleAPI, func(doc map[string]any) {
+	cfg := roleConfigOver(t, string(RoleApi), func(doc map[string]any) {
 		setContractMiddleware(t, doc, "grpc", map[string]any{
 			"timeout":         map[string]any{"default_timeout_ms": 50},
 			"circuit_breaker": map[string]any{"min_requests": 2, "open_duration_ms": 60000, "window_ms": 60000},
@@ -231,7 +231,7 @@ func TestE2E_GRPCContractCircuitBreaker(t *testing.T) {
 		setBizGreetDelay(t, doc, "600ms")
 	})
 
-	grpcAddr, _, stop := startRoleWithConfig(t, RoleAPI, cfg)
+	grpcAddr, _, stop := startRoleWithConfig(t, string(RoleApi), cfg)
 	defer stop()
 
 	cli := newClient(t, grpcAddr)
@@ -270,14 +270,14 @@ func TestE2E_EnvOverridesContractCircuitBreaker(t *testing.T) {
 	t.Setenv("BALD_DEMO_SERVER_HTTP_MIDDLEWARE_CIRCUIT_BREAKER_OPEN_DURATION_MS", "60000")
 	t.Setenv("BALD_DEMO_SERVER_HTTP_MIDDLEWARE_CIRCUIT_BREAKER_WINDOW_MS", "60000")
 
-	cfg := roleConfigOver(t, RoleAPI, func(doc map[string]any) {
+	cfg := roleConfigOver(t, string(RoleApi), func(doc map[string]any) {
 		setContractMiddleware(t, doc, "http", map[string]any{
 			"timeout": map[string]any{"default_timeout_ms": 50, "status_code": 504},
 		})
 		setBizGreetDelay(t, doc, "600ms")
 	})
 
-	_, httpAddr, stop := startRoleWithConfig(t, RoleAPI, cfg)
+	_, httpAddr, stop := startRoleWithConfig(t, string(RoleApi), cfg)
 	defer stop()
 
 	if code, body := postGreet(t, httpAddr, greetPayload); code != http.StatusGatewayTimeout {
@@ -378,7 +378,7 @@ func TestE2E_EnvOverridesContractRateLimit(t *testing.T) {
 	t.Setenv("BALD_DEMO_SERVER_HTTP_MIDDLEWARE_RATE_LIMIT_RATE", "1")
 	t.Setenv("BALD_DEMO_SERVER_HTTP_MIDDLEWARE_RATE_LIMIT_BURST", "1")
 
-	_, httpAddr, stop := startRole(t, RoleAPI)
+	_, httpAddr, stop := startRole(t, string(RoleApi))
 	defer stop()
 
 	if code, body := postGreet(t, httpAddr, greetPayload); code != http.StatusOK {
@@ -396,7 +396,7 @@ func TestE2E_EnvOverridesContractGRPCRateLimit(t *testing.T) {
 	t.Setenv("BALD_DEMO_SERVER_GRPC_MIDDLEWARE_RATE_LIMIT_RATE", "1")
 	t.Setenv("BALD_DEMO_SERVER_GRPC_MIDDLEWARE_RATE_LIMIT_BURST", "1")
 
-	grpcAddr, _, stop := startRole(t, RoleAPI)
+	grpcAddr, _, stop := startRole(t, string(RoleApi))
 	defer stop()
 
 	cli := newClient(t, grpcAddr)

@@ -11,11 +11,9 @@ import (
 	clientcontract "github.com/kalandramo/bald/transport/client/contract"
 )
 
-// 角色名（对应 AppSpec.meta.roles[].name）。
-const (
-	RoleAPI    = "api"
-	RoleWorker = "worker"
-)
+// 角色名不再在本文件重复声明：generator 已把 AppSpec.meta.roles 固化成
+// roles.gen.go 的 Role 常量（RoleApi / RoleWorker）。两份清单会漂移，而
+// 「哪个角色跑哪个面」正是最不该漂移的一处。
 
 // customOptions 返回应用自定义接线（消费域按角色分叉）。
 func customOptions(role string) []api.Option {
@@ -29,7 +27,7 @@ func customOptions(role string) []api.Option {
 		// broker.redis 段的接线已由生成器从声明派生（assemble.gen.go 公共区，
 		// 资源键 broker.redis.redis）——J2 清偿：同一不变量不再手写第二份。
 	}
-	if role == RoleWorker {
+	if role == string(RoleWorker) {
 		// worker 是 mq 消费角色：mqdemo 域订阅演示主题。它不进
 		// AppSpec.domains（域声明三选一都要求 proto 契约，纯消费域无从
 		// 派生），按本文件的业务接线面装配。

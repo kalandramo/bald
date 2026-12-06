@@ -27,14 +27,14 @@ import (
 
 // Options 返回指定角色的装配声明（每个角色一个 cmd，main 路径上唯一
 // MustRun 的实参）。
-func Options(role string) []app.Option {
+func Options(role Role) []app.Option {
 	opts := []app.Option{
 		// 框架自有后端的段驱动 Provider 集合：server.http/grpc 服务器构造
 		// （按下方能力声明）、audit 的 log 后端与 logger（契约段驱动）。
 		app.Standard(),
 		// 配置文件由 AppSpec.bootstrap 派生（显式路径缺失启动即报错）。
 		// 多角色：每个角色一份契约（configs/<app>-<role>.yaml）。
-		app.ConfigFile(configFileForRole(role)),
+		app.ConfigFile(configFileForRole(string(role))),
 		app.WatchConfigFile(true),
 		// Gate3（运行期契约门）：未知契约键启动即报——配置键笔误（含 env/flag
 		// 来源）在启动期失败，不在运行期静默回退到默认值。
@@ -44,11 +44,11 @@ func Options(role string) []app.Option {
 	// 角色的契约 YAML——L3 段覆盖要求消费，接线在公共区（不分角色、只装一次）。
 	opts = append(opts, brokerkafkacontract.AppProvider())
 	// 角色进计划与计划缓存键：doctor 的报告与基线对比按角色分核。
-	opts = append(opts, app.WithRole(role))
+	opts = append(opts, app.WithRole(string(role)))
 	// 角色分支：传输面与域清单都按角色选择——这是「一份 AppSpec 两个进程」
 	// 的全部差异点（域清单见 domains.gen.go 的 domainOptionsForRole）。
 	switch role {
-	case "api":
+	case RoleApi:
 		opts = append(opts, app.WithGRPC(registerGRPCService))
 		// HTTP 面按契约钩子出（apiserver.NewRouter 读 server.http.middleware 段）。
 		opts = append(opts, api.WithHTTPContract(apiserver.NewRouter))
@@ -59,15 +59,19 @@ func Options(role string) []app.Option {
 		// 该角色的 WebSocket 服务面（契约 server.websocket 段随角色投影）。
 		opts = append(opts, wscontract.AppProvider())
 		opts = append(opts, app.WithHealth(healthChecker))
-		opts = append(opts, domainOptionsForRole(role)...)
-	case "worker":
+		// 域清单仍按字符串选（domains.gen.go 与 gen domain 共写，签名未动）：
+		// 这里只做一次显式转换，不把 Role 类型漏进去。
+		opts = append(opts, domainOptionsForRole(string(role))...)
+	case RoleWorker:
 		opts = append(opts, app.WithGRPC(registerGRPCService))
 		// 该角色的定时任务面（契约 server.cron 段随角色投影进其 YAML）。
 		opts = append(opts, croncontract.AppProvider(croncontract.WithJobs(cronJobs)))
 		// 该角色的异步任务面（契约 server.asynq 段随角色投影进其 YAML）。
 		opts = append(opts, asynqcontract.AppProvider(asynqcontract.WithHandlers(asynqHandlers)))
 		opts = append(opts, app.WithHealth(healthChecker))
-		opts = append(opts, domainOptionsForRole(role)...)
+		// 域清单仍按字符串选（domains.gen.go 与 gen domain 共写，签名未动）：
+		// 这里只做一次显式转换，不把 Role 类型漏进去。
+		opts = append(opts, domainOptionsForRole(string(role))...)
 	default:
 		// 未知角色返回 nil：MustServe 以空装配失败。角色名写错必须是启动期
 		// 错误，不能静默退化成首角色的装配。
@@ -83,7 +87,7 @@ func Options(role string) []app.Option {
 	// 拦截器链、探针数据源、Opaque 预算等）经 customOptions 追加。追加在
 	// 末尾 = 同名单值字段末者胜（可覆盖上面的面/健康/拦截器默认值）；
 	// custom.go 由 gen app 生成一次、此后归用户维护。
-	opts = append(opts, customOptions(role)...)
+	opts = append(opts, customOptions(string(role))...)
 	return opts
 }
 

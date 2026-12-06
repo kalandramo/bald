@@ -60,7 +60,7 @@ func startRoleWithOptions(t *testing.T, role, cfg string, extra api.Option) (grp
 	// 解析到 IPv6。
 	grpcAddr = testkit.FreeAddr(t)
 	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
-	if role == RoleAPI {
+	if Role(role) == RoleApi {
 		httpAddr = testkit.FreeAddr(t)
 		t.Setenv("BALD_DEMO_SERVER_HTTP_ADDR", httpAddr)
 	}
@@ -71,7 +71,7 @@ func startRoleWithOptions(t *testing.T, role, cfg string, extra api.Option) (grp
 	// 域内默认值，断言文案不变。
 	t.Setenv("BALD_DEMO_BIZ_GREET_GREETING", "hello")
 
-	opts := Options(role)
+	opts := Options(Role(role))
 	if cfg != "" {
 		opts = append(opts, api.ConfigFile(cfg))
 	}
@@ -110,7 +110,7 @@ func startRoleWithOptions(t *testing.T, role, cfg string, extra api.Option) (grp
 
 func startApp(t *testing.T) (grpcAddr, httpAddr string, stop func()) {
 	t.Helper()
-	return startRole(t, RoleAPI)
+	return startRole(t, string(RoleApi))
 }
 
 func waitForReady(t *testing.T, addr string, timeout time.Duration) bool {

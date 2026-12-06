@@ -95,9 +95,9 @@ func TestNacosAssemblyRegistersIntoBackend(t *testing.T) {
 	// "public" 折成 ""，SDK 读的是同一份）。
 	seedNacosDemoConfig(t)
 
-	// extra=nil：不钉显式 Registrar，注册中心完全按 Options(RoleAPI) 在这个构建
+	// extra=nil：不钉显式 Registrar，注册中心完全按 Options(RoleApi) 在这个构建
 	// 形态下的实际接线走——这正是与 startRole/startRoleWithConfig 的唯一区别。
-	grpcAddr, httpAddr, stop := startRoleWithOptions(t, RoleAPI, "", nil)
+	grpcAddr, httpAddr, stop := startRoleWithOptions(t, string(RoleApi), "", nil)
 
 	grpcHosts := waitForNacosHosts(t, appName+".grpc", 1, 30*time.Second)
 	grpcHosts.assertMatches(t, "grpc", grpcAddr)

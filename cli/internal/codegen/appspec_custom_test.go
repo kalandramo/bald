@@ -106,8 +106,10 @@ func TestTree_CustomWiringHooks(t *testing.T) {
 	}
 
 	multi, multiRendered := renderAppTree(t, fanoutFixture(t))
-	if !strings.Contains(multiRendered, "customOptions(role)") {
-		t.Errorf("multi-role assembly must call customOptions(role):\n%s", multiRendered)
+	// 多角色树里 Options 形参是 Role，customOptions 仍收 string——调用点显式转换。
+	// 判据盯「角色有没有传进去」，不盯转换写法。
+	if !strings.Contains(multiRendered, "customOptions(string(role))") {
+		t.Errorf("multi-role assembly must call customOptions(string(role)):\n%s", multiRendered)
 	}
 	for _, role := range []string{"demoapp-api", "demoapp-runner"} {
 		fileAt(t, multi, "cmd", role, "app", "custom.go")
