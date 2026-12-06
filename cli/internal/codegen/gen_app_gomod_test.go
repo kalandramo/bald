@@ -92,12 +92,16 @@ func TestDefaultLibVersionIsReleasedAndNotAhead(t *testing.T) {
 	if cmpSemver(defaultLibVersion, latest) > 0 {
 		t.Fatalf("defaultLibVersion=%s 比 CHANGELOG 最新根模块版本 %s 还新——生成树会锚到不存在的 tag", defaultLibVersion, latest)
 	}
-	// 判据二：必须是真实存在的 tag。仓外副本（git archive）没有版本库，跳过这一半；
-	// CI 主 test 作业在真实检出里照常执法。
-	if _, err := exec.Command("git", "rev-parse", "--git-dir").Output(); err == nil {
-		if out, err := exec.Command("git", "tag", "--list", defaultLibVersion).Output(); err != nil {
-			t.Fatalf("git tag --list: %v", err)
-		} else if strings.TrimSpace(string(out)) == "" {
+	// 判据二：必须是真实存在的 tag。
+	//
+	// 三处「判不了」必须显式跳过，否则判据会在不同的检出形态里假红：
+	//   - 仓外副本（git archive）：根本没有版本库；
+	//   - CI 的 actions/checkout 默认浅克隆（fetch-depth: 1）：有版本库但**没有 tag**；
+	//   - 浅克隆 + 恰好取到几个 tag：tag 集合不完整，同样不可判定。
+	// 判据在能判的地方照常执法（本地全量检出、或 fetch-depth: 0 的作业）。
+	switch tagVerdict(t) {
+	case tagCheckOK:
+		if !strings.Contains(gitOut(t), "\n"+defaultLibVersion+"\n") {
 			t.Fatalf("defaultLibVersion=%s 不是已发布的 tag——生成树会锚到一个拉不到的版本", defaultLibVersion)
 		}
 	}
@@ -164,4 +168,41 @@ func TestAnchorGoMod_WhenGoModInitRanFirst(t *testing.T) {
 	if anchored2, err := anchorGoMod(root2, NewDefaultIOStreams()); err != nil || anchored2 {
 		t.Fatalf("用户已 pin 根模块时不应再追加: anchored=%v err=%v", anchored2, err)
 	}
+}
+
+// tagCheckVerdict 是「能不能在本检出里判 tag 存在性」的三态。
+type tagCheckVerdict int
+
+const (
+	tagCheckUnavailable tagCheckVerdict = iota // 没有版本库（仓外副本）
+	tagCheckIncomplete                         // 浅克隆：tag 集合不完整
+	tagCheckOK                                 // 全量检出
+)
+
+// tagVerdict 判定当前检出能否用于 tag 存在性核对，并把不可判的原因讲清楚。
+func tagVerdict(t *testing.T) tagCheckVerdict {
+	t.Helper()
+	if _, err := exec.Command("git", "rev-parse", "--git-dir").Output(); err != nil {
+		t.Log("跳过 tag 存在性核对：无版本库（发布形态副本）")
+		return tagCheckUnavailable
+	}
+	if out, _ := exec.Command("git", "rev-parse", "--is-shallow-repository").Output(); strings.TrimSpace(string(out)) == "true" {
+		t.Log("跳过 tag 存在性核对：浅克隆不含完整 tag 集合（CI checkout 默认 depth=1）")
+		return tagCheckIncomplete
+	}
+	if !strings.Contains(gitOut(t), "\nv0.") {
+		t.Log("跳过 tag 存在性核对：本检出没有任何 v* tag——集合为空，判了也不是真值")
+		return tagCheckIncomplete
+	}
+	return tagCheckOK
+}
+
+// gitOut 返回 `git tag --list` 的输出，两侧补换行以便整行匹配（避免 v0.6 命中 v0.65.0）。
+func gitOut(t *testing.T) string {
+	t.Helper()
+	out, err := exec.Command("git", "tag", "--list").Output()
+	if err != nil {
+		t.Fatalf("git tag --list: %v", err)
+	}
+	return "\n" + strings.Join(strings.Fields(string(out)), "\n") + "\n"
 }
