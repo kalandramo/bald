@@ -1,0 +1,231 @@
+# Bald Go 架构优化排期（2026-12-07 起，Q1 12 周）
+
+> 排期对象：`tasks/Bald-Go.md`（架构与开发者体验审查报告，`main` @ `f4fb4f2a`，2026-12-06）
+> 排期方式：按报告的 §九 优先级表与 §十 90 天路线重排，落到「周 × 工作包 × 关闭判据 × 闸门」，并先与仓内既有账目去重。
+> 产能基线：**1 名维护者 × 3 人日/周**（其余时间留给 issue、发布线与既有架构债）。总计 **28.5 人日 / 12 周**。
+> 产能可换：见 §7，加减人只改并行度，不改顺序。
+
+---
+
+## 0. 一句话结论
+
+报告 §九 的 14 条建议里，**2 条已完成**（DX-6 报错锚点、DX-1 生成树 `go.mod`）、**6 条已有账目或既有工具**可复用（DX-17 JSON 输出、`risk-review` §3 依赖论证、`check-cites`、`archgate` 变异手法、九层执法面、ADR-6/ADR-PKG 挂账）。真正要动的是 **三件事 + 一条主线**：
+
+1. **采用门槛**（LICENSE、治理文件、README 第一屏）——0.5 人日就能解掉最大的法律与理解障碍，必须先做。
+2. **文档单一事实源**（current/history 拆分 + facts 断言门禁）——报告说「文档失真」的根因，不是错字，是同一句话有三个副本。
+3. **默认行为收紧**（重复段报错 + 显式 Override）——唯一会碰运行语义、且会破坏既有消费者的改动，要单独 ADR，并定下「一步到位、无逃生阀」（2026-12-06 决策）。
+4. 主线：**公开门面收敛**（`assembly` → `app`），但它必须排在 2、3 之后，否则新门面会继承旧文档的混乱口径。
+
+**明确不排**：继续加协议、加后端、加能力面（报告 §12 的判断，本排期照办——能力面这一季的配额是 0）。
+
+---
+
+## 1. 基线核对（排期前的实测，先把报告的数字改对）
+
+| 项 | 报告口径 | 今日实测 | 处理 |
+|---|---|---|---|
+| 拉取结果 | — | `f0017d6f..f4fb4f2a`，新增 tag `v0.63.0`、`cli/v0.21.2` | 基线提交 = `f4fb4f2a` |
+| 根模块包数 | 约 145 个包 | `go list ./...` = **157** | 引用报告时用 157 |
+| `contract` 目录 | 37 | 37 ✓ | 一致 |
+| 根 `go.mod` 依赖面 | 「大量直接依赖」 | 直接 **63** / 间接 **248**（共 311） | 基线数字用 63，不用形容词 |
+| LICENSE | 未检测到 | 仓内确实无 `LICENSE*` | P0-1 立即可做 |
+| `bald new` | 报告建议增加 | CLI 命令面为 `gen / compose / convention / ide / prd / release / mcp`，**无 new，也无顶层 check/plan/doctor** | README 第一屏 v1 只能写已存在路径 |
+| 文档过期表述 | 「快速入门仍有」 | 仍在：`docs/guide/zh-CN/quickstart/README.md:74`、`用 bald CLI 起步新服务.md:253` | P0-6 逐条改 |
+| 用户文档内部代号 | 「应移除」 | README 有 `S3 / L1 / L4 / L5` 共 5 处；introduction 有 `L1 / L3 / L5` 共 4 处 | 清扫量小，0.5 人日够 |
+| 隐式 last-wins | 「当前允许」 | 已确证：`pkg/appkit/api/provider.go:143`、`api/decl.go:126`「按精确段路径末者胜—后声明覆盖先声明」 | P0-11 的改动面是真的 |
+| 发布节奏 | — | v0.62.0（11-30）→ v0.63.0（12-05），近 30 天 581 次提交 | 采用**每周五发布窗口**（沿用现有习惯） |
+| GitHub About「光头佬」 | 报告 §7.3 | 本地不可核验 | 列入手工确认项，不占人日 |
+
+> 结论：报告的事实面**基本准确**，只有包数口径漂了（145 → 157）。排期不需要先做一轮「验真冲刺」。
+
+---
+
+## 2. 排期假设
+
+- **A1 单维护者**：3 人日/周可排，其余时间不可调度（issue、发布、既有债）。若实际不足 3 人日/周，按 §7 等比后移，不压缩判据。
+- **A2 语义改动一步到位**（2026-12-06 决策，替代原「两版 + 逃生阀」）：`v0.64.0` 直接让重复段报错，`app.Override` 是唯一覆盖通道，**不提供 `AllowLastWins()` 类逃生符号**。破坏面靠三件事承接：① CHANGELOG 单列迁移段 ② 报错文本给出可直接粘的 `Override` 片段 ③ 先全仓 codemod 把现有同段双 Provider 显式化，再改默认。
+- **A3 文档改动不碰代码**：P0-4…P0-7 单独成 PR，报告 §十 也这么要求；好处是 `task check-cites` 红了能一次定位是拆分造成的。
+- **A4 每周五一个发布窗口**：发版本身 0.5 人日，已计入 W6。
+- **A5 春节**：2027-02-06 春节，**W10（02/08–02/14）整周不排**，作为缓冲吸收前 9 周溢出；W9 降为 1.5 人日，只留文档型任务。
+
+---
+
+## 3. 里程碑总览
+
+| 里程碑 | 周 | 交什么 | 判据（全绿才过） |
+|---|---|---|---|
+| **M1 采用门槛清除** | W1–W2（12/07–12/20） | LICENSE（Apache-2.0，© kalandramo）、治理 4 件、README 第一屏 v1 | pkg.go.dev 显示 Apache-2.0；首次访问者 5 分钟能说出「Bald 是什么、怎么跑」 |
+| **M2 文档单一事实源** | W3–W4（12/21–01/03） | current/history/concepts/reference 分层、派生清单扩两条断言（CLI 命令面 + 直接依赖）、内部代号清零 | 篡改 CLI 子命令或直接依赖任一处必红；不新建第二套发布单元/包清单；用户文档零批次号 |
+| **M3 默认行为收紧 + 真实消费者验证** | W5–W6（01/04–01/17） | 重复段报错（一步到位，无逃生阀）、`app.Override`、仓外消费者 CI、`v0.64.0` | 双 Provider 同段必报错且列出两个 ID；仓内无 `AllowLastWins` 类符号；空目录 gen→build→run→SIGTERM 全绿 |
+| **M4 公开门面 v1** | W7–W8（01/18–01/31） | `assembly` + `app` 两个稳定门面、quickstart 改走 `app.MustRun`、角色枚举 | quickstart 示例只 import `app`；旧 `pkg/appkit/api` 路径仍可用（类型别名，删除面 0） |
+| **M5 诊断与兼容基线** | W9–W12（02/01–02/28） | 错误码 + `--json`、API diff 门禁、稳定性分级、依赖预算基线 | 每类启动失败有唯一码且文档可达；预算基线入仓并可逐版对比 |
+
+时间轴（人日）：
+
+```text
+W1  ███ 3.0   开源合规 + README v1
+W2  ███ 2.5   文档骨架 + current 拆分
+W3  ██▌ 2.5   代号清扫 + 派生断言 + ADR
+W4  ███ 3.0   仓外消费者 CI + 依赖基线
+W5  ███ 2.0   重复段报错（实现，无逃生阀）
+W6  ██▌ 2.5   报错收口 + README v2 + 发布 v0.64.0
+W7  ███ 3.0   assembly 门面 + app 门面起步
+W8  ███ 3.0   app 门面收口 + 生成器改线
+W9  █▌  1.5   角色枚举 + 错误码起步（节前）
+W10 ·   0     春节缓冲
+W11 ███ 3.0   错误码收口 + API diff 门禁
+W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
+```
+
+---
+
+## 4. 工作包（WBS）
+
+> 「闸门」列是该工作包关闭时必须跑过的仓内命令（取自 `AGENTS.md` 硬门禁）；「判据」列是可机器验证或可复跑的关闭条件，不接受「改完了」这种陈述。
+
+### 4.1 P0-1…P0-3：采用门槛（W1，3.0 人日）
+
+| ID | 项 | 人日 | 交付物 | 闸门 | 关闭判据 |
+|---|---|---:|---|---|---|
+| **P0-1** | 补 LICENSE | 0.5 | `LICENSE`（Apache-2.0 全文）、README 徽章加 License | — | pkg.go.dev 检测到 Apache-2.0；`go.mod` 不动 |
+| **P0-2** | 治理文件 4 件 | 1.5 | `CONTRIBUTING.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`、`SUPPORT.md`、`.github/ISSUE_TEMPLATE/`（bug/feature）、`.github/PULL_REQUEST_TEMPLATE.md` | `task ci-workflow-lint`（若动 workflows） | CONTRIBUTING 只写「本地环境 / 最小测试命令 / 改动面→检查映射 / 架构边界 / 怎么加 Provider / 怎么重派生」，**不搬架构史**；PR 模板含「新增直接依赖必须说明原因」一行（接 P0-10） |
+| **P0-3** | README 第一屏 v1 | 1.0 | README 开头重写：定位一句、适用/不适用、5 分钟路径（用**已存在**的命令）、与 Gin/Kratos 的差别 | — | 首屏零 `L1–L5 / SEG9 / ReloadPolicy / Drift / biz.<path>`；`bald gen app` 路径照旧可跑；不做 `bald new` 承诺（留给 W6） |
+
+定位语采用报告 §5.1 文案，只改一处：把「用一份 AppSpec 声明」改成与仓内实际名词一致的表述，避免 README 与 `docs/guide` 两套叫法。
+
+### 4.2 P0-4…P0-8：文档单一事实源（W2–W3，5.0 人日）
+
+| ID | 项 | 人日 | 交付物 | 闸门 | 关闭判据 |
+|---|---|---:|---|---|---|
+| **P0-4** | 目录骨架 | 1.0 | `docs/concepts/`、`docs/reference/`、`docs/history/{migrations,reviews,risk-register}/`、`docs/architecture/decisions/`；迁移清单（每个现文件去向） | `go test ./internal/docscheck/` | 清单里每个现有文件都有「留 / 移 / 合并」三态之一；无孤儿链接 |
+| **P0-5** | `current-architecture.md` 拆分 | 1.5 | `docs/architecture/current.md`（只写当前事实）+ 历史段迁 `docs/history/migrations/` | `task check-cites` | `current.md` 正文不出「曾经 / 迁移前 / 上一轮 / SEG9-A1 / N-1 / R-8」；`check-cites --strict` 绿（历史账目走既有豁免清单） |
+| **P0-6** | 代号与过时表述清扫 | 0.5 | README、`docs/guide/zh-CN/quickstart/README.md:74`、`用 bald CLI 起步新服务.md:253`、introduction 的 `L1/L3/L5` | `go test ./internal/docscheck/` | 用户文档（README + `docs/guide/`）零内部批次号；两处「各按自己的 tag 解析」改成四发布单元口径 |
+| **P0-7** | 派生断言扩面（不新建事实文件） | 1.0 | 复用 `scripts/list-modules.sh` + 文档 ` ```module-list ` 块 + 既有 `TestModuleListMatchesDerivation`；新增 `internal/docscheck` 两条断言：CLI 命令面清单（`gen/compose/convention/ide/prd/release/mcp`）、根模块直接依赖快照（63 条，接 P0-10） | `go test ./internal/docscheck/` | 删/加一个 CLI 子命令必红；直接依赖增删必红并指向 `dependency-budget.md`；**不出现第二份发布单元或包清单**（J2）；篡改一处必红的自证参照 `archgate` 的 `TestForbidMutationGuardIsNotVacuous` |
+| **P0-8** | ADR 模板 + 首份 ADR | 1.0 | `docs/architecture/decisions/ADR-0001-重复段默认报错.md`（含 last-wins 现状、破坏面、受影响调用点清单、一步到位的理由与回滚方式） | `go test ./internal/docscheck/` | ADR 含「背景 / 决定 / 备选 / 迁移 / 关闭判据 / 回滚」六段；明确写「不设逃生阀」及其代价；被 P0-11 的实现引用 |
+
+### 4.3 P0-9…P0-13：真实消费者验证与默认收紧（W4–W6，7.5 人日）
+
+| ID | 项 | 人日 | 交付物 | 闸门 | 关闭判据 |
+|---|---|---:|---|---|---|
+| **P0-9** | 仓外消费者 CI | 2.0 | workflow：临时目录 `go mod init` → `bald gen app` → `go mod tidy` → `go build` → `go run` → `curl /healthz` → `SIGTERM` 验优雅停机 | `task ci-workflow-lint` | 全程无 `go.work`、无 `replace`、不引用仓内相对路径；用**已发布 tag** 而非本地源码；日志留 curl 响应与停机退出码 |
+| **P0-10** | 依赖体积基线 | 1.0 | `scripts/dep-budget.sh` + `docs/architecture/dependency-budget.md`：`go mod graph` 节点数、`go.sum` 行数、冷构建时间、最小二进制大小、govulncheck 可达漏洞数 | `task vuln` | 脚本可重复跑且输出稳定（同提交两次结果一致）；首份基线入仓并标注采集提交 |
+| **P0-11** | 重复段默认报错 + 显式 Override（一步到位） | 3.5 | `api` 层冲突检测 + `app.Override`/`assembly.Replaces` + 诊断文案（两个 ProviderID + 可直接粘的 `Override` 片段）+ 全仓 codemod 清单；**无逃生阀** | `task lint`、`task race`、`task vuln`、`task example-bald-vet`、`task acceptance` | ① 同段双 Provider 启动必报错且文本含两个 ID 与修复片段；② `Override` 后启动成功；③ `_example/bald` 全部 `--check` 零差异；④ 仓内 grep 不到 `AllowLastWins`/`LastWins` 类符号；⑤ ADR-0001 回填实现提交号与受影响调用点清单 |
+| **P0-12** | README v2 + 五天路径 | 0.5 | 第一屏换成仓外 CI 已证实的 5 分钟路径 | `go test ./internal/docscheck/` | 路径与 CI 脚本**逐字对应**；「30 秒」字样移除（接 J8 契约不超承诺） |
+| **P0-13** | 发布 `v0.64.0` | 0.5 | CHANGELOG（含破坏面与迁移段）、tag | 全门禁 + `bald gen verify` | 破坏性条目单列「迁移」小节；消费者示例 require 归位 |
+
+### 4.4 P1-1…P1-4：公开门面（W7–W9，6.5 人日）
+
+| ID | 项 | 人日 | 交付物 | 闸门 | 关闭判据 |
+|---|---|---:|---|---|---|
+| **P1-1** | `assembly` 门面 | 2.0 | 新包 `assembly`：`Provider / Plan / Node / Products / Segment / ReloadPolicy / Cleanup` 类型别名转发 | `task lint`、`.arch.json` 层图 + `go test ./internal/archgate/` | 别名零实现搬家；层图新增条目后 `TestAllForbidRulesFireOnMutation` 仍逐条报红；无反向依赖 |
+| **P1-2** | `app` 门面 | 3.0 | 新包 `app`：`Run / MustRun / Option / Domain / ConfigFile / HTTP / GRPC / Health / Standard` | 同上 + `task example-bald-vet` | 普通 quickstart 只 import `app`；`pkg/appkit/api` 旧路径**仍可用**（删除面 0）；`app` 内不出现 `mech`/`backends` 名词 |
+| **P1-3** | 生成器改线与 quickstart 迁移 | 1.0 | `cli/internal/codegen` 模板发射 `app` 词汇；`_example/bald` 重派生；quickstart 改线 | `task example-bald-vet`、`task acceptance` | 生成树 `--check` 零差异；quickstart 命令与 README 一致 |
+| **P1-4** | 生成角色枚举 | 0.5 | `type Role string` + 常量 + CLI 参数校验 | `task lint` | 未知角色在 CLI 层报 `unknown role "workre"; available roles: api, worker`，不再退化成空装配失败 |
+
+### 4.5 P1-5…P1-9：诊断、兼容与收口（W9–W12，6.5 人日）
+
+| ID | 项 | 人日 | 交付物 | 闸门 | 关闭判据 |
+|---|---|---:|---|---|---|
+| **P1-5** | 统一错误码 + `--json` | 2.5 | `BALD-Exxx` 注册表（码 → 消息模板 → 文档链接 → 修复建议）、启动错误同源、`doctor/check/plan --json` 的 JSON Schema | `task lint`、`go test ./internal/docscheck/` | 每类启动失败唯一码；码表每条链接可达（`check-cites` 覆盖）；JSON 输出过 Schema 校验。**接既有 DX-17，不新开第二条错误通道** |
+| **P1-6** | API diff 门禁草案 | 1.5 | `scripts/api-diff.sh` + 首份 `api`/`assembly` 符号快照 | `task lint` | 删符号/改签名/改接口方法三类必报；快照入仓可逐版对比；先只对 `app`/`assembly` 生效，`transport` 等稳定包下一季扩 |
+| **P1-7** | 稳定性分级 | 1.0 | Stable / Experimental / Internal 三档清单 + 弃用与配置字段删除流程 | `go test ./internal/docscheck/` | `Reconcile`、MCP、动态挂载明确标 Experimental；`archgate` 规则与批次代号标 Internal；清单进 `docs/reference/` |
+| **P1-8** | Q2 立项文档 | 1.0 | 三份 ADR 草案：段路径类型化、Reconcile 五策略与 Replace 原子切换、App-scoped Runtime | — | 每份含「影响面 / 关闭判据 / 需要先改哪些门禁」；不做实现 |
+| **P1-9** | 季度复盘 + 账目回填 | 0.5 | `open-items.md` 新增本轮开放项（含状态与关闭判据）、本文件回填提交号 | `go test ./internal/docscheck/`（`TestOpenItemsClosedVocabulary`） | 状态只用闭集四值；关闭项从表**移除**而非改「已修」 |
+
+---
+
+## 5. 与既有账目去重（别把做过的事再排一遍）
+
+| 报告建议 | 仓内现状 | 本排期处理 |
+|---|---|---|
+| §5.4 `--json` 诊断 | `developer-experience-review.md` 已登记 **DX-17**（P2，未做） | 合并进 P1-5，同时把 DX-17 标为「并入」 |
+| §5.4 报错挂文档锚点 | **DX-6 已完成**（2026-11-27 快赢批） | 不排；P1-5 只补「码 → 锚点」一对一 |
+| §7.2 生成树缺 `go.mod` | **DX-1 已完成** | 不排；P0-9 顺带验证这条在仓外仍成立 |
+| §3.8 依赖面治理 | `risk-review.md` §3 已有多轮论证；ADR-6/ADR-PKG 已挂账 | 只做 **测量**（P0-10），不承诺拆分；ADR-6/`pkg/` 改名**不动** |
+| §6.5 行号引用易漂移 | `check-cites --strict` 已存在，历史账目显式豁免 | P0-5 沿用该工具，不重造 |
+| §3.6 Reconcile 五策略 | `risk-review.md` §4 有并发/生命周期结论，无事务语义 | Q2 实现；Q1 只出 ADR（P1-8） |
+| §3.2 内部九层 vs 公开四层 | `.arch.json` 九层是 SEG9-A1 刚定的执法面 | 只动**文档口径**；层图仅因新包扩条目，不改层级划分 |
+| §8 变异测试 / 门禁 | `archgate` 已有 `TestForbidMutationGuardIsNotVacuous` | P0-7、P1-1 直接复用这套手法 |
+
+**判据映射**（动手前对照 `docs/devel/zh-CN/设计判据.md`）：
+
+- P0-11 站 **J5（显式声明不推断）**：last-wins 是隐式推断，报错才对；但仍要给「显式覆盖」出口，不能只破不立。
+- P0-7 站 **J2（重复税抽单一闸门）**：不新建 `facts.yml`——发布单元与包清单的唯一派生源已是 `scripts/list-modules.sh` + 文档 ` ```module-list ` 块，再建一份就是重复税；只把「CLI 命令面」与「直接依赖」两条缺口挂到同一派生出口。
+- P0-12 站 **J8（契约不超承诺）**：「30 秒」是超承诺，「5 分钟」是可验证承诺。
+- P1-5 站 **J4（身份不完整 fail-closed）**：错误码缺失即门禁红。
+- P2 候选里 **App-scoped Runtime** 站 **J1（零调用不是删除依据）**：Effect 账本保留，只降级为第三方兜底。
+
+---
+
+## 6. Q2 候补（03/01 起，**不承诺**，按 Q1 结果排序）
+
+| 序 | 项 | 人日 | 前置 | 说明 |
+|---:|---|---:|---|---|
+| 1 | 段路径类型化（`assembly.SegmentServerHTTP`、`BizSegment("greet")`） | 3–6 | P1-1 | 由 bconf 描述符生成常量；字符串仍用于序列化与 doctor 展示 |
+| 2 | 任务型命令面：`bald new` / `add domain` / `check` / `plan` / `doctor` | 5–8 | P0-9、P1-5 | `bald new` 优先（README 5 分钟路径的真正降本点） |
+| 3 | Reconcile 五策略 + `Replace` 原子切换 + 8 条故障测试 | 8–12 | P1-8 ADR | 最大一块；候选构建→健康检查→原子切引用→停旧→更新基线 |
+| 4 | 适配器根包门面（`kafka.Provider()`、`nacos.Provider()`） | 3–6 | P1-1 | `contract` 子包保留，根包只做转发 |
+| 5 | App-scoped Runtime（`Logger/Codecs/Auditor/Metrics`） | 10–20 | P1-1、P2-2 | 建议分期：先容器 + 日志/编码注入，再动 Effect 账本 |
+| 6 | 根模块是否拆 6–10 发布单元 | 决策项 | P0-10 基线 | 先看数据；无「某重型适配器明显拉高基线」就不拆 |
+| 7 | `transport/broker/cache/registry` API diff 扩面 | 2–3 | P1-6 | 门禁扩到稳定包，先补快照再开判红 |
+
+顺序理由：1→2 是「用户看不见但每天都踩」的成本；3 是唯一会碰运行时正确性的，必须有 ADR 铺路；5 最大、且最容易在中途被 issue 打断，所以放最后并允许跨季。
+
+---
+
+## 7. 产能换算与并行方案
+
+| 配置 | 周产能 | Q1 覆盖 | 排法 |
+|---|---:|---|---|
+| 1 人（本排期） | 3 人日 | P0 全 + P1 全，Q2 全候补 | 严格串行；W10 春节缓冲 |
+| 2 人（+1 全时） | 6 人日 | 上述 + Q2 候补 1/2/4 | **A 线**文档与门禁（P0-4…P0-10），**B 线**语义与门面（P0-11、P1-1/2）；`docscheck` 与 `.arch.json` 归 A 线，避免同文件冲突 |
+| 3 人 | 9 人日 | 上述 + Q2 候补 3 起步 | 增设 C 线专做仓外 CI 与错误码；发布窗口改为双周，减少 tag 噪声 |
+
+并行硬约束（无论几人）：
+
+- `.arch.json` 与 `internal/archgate` **单写者**，同一时刻只有一条线改。
+- `_example/bald` 生成树**单写者**，改生成器的人负责重派生，别人不改。
+- `docs/architecture/current.md` 与 `internal/docscheck` 的派生断言 **单写者**（P0-7 之后它们是唯一校验源）。
+- 每个工作包一个 PR，PR 描述必须贴出「闸门输出」而非「已通过」。
+
+---
+
+## 8. 风险与对策
+
+| ID | 风险 | 触发信号 | 对策 | 影响排期 |
+|---|---|---|---|---|
+| R1 | 重复段报错打破既有消费者（已定一步到位，无逃生阀） | `_example` 或仓外 CI 出现 >10 处调用点需改 | ① 先全仓 codemod 逐条显式化，再改默认 ② 报错文本给可直接粘的 `Override` 片段 ③ CHANGELOG 迁移段 + 「受影响调用点」清单 ④ 发布前冻结新增 Provider 合并窗口一天 | 不延期；若溢出从 Q2 候补扣等量人日 |
+| R2 | 文档拆分让 `check-cites` 大面积红 | `--strict` 红点 >20 | 按目录分批搬（先 history，再 concepts）；豁免清单显式打印，不用通配掩盖 | W2 +0.5 |
+| R3 | facts 门禁与既有 `TestReadmeHasNoProseCitesSnapshot` 规则打架 | 两条测试对同一段给出相反要求 | 先读现有断言再设计 facts 字段；冲突时改 facts 粒度，不改既有判据 | W3 +1 |
+| R4 | 春节前后产能塌方 | W9 未完成 P1-4 + P1-5 起步 | W10 已空；溢出顺延到 W11，发布窗口让位 | 吸收 |
+| R5 | 新包触碰九层门禁 | `archgate` 报反向依赖 | `app`/`assembly` 落 compose 层；先改 `.arch.json` 再写代码，`mutation` 自证 | W7 +0.5 |
+| R6 | 仓外 CI 绑死发布节奏 | 每次 tag 才跑，反馈太慢 | 用 `@latest` + 每夜跑；发布前手动触发一次 | — |
+| R7 | 单人 bus factor | 判据只在脑子里 | 每包必写 ADR 或判据段；CHANGELOG 显式写破坏面 | 常态成本已计入 |
+| R8 | 依赖基线显示「无法达标」 | 冷构建退化 >15% | 只测量不承诺；拆模块是 Q2 决策项，不在 Q1 被动摇 | — |
+
+**排期变更触发条件**（满足即改本文件，不口头调）：
+
+1. P0-9 仓外 CI 首跑失败且根因在生成器 → 暂停 P1，W6 发布顺延，先修消费者路径。
+2. P0-11 破坏面 >10 处 → 仍一步到位，但拆成「codemod 显式化」与「改默认」两个 PR，后一个必须等前一个合并。
+3. 任一工作包实际耗时 > 估算 1.5 倍 → 从 Q2 候补移出等量项，不压缩关闭判据。
+
+---
+
+## 9. 本周（W1）就能开工的三件事
+
+1. **今天**：`LICENSE` 放 Apache-2.0 全文，版权主体 `kalandramo`（0.5 人日里最大收益的一步，报告 §7.1 判定为最高优先级）。
+2. **周三前**：README 第一屏草稿（只写 `gen app` 现路径），把 `L1–L5 / SEG9 / biz.<path>` 全赶出首屏。
+3. **周五前**：`CONTRIBUTING.md` 骨架 + PR 模板（先把「新增直接依赖必须说明」写进去，P0-10 会用到）。
+
+---
+
+## 10. 这份排期怎么算「做对了」
+
+- 90 天后：外部用户从空目录到 `/healthz` 200 不需要读 `docs/devel/`；README 首屏没有一个维护者代号。
+- 文档只有一个事实源：改发布单元数量要改 1 处，改文档叙述不用改 5 处。
+- 语义只有一条路：同段双 Provider 不可能静默生效，覆盖必须显式。
+- 架构债不再靠读 6 份 3552 行文档回答——`open-items.md` 一行一条，状态是闭集。
+
+总预算 **28.5 人日**（P0 15.5 + P1 13.0），其中 **8.0 人日**（P0-1…P0-8）用于「让别人敢用」，这是本轮性价比最高的部分。
+
+> 变更记录：2026-12-06 按业主决策改三处——LICENSE 定为 Apache-2.0（© kalandramo）；P0-7 由「新建 facts.yml」改为「扩既有派生断言」（−0.5 人日）；P0-11 取消逃生阀、一步到位（−0.5 人日）。总计 29.5 → 28.5。
