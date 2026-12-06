@@ -6,6 +6,18 @@
 
 ## 2026-12-06
 
+### bald v0.66.0
+
+- `08630e69` feat(codegen): 生成树改从 app 门面起步，quickstart 同步（P1-3）
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.66.0` | `bconf` → `v0.34.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.65.0
 
 - `ad381c89` feat: 公开门面 assembly 与 app（P1-1 / P1-2）
