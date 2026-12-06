@@ -6,6 +6,20 @@
 
 ## 2026-12-06
 
+### cli v0.24.0
+
+- `11e2361e` feat: 错误码注册表 + gen --check --json；门面 API 快照门禁（P1-5 / P1-6）
+- `3321c38c` fix(codegen): tag 存在性判据在浅克隆里显式跳过
+- `fc7f8809` test(codegen): 库锚点判据放宽为「已发布且不超前」，去掉文档发版的连带跳版
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.24.0` | `bald` → `v0.57.0`, `bconf` → `v0.33.1`, `cobramcp` → `v0.5.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.67.0
 
 - `11e2361e` feat: 错误码注册表 + gen --check --json；门面 API 快照门禁（P1-5 / P1-6）
