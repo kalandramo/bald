@@ -223,3 +223,93 @@ func TestHelpers_ZipPathElemOK(t *testing.T) {
 		}
 	}
 }
+
+// TestBreakingNote_ExtractsMigrationText 钉「迁移段的唯一出处是提交正文」。
+//
+// 立规的因由（2026-12-06）：破坏性变更此前在 CHANGELOG 里只得到一个
+// `**(breaking)**` 标记，读者拿不到「我该怎么改」——于是迁移指导活在 ADR 里、
+// 活在 PR 描述里，就是不活在发版说明里。而手写 CHANGELOG 会被下次发版覆盖。
+// 现在说明与代码同住一份提交，谁改谁写，发版时零人工誊写。
+func TestBreakingNote_ExtractsMigrationText(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{
+			name: "同行余下内容",
+			body: "正文\n\nBREAKING CHANGE: 同段双声明现在报错，覆盖改走 api.OverrideSegment。\n",
+			want: "同段双声明现在报错，覆盖改走 api.OverrideSegment。",
+		},
+		{
+			name: "续行并入",
+			body: "正文\n\nBREAKING CHANGE:\n第一句。\n第二句。\n",
+			want: "第一句。 第二句。",
+		},
+		{
+			name: "空行截断（句后的其它 footer 不该被吞）",
+			body: "BREAKING CHANGE: 只有这句。\n\nRefs: #12\n",
+			want: "只有这句。",
+		},
+		{
+			name: "连字符变体",
+			body: "BREAKING-CHANGE: 同样认。\n",
+			want: "同样认。",
+		},
+		{
+			name: "没有 footer",
+			body: "普通正文，无迁移说明。\n",
+			want: "",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := breakingNote(tc.body); got != tc.want {
+				t.Fatalf("breakingNote = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestRenderSections_EmitsMigrationSection 钉 CHANGELOG 的「迁移」小节形状：
+// 破坏性提交必须带说明，非破坏性提交不产生空小节。
+func TestRenderSections_EmitsMigrationSection(t *testing.T) {
+	root := t.TempDir()
+	runGit(t, root, "init", "-b", "main")
+	runGit(t, root, "config", "user.email", "test@example.com")
+	runGit(t, root, "config", "user.name", "test")
+	writeFile(t, root, "go.mod", "module example.com/m\n\ngo 1.22\n")
+	commit(t, root, "feat: fixture", "")
+
+	plan := &Plan{
+		GeneratedAt: "2026-12-06T00:00:00Z",
+		Changes: []Change{
+			{
+				Dir: ".", Module: "example.com/m", Next: "v0.64.0",
+				Commits: []Commit{{
+					Hash: "deadbeef01", Subject: "feat(appkit)!: 同段多声明报错", Breaking: true,
+					Migration: "把同段双 Provider 改成先调 api.OverrideSegment(\"server.http\", \"<理由>\")。",
+				}},
+			},
+			{
+				Dir: ".", Module: "example.com/m", Next: "v0.65.0",
+				Commits: []Commit{{Hash: "cafe1234", Subject: "fix: 小修"}},
+			},
+		},
+	}
+	got, err := renderSections(root, plan)
+	if err != nil {
+		t.Fatalf("renderSections: %v", err)
+	}
+	if !strings.Contains(got, "#### 迁移") {
+		t.Fatalf("破坏性提交必须产出「迁移」小节:\n%s", got)
+	}
+	if !strings.Contains(got, "api.OverrideSegment") {
+		t.Fatalf("迁移小节缺提交正文里的说明:\n%s", got)
+	}
+	// 两条 Change 落在同一模块名下时标题重复，本判据只关心「非破坏性那批
+	// 不单独生出空迁移段」——用段落计数守住。
+	if n := strings.Count(got, "#### 迁移"); n != 1 {
+		t.Fatalf("「迁移」小节出现 %d 次（只应 1 次，非破坏性批次不生成）:\n%s", n, got)
+	}
+}

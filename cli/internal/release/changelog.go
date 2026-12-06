@@ -59,6 +59,25 @@ func WriteChangelog(root string, plan *Plan, write bool, out io.Writer) error {
 	return nil
 }
 
+// migrationNote 是一条可渲染的迁移说明。
+type migrationNote struct {
+	hash string
+	text string
+}
+
+// migrationNotes 收集本模块下所有带 BREAKING CHANGE: 正文的提交。
+//
+// 顺序沿用提交序（新→旧），与上面的变更条目一致：读者按同一顺序对照就行。
+func migrationNotes(commits []Commit) []migrationNote {
+	out := make([]migrationNote, 0, len(commits))
+	for _, c := range commits {
+		if c.Migration != "" {
+			out = append(out, migrationNote{hash: c.Hash, text: c.Migration})
+		}
+	}
+	return out
+}
+
 func renderSections(root string, plan *Plan) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s\n\n", planDate(plan))
@@ -70,6 +89,14 @@ func renderSections(root string, plan *Plan) (string, error) {
 				b.WriteString(" **(breaking)**")
 			}
 			b.WriteString("\n")
+		}
+		// 迁移段：破坏性提交必须说清「我该怎么改」。数据只来自提交正文的
+		// BREAKING CHANGE: footer——变更日志因此不与提交记录分叉。
+		if notes := migrationNotes(c.Commits); len(notes) > 0 {
+			b.WriteString("\n#### 迁移\n\n")
+			for _, n := range notes {
+				fmt.Fprintf(&b, "- `%s` %s\n", shortHash(n.hash), n.text)
+			}
 		}
 		// 导出面变化单独一条：提交类型漏标 breaking 时，这一行就是读者的依据。
 		if !c.Api.empty() {

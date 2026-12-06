@@ -84,6 +84,10 @@ type Commit struct {
 	Subject  string `json:"subject"`
 	Breaking bool   `json:"breaking,omitempty"`
 	Type     string `json:"-"`
+	// Migration 是提交正文里 `BREAKING CHANGE:` 之后的人读迁移说明。
+	// 它只在 Breaking 时非空，且**只从提交正文取**——变更日志里的迁移段
+	// 因此不可能与提交记录分叉（手写 CHANGELOG 会被下次发版覆盖）。
+	Migration string `json:"migration,omitempty"`
 }
 
 // RequireUpdate 是发布前需要归位的一条内部依赖。
@@ -443,11 +447,13 @@ func (r *Repo) commitsFor(m *Module) ([]Commit, error) {
 	commits := make([]Commit, 0, len(records))
 	for _, rec := range records {
 		typ, bang := parseSubject(rec.subject)
+		body := bodies[rec.hash]
 		commits = append(commits, Commit{
-			Hash:     rec.hash,
-			Subject:  rec.subject,
-			Breaking: bang || hasBreakingFooter(bodies[rec.hash]),
-			Type:     typ,
+			Hash:      rec.hash,
+			Subject:   rec.subject,
+			Breaking:  bang || hasBreakingFooter(body),
+			Type:      typ,
+			Migration: breakingNote(body),
 		})
 	}
 	return commits, nil
@@ -488,6 +494,38 @@ func parseSubject(subject string) (typ string, breaking bool) {
 		return "", false
 	}
 	return strings.ToLower(match[1]), match[2] == "!"
+}
+
+// breakingNote 取 `BREAKING CHANGE:` 之后的迁移说明（同行的余下内容 + 其后的
+// 续行，直到空行或下一个 footer）。
+//
+// 为什么要有它：CHANGELOG 的「迁移」小节此前根本不存在——破坏性变更只被标一个
+// `**(breaking)**`，读者拿不到「我该怎么改」。把说明做成提交正文的一部分，
+// 写代码的人与写迁移的人必须是同一个，且发版时不需要任何人再手工誊一遍。
+func breakingNote(body string) string {
+	var out []string
+	collecting := false
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		upper := strings.ToUpper(trimmed)
+		if strings.HasPrefix(upper, "BREAKING CHANGE:") || strings.HasPrefix(upper, "BREAKING-CHANGE:") {
+			collecting = true
+			rest := trimmed[strings.Index(trimmed, ":")+1:]
+			if r := strings.TrimSpace(rest); r != "" {
+				out = append(out, r)
+			}
+			continue
+		}
+		if !collecting {
+			continue
+		}
+		if trimmed == "" {
+			// 空行结束本段；之后的续行不再并入。
+			break
+		}
+		out = append(out, trimmed)
+	}
+	return strings.TrimSpace(strings.Join(out, " "))
 }
 
 func hasBreakingFooter(body string) bool {
