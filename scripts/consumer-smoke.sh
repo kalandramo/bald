@@ -178,19 +178,37 @@ if [ "$elapsed" -gt 30 ]; then
   exit 1
 fi
 
-# 判据三：日志里既要有「收到信号」也要有「已停止」。
+# 判据三：日志里必须能看到信号路径，以及（取决生成树锚定的库版本）收尾日志。
 #
-# 这两行的位置正好构成一条完整证据链：received signal 在配置 logger 仍存活时
-# 打印，appkit stopped 在全部资源回收之后打印——它能被看到，就说明 logger 是
-# 最后关闭的那一个（2026-12-06 修掉 SHUTDOWN-STOPPED-LOG 之前，这一行落在
-# 恢复后的 nop logger 上，永远不在文件里）。
-for line in 'appkit received signal, shutting down' 'appkit stopped'; do
-  grep -q "$line" run.log || {
-    echo "::error::日志里没有「$line」——信号路径或收尾日志不可见"
+# received signal 在配置 logger 仍存活时打印，能证明信号走的是框架路径而不只是
+# 进程被收尾；appkit stopped 在全部资源回收之后打印，它能被看到就说明 logger
+# 是最后关闭的那一个。
+grep -q 'appkit received signal, shutting down' run.log || {
+  echo "::error::日志里没有「appkit received signal, shutting down」——信号没走框架的信号路径"
+  cat run.log
+  exit 1
+}
+
+# 收尾日志的判据要跟「这一腿用的是谁的代码」对齐。本脚本生成的应用链接的是
+# **已发布**的库（正是这个作业存在的意义），所以它只能要求已发布版本已承诺的
+# 行为：v0.64.0 发布时收尾日志仍落在恢复后的 nop logger 上，修复在其后入库。
+#
+# 写成按版本号切换而不是注释里的 TODO：等 defaultLibVersion 随下一个 tag 越过
+# v0.64.0，这条断言会自动生效，不需要谁记得回来改。
+# 仓内代码上的同一条判据由 TestShutdown_StoppedLogReachesConfiguredBackend 守。
+# go mod tidy 会把 require 重排成块，所以只认「模块路径 + 版本」这一对，不认行首；
+# 模式里的 'bald v' 天然排除掉 bald/bconf 这类同前缀子模块。
+pinned=$(grep -oE 'github\.com/kalandramo/bald v[0-9]+\.[0-9]+\.[0-9]+' go.mod | head -1 | awk '{print $2}')
+if [ "$pinned" = "v0.64.0" ]; then
+  echo "== 注：生成树锚定 $pinned（发布时收尾日志尚未可见），stopped 断言在后续版本启用"
+else
+  grep -q 'appkit stopped' run.log || {
+    echo "::error::日志里没有「appkit stopped」——收尾日志没有到达配置后端（生成树锚定 ${pinned:-未知}）"
     cat run.log
     exit 1
   }
-done
+  echo "== 收尾日志可见（生成树锚定 ${pinned:-未知}）"
+fi
 
-echo "== SIGTERM 后 ${elapsed}s 退出，rc=0，日志含 received signal 与 stopped"
+echo "== SIGTERM 后 ${elapsed}s 退出，rc=0，停机会话判据通过"
 echo "== 结论：空目录生成 → tidy → build → /healthz 200 → SIGTERM 优雅停机 全通过"
