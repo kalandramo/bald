@@ -390,6 +390,19 @@ func TestGenProto_CRUD_BufBuild(t *testing.T) {
 	// 「v1 buf.yaml + v2 buf.lock」直接拒绝（`got a v2 buf.lock file for a v1
 	// buf.yaml`，实测 buf 1.50.0 与 1.57.2 都拒——与工具链版本无关）。这条腿在 CI
 	// 里因无 buf 而 Skip，所以 config 版本漂移只会红在本机装了 buf 的人身上。
+	//
+	// buf 缓存必须钉到模块目录之外（2026-12-06 实测的根因）。buf 解析缓存目录的
+	// 顺序是 BUF_CACHE_DIR → 系统缓存目录 → **cwd**；在缓存目录不可解析的环境里
+	// （本次实测的 shell 没有 LOCALAPPDATA，os.UserCacheDir 失败）它会退回 cwd，
+	// 而本用例的 buf 模块根就是 `.`——于是下载下来的 `v3/modules/**/files/*.proto`
+	// 既属依赖模块、又属工作区模块，同一文件被编译两次，protoc 以「field number
+	// used more than once」拒（google/api 与 buf/validate 两侧都报）。这不是 buf
+	// 版本问题，也不是本仓 proto 的问题：换成干净的 BUF_CACHE_DIR 后同一份 lock
+	// 一次就过。钉住缓存既修掉这个形态，也让判据不吃本机全局缓存的历史状态。
+	cacheDir := t.TempDir()
+	// t.Setenv 自动还原，不会把本用例的缓存目录泄给同包其它用例。
+	t.Setenv("BUF_CACHE_DIR", cacheDir)
+	// 首次运行需要从 BSR 下载模块（离线时本腿无从验证）。
 	writeAll(t, map[string]string{
 		"api/proto/buf.yaml": "version: v2\nmodules:\n  - path: .\n    name: buf.build/kalandramo/genproto-check\ndeps:\n  - buf.build/googleapis/googleapis\n  - buf.build/bufbuild/protovalidate\n  - buf.build/kalandramo/bald-bconf\nlint:\n  use:\n    - STANDARD\n",
 		"api/proto/buf.lock": readRepoFile(t, "_example/bald/api/buf.lock"),
@@ -397,7 +410,7 @@ func TestGenProto_CRUD_BufBuild(t *testing.T) {
 	build := exec.Command("buf", "build", "-o", "image.pb")
 	build.Dir = filepath.Join(dir, "api", "proto")
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("buf build must compile the CRUD six-piece proto: %v\n%s", err, out)
+		t.Fatalf("buf build must compile the CRUD six-piece proto: %v\n%s（需要访问 BSR 下载模块）", err, out)
 	}
 }
 
