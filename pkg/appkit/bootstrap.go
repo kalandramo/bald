@@ -238,6 +238,9 @@ func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[str
 	// 直接基于 *spec 组装运行期 Decl 并实例化 App（消除 Decl → kitOpts → Decl 往返）。
 	a = newFromDecl(buildRuntimeDecl(spec, cfg, layers, slots, logSlot,
 		httpCfg, grpcCfg, layersCleanup, faces, onConfigChange, beforeStart))
+	// logger 的恢复由 App 收尾执行（Run 退出的最后一刻），见 App.closeLogger：
+	// 它是唯一「关掉之后什么都记不下」的资源，必须晚于所有收尾日志。
+	a.logSlot = logSlot
 	// 变体基线住 App（纯数据声明不再携带运行期状态）：热更重算经
 	// compilePlan(…, a.variantBase) 走「补丁重放、组件只装一次」分支。
 	a.variantBase = vbase
@@ -302,7 +305,7 @@ type cleanupSlots struct {
 	cleanups  map[api.ResourceKey]*api.Cleanup
 	order     []api.ResourceKey          // 停机序（先执行者在前）
 	name      map[api.ResourceKey]string // 节点 Effect 名
-	loggerKey api.ResourceKey
+	loggerKey api.ResourceKey            // 停机序里 logger 的位置；恢复动作由 App 收尾执行
 }
 
 // storeProduct 把阶段 B Provider 的产物落进 App 的资源面，并把 cleanup 填入

@@ -94,6 +94,10 @@ type App struct {
 	// 一次」分支。装配期写入，运行期只读。
 	variantBase *variantState
 
+	// logSlot 是装配期装入的全局 logger 槽位；run 收尾时由 closeLogger 恢复
+	// （NewApp 构造路径不装 logger，保持 nil——此时没有可恢复的东西）。
+	logSlot *loggerSlot
+
 	// 运行态可观察性信号。
 	running     atomic.Bool
 	done        chan struct{}
@@ -232,6 +236,9 @@ func (a *App) Run(ctx context.Context) error {
 	}
 
 	// 以下 defer 必须在 loadConfig 成功之后注册：确保失败路径不 close done。
+	// closeLogger 最先注册 = 最后执行（defer LIFO）：它是唯一「关掉之后什么都
+	// 记不下」的资源，必须晚于本函数剩下的每一条 defer 与收尾日志。
+	defer a.closeLogger()
 	defer a.running.Store(false)
 	// doneOnce 保证 done channel 只被关闭一次：一次成功 Run 后 running 归还为
 	// false，若对同一实例再次 Run（误用），裸 close 会 panic("close of closed
@@ -432,6 +439,20 @@ func (a *App) startupOutcome(callerCtx context.Context, stepErr error) error {
 // app.stop_timeout / StopTimeout Option 一起缩放。
 // waitForEndpoints / register / afterStart / 组件启动失败路径也经本函数回滚
 // （含效应回放与组件 Dispose）。
+// closeLogger 恢复装配前的全局 Logger 并兑现当前后端的 cleanup（幂等）。
+//
+// 为什么由 App 收尾而不是当普通停机 Effect 回放：logger 是唯一「关闭后所有
+// 日志都消失」的资源。它一旦先于收尾日志回放，`appkit stopped` 与排在它之后
+// 的清理失败日志（audit 用 TeardownAfter ["*"] 就排在最后）就全部落进恢复后
+// 的静默 logger——2026-12-06 的消费者端到端判据实测到的正是这个形状。
+// 现在顺序是：资源回收 → 收尾日志 → 关 logger。
+func (a *App) closeLogger() {
+	if a == nil || a.logSlot == nil {
+		return
+	}
+	a.logSlot.restore()
+}
+
 func (a *App) stopAll(parent context.Context) {
 	budget := phaseBudgetFor(a.stopTimeout)
 
@@ -494,9 +515,9 @@ func (a *App) stopAll(parent context.Context) {
 
 	// 阶段 5：资源回收类效应逆序回放（AR-1）：provider cleanup（DB/缓存/
 	// 注册中心等）在一切使用者（请求排空、钩子、Dispose）结束之后兑现。
-	// logger 恢复的槽位按 plan.teardown 约束序排在层内（TeardownAfter 机制
-	// 未动，audit 等仍排在其后）——排在 logger 恢复之后的条目，其失败日志
-	// 落在恢复前的 logger 上（与旧实现层内行为一致）。
+	// logger 恢复不在此阶段：它在 Run 退出的最后一刻由 closeLogger 执行，
+	// 从而让本阶段（含 TeardownAfter ["*"] 的 audit）与收尾日志都还看得到
+	// 配置后端。
 	a.undoDeferredEffects(parent)
 }
 

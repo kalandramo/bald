@@ -100,28 +100,27 @@ func (s *cleanupSlots) fill(key api.ResourceKey, c api.Cleanup) {
 	}
 }
 
-// effectDecls 生成停机 Effect 声明：按停机序逆序注册，回放即停机序（I5）。logger
-// 槽位特供 bootstrap-logger——恢复装配前全局 Logger 并兑现最新后端 cleanup
-// （热更重建原子换槽的钩子在此收口）。
+// effectDecls 生成停机 Effect 声明：按停机序逆序注册，回放即停机序（I5）。
 //
-// AR-1 分层：全部槽位（provider 资源回收 + logger 恢复）登记为 deferred——
-// 它们在 stopAll 阶段 5（Dispose 之后）回放，而非阶段 0。此前整槽位进阶段 0，
-// server 排空与钩子期间拿到的是已关闭的资源；logger 恢复后 stop/Dispose 的
-// 失败日志全部落进恢复前的静默 logger。分区回放保持槽位间相对顺序不变。
-func (s *cleanupSlots) effectDecls(logSlot *loggerSlot) []api.EffectDecl {
+// AR-1 分层：全部槽位（provider 资源回收）登记为 deferred——它们在 stopAll
+// 阶段 5（Dispose 之后）回放，而非阶段 0。此前整槽位进阶段 0，server 排空与
+// 钩子期间拿到的是已关闭的资源。
+//
+// **logger 恢复不在这里**：它由 App 在 Run 退出的最后一刻执行（loggerSlot 由
+// App 持有，见 App.closeLogger）。原因是它是唯一「关闭后所有日志都消失」的
+// 资源：一旦它先于收尾日志回放，`appkit stopped` 与排在它之后的清理失败日志
+// （audit 用 TeardownAfter ["*"] 就排在最后）全部落进恢复后的静默 logger。
+// 2026-12-06 的消费者端到端判据实测到了这个形状：退出码 0、有 received
+// signal、没有 stopped。收尾日志可见性属于可观测性契约，不是实现细节。
+func (s *cleanupSlots) effectDecls() []api.EffectDecl {
 	decls := make([]api.EffectDecl, 0, len(s.order))
 	for i := len(s.order) - 1; i >= 0; i-- {
 		key := s.order[i]
 		name := s.name[key]
 		if key == s.loggerKey {
-			decls = append(decls, api.EffectDecl{
-				Name: name,
-				Undo: func(context.Context) error {
-					logSlot.restore()
-					return nil
-				},
-				Deferred: true,
-			})
+			// 停机序里保留 logger 的位置（TeardownAfter 推导要用它），但回放
+			// 动作交给 App 的退出路径（App.closeLogger）；这里显式跳过，
+			// 不制造「已回放过」的错觉。
 			continue
 		}
 		slot := s.cleanups[key]

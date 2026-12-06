@@ -178,19 +178,19 @@ if [ "$elapsed" -gt 30 ]; then
   exit 1
 fi
 
-# 判据三：日志里出现「收到信号」那一行——它在配置的 logger 仍然存活时打印，
-# 能证明信号走的是框架的信号路径而不只是进程被收尾。
+# 判据三：日志里既要有「收到信号」也要有「已停止」。
 #
-# 不查 "appkit stopped"：那一行在 stopAll 阶段 5 之后才打，而阶段 5 末尾
-# logSlot.restore() 已把全局 logger 恢复成装配前的那把（cleanup_slots.go:120），
-# 于是它落在恢复后的 logger 上，到不了配置后端。2026-12-06 CI 实测即是如此
-# （退出码 0、有 received signal、无 stopped）。这条差异登记在
-# open-items.md 的 SHUTDOWN-STOPPED-LOG，不在本脚本里假装它存在。
-grep -q 'appkit received signal, shutting down' run.log || {
-  echo "::error::日志里没有「appkit received signal, shutting down」——信号没走框架的信号路径"
-  cat run.log
-  exit 1
-}
+# 这两行的位置正好构成一条完整证据链：received signal 在配置 logger 仍存活时
+# 打印，appkit stopped 在全部资源回收之后打印——它能被看到，就说明 logger 是
+# 最后关闭的那一个（2026-12-06 修掉 SHUTDOWN-STOPPED-LOG 之前，这一行落在
+# 恢复后的 nop logger 上，永远不在文件里）。
+for line in 'appkit received signal, shutting down' 'appkit stopped'; do
+  grep -q "$line" run.log || {
+    echo "::error::日志里没有「$line」——信号路径或收尾日志不可见"
+    cat run.log
+    exit 1
+  }
+done
 
-echo "== SIGTERM 后 ${elapsed}s 退出，rc=0，日志含 received signal"
+echo "== SIGTERM 后 ${elapsed}s 退出，rc=0，日志含 received signal 与 stopped"
 echo "== 结论：空目录生成 → tidy → build → /healthz 200 → SIGTERM 优雅停机 全通过"

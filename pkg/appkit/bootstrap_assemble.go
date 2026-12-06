@@ -137,7 +137,7 @@ func buildRuntimeDecl(
 
 	// 框架停机 Effect 按停机序逆序注册（I5）：slots.effectDecls → config-layers →
 	// middleware-chain → 业务 spec.Effects（回放时业务先收、框架后收）。
-	effects := slots.effectDecls(logSlot)
+	effects := slots.effectDecls()
 	if layersCleanup != nil {
 		effects = append(effects, api.EffectDecl{
 			Name: "appkit:config-layers",
