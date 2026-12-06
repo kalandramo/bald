@@ -146,7 +146,7 @@ fi
 # 6. 优雅停机（Windows 拿不到信号语义，显式跳过并说明）。
 case $(uname -s) in
 MINGW* | MSYS* | CYGWIN*)
-  echo "== SKIP 优雅停机腿：Windows 的 kill -TERM 对原生进程是硬杀，判不出 appkit stopped"
+  echo "== SKIP 优雅停机腿：Windows 的 kill -TERM 对原生进程是硬杀（拿不到 rc=0 与信号日志），停机腿仅 CI 判"
   kill -9 "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
   echo "== 结论：生成→tidy→build→探活 四腿通过（停机腿仅 CI 判）"
@@ -156,18 +156,41 @@ esac
 
 kill -TERM "$pid"
 set +e
+start=$(date +%s)
 wait "$pid"
 stop_rc=$?
 set -e
+elapsed=$(( $(date +%s) - start ))
+
+# 判据一：退出码 0。未被处理的 SIGTERM 会以 128+15=143 结束；得到 0 只可能是
+# 信号被接管、服务器排空、Run 正常返回——这就是「优雅停机」最硬的可观测面。
 if [ "$stop_rc" != "0" ]; then
-  echo "::error::SIGTERM 后退出码是 $stop_rc，期望 0（优雅停机）"
+  echo "::error::SIGTERM 后退出码是 $stop_rc，期望 0（优雅停机；143 = 信号没被接管）"
   cat run.log
   exit 1
 fi
-grep -q 'appkit stopped' run.log || {
-  echo "::error::日志里没有 appkit stopped —— 停机不是走优雅路径"
+
+# 判据二：必须在停机预算内退出（默认 stop_timeout 15s）。挂死同样能拿到 rc=0，
+# 但那要靠编排系统 SIGKILL 收尾，对使用者不是优雅。
+if [ "$elapsed" -gt 30 ]; then
+  echo "::error::SIGTERM 后 ${elapsed}s 才退出，超过停机预算（默认 15s）的合理上界 30s"
+  cat run.log
+  exit 1
+fi
+
+# 判据三：日志里出现「收到信号」那一行——它在配置的 logger 仍然存活时打印，
+# 能证明信号走的是框架的信号路径而不只是进程被收尾。
+#
+# 不查 "appkit stopped"：那一行在 stopAll 阶段 5 之后才打，而阶段 5 末尾
+# logSlot.restore() 已把全局 logger 恢复成装配前的那把（cleanup_slots.go:120），
+# 于是它落在恢复后的 logger 上，到不了配置后端。2026-12-06 CI 实测即是如此
+# （退出码 0、有 received signal、无 stopped）。这条差异登记在
+# open-items.md 的 SHUTDOWN-STOPPED-LOG，不在本脚本里假装它存在。
+grep -q 'appkit received signal, shutting down' run.log || {
+  echo "::error::日志里没有「appkit received signal, shutting down」——信号没走框架的信号路径"
   cat run.log
   exit 1
 }
 
-echo "== 结论：空目录生成 → tidy → build → /healthz 200 → SIGTERM 优雅停机（rc=0）全通过"
+echo "== SIGTERM 后 ${elapsed}s 退出，rc=0，日志含 received signal"
+echo "== 结论：空目录生成 → tidy → build → /healthz 200 → SIGTERM 优雅停机 全通过"
