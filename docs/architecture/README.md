@@ -6,7 +6,7 @@
 |---|---|
 | 这个仓库现在是什么结构 | [current-architecture.md](current-architecture.md) |
 | 哪里有风险、消解条件与动手顺序 | [risk-review.md](risk-review.md) |
-| 架构债登记了什么、还剩什么 | [architecture-debt-remediation.md](../历史/迁移/architecture-debt-remediation.md)（ADR-1…18，含 2026-11-26 状态复核与 2026-11-29 余量回填） |
+| 架构债登记了什么、还剩什么 | [architecture-debt-remediation.md](../历史/迁移/architecture-debt-remediation.md)（ADR-1…18；状态复核见文末一节） |
 | 最近一轮架构评审查出了什么 | [architecture-review-20261130.md](../历史/评审/architecture-review-20261130.md)（独立复审 R-1…R-10 + 5 条次级观察；基线 `f0017d6f`） |
 | 这些发现怎么排期修复 | [architecture-review-20261130-remediation.md](../历史/评审/architecture-review-20261130-remediation.md)（批次 A–F、逐条判据与闸门、继承挂账） |
 | 上一轮架构评审查出了什么 | [architecture-review-20261128.md](../历史/评审/architecture-review-20261128.md)（增量 N-1…N-7；N-1 附冻结规格，N-7 四面生成接线已随 bconf v0.33.0 / cli v0.20.0 落地） |
@@ -15,7 +15,7 @@
 | 框架哪里对用户不友好、快赢排期 | [developer-experience-review.md](../历史/评审/developer-experience-review.md) |
 | 传输统一（方案 S）的取舍依据 | `docs/devel/zh-CN/Bald 中间件设计.md` §传输统一的取舍 |
 
-生成日期 **2026-11-01**（`main` @ `ca981b1`），由架构可视化插件的 `system-modeler` / `flow-visualizer` / `risk-quality-reviewer` 三条场景技能产出，格式源使用 `c4model`（Structurizr DSL）与 `graphviz`（DOT）。历次重核的修订注记收敛在文末「修订记录」，不占导航位。
+本索引最近更新 **2026-12-06**。格式源使用 `c4model`（Structurizr DSL）与 `graphviz`（DOT）。
 
 | 文件 | 回答的问题 | 状态 |
 |---|---|---|
@@ -34,7 +34,7 @@
 > 索引见[评审](../历史/评审/README.md)与[迁移](../历史/迁移/README.md)。
 > 本目录只保留现役制品：现状、流、图、风险登记册、开放项清单、race 覆盖。
 
-> **引用核对的唯一口径**：`task check-cites`（= `python3 docs/architecture/tools/check_cites.py --strict`）。脚本把制品里每个 `路径:行号` 抽出（行内省略文件名的简写按就近文件解析），逐条打开源文件回读该行；按脚本自身位置锚定仓库根、POSIX 分隔符归一化，Windows 与 POSIX 结果一致。`--strict` 只对**非历史账目**制品的失效引用判红——`risk-review.md` 按「只追加不改写」保留当时快照，其悬空引用属历史事实，豁免清单在脚本输出中显式打印。当前结果以 `task check-cites` 输出为准，**本文件正文区不再记录散文快照**（2026-11-02…11-29 的四处数字属历史轮次，保留在下方修订史账目，不代表当前口径；机器判据 `TestReadmeHasNoProseCitesSnapshot` 按正文区判定）。
+> **引用核对的唯一口径**：`task check-cites`（= `python3 docs/architecture/tools/check_cites.py --strict`）。脚本把制品里每个 `路径:行号` 抽出（行内省略文件名的简写按就近文件解析），逐条打开源文件回读该行；按脚本自身位置锚定仓库根、POSIX 分隔符归一化，Windows 与 POSIX 结果一致。`--strict` 只对**非历史账目**制品的失效引用判红——`risk-review.md` 按「只追加不改写」保留当时快照，其悬空引用属历史事实，豁免清单在脚本输出中显式打印。当前结果以 `task check-cites` 输出为准，**本文件正文区不记录散文快照**（机器判据 `TestReadmeHasNoProseCitesSnapshot` 按正文区判定）。
 >
 > 这个检查的边界：它只能证明「被写成引用的那些行号」对得上，**不能证明叙述本身正确**——没有行号的定性判断（如「零 importer」「性能更好」）仍需人工复核。同理，渲染/解析通过只证明图源语法与视图装配合法，不证明建模判断正确。
 
@@ -81,21 +81,8 @@ dot -Tsvg /tmp/c4out/modules_view.dot -o docs/architecture/render/c4-modules_vie
 
 - 运行时/部署拓扑（仓内无 IaC，无 trace/日志样本）
 - bald-admin 侧的消费真实情况（另一仓库）
-- `transport/mcp` + `cobramcp` 的工具调用回合、`workflow/argo`（仓内零消费者；原列于此的 `transport/graphql` 已随 2026-11 精简退役，不再存在于仓内）
+- `transport/mcp` + `cobramcp` 的工具调用回合、`workflow/argo`（仓内零消费者）
 
 ## 修订记录
 
-> 索引入口只留「哪份文档回答什么问题」与校验命令。历次重核的过程性注记归档于此，
-> 避免把导航位挤掉（DX-18）。结论性状态以各文档文首的「状态回填/完成度」节为准。
-
-- **2026-11-01**：首版，`main` @ `ca981b1`，三条场景技能产出。
-- **2026-11-02 修订**：§3.1 的模块环已断（删掉 `bootstrap`/`pkg/appkit` 里与 `transport/gateway/contract` 重复的转码面机制），三份制品的拓扑叙述、`render/` 快照与全部行号引用已按新代码重核；`bald-c4.dsl` 重新机器校验（0 problems）。
-- **2026-11-02 二次重核**（`main` @ `5f771e0`，清掉 16 个模块里陈旧的 `transport/gateway // indirect`）：三份 `.md` 的断言逐条回读代码后仍成立——22 个非示例模块直接 require 根 module、93 个 `go.mod`、30 个 `*/contract`、18 个 `transport/*`、多 major 分组（21/20/3）与「内部依赖图是 DAG」均实测复现（独立脚本 0 环）。`module-deps.dot` 补上根扇入：`oss/{s3,minio}` 与 `contrib → 根 module` 回边，图上 22 条根回边与 `current-architecture.md` §4 一致；版本串 `v0.34.0` 更正为 `v0.34.1`，快照重渲染。
-- **2026-11-02 三次重核**（§1.1 race 门禁去人工化）：CI race 作业与 `task race` 改成同一条 `find` 派生 + 单份 `.github/race-skip.txt`；全量 `-race` 90 通过 / 2 失败——`transport/graphql` 的真实竞争（`Start` 写、`Stop`/`Endpoint` 读无同步）已修，`log/aliyun` 上游 SDK 竞争进排除清单。行号重核 `checked cites: 317, problems: 0`。
-- **2026-11-02 四次重核**（§1.3 补测试）：`broker/kafka`、`broker/rabbitmq` 不再是零测试模块，补测试揪出并修掉 4 个生产缺陷（nil map 复位、重建吞写失败、`closeLocked` 事后改写 `done`、`run()` 无锁读并发），`risk-review.md` §1.3 逐条记了修法。`flows.md` §④ / `flows.dot` 行号重核并重渲染，`check_cites.py` 输出 `checked cites: 335, problems: 0, bare-resolved: 68`。
-- **2026-11-02 五次重核**（§3.1 收口：`pkg/` 独立成 module）：`current-architecture.md` §2/§4 枢纽叙述改指 `pkg`，`module-deps.dot` 22 条红边重画，`observability/metricshttp` 旧路径更新为 `pkg/metricshttp`。按 `git archive main` 与工作树各跑一遍 Tarjan：require 根适配器 22→0、`replace` 410→423（**不降反升，当年「收益是 replace 数量下降」已撤回**），记在 `risk-review.md` §3.1「验活」。
-- **2026-11-06 增量**（声明式装配方向②前两批）：`*/contract` 30→**39**（第一批 `transport/{tcp,websocket,http3}`、第二批 `transport/{graphql,webrtc,mcp}`，判据见 `risk-review.md` §7.28）。**未重渲染**：`module-deps.dot` 的「回边（30 个子包）」与 `bald-c4.dsl` / `render/*.svg` 同批未动；零散改标签会造出「数字新、边旧」的第三种不一致，要整轮重核。
-- **2026-11-10 梳理**：`handoff-session-20261108` 交接闭环（时效章节移除、避坑清单保留）；`onexmesh-comparison` §6/§6.3 ⏳ 项回填 ✅；`transport-unification-assessment` 头部加完成态；`onexai-gap-review.md` §4 增状态总览。`onex-ai`（已删） 逐字存档不动。
-- **2026-11-26**：DX-18 后半落地，索引表与修订史分离；各文档状态回填见文首「状态回填」节。
-- **2026-11-28 增量（S2 拓扑扁平化落地）**：`scripts/list-modules.sh` 派生的发布单元 70→**4**（`.` / `bconf` / `cobramcp` / `cli`；`_example/bald` 与 `cobramcp/examples/*` 分别为独立消费者/已并入 cobramcp，不在计数内）。模块级拓扑收敛为 `cli → {bconf, cobramcp}`、`cobramcp → 聚合根`、`聚合根 → bconf` 四条边（判据与实施记录见 `tasks/dx-flatten-design.md` 与评审 N-1/A5 条目）。**未重渲染**：`module-deps.dot` 的「95 个 go.mod」分层图与 `bald-c4.dsl` / `render/*.svg` 是同批历史形态——包级分层语义仍在（`check-arch.py --verify` 142/142 归层、100%），但 module 级图要整轮重核，随 S4 文档同步批一起做；零散改标签造「数字新、边旧」的老教训（2026-11-06）继续适用。
-- **2026-11-30 复审登记**：新增 `architecture-review-20261130.md`（R-1…R-10 + 5 条次级观察）与 `architecture-review-20261130-remediation.md`（批次 A–F 排期）。本轮未重跑 `check_cites.py`，故上方四处历史快照原样保留（其矛盾本身已作为 R-9 待修项登记）；新增条目只在索引与修订史追加，不改写既有账目。
+历史修订流水已迁至[架构索引修订记录](../历史/迁移/架构索引修订记录.md)，只追加不改写。索引本文只保留「哪份文档回答什么问题」与校验命令。

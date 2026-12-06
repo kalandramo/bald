@@ -98,7 +98,7 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 | ID | 项 | 人日 | 交付物 | 闸门 | 关闭判据 |
 |---|---|---:|---|---|---|
 | **P0-4** | 目录骨架 | 1.0 | `docs/概念/`、`docs/参考/`、`docs/历史/{评审,迁移}/`、`docs/架构决策/`；迁移清单（每个现文件去向） | `go test ./internal/docscheck/` | 清单里每个现有文件都有「留 / 移 / 改 / 合并」四态之一；无孤儿链接 |
-| **P0-5** | `current-architecture.md` 拆分 | 1.5 | `docs/architecture/current-architecture.md` 改写为只写当前事实（文件名不变，避免 8 处 `docscheck` 硬编码路径连带改）+ 历史段迁 `docs/历史/迁移/` | `task check-cites` | 改写后的正文不出「曾经 / 迁移前 / 上一轮 / SEG9-A1 / N-1 / R-8」；`check-cites --strict` 绿（历史账目走既有豁免清单） |
+| **P0-5** | `current-architecture.md` 拆分 | 1.5 | 现状版重写（文件名不变，避免 8 处 `docscheck` 硬编码路径连带改）+ 分层前全文留档 `docs/历史/迁移/当前架构-分层前全文快照.md` + 索引修订记录迁 `docs/历史/迁移/架构索引修订记录.md` | `task check-cites`、`go test ./internal/docscheck/ -run TestCurrentArchitectureHasNoHistoryNarrative` | 改写后的正文不出「曾经 / 迁移前 / 上一轮 / SEG9-A1 / N-1 / R-8」；`check-cites --strict` 绿（历史账目走既有豁免清单） |
 | **P0-6** | 代号与过时表述清扫 | 0.5 | README、`docs/guide/zh-CN/quickstart/README.md:74`、`用 bald CLI 起步新服务.md:253`、introduction 的 `L1/L3/L5` | `go test ./internal/docscheck/` | 用户文档（README + `docs/guide/`）零内部批次号；两处「各按自己的 tag 解析」改成四发布单元口径 |
 | **P0-7** | 派生断言扩面（不新建事实文件） | 1.0 | 复用 `scripts/list-modules.sh` + 文档 ` ```module-list ` 块 + 既有 `TestModuleListMatchesDerivation`；新增 `internal/docscheck` 两条断言：CLI 命令面清单（`gen/compose/convention/ide/prd/release/mcp`）、根模块直接依赖快照（63 条，接 P0-10） | `go test ./internal/docscheck/` | 删/加一个 CLI 子命令必红；直接依赖增删必红并指向 `dependency-budget.md`；**不出现第二份发布单元或包清单**（J2）；篡改一处必红的自证参照 `archgate` 的 `TestForbidMutationGuardIsNotVacuous` |
 | **P0-8** | ADR 模板 + 首份 ADR | 1.0 | `docs/架构决策/ADR-0001-重复段默认报错.md`（含 last-wins 现状、破坏面、受影响调用点清单、一步到位的理由与回滚方式） | `go test ./internal/docscheck/` | ADR 含「背景 / 决定 / 备选 / 迁移 / 关闭判据 / 回滚」六段；明确写「不设逃生阀」及其代价；被 P0-11 的实现引用 |
@@ -230,4 +230,4 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 
 > 变更记录：2026-12-06 按业主决策改四处——LICENSE 定为 Apache-2.0（© kalandramo）；P0-7 由「新建 facts.yml」改为「扩既有派生断言」（−0.5 人日）；P0-11 取消逃生阀、一步到位（−0.5 人日）；新目录一律中文（`概念/参考/历史/架构决策`），`docs/architecture/` 保持英文并单列理由（见 `docs/文档迁移清单.md` §一）。总计 29.5 → 28.5。
 >
-> 执行记录：2026-12-06 分支 `dev/arch-q1`。P0-1（LICENSE）、P0-2（治理 6 件）、P0-3（README 首屏 v1）、P0-4（中文骨架 + 6 份历史账目迁移 + 迁移清单）已完成并过门禁；P0-5 待开。
+> 执行记录：2026-12-06 分支 `dev/arch-q1`。P0-1（LICENSE）、P0-2（治理 6 件）、P0-3（README 首屏 v1）、P0-4（中文骨架 + 6 份历史账目迁移 + 迁移清单）、P0-5（现状视图重写 + 分层前全文留档 + 索引修订记录迁出 + 机器判据）已完成并过门禁；P0-6 待开。

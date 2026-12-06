@@ -2521,3 +2521,75 @@ func containsAnyMarker(text string, markers []string) bool {
 	}
 	return false
 }
+
+// historyNarrativeMarkers 是「演进叙述」词——它们只在描述「为什么会变成现在
+// 这样」时出现，而现状视图（current-architecture.md）只回答「现在是什么样」。
+// 这类叙述属于 docs/历史/迁移/，混进现状文档会让读者无法判断哪句还成立。
+var historyNarrativeMarkers = []string{
+	"曾经", "迁移前", "上一轮", "扁平化前", "S2 扁平化", "SEG9", "dx-flatten", "archive/pre-flatten",
+}
+
+// batchIdRe 匹配内部批次/评审代号（N-1、R-8、AR-12）。它们是维护者的账目编号，
+// 对读者没有信息量；要引用就引用落地结果或 open-items 条目。
+var batchIdRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9_])(?:N|R|AR)-\d+`)
+
+// TestCurrentArchitectureHasNoHistoryNarrative 钉 P0-5：现状视图只写当前状态。
+// 豁免只给「指向历史层」的链接行——那些行必须同时出现 `](../历史/` 或
+// `历史-分层前全文快照`，靠一个泛泛的「历史」二字不算，否则这条判据会被
+// 一句「这不是历史」绕过去。
+func TestCurrentArchitectureHasNoHistoryNarrative(t *testing.T) {
+	// 验活：两类命中各自必须能被检出，判据不能是空转的。
+	if got := historyNarrativeOf("这个环曾经存在"); len(got) != 1 {
+		t.Fatalf("叙述词夹具命中 %v，want 1——判据失效", got)
+	}
+	if got := historyNarrativeOf("见 N-1 的收敛规格"); len(got) != 1 {
+		t.Fatalf("批次代号夹具命中 %v，want 1——判据失效", got)
+	}
+	// 豁免行夹具：指向历史层的链接行要被豁免识别出来，而没有相对路径的
+	// 自证式措辞不算——否则「本行不是历史」就能绕过整条判据。
+	if !exemptHistoryLink("[快照](../历史/迁移/x.md) 记录了曾经") {
+		t.Fatal("指向历史层的链接行未被豁免")
+	}
+	if exemptHistoryLink("本行不是历史，曾经存在") {
+		t.Fatal("无路径的自证措辞被误豁免")
+	}
+
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "current-architecture.md"))
+	if err != nil {
+		t.Fatalf("读 current-architecture.md: %v", err)
+	}
+	lines := strings.Split(string(raw), "\n")
+	if len(lines) < 50 {
+		t.Fatalf("正文只有 %d 行——分割失效，判据会漏检到空集", len(lines))
+	}
+	for i, line := range lines {
+		if exemptHistoryLink(line) {
+			continue
+		}
+		for _, hit := range historyNarrativeOf(line) {
+			t.Errorf("docs/architecture/current-architecture.md:%d 出现演进叙述/批次代号 %q——现状视图只写当前事实，历史内容放 docs/历史/迁移/", i+1, hit)
+		}
+	}
+}
+
+// historyNarrativeOf 返回该行命中的演进叙述词与批次代号。只用于判据与夹具
+// 共用同一份逻辑，避免判据本身和验活夹具各写一套标准。
+func historyNarrativeOf(line string) []string {
+	var hits []string
+	for _, w := range historyNarrativeMarkers {
+		if strings.Contains(line, w) {
+			hits = append(hits, w)
+		}
+	}
+	if m := batchIdRe.FindString(line); m != "" {
+		hits = append(hits, strings.TrimSpace(m))
+	}
+	return hits
+}
+
+// exemptHistoryLink 认定「指向历史层」的行：必须带明确的相对路径，不给
+// 「本行不是历史」这类自证留口子。
+func exemptHistoryLink(line string) bool {
+	return strings.Contains(line, "](../历史/") || strings.Contains(line, "历史-分层前全文快照")
+}
