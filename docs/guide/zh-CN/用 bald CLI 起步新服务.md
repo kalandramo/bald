@@ -179,7 +179,7 @@ flag：`--spec`（必填，AppSpec JSON 路径）、`--out`（产出根，默认
 my-service/
 ├─ appspec.json                                    # 用户物：声明真相源，生成器永不读写
 ├─ cmd/my-service/main.go                          # 生成物：≤25 行，装配知识为零
-├─ cmd/my-service/app/command.go                   # 生成物：cobra 根 + 唯一 MustServe 调用（serve / doctor / version）
+├─ cmd/my-service/app/command.go                   # 生成物：cobra 根 + 唯一 MustRun 调用（serve / doctor / version）
 ├─ cmd/my-service/app/custom.go                    # 生成一次：CLI 自定义接线（customSubcommands）
 ├─ internal/bootstrap/assemble.gen.go              # 生成物：Options() 是装配的全部
 ├─ internal/bootstrap/domains.gen.go               # 生成物：业务域清单（暂空，占位）
@@ -197,7 +197,7 @@ my-service/
 └─ taskfile.yml                                    # 生成物：task run / verify / proto / image
 ```
 
-入口链只有三跳：`main.go`（≤25 行硬预算，预算表见 `cli/internal/codegen/appspec_budget_test.go`）→ `app.Execute()`（cobra 根）→ `appkit.MustServe(context.Background(), bootstrap.Options()...)`。装配知识全部在 `internal/bootstrap/assemble.gen.go` 的 `Options()`：`std.Standard()`（server/audit/logger 三类框架自有后端的段驱动 Provider）+ `ConfigFile`/`WatchConfigFile` + `api.StrictContract()` + 传输面能力声明（`WithGRPC` 注册服务、`WithHTTPContract(apiserver.NewRouter)` 出 HTTP 面，按声明裁剪）+ `WithHealth`（双探针 + gRPC health 联动）+ `mech.Provides/Requires`（能力）+ `mech.Components`（组件）+ `domainOptions(role)`（域清单变参直传）。
+入口链只有三跳：`main.go`（≤25 行硬预算，预算表见 `cli/internal/codegen/appspec_budget_test.go`）→ `app.Execute()`（cobra 根）→ `app.MustRun(context.Background(), bootstrap.Options()...)`。装配知识全部在 `internal/bootstrap/assemble.gen.go` 的 `Options()`：`app.Standard()`（server/audit/logger 三类框架自有后端的段驱动 Provider）+ `app.ConfigFile`/`app.WatchConfigFile` + `app.StrictContract()` + 传输面能力声明（`WithGRPC` 注册服务、`WithHTTPContract(apiserver.NewRouter)` 出 HTTP 面，按声明裁剪）+ `WithHealth`（双探针 + gRPC health 联动）+ `mech.Provides/Requires`（能力）+ `mech.Components`（组件）+ `domainOptions(role)`（域清单变参直传）。
 
 **HTTP 与 gRPC 两条横切链都是契约驱动的**，但登记点不同：HTTP 的 `WithHTTPContract(apiserver.NewRouter)` 由 owned 的 `Options()` 出，gRPC 的 `WithGRPCOptionsContract(newGRPCChain)` 由 seeded 的 `customOptions(role)` 出（按角色分叉，只给有 gRPC 面的角色）。两个钩子函数本身都在 seeded 文件里——`internal/apiserver/apiserver.go` 的 `NewRouter(mw)` 与 `internal/bootstrap/custom.go` 的 `newGRPCChain(mw)`，它们在契约装载后拿到 `server.{http,grpc}.middleware` 段并调 `bundle.FromMiddleware`/`FromGRPCMiddleware`，所以 `configs/<app>.yaml` 里写的 `rate_limit`/`timeout`/`circuit_breaker` 真的会挡请求、真的会给 handler 一个会到期的 ctx、真的会在下游持续 5xx 时把这一层开成拒绝（端到端判据 `_example/bald/internal/bootstrap/middleware_e2e_test.go`）。链序与认证姿态仍归你：改的是 seeded 那两个文件，契约里没有 `authn` 段，`bundle.Public()` 是显式的一行。
 
@@ -282,7 +282,7 @@ bald gen domain --spec appspec.json --adopt # 重写域清单、授权投影与 
 
 | 产物 | 作用 |
 |---|---|
-| `internal/bootstrap/domains.gen.go` | 域清单聚合（`api.Domain` 值变参直传 MustServe；与 gen app 共用同一模板） |
+| `internal/bootstrap/domains.gen.go` | 域清单聚合（`api.Domain` 值变参直传 MustRun；与 gen app 共用同一模板） |
 | `internal/apiserver/handler/convert/<d>.gen.go` | 授权动作投影（Delete→delete、List→list、Create/Update/Set/Put→write、其余→get） |
 | `internal/apiserver/authz/alias.gen.go` | 授权别名表 + 默认动作聚合（proto service 派生） |
 | `internal/apiserver/handler/gin/<d>.bind.gen.go` | 注解派生的 gin 绑定（`<Name>Service` 接口 + `Bind<Name>`；**默认生成**） |

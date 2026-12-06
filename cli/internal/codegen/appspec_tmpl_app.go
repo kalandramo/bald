@@ -29,6 +29,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/kalandramo/bald/app"
 	"github.com/kalandramo/bald/pkg/appkit"
 	"github.com/kalandramo/bald/pkg/appkit/appcli"
 
@@ -41,12 +42,12 @@ import (
 func Execute() error {
 	return appcli.Main({{ q .CmdName }}, {{ q .Desc }}, func(*cobra.Command, []string) error {
 		// 唯一装配入口：Options() 是 AppSpec 的装配投影（assemble.gen.go）。
-		// 失败在 MustServe 内记日志并以非零码退出。
+		// 失败在 MustRun 内记日志并以非零码退出。
 {{- if .MultiRole }}
 		// 多角色：本 cmd 只装配 {{ .RoleName }} 这一个角色的面与域清单。
-		appkit.MustServe(context.Background(), bootstrap.Options({{ q .RoleName }})...)
+		app.MustRun(context.Background(), bootstrap.Options({{ q .RoleName }})...)
 {{- else}}
-		appkit.MustServe(context.Background(), bootstrap.Options()...)
+		app.MustRun(context.Background(), bootstrap.Options()...)
 {{- end}}
 		return nil
 	},
@@ -101,8 +102,8 @@ import (
 	gatewayRuntime "github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 {{- end}}
 
+	"github.com/kalandramo/bald/app"
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/std"
 {{- if .HasGateway}}
 	gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
 {{- end}}
@@ -142,28 +143,28 @@ import (
 
 {{- if .MultiRole}}
 // Options 返回指定角色的装配声明（每个角色一个 cmd，main 路径上唯一
-// MustServe 的实参）。
-func Options(role string) []api.Option {
+// MustRun 的实参）。
+func Options(role string) []app.Option {
 {{- else}}
-// Options 返回本应用的全部装配声明（main 路径上唯一 MustServe 的实参）。
-func Options() []api.Option {
+// Options 返回本应用的全部装配声明（main 路径上唯一 MustRun 的实参）。
+func Options() []app.Option {
 {{- end}}
-	opts := []api.Option{
+	opts := []app.Option{
 		// 框架自有后端的段驱动 Provider 集合：server.http/grpc 服务器构造
 		// （按下方能力声明）、audit 的 log 后端与 logger（契约段驱动）。
-		std.Standard(),
+		app.Standard(),
 		// 配置文件由 AppSpec.bootstrap 派生（显式路径缺失启动即报错）。
 {{- if .MultiRole}}
 		// 多角色：每个角色一份契约（configs/<app>-<role>.yaml）。
-		api.ConfigFile(configFileForRole(role)),
+		app.ConfigFile(configFileForRole(role)),
 {{- else}}
-		api.ConfigFile({{ q .ConfigFile }}),
+		app.ConfigFile({{ q .ConfigFile }}),
 {{- end}}
-		api.WatchConfigFile(true),
+		app.WatchConfigFile(true),
 {{- if .Strict}}
 		// Gate3（运行期契约门）：未知契约键启动即报——配置键笔误（含 env/flag
 		// 来源）在启动期失败，不在运行期静默回退到默认值。
-		api.StrictContract(),
+		app.StrictContract(),
 {{- end}}
 	}
 {{- if not .MultiRole}}
@@ -173,7 +174,7 @@ func Options() []api.Option {
 	// 链序是安全策略、归业务自持，写在 custom.go 的 newGRPCChain 里经
 	// api.WithGRPCOptionsContract 按契约 server.grpc.middleware 段构造
 	// （ErrorInterceptor 须挂最外层）；TLS 由框架从契约 server.grpc.tls 段出。
-	opts = append(opts, api.WithGRPC(registerGRPCService))
+	opts = append(opts, app.WithGRPC(registerGRPCService))
 {{- end}}
 {{- if .HasHTTP}}
 	// HTTP 能力声明：业务 handler 由 apiserver.NewRouter 提供（生成一次、归用户
@@ -223,7 +224,7 @@ func Options() []api.Option {
 {{- end}}
 {{- if .AnyFace}}
 	// 健康检查默认装配：HTTP 双探针 + gRPC health 状态对称联动。
-	opts = append(opts, api.WithHealth(healthChecker))
+	opts = append(opts, app.WithHealth(healthChecker))
 {{- end}}
 {{- end}}
 {{- if .Spec.Capability}}
@@ -262,14 +263,14 @@ func Options() []api.Option {
 {{- end}}
 {{- if .MultiRole}}
 	// 角色进计划与计划缓存键：doctor 的报告与基线对比按角色分核。
-	opts = append(opts, api.WithRole(role))
+	opts = append(opts, app.WithRole(role))
 	// 角色分支：传输面与域清单都按角色选择——这是「一份 AppSpec 两个进程」
 	// 的全部差异点（域清单见 domains.gen.go 的 domainOptionsForRole）。
 	switch role {
 {{- range .Roles}}
 	case {{ q .Name }}:
 {{- if .HasGRPC}}
-		opts = append(opts, api.WithGRPC(registerGRPCService))
+		opts = append(opts, app.WithGRPC(registerGRPCService))
 {{- end}}
 {{- if .HasHTTP}}
 		// HTTP 面按契约钩子出（apiserver.NewRouter 读 server.http.middleware 段）。
@@ -309,7 +310,7 @@ func Options() []api.Option {
 		opts = append(opts, rabbitmqcontract.AppProvider())
 {{- end}}
 {{- if .AnyFace}}
-		opts = append(opts, api.WithHealth(healthChecker))
+		opts = append(opts, app.WithHealth(healthChecker))
 {{- end}}
 		opts = append(opts, domainOptionsForRole(role)...)
 {{- end}}

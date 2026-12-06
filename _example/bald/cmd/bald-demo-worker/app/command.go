@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/kalandramo/bald/app"
 	"github.com/kalandramo/bald/pkg/appkit"
 	"github.com/kalandramo/bald/pkg/appkit/appcli"
 
@@ -18,9 +19,9 @@ import (
 func Execute() error {
 	return appcli.Main("bald-demo-worker", "bald 服务框架示例（AppSpec 是声明真相源：api/worker 双角色 + greet 域）", func(*cobra.Command, []string) error {
 		// 唯一装配入口：Options() 是 AppSpec 的装配投影（assemble.gen.go）。
-		// 失败在 MustServe 内记日志并以非零码退出。
+		// 失败在 MustRun 内记日志并以非零码退出。
 		// 多角色：本 cmd 只装配 worker 这一个角色的面与域清单。
-		appkit.MustServe(context.Background(), bootstrap.Options("worker")...)
+		app.MustRun(context.Background(), bootstrap.Options("worker")...)
 		return nil
 	},
 		appcli.WithPlugins(),

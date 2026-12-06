@@ -88,6 +88,8 @@ bald gen app --check      # 零写入：生成物与声明不一致就报差异�
 
 ```
 bald/                                # 根模块 github.com/kalandramo/bald（v0.57.0 起单一依赖面）
+├── app/                            # 公开门面（业务应用）：MustRun + 声明构造器 + Standard
+├── assembly/                       # 公开门面（适配器）：Provider / Plan / Node / Products 词汇
 ├── pkg/appkit/                     # 装配编排（MustServe + 段驱动 Provider + Domain + mech + segment）
 │                                   #   与 store/authn/authz/audit/metrics/middleware 等能力包
 ├── transport/                      # 协议层：Server 契约 + grpc/http/gateway 实现子包 + web 流水线（强绑定 gin）+ mcp

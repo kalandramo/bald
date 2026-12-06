@@ -240,18 +240,22 @@ configs/
 
 ## 4. 主程序怎么接
 
-### 4.1 推荐入口：`appkit.MustServe` 约定装配
+### 4.1 推荐入口：`app.MustRun` 约定装配
 
-单一装配入口：`Serve` 内化了 `--config` 解析、契约两遍装载、四源合并、校验、热更新、
-服务器构造与停机，业务只声明配置表达不了的能力：
+单一装配入口：`Run`/`MustRun` 内化了 `--config` 解析、契约两遍装载、四源合并、校验、热更新、
+服务器构造与停机，业务只声明配置表达不了的能力。
+
+推荐从公开门面 `github.com/kalandramo/bald/app` 进入（`app.MustRun` 就是
+`appkit.MustServe`，同一实现、同一签名；旧路径继续可用）。本节为了与后文的历史示例
+保持一致仍写作 `appkit.MustServe`，两者可以互换——迁移时只需换 import 与调用名：
 
 ```go
 func main() {
-    appkit.MustServe(context.Background(),
-        api.ConfigFile("configs/app.yaml"),        // 本地文件源（也可省略，按 Name 规则发现）
-        api.WatchConfigFile(true),                 // 监听文件变更（热更新）
-        api.WithHTTP(router),                      // 声明 HTTP 能力
-        api.WithGRPC(registerGRPCService),         // 声明 gRPC 能力（服务注册回调）
+    app.MustRun(context.Background(),
+        app.ConfigFile("configs/app.yaml"),        // 本地文件源（也可省略，按 Name 规则发现）
+        app.WatchConfigFile(true),                 // 监听文件变更（热更新）
+        app.WithHTTP(router),                      // 声明 HTTP 能力
+        app.WithGRPC(registerGRPCService),         // 声明 gRPC 能力（服务注册回调）
         // 拦截器链等运行期选项：登记工厂，在 Run 期构造点求值（能看到 beforeStart
         // 建立的依赖）。多次登记按登记序累加。TLS 不在这里——见下方说明。
         api.WithGRPCOptions(func() []grpc.ServerOption {

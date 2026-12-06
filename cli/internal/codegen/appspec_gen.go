@@ -144,7 +144,7 @@ func goMinorVersion() string {
 // 显式 require 根模块把解析锚在扁平化后的布局上，旧模块不再进入构建列表。
 // 版本值由 CHANGELOG 的最新根模块小节背书（TestDefaultLibVersionMatchesChangelog），
 // 发版时随 CHANGELOG 一起更新。
-const defaultLibVersion = "v0.64.0"
+const defaultLibVersion = "v0.65.0"
 
 // libVersion 返回生成树 go.mod 该 require 的根模块版本。
 func libVersion() string { return defaultLibVersion }

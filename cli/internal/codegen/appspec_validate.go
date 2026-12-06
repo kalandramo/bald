@@ -544,13 +544,16 @@ var fieldConsumers = map[string]string{
 	"bald.appspec.v1.AppSpec.capability.requires.component": "audit.store",
 	"bald.appspec.v1.AppSpec.capability.requires.caps":      "db",
 	"bald.appspec.v1.AppSpec.layout.apiserver_dir":          "internal/apiserver",
-	"bald.appspec.v1.AppSpec.layout.strict_contract":        "api.StrictContract(",
-	"bald.appspec.v1.AppSpec.bundle.normalized":             "bundle.normalized=true → 归一化默认开启",
-	"bald.appspec.v1.AppSpec.domains.name":                  "greet",
-	"bald.appspec.v1.AppSpec.domains.proto_package":         "greet.v1",
-	"bald.appspec.v1.AppSpec.domains.service":               "greet.v1.GreetService",
-	"bald.appspec.v1.AppSpec.domains.services":              "greet.v1.GreetAdminService",
-	"bald.appspec.v1.AppSpec.domains.go_package":            "demo.example/app/internal/apiserver/greetv1",
+	// 标记跟着门面词汇走（P1-3）：生成树用 app.StrictContract，这里必须同步，
+	// 否则「字段有没有消费者」的判据会在改名后静默变松（标记没人找得到→报红
+	// 只是表象，真问题是对账两头各说各话）。
+	"bald.appspec.v1.AppSpec.layout.strict_contract": "app.StrictContract(",
+	"bald.appspec.v1.AppSpec.bundle.normalized":      "bundle.normalized=true → 归一化默认开启",
+	"bald.appspec.v1.AppSpec.domains.name":           "greet",
+	"bald.appspec.v1.AppSpec.domains.proto_package":  "greet.v1",
+	"bald.appspec.v1.AppSpec.domains.service":        "greet.v1.GreetService",
+	"bald.appspec.v1.AppSpec.domains.services":       "greet.v1.GreetAdminService",
+	"bald.appspec.v1.AppSpec.domains.go_package":     "demo.example/app/internal/apiserver/greetv1",
 	// http_only 的消费是 seed 策略的显式跳过注释（负向分支也必须可从生成物
 	// 读到——否则「域没有策略行」会被误读为生成器漏接）。
 	"bald.appspec.v1.AppSpec.domains.http_only": "http_only domain",
