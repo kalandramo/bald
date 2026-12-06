@@ -6,6 +6,25 @@
 
 ## 2026-12-06
 
+### bald v0.65.0
+
+- `ad381c89` feat: 公开门面 assembly 与 app（P1-1 / P1-2）
+- `f21f96d5` fix(ci): 消费者停机腿的 stopped 断言按生成树锚定的库版本启用
+- `d992e8ed` docs: 关闭 SHUTDOWN-STOPPED-LOG 与 BUF-CRUD-BUILD
+- `07829fbb` fix(appkit): logger 改成 Run 退出时最后关闭（关闭 SHUTDOWN-STOPPED-LOG）
+- `073275a6` fix(ci): 消费者停机腿改判可观测语义，登记 SHUTDOWN-STOPPED-LOG
+- `c5b824fd` docs: 回填 v0.64.0 / cli v0.22.0 发布结果（ADR-0001 与排期）
+- `a7acaa33` chore(release): 发布 cli v0.22.0（生成树锚点修复 + 迁移小节 + 命令面判据）
+- 新增导出声明：app.ConfigFile, app.Domain, app.MustRun, app.Option, app.Run, app.Standard, app.StrictContract, app.WatchConfigFile, app.WithGRPC, app.WithHTTP, app.WithHealth, app.WithRole, assembly.ApplyScope, assembly.Cleanup, assembly.Node, assembly.Option, assembly.OverrideSegment, assembly.Phase, assembly.Plan, assembly.PlanScope, assembly.Product, assembly.Products, assembly.Provider, assembly.Providers, assembly.ReloadPolicy, assembly.ReloadReconcile, assembly.ReloadRestart, assembly.ReloadStatic, assembly.Segment, assembly.SegmentOverride
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.65.0` | `bconf` → `v0.34.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### cli v0.22.0
 
 - `77eb7178` chore(codegen): 生成树的库锚点跟进 v0.64.0
