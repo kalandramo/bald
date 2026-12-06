@@ -90,14 +90,6 @@ func renderSections(root string, plan *Plan) (string, error) {
 			}
 			b.WriteString("\n")
 		}
-		// 迁移段：破坏性提交必须说清「我该怎么改」。数据只来自提交正文的
-		// BREAKING CHANGE: footer——变更日志因此不与提交记录分叉。
-		if notes := migrationNotes(c.Commits); len(notes) > 0 {
-			b.WriteString("\n#### 迁移\n\n")
-			for _, n := range notes {
-				fmt.Fprintf(&b, "- `%s` %s\n", shortHash(n.hash), n.text)
-			}
-		}
 		// 导出面变化单独一条：提交类型漏标 breaking 时，这一行就是读者的依据。
 		if !c.Api.empty() {
 			if len(c.Api.Removed) > 0 {
@@ -105,6 +97,15 @@ func renderSections(root string, plan *Plan) (string, error) {
 			}
 			if len(c.Api.Added) > 0 {
 				fmt.Fprintf(&b, "- 新增导出声明：%s\n", strings.Join(c.Api.Added, ", "))
+			}
+		}
+		// 迁移段放在 API 差分之后：读者先看到「这版动了哪些面」，再看「我该怎么改」。
+		// 反过来会让「新增导出声明」那行落在迁移小节里，读起来像一条迁移指令。
+		// 数据只来自提交正文的 BREAKING CHANGE: footer——变更日志不与提交记录分叉。
+		if notes := migrationNotes(c.Commits); len(notes) > 0 {
+			b.WriteString("\n#### 迁移\n\n")
+			for _, n := range notes {
+				fmt.Fprintf(&b, "- `%s` %s\n", shortHash(n.hash), n.text)
 			}
 		}
 		b.WriteString("\n")

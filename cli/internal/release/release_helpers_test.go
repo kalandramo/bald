@@ -296,6 +296,7 @@ func TestRenderSections_EmitsMigrationSection(t *testing.T) {
 					Hash: "deadbeef01", Subject: "feat(appkit)!: 同段多声明报错", Breaking: true,
 					Migration: "把同段双 Provider 改成先调 api.OverrideSegment(\"server.http\", \"<理由>\")。",
 				}},
+				Api: &ApiDelta{Added: []string{"pkg/appkit/api.OverrideSegment"}},
 			},
 			{
 				Dir: ".", Module: "example.com/m", Next: "v0.65.0",
@@ -317,5 +318,12 @@ func TestRenderSections_EmitsMigrationSection(t *testing.T) {
 	// 不单独生出空迁移段」——用段落计数守住。
 	if n := strings.Count(got, "#### 迁移"); n != 1 {
 		t.Fatalf("「迁移」小节出现 %d 次（只应 1 次，非破坏性批次不生成）:\n%s", n, got)
+	}
+	// 小节归属：API 差分必须在「迁移」标题**之前**。反过来（迁移在前）时，
+	// 「新增导出声明」那行会排在迁移标题之后，读者会把它当成一条迁移指令。
+	if api, mig := strings.Index(got, "新增导出声明"), strings.Index(got, "#### 迁移"); api < 0 {
+		t.Fatalf("缺 API 差分那行:\n%s", got)
+	} else if mig < api {
+		t.Fatalf("API 差分排在「迁移」小节之后（它属于本批事实，不是迁移指令）:\n%s", got)
 	}
 }
