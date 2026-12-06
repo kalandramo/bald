@@ -100,6 +100,11 @@ GOWORK=off go build -o ./demo-svc ./cmd/demo >build.log 2>&1 || {
   echo "::error::go build 失败"; cat build.log; exit 1
 }
 
+# 依赖面基线的「用户侧成本」指标：真实消费者二进制有多大。它只在这里量——
+# 仓内量不到（仓内树有 replace，依赖图不是发布形态）。
+# 依赖面（直接 require / 模块节点 / go.sum）在 scripts/dep-budget.sh。
+echo "== svc-binary-bytes $(wc -c <./demo-svc | tr -d ' ')"
+
 # 5. 起进程 + 探活。
 ./demo-svc >run.log 2>&1 &
 pid=$!

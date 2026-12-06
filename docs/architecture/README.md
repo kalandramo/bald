@@ -5,6 +5,7 @@
 | 你关心的事 | 先读 |
 |---|---|
 | 这个仓库现在是什么结构 | [current-architecture.md](current-architecture.md) |
+| 依赖面有多大、涨了多少 | [dependency-budget.md](dependency-budget.md) |
 | 哪里有风险、消解条件与动手顺序 | [risk-review.md](risk-review.md) |
 | 架构债登记了什么、还剩什么 | [architecture-debt-remediation.md](../历史/迁移/architecture-debt-remediation.md)（ADR-1…18；状态复核见文末一节） |
 | 最近一轮架构评审查出了什么 | [architecture-review-20261130.md](../历史/评审/architecture-review-20261130.md)（独立复审 R-1…R-10 + 5 条次级观察；基线 `f0017d6f`） |
@@ -26,6 +27,7 @@
 | `flows.dot` | 上述主流程的图源 | **已渲染**：`dot -Tsvg` 退出码 0、stderr 为空（40 节点 / 39 边） |
 | `risk-review.md` | 哪里有风险、严重度、消解条件、动手顺序 | 含自评局限一节（§9） |
 | `open-items.md` | **还剩哪些架构债**：唯一开放项入口，闭集状态 + 来源与关闭判据（R-9） | 2026-12-02 首版；`docscheck.TestOpenItemsClosedVocabulary` 逐行校验状态闭集与非空 |
+| `dependency-budget.md` | 依赖面基线：直接依赖数、模块节点数、`go.sum` 行数、可达漏洞数 | 由 `scripts/dep-budget.sh --stable` 生成；`TestDependencyBudgetMatchesSnapshot` 逐行对账 |
 | `race-coverage.md` | race 门禁的四类覆盖差额与整包豁免包清单（R-7） | 2026-12-02 首版；与 `.github/race-skip.txt` 同源 |
 | `render/*.svg` | 上面两份 `.dot` 与 `.dsl` 三张视图的渲染快照 | 由 graphviz 16.1.0 生成，改源后需重跑（见「校验工具与命令」） |
 

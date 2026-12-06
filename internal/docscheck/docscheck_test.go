@@ -2832,3 +2832,109 @@ func missingADRSections(text string) []string {
 	}
 	return missing
 }
+
+// depBudgetSnapshot 按 scripts/dep-budget.sh --stable 的同一口径采集依赖面。
+// 刻意在 Go 侧重算而不是读脚本输出：读输出等于信任它，重算才能发现「脚本被改坏」
+// 与「文档过期」两种不同的故障。
+func depBudgetSnapshot(t *testing.T, root string) map[string]string {
+	t.Helper()
+	graph := exec.Command("go", "mod", "graph")
+	graph.Dir = root
+	out, err := graph.Output()
+	if err != nil {
+		t.Fatalf("go mod graph 失败（依赖未下载？先 go mod download）：%v", err)
+	}
+	nodes := map[string]struct{}{}
+	edges := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		edges++
+		fields := strings.Fields(line)
+		for _, f := range fields {
+			nodes[f] = struct{}{}
+		}
+	}
+
+	edit := exec.Command("go", "mod", "edit", "-json")
+	edit.Dir = root
+	raw, err := edit.Output()
+	if err != nil {
+		t.Fatalf("go mod edit -json: %v", err)
+	}
+	var mod struct {
+		Require []struct {
+			Indirect bool `json:"Indirect"`
+		} `json:"Require"`
+	}
+	if err := json.Unmarshal(raw, &mod); err != nil {
+		t.Fatalf("parse go.mod json: %v", err)
+	}
+	direct := 0
+	for _, r := range mod.Require {
+		if !r.Indirect {
+			direct++
+		}
+	}
+
+	sum, err := os.ReadFile(filepath.Join(root, "go.sum"))
+	if err != nil {
+		t.Fatalf("read go.sum: %v", err)
+	}
+	sumLines := 0
+	for _, line := range strings.Split(string(sum), "\n") {
+		if strings.TrimSpace(line) != "" {
+			sumLines++
+		}
+	}
+
+	return map[string]string{
+		"module-graph-nodes": strconv.Itoa(len(nodes)),
+		"module-graph-edges": strconv.Itoa(edges),
+		"require-direct":     strconv.Itoa(direct),
+		"require-indirect":   strconv.Itoa(len(mod.Require) - direct),
+		"go.sum-lines":       strconv.Itoa(sumLines),
+	}
+}
+
+// TestDependencyBudgetMatchesSnapshot 钉 P0-10：docs/architecture/dependency-budget.md
+// 的 ```dep-budget 围栏必须与当前依赖面一致。
+//
+// 为什么值得占一条闸门：这份文档的全部价值在「可比」。它一旦允许漂移，下一个人
+// 做 diff 时比的是两个不同提交的数——那比没有基线更坏，因为它看起来有据可依。
+func TestDependencyBudgetMatchesSnapshot(t *testing.T) {
+	root := repoRoot(t)
+	doc, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "dependency-budget.md"))
+	if err != nil {
+		t.Fatalf("read dependency-budget.md: %v", err)
+	}
+	lines := fencedLines(string(doc), "dep-budget")
+	if len(lines) == 0 {
+		t.Fatal("dependency-budget.md 缺 ```dep-budget 围栏：快照消失，闸门已空转")
+	}
+	got := depBudgetSnapshot(t, root)
+
+	seen := map[string]bool{}
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			t.Errorf("围栏行格式应为 `key value`：%q", line)
+			continue
+		}
+		key, want := fields[0], fields[1]
+		seen[key] = true
+		if key == "commit" || key == "go" {
+			continue // 随提交/工具链变化，不判
+		}
+		if have, ok := got[key]; ok && have != want {
+			t.Errorf("依赖面 %s：文档写 %s，实测 %s——跑 `sh scripts/dep-budget.sh --stable` 刷新", key, want, have)
+		}
+	}
+	// 防空转：五个可比指标少一个，说明围栏被人删空了。
+	for _, key := range []string{"module-graph-nodes", "module-graph-edges", "require-direct", "require-indirect", "go.sum-lines"} {
+		if !seen[key] {
+			t.Errorf("围栏缺指标 %s：少一项就少一层可见性", key)
+		}
+	}
+}
