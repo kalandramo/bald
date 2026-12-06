@@ -255,5 +255,12 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > - P1-7（稳定性分级）✅：`docs/参考/稳定性分级.md` 三档 + 弃用流程，`TestStabilityTiers` 核对条目
 >   真实存在与档位样本（变异验活：写一个不存在的 `transport/mcpp` 即红）。
 > - P1-9（账目回填）✅：`open-items.md` 新增 P1-5 / P1-6 两条（待修 + 关闭判据），本节回填提交号。
-> - **P1-5（错误码 + --json）与 P1-6（API diff 门禁）未开工**，已登记为开放项；两者都需要先定
->   命名/工具链口径（错误码命名空间、Schema 校验工具、快照格式），不宜顺手开工。
+> - P1-6（API diff 门禁）✅：`scripts/api-diff.sh`（`task api-diff`）+ `docs/参考/门面 API 快照.txt`。
+>   快照由 `go/ast` + `go/printer` 渲染签名（不用 `go doc -all`：它要加载整模块，本机实测 300s 未返回）。
+>   三类破坏都显形：删符号、改签名、改接口方法/别名目标（验活：给 `WithRole` 加一个参数，两侧各点名一行）。
+> - P1-5（错误码 + `--json`）✅ 主体：`errcode` 注册表（`BALD-E<域><nn>`，E1xx 启动 / E2xx 契约配置 / E3xx 生成工具），
+>   挂在 8 处 fail-fast（配置装载、未知键、L3、同段多声明、覆盖用法、Provider 构建、装配兜底、空装配）；
+>   最终文案带 `see:` 与 `fix:`（`failureText` 可判）。`gen app --check --json` 输出
+>   `{clean,findings[{code,kind,path}]}`，stdout 纯 JSON（顺带修掉 `using appspec.json…` 污染 stdout），
+>   Schema 用严格解码 + kind 闭集自校验（不引 JSON Schema 依赖）。
+> - `doctor --json` 未做，登记为 `DX-17-DOCTOR-JSON`（DX-17 的下半条）——不在本批假称完成。

@@ -114,7 +114,7 @@ func TestGenApp_SpecErrors(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			streams, _ := testStreams()
-			err := runGenAppSpec(tc.spec, t.TempDir(), false, false, streams)
+			err := runGenAppSpec(tc.spec, t.TempDir(), false, false, false, streams)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want %q, got: %v", tc.want, err)
 			}
@@ -128,11 +128,11 @@ func TestGenApp_RefusesOverwriteWithoutAdopt(t *testing.T) {
 	dir := t.TempDir()
 	specPath := writeSpecJSON(t, dir, guardFixture())
 	streams, _ := testStreams()
-	if err := runGenAppSpec(specPath, dir, false, false, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, false, false, false, streams); err != nil {
 		t.Fatalf("first gen: %v", err)
 	}
 	streams, _ = testStreams()
-	err := runGenAppSpec(specPath, dir, false, false, streams)
+	err := runGenAppSpec(specPath, dir, false, false, false, streams)
 	if err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("second gen without --adopt must refuse overwrite, got: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestGenApp_PruneErrorPropagates(t *testing.T) {
 	dir := t.TempDir()
 	specPath := writeSpecJSON(t, dir, guardFixture())
 	streams, _ := testStreams()
-	if err := runGenAppSpec(specPath, dir, true, false, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, true, false, false, streams); err != nil {
 		t.Fatalf("first gen: %v", err)
 	}
 
@@ -173,7 +173,7 @@ func TestGenApp_PruneErrorPropagates(t *testing.T) {
 	}
 
 	streams, _ = testStreams()
-	err = runGenAppSpec(specPath, dir, true, false, streams)
+	err = runGenAppSpec(specPath, dir, true, false, false, streams)
 	if err == nil || !strings.Contains(err.Error(), "remove stale generated file stale") {
 		t.Fatalf("unremovable stale owned entry must fail loudly, got: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestGenApp_ManifestWriteError(t *testing.T) {
 		t.Fatalf("precreate manifest dir: %v", err)
 	}
 	streams, _ := testStreams()
-	err := runGenAppSpec(specPath, dir, false, false, streams)
+	err := runGenAppSpec(specPath, dir, false, false, false, streams)
 	if err == nil || !strings.Contains(err.Error(), "write manifest:") {
 		t.Fatalf("manifest path as directory must fail the write, got: %v", err)
 	}
@@ -244,7 +244,7 @@ func TestGenApp_InlineTLSBytes(t *testing.T) {
 	}
 	specPath := writeSpecJSON(t, dir, as)
 	streams, _ := testStreams()
-	if err := runGenAppSpec(specPath, dir, true, false, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, true, false, false, streams); err != nil {
 		t.Fatalf("inline TLS PEM must be representable in config yaml: %v", err)
 	}
 	cfg, err := os.ReadFile(filepath.Join(dir, "configs", "demoapp.yaml"))
@@ -355,7 +355,7 @@ func TestGenApp_RejectsApiserverDirTraversalBeforeWrite(t *testing.T) {
 	specPath := writeSpecJSON(t, out, as)
 	streams, _ := testStreams()
 
-	err := runGenAppSpec(specPath, out, false, false, streams)
+	err := runGenAppSpec(specPath, out, false, false, false, streams)
 	if err == nil || !strings.Contains(err.Error(), "layout.apiserver_dir") {
 		t.Fatalf("穿越声明必须在 Gate1 被拒并点名字段，got: %v", err)
 	}

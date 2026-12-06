@@ -17,6 +17,7 @@ package config
 import (
 	"context"
 	"fmt"
+	"github.com/kalandramo/bald/errcode"
 	"io"
 	"os"
 	"path/filepath"
@@ -263,8 +264,9 @@ func Load(opts Options) (*Store, error) {
 		if unknown := bconf.FindUnknownKeys(s.merged, bconf.NewBootstrap(),
 			opts.AllowBusinessSections...); len(unknown) > 0 {
 			_ = s.Close()
-			return nil, fmt.Errorf("config: unknown contract keys (typo? or pass them to appkit.StrictContract as business sections): %s; see: docs/guide/zh-CN/Bald 配置系统.md#71-未知键防护strictcontract-让键名笔误响亮失败",
-				strings.Join(unknown, ", "))
+			return nil, errcode.Wrap(errcode.CodeUnknownKey,
+				fmt.Errorf("config: unknown contract keys (typo? or pass them to appkit.StrictContract as business sections): %s; see: docs/guide/zh-CN/Bald 配置系统.md#71-未知键防护strictcontract-让键名笔误响亮失败",
+					strings.Join(unknown, ", ")))
 		}
 	}
 

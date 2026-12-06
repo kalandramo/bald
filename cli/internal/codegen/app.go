@@ -28,6 +28,7 @@ type appOptions struct {
 	Module  string // --module：预设的 meta.module 覆盖
 	Adopt   bool   // --adopt：覆盖 owned 生成物并更新清单
 	Check   bool   // --check：只校验不落盘（有差异即失败）
+	JSONOut bool   // --json：配合 --check 输出结构化结果（{clean,findings[]}）
 
 	ioStreams
 }
@@ -37,7 +38,7 @@ func (o *appOptions) Validate() error {
 	if o.Spec == "" && o.Preset == "" {
 		// DX-7：cwd 自动发现——应用目录里跑 `bald gen app` 不该每次都带 --spec。
 		// 只认精确的 appspec.json（不猜 *.json 通配：多候选时猜错比报错更糟）。
-		if !discoverSpec(&o.Spec, o.Out) {
+		if !discoverSpec(&o.Spec, o.ErrOut) {
 			return fmt.Errorf("--spec <AppSpec.json> is required (or --preset <name> to start from a template)")
 		}
 	}
@@ -52,6 +53,11 @@ func (o *appOptions) Validate() error {
 	if o.Adopt && o.Check {
 		return fmt.Errorf("--adopt and --check are mutually exclusive")
 	}
+	// --json 只有和 --check 一起才有意义：别的形态没有结构化产出，静默忽略
+	// 会让人以为「我拿到了 JSON」。
+	if o.JSONOut && !o.Check {
+		return fmt.Errorf("--json requires --check (it structures the drift report; other modes have no machine output)")
+	}
 	return nil
 }
 
@@ -64,7 +70,7 @@ func (o *appOptions) Run() error {
 	if o.Preset != "" {
 		return runPreset(o.Preset, o.OutRoot, o.AppName, o.Module, o.ioStreams)
 	}
-	return runGenAppSpec(o.Spec, o.OutRoot, o.Adopt, o.Check, o.ioStreams)
+	return runGenAppSpec(o.Spec, o.OutRoot, o.Adopt, o.Check, o.JSONOut, o.ioStreams)
 }
 
 // runPreset 把预置声明写到产出根的 appspec.json：不存在才写（声明是 user 文件，
@@ -108,7 +114,7 @@ func runPreset(name, outRoot, appName, module string, streams ioStreams) error {
 	if overridden {
 		// 覆盖值即「要新项目」的意图：接着生成，不再要求第二条命令。
 		fmt.Fprintln(streams.Out, "next: generating tree from the preset declaration")
-		if err := runGenAppSpec(specPath, outRoot, false, false, streams); err != nil {
+		if err := runGenAppSpec(specPath, outRoot, false, false, false, streams); err != nil {
 			return err
 		}
 		return nil
@@ -149,7 +155,7 @@ func applyPresetOverrides(raw []byte, appName, module string) ([]byte, error) {
 // outRoot 为空时取 AppSpec.layout.root；out/errOut 是诊断流，调用方不关心
 // 过程时传 io.Discard（差异明细已随 error 返回）。
 func CheckAppSpec(spec, outRoot string, out, errOut io.Writer) error {
-	return runGenAppSpec(spec, outRoot, false, true, ioStreams{Out: out, ErrOut: errOut})
+	return runGenAppSpec(spec, outRoot, false, true, false, ioStreams{Out: out, ErrOut: errOut})
 }
 
 // genAppCmd 按 AppSpec 生成应用装配目录树。
@@ -198,6 +204,7 @@ user 文件生成器永不读写。`,
 	cmd.Flags().StringVar(&o.Module, "module", "", "覆盖预设的 meta.module（配 --preset 使用；给了就顺带生成目录树）")
 	cmd.Flags().BoolVar(&o.Adopt, "adopt", false, "覆盖 owned 生成物并更新清单（默认拒绝）")
 	cmd.Flags().BoolVar(&o.Check, "check", false, "只校验生成物与清单是否与声明一致（零写入，有差异即失败）")
+	cmd.Flags().BoolVar(&o.JSONOut, "json", false, "配合 --check：输出 {clean,findings[{code,kind,path}]}（stdout）")
 	cmd.SetErr(streams.ErrOut)
 	return cmd
 }
@@ -209,7 +216,7 @@ user 文件生成器永不读写。`,
 // Gate2 契约门（contractGate：描述符派生配置树 + 未知键校验 + YAML 回读
 // 复检）→ buildTreeView（段存在性派生，无字段转写）→ buildTree/emitTree
 // （三态归属落盘）。模板直接吃 *appspecv1.AppSpec。
-func runGenAppSpec(spec, out string, adopt, check bool, streams ioStreams) error {
+func runGenAppSpec(spec, out string, adopt, check, jsonOut bool, streams ioStreams) error {
 	raw, err := os.ReadFile(spec)
 	if err != nil {
 		return fmt.Errorf("read spec: %w", err)
@@ -219,7 +226,10 @@ func runGenAppSpec(spec, out string, adopt, check bool, streams ioStreams) error
 		return fmt.Errorf("parse AppSpec (protojson): %w", err)
 	}
 	if err := guardErrs(validateAppSpec(as)); err != nil {
-		return fmt.Errorf("Gate1 (spec schema): %w; %s", err, docsHintGate)
+		// 码是字面量：cli 是零 replace 的独立 module，不为一个常量拉前 require
+		// （与 manifest.go 的 errcodeGenDrift 同款）。一致性由 docscheck 的
+		// TestErrorCodes 对账。
+		return fmt.Errorf("BALD-E300: Gate1 (spec schema): %w; %s", err, docsHintGate)
 	}
 	bs := contractBootstrap(as)
 	cfgYAML, err := contractGate(as, bs)
@@ -244,6 +254,9 @@ func runGenAppSpec(spec, out string, adopt, check bool, streams ioStreams) error
 		return err
 	}
 	if check {
+		if jsonOut {
+			return checkTreeJSON(root, appManifestName, files, manifestRaw, streams)
+		}
 		return checkTree(root, appManifestName, files, manifestRaw, streams)
 	}
 	if err := emitTree(root, files, adopt, streams); err != nil {

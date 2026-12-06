@@ -96,7 +96,7 @@
     {
       "path": "internal/bootstrap/roles.gen.go",
       "ownership": "owned",
-      "hash": "23b35871d40af5fba2443d5d4ca3e91b58ddc2b78024945c16053994d24dcd4f"
+      "hash": "ea65ccc0843198ac2e1e1558d25c82ac2e3fd66a8679914cf8d7d9966aa22a8a"
     },
     {
       "path": "internal/bootstrap/seed/policies.go",

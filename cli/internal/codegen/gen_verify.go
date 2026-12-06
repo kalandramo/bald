@@ -45,7 +45,7 @@ func (o *verifyOptions) Complete() error {
 }
 
 func (o *verifyOptions) Validate() error {
-	if !discoverSpec(&o.Spec, o.Out) {
+	if !discoverSpec(&o.Spec, o.ErrOut) {
 		return fmt.Errorf("--spec <AppSpec.json> is required (or run it in the directory holding appspec.json)")
 	}
 	return nil
@@ -54,7 +54,7 @@ func (o *verifyOptions) Validate() error {
 // Run 纯执行：逐段校验，任何一段不一致即整体失败（前缀标明是哪一段）。
 func (o *verifyOptions) Run() error {
 	fmt.Fprintln(o.Out, "verify: app tree")
-	if err := runGenAppSpec(o.Spec, o.OutRoot, false, true, o.ioStreams); err != nil {
+	if err := runGenAppSpec(o.Spec, o.OutRoot, false, true, false, o.ioStreams); err != nil {
 		return fmt.Errorf("app tree: %w", err)
 	}
 	// 域腿只在声明了域时才有「产物」可言：gen app 刚播的新树（domains 为空）

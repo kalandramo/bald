@@ -14,6 +14,10 @@ import (
 
 // discoverSpec 在 dst 为空时尝试从 cwd 的 appspec.json 取路径。
 // 声明不存在时返回 false（由调用方决定报什么错——各命令的必填说法不同）。
+//
+// 提示行写 out：调用方必须把**诊断**流传进来。`--check --json` 要求 stdout 是纯
+// JSON（机器消费方直接 decode），任何提示混进去都会让解析失败——这类污染在
+// 人工肉眼看时完全无害，只有按行 parse 的调用方会中招。
 func discoverSpec(dst *string, out io.Writer) bool {
 	if *dst != "" {
 		return true

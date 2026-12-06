@@ -66,7 +66,7 @@ func (o *resourceOptions) Complete() error {
 }
 
 func (o *resourceOptions) Validate() error {
-	if !discoverSpec(&o.Spec, o.Out) {
+	if !discoverSpec(&o.Spec, o.ErrOut) {
 		return fmt.Errorf("the --spec <AppSpec.json> is required (domain naming derives from it)")
 	}
 	if o.Domain == "" {
@@ -220,7 +220,7 @@ func (o *resourceOptions) Run() error {
 
 	// 声明变了 → 应用清单的 spec 摘要也变了：先刷新 app 树，否则紧接着的
 	// `gen app --check`（CI 的漂移门）会立刻报 appspec.manifest.json 过期。
-	if err := runGenAppSpec(o.Spec, o.OutRoot, true, false, o.ioStreams); err != nil {
+	if err := runGenAppSpec(o.Spec, o.OutRoot, true, false, false, o.ioStreams); err != nil {
 		return fmt.Errorf("refresh app tree after declaration change: %w", err)
 	}
 

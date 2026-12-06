@@ -1,0 +1,35 @@
+# 门面 API 快照（机器生成，勿手改）
+# 重生成：sh scripts/api-diff.sh --write
+# 判据：internal/docscheck 的 TestFacadeAPISnapshot（go test ./internal/docscheck/）
+
+[app]
+func ConfigFile(path string) Option
+func MustRun(ctx context.Context, opts ...Option)
+func Run(ctx context.Context, opts ...Option) error
+func Standard() Option
+func StrictContract(businessSections ...string) Option
+func WatchConfigFile(on bool) Option
+func WithGRPC(register func(*grpc.Server)) Option
+func WithHTTP(handler http.Handler) Option
+func WithHealth(h *health.Health, opts ...Option) Option
+func WithRole(role string) Option
+type Domain = api.Domain
+type Option = api.Option
+
+[assembly]
+const ( ReloadStatic = api.ReloadStatic ReloadReconcile = api.ReloadReconcile ReloadRestart = api.ReloadRestart )
+func OverrideSegment(path, reason string) Option
+func Providers(ps ...Provider) Option
+type ApplyScope = api.ApplyScope
+type Cleanup = api.Cleanup
+type Node = api.Node
+type Option = api.Option
+type Phase = api.Phase
+type Plan = api.Plan
+type PlanScope = api.PlanScope
+type Product = api.Product
+type Products = api.Products
+type Provider = api.Provider
+type ReloadPolicy = api.ReloadPolicy
+type Segment = api.SegmentUse
+type SegmentOverride = api.SegmentOverride

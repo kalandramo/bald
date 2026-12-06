@@ -35,11 +35,11 @@ func TestPresetsPassGates(t *testing.T) {
 			streams := ioStreams{Out: &out, ErrOut: &errOut}
 			// 两段式闭环：先生成（adopt 落树），再 --check 验零差异——证明预设
 			// 过 Gate1/Gate2 且生成树自洽（声明的函数，双跑字节一致）。
-			if err := runGenAppSpec(specPath, dir, true, false, streams); err != nil {
+			if err := runGenAppSpec(specPath, dir, true, false, false, streams); err != nil {
 				t.Fatalf("preset %s fails gen app: %v\nstdout: %s\nstderr: %s", name, err, out.String(), errOut.String())
 			}
 			out.Reset()
-			if err := runGenAppSpec(specPath, dir, false, true, streams); err != nil {
+			if err := runGenAppSpec(specPath, dir, false, true, false, streams); err != nil {
 				t.Fatalf("preset %s fails gen app --check: %v\nstdout: %s\nstderr: %s", name, err, out.String(), errOut.String())
 			}
 		})
@@ -102,7 +102,7 @@ func TestRunPresetWithOverrides(t *testing.T) {
 		t.Fatalf("tree not generated in one step: %v", err)
 	}
 	out.Reset()
-	if err := runGenAppSpec(filepath.Join(dir, "appspec.json"), dir, false, true, streams); err != nil {
+	if err := runGenAppSpec(filepath.Join(dir, "appspec.json"), dir, false, true, false, streams); err != nil {
 		t.Fatalf("generated tree drifts from declaration: %v", err)
 	}
 }

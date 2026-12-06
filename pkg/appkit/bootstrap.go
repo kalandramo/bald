@@ -42,6 +42,7 @@ import (
 	"github.com/kalandramo/bald/pkg/appkit/api"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/errcode"
 	log "github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/audit"
 	"github.com/kalandramo/bald/registry"
@@ -180,7 +181,9 @@ func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[str
 		_, err := runProviderNodes(ctx, plan.stageB, api.ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a},
 			func(r buildResult) error { return storeProduct(a, r, slots) })
 		if err != nil {
-			return err
+			// 构建期失败的现场信息（段路径、驱动名）比任何模板都准，码只负责
+			// 让它可被引用；WrapIf 不覆盖更精确的内层码。
+			return errcode.WrapIf(errcode.CodeProviderBuild, err)
 		}
 		// L3 段覆盖检查（见 segment_coverage.go）。
 		return checkSegmentCoverage(cfg, spec, plan)

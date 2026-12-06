@@ -106,18 +106,40 @@ func buildManifest(tool, specPath string, files []genFile) (*genManifest, []byte
 	return m, append(raw, '\n'), nil
 }
 
-// checkTree 校验磁盘生成物与「按当前声明重新生成」的结果一致：
-// 零写入，差异按生成计划顺序收集为一条错误（列出路径与类别）。
-// seeded 文件只判存在性——播种后归用户，内容差异是合法的。
-func checkTree(root, manifestName string, files []genFile, wantRaw []byte, streams ioStreams) error {
-	var diffs []string
+// errcodeGenDrift 是生成物漂移的稳定码。
+//
+// 这里写字面量而不是 import errcode：cli 是零 replace 的独立 module，只能按已发布
+// tag 依赖库；为了一个常量把 cli 的 require 拉前一个版本不值得。两处一致性由
+// internal/docscheck 的 TestErrorCodes 对账（它会解析本文件里的这个常量并与
+// errcode 注册表比对）——「不许漂移」因此是判据，而不是口头约定。
+const errcodeGenDrift = "BALD-E301"
+
+// driftFinding 是一条漂移发现（P1-5 的 JSON 面）：kind 是类别，path 是清单身份
+// （slash），code 是稳定错误码。文本形态与 JSON 形态共用同一份数据，不各算一遍
+// ——那正是「两条错误通道」的开端。
+type driftFinding struct {
+	Code string `json:"code"`
+	Kind string `json:"kind"` // missing | out-of-date | stale
+	Path string `json:"path"`
+}
+
+// checkReport 是 `gen --check --json` 的输出体（使用者与 AI 消费）。
+type checkReport struct {
+	Clean    bool           `json:"clean"`
+	Findings []driftFinding `json:"findings"`
+}
+
+// collectDrift 收集漂移：零写入，按生成计划顺序。seeded 文件只判存在性——
+// 播种后归用户，内容差异是合法的。
+func collectDrift(root, manifestName string, files []genFile, wantRaw []byte) ([]driftFinding, error) {
+	var diffs []driftFinding
 	for _, f := range files {
 		if f.Own == User {
 			continue
 		}
 		// 读侧与写侧用同一越界判据（R-2）：--check 不应读到产出根之外。
 		if err := guardWithinRoot(root, f.Path); err != nil {
-			return err
+			return nil, err
 		}
 		path := filepath.Join(root, f.Path)
 		// 差异按清单身份（slash）报告：清单本身写的是 ToSlash(f.Path)，
@@ -127,31 +149,31 @@ func checkTree(root, manifestName string, files []genFile, wantRaw []byte, strea
 		got, err := os.ReadFile(path)
 		switch {
 		case os.IsNotExist(err):
-			diffs = append(diffs, "missing: "+id)
+			diffs = append(diffs, driftFinding{Code: string(errcodeGenDrift), Kind: "missing", Path: id})
 			continue
 		case err != nil:
-			return fmt.Errorf("read %s: %w", path, err)
+			return nil, fmt.Errorf("read %s: %w", path, err)
 		}
 		if f.Own == Seeded {
 			continue
 		}
 		want, err := prepareContent(f)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !bytes.Equal(got, want) {
-			diffs = append(diffs, "out-of-date: "+id)
+			diffs = append(diffs, driftFinding{Code: string(errcodeGenDrift), Kind: "out-of-date", Path: id})
 		}
 	}
 	manifestPath := filepath.Join(root, manifestName)
 	gotManifest, err := os.ReadFile(manifestPath)
 	switch {
 	case os.IsNotExist(err):
-		diffs = append(diffs, "missing: "+manifestName)
+		diffs = append(diffs, driftFinding{Code: string(errcodeGenDrift), Kind: "missing", Path: manifestName})
 	case err != nil:
-		return fmt.Errorf("read %s: %w", manifestPath, err)
+		return nil, fmt.Errorf("read %s: %w", manifestPath, err)
 	case !bytes.Equal(gotManifest, wantRaw):
-		diffs = append(diffs, "out-of-date: "+manifestName)
+		diffs = append(diffs, driftFinding{Code: string(errcodeGenDrift), Kind: "out-of-date", Path: manifestName})
 	}
 	// 上次清单里 owned、本次不再生成的文件：--check 不比对计划外文件，但
 	// 它们仍留在树里继续参与编译，必须显式报告（--adopt 会删除）。
@@ -160,13 +182,50 @@ func checkTree(root, manifestName string, files []genFile, wantRaw []byte, strea
 		keep[filepath.ToSlash(f.Path)] = true
 	}
 	for _, p := range staleOwned(gotManifest, keep) {
-		diffs = append(diffs, "stale: "+p)
+		diffs = append(diffs, driftFinding{Code: string(errcodeGenDrift), Kind: "stale", Path: p})
+	}
+	return diffs, nil
+}
+
+// checkTree 是文本形态：差异收集为一条错误（列出路径与类别），干净时打一行。
+func checkTree(root, manifestName string, files []genFile, wantRaw []byte, streams ioStreams) error {
+	diffs, err := collectDrift(root, manifestName, files, wantRaw)
+	if err != nil {
+		return err
 	}
 	if len(diffs) > 0 {
+		lines := make([]string, 0, len(diffs))
+		for _, d := range diffs {
+			lines = append(lines, d.Kind+": "+d.Path)
+		}
 		return fmt.Errorf("generated tree is not clean (%d difference(s)); rerun with --adopt:\n  %s",
-			len(diffs), strings.Join(diffs, "\n  "))
+			len(diffs), strings.Join(lines, "\n  "))
 	}
 	fmt.Fprintln(streams.Out, "clean:", len(files), "files in sync with spec")
+	return nil
+}
+
+// checkTreeJSON 是 JSON 形态：结构化输出到 stdout，判据不变（不干净即非零退出）。
+//
+// 输出体固定为 {clean, findings[{code,kind,path}]}；新增字段必须同步扩
+// docs/参考/错误码.md 的围栏与 cli 的 schema 判据。
+func checkTreeJSON(root, manifestName string, files []genFile, wantRaw []byte, streams ioStreams) error {
+	diffs, err := collectDrift(root, manifestName, files, wantRaw)
+	if err != nil {
+		return err
+	}
+	report := checkReport{Clean: len(diffs) == 0, Findings: diffs}
+	if report.Findings == nil {
+		report.Findings = []driftFinding{}
+	}
+	raw, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(streams.Out, string(raw))
+	if !report.Clean {
+		return fmt.Errorf("generated tree is not clean (%d difference(s))", len(diffs))
+	}
 	return nil
 }
 

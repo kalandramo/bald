@@ -9,6 +9,7 @@ import (
 
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/errcode"
 )
 
 // Compile 编译装配计划：两遍预装载契约（appkit.ConfigFile 指定的文件）→
@@ -35,10 +36,15 @@ func compileDecl(ctx context.Context, d *api.Decl) (*api.Plan, error) {
 	// 什么」）。需要严格同源时经 Serve 路径。
 	ns, _, settings, err := preloadContract(cfg, d.Name, d.ConfigFile, d.StrictContract, d.BusinessSections)
 	if err != nil {
-		return nil, err
+		return nil, errcode.Wrap(errcode.CodeConfigLoad, err)
 	}
 	d.ConfigNamespace.Set(ns)
-	return compilePlan(ctx, d, cfg, settings, nil)
+	p, err := compilePlan(ctx, d, cfg, settings, nil)
+	if err != nil {
+		// WrapIf：计划期内部的更精确码（同段多声明 / 覆盖用法）不被这层覆盖。
+		return nil, errcode.WrapIf(errcode.CodePlanCompile, err)
+	}
+	return p, nil
 }
 
 // compilePlan 从已定形的声明 + 契约推导计划。除标注的纯校验外不产生副作用。

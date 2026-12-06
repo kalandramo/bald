@@ -31,6 +31,7 @@ package appkit
 import (
 	"errors"
 	"fmt"
+	"github.com/kalandramo/bald/errcode"
 	"strings"
 
 	"google.golang.org/protobuf/proto"
@@ -104,7 +105,8 @@ func checkSegmentCoverage(cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, plan
 	if len(problems) == 0 {
 		return nil
 	}
-	return errors.New("appkit: bootstrap config declares sections with no consumer:\n  " + strings.Join(problems, "\n  "))
+	return errcode.Wrap(errcode.CodeUnconsumedSeg,
+		errors.New("appkit: bootstrap config declares sections with no consumer:\n  "+strings.Join(problems, "\n  ")))
 }
 
 // providerHints 把框架自有段的「段路径 → 佐证性 contract 包」做成**例外表**，

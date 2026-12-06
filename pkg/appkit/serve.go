@@ -37,6 +37,7 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
+	"github.com/kalandramo/bald/errcode"
 	log "github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 )
@@ -90,7 +91,7 @@ func Serve(ctx context.Context, opts ...api.Option) error {
 	cfg := bconf.NewBootstrap()
 	ns, localFile, settings, err := preloadContract(cfg, d.Name, d.ConfigFile, d.StrictContract, d.BusinessSections)
 	if err != nil {
-		return err
+		return errcode.Wrap(errcode.CodeConfigLoad, err)
 	}
 	d.ConfigNamespace.Set(ns)
 	// AR-3：两遍装载同源。pin 仅在「正式装载按自己的规则发现不到文件」时
@@ -108,9 +109,19 @@ func Serve(ctx context.Context, opts ...api.Option) error {
 		}
 	}
 
+	// 空装配守卫放在契约检查之后：缺 app.name 是契约问题，优先报它；而「什么都没
+	// 声明」是声明问题。反过来会让前者被后者盖掉，用户拿到的是次要错误。
+	// 标准装配含 app.Standard()，正常业务不可能命中这里。
+	if len(d.Providers) == 0 && len(d.Domains) == 0 && len(d.Servers) == 0 && len(d.ServersFunc) == 0 {
+		return errcode.Wrap(errcode.CodeEmptyAssembly,
+			errors.New("appkit: nothing to assemble (no Provider, Domain, Server or ServersFunc declared)"))
+	}
+
 	a, err := assemble(d, cfg, settings)
 	if err != nil {
-		return err
+		// 装配失败是「配置装载之后、Run 之前」的兜底类；内层若已有更精确的码
+		// （Provider 构建、L3、同段多声明）WrapIf 不会覆盖。
+		return errcode.WrapIf(errcode.CodeAssemblyFailed, err)
 	}
 	// 计划缓存：记录启动基线（仅本地文件，失败只告警——缓存不是执行依据）。
 	a.recordPlanCache(ctx, d.PlanCache)
@@ -130,10 +141,27 @@ func MustServe(ctx context.Context, opts ...api.Option) {
 // reportServeFailure 把启动失败写到日志，并在日志后端未启用 Error 级时兜底
 // 写 stderr。装配完成前的失败（典型：配置文件读不到）发生在日志后端注入之
 // 前，此时全局后端仍是静默的 nop——只写日志会让进程「无声」退出，只剩退出码。
+// failureText 把错误渲染成面向使用者的最终文案：原文 + 文档锚点 + 修复建议。
+//
+// 单独抽成函数是为了可判：报告函数本身会 os.Exit，测试碰不到；文案拼装是
+// 「码是否真的带来处置信息」的唯一落点，必须有判据（见 serve_failure_test.go）。
+func failureText(err error) string {
+	msg := err.Error()
+	if code, ok := errcode.From(err); ok {
+		if e, ok := errcode.Lookup(code); ok {
+			msg += "\n  see: " + e.Doc + "\n  fix: " + e.Fix
+		}
+	}
+	return msg
+}
+
 func reportServeFailure(ctx context.Context, err error) {
-	log.Error(ctx, "appkit: serve failed", "error", err.Error())
+	// 带码的失败追加「去哪查」与「怎么改」：码本身只是身份，处置信息才让它有用。
+	// 码表在 errcode 包里，与 docs/参考/错误码.md 由判据对账，不在这里复制文案。
+	msg := failureText(err)
+	log.Error(ctx, "appkit: serve failed", "error", msg)
 	if !log.GetLogger().Enabled(log.LevelError) {
-		_, _ = fmt.Fprintf(os.Stderr, "appkit: serve failed: %v\n", err)
+		_, _ = fmt.Fprintf(os.Stderr, "appkit: serve failed: %v\n", msg)
 	}
 }
 

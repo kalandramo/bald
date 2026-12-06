@@ -347,6 +347,11 @@ tasks:
     cmds:
       - python3 docs/architecture/tools/check_cites.py --strict
 
+  api-diff:
+    desc: 门面 API 快照核对（删符号/改签名/改接口方法即失败；-- --write 重生成）
+    cmds:
+      - sh scripts/api-diff.sh {{.CLI_ARGS}}
+
   # 本地集成依赖（etcd/consul/redis/nacos）：镜像/端口/env 与 CI 的
   # integration 作业 services 块同源，所以本地红与 CI 红说的是同一件事。
   # 起停是环境副作用，不挂在 verify/acceptance 上——要跑非 -short 集成用例时手动起。

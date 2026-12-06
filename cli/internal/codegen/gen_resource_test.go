@@ -469,14 +469,16 @@ func TestGenResource_DiscoversSpec(t *testing.T) {
 	// 先用相对路径触发发现分支（--spec 留空 = 让命令自己找）。
 	t.Chdir(dir)
 	streams, out := testStreams()
+	var errOut strings.Builder
+	streams.ErrOut = &errOut // 发现通知走诊断流（stdout 留给机器可读产出）
 	cmd := genResourceCmd(streams)
 	cmd.SetArgs([]string{"--domain", "post", "--kind", "post"})
 	cmd.SilenceErrors = true
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("gen resource with in-tree spec: %v\n%s", err, out.String())
 	}
-	if !strings.Contains(out.String(), "using appspec.json from current directory") {
-		t.Errorf("spec discovery must be announced, got:\n%s", out.String())
+	if !strings.Contains(errOut.String(), "using appspec.json from current directory") {
+		t.Errorf("spec discovery must be announced on the diagnostic stream, got:\n%s", errOut.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, "api", "proto", "post", "v1", "post.proto")); err != nil {
 		t.Errorf("discovery path must generate the same tree: %v", err)

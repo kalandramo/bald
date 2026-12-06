@@ -16,5 +16,7 @@
 | [直接依赖.md](直接依赖.md) | `TestDirectDepsMatchSnapshot`（在 `internal/docscheck`） | `go mod edit -json` |
 | [公开门面.md](公开门面.md) | `TestAppFacadeSurface` / `TestAssemblyFacadeSurface` | 两个门面包的导出集合 |
 | [稳定性分级.md](稳定性分级.md) | `TestStabilityTiers` | 仓库真实存在的包路径与档位样本 |
+| [门面 API 快照.txt](门面%20API%20快照.txt) | `TestFacadeAPISnapshot`（`sh scripts/api-diff.sh`） | `go/ast` + `go/printer` 渲染的门面签名 |
+| [错误码.md](错误码.md) | `TestErrorCodes` / `TestGenCheckJSONSchema` | `errcode` 包注册表 |
 
 两份都是快照：改了源头不改文档，`go test` 即红。体量数字（`go.sum` 行数、构建时长、二进制大小）不在这里，归 `docs/architecture/dependency-budget.md`（P0-10）。

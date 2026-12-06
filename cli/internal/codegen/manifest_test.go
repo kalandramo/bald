@@ -47,7 +47,7 @@ func TestGen_Deterministic(t *testing.T) {
 
 	for _, dir := range []string{dirA, dirB} {
 		streams, _ := testStreams()
-		if err := runGenAppSpec(specPath, dir, false, false, streams); err != nil {
+		if err := runGenAppSpec(specPath, dir, false, false, false, streams); err != nil {
 			t.Fatalf("gen app --spec: %v", err)
 		}
 	}
@@ -75,13 +75,13 @@ func TestGen_CheckClean(t *testing.T) {
 	specPath := writeSpecJSON(t, dir, guardFixture())
 
 	streams, _ := testStreams()
-	if err := runGenAppSpec(specPath, dir, false, false, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, false, false, false, streams); err != nil {
 		t.Fatalf("first gen: %v", err)
 	}
 
 	// 干净：--check 成功且不写盘。
 	streams, out := testStreams()
-	if err := runGenAppSpec(specPath, dir, false, true, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, false, true, false, streams); err != nil {
 		t.Fatalf("clean tree must pass --check, got: %v", err)
 	}
 	if !strings.Contains(out.String(), "clean:") {
@@ -117,7 +117,7 @@ func TestGen_CheckClean(t *testing.T) {
 		t.Fatalf("mutate owned file: %v", err)
 	}
 	streams, _ = testStreams()
-	err = runGenAppSpec(specPath, dir, false, true, streams)
+	err = runGenAppSpec(specPath, dir, false, true, false, streams)
 	if err == nil || !strings.Contains(err.Error(), "out-of-date: "+owned) {
 		t.Fatalf("mutated owned file must fail --check, got: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestGen_CheckClean(t *testing.T) {
 		t.Fatalf("remove manifest: %v", err)
 	}
 	streams, _ = testStreams()
-	err = runGenAppSpec(specPath, dir, false, true, streams)
+	err = runGenAppSpec(specPath, dir, false, true, false, streams)
 	if err == nil || !strings.Contains(err.Error(), "missing: "+appManifestName) {
 		t.Fatalf("missing manifest must fail --check, got: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestGen_CheckClean(t *testing.T) {
 		t.Fatalf("rewrite manifest: %v", err)
 	}
 	streams, _ = testStreams()
-	err = runGenAppSpec(specPath, dir, false, true, streams)
+	err = runGenAppSpec(specPath, dir, false, true, false, streams)
 	if err == nil || !strings.Contains(err.Error(), "out-of-date: "+appManifestName) {
 		t.Fatalf("stale manifest must fail --check, got: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestGen_CheckClean(t *testing.T) {
 		t.Fatalf("restore manifest: %v", err)
 	}
 	streams, _ = testStreams()
-	if err := runGenAppSpec(specPath, dir, false, true, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, false, true, false, streams); err != nil {
 		t.Fatalf("restored tree must pass --check, got: %v", err)
 	}
 }
@@ -162,7 +162,7 @@ func TestGen_AdoptOverwritesOwnedOnly(t *testing.T) {
 	specPath := writeSpecJSON(t, dir, guardFixture())
 
 	streams, _ := testStreams()
-	if err := runGenAppSpec(specPath, dir, false, false, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, false, false, false, streams); err != nil {
 		t.Fatalf("first gen: %v", err)
 	}
 
@@ -197,7 +197,7 @@ func TestGen_AdoptOverwritesOwnedOnly(t *testing.T) {
 	}
 
 	streams, _ = testStreams()
-	if err := runGenAppSpec(specPath, dir, true, false, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, true, false, false, streams); err != nil {
 		t.Fatalf("--adopt: %v", err)
 	}
 
@@ -220,7 +220,7 @@ func TestGen_AdoptOverwritesOwnedOnly(t *testing.T) {
 
 	// adopt 后树重新干净。
 	streams, _ = testStreams()
-	if err := runGenAppSpec(specPath, dir, false, true, streams); err != nil {
+	if err := runGenAppSpec(specPath, dir, false, true, false, streams); err != nil {
 		t.Fatalf("tree must be clean after --adopt, got: %v", err)
 	}
 }

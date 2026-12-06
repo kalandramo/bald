@@ -16,7 +16,8 @@
   },
   "layers": {
     "leaf": [
-      "berrors"
+      "berrors",
+      "errcode"
     ],
     "spi": [
       "transport",

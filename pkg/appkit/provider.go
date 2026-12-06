@@ -46,6 +46,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kalandramo/bald/errcode"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
@@ -310,13 +311,14 @@ func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.Bootstra
 		lastOwner[path] = idxs[len(idxs)-1]
 	}
 	if len(conflicts) > 0 {
-		return nil, errors.New(strings.Join(conflicts, "\n"))
+		return nil, errcode.Wrap(errcode.CodeDuplicateSegment, errors.New(strings.Join(conflicts, "\n")))
 	}
 	// 登记了却无人声明该路径：几乎总是路径写错，静默忽略等于把「覆盖没生效」
 	// 这件事故意藏起来。
 	for _, path := range sortedOverridePaths(overrides) {
 		if _, ok := ownersByPath[path]; !ok {
-			return nil, fmt.Errorf("appkit: OverrideSegment(%q): no provider declares this segment path; the path is likely misspelled (see: docs/架构决策/ADR-0001-重复段默认报错.md)", path)
+			return nil, errcode.Wrap(errcode.CodeBadOverride,
+				fmt.Errorf("appkit: OverrideSegment(%q): no provider declares this segment path; the path is likely misspelled (see: docs/架构决策/ADR-0001-重复段默认报错.md)", path))
 		}
 	}
 	owned := map[int]bool{}

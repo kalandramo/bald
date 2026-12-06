@@ -41,5 +41,5 @@ func ParseRole(s string) (Role, error) {
 	case RoleWorker:
 		return Role(s), nil
 	}
-	return "", fmt.Errorf("unknown role %q; available roles: %s", s, strings.Join(roleNames, ", "))
+	return "", fmt.Errorf("BALD-E302: unknown role %q; available roles: %s", s, strings.Join(roleNames, ", "))
 }
