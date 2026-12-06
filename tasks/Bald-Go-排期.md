@@ -258,6 +258,12 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > - P1-6（API diff 门禁）✅：`scripts/api-diff.sh`（`task api-diff`）+ `docs/参考/门面 API 快照.txt`。
 >   快照由 `go/ast` + `go/printer` 渲染签名（不用 `go doc -all`：它要加载整模块，本机实测 300s 未返回）。
 >   三类破坏都显形：删符号、改签名、改接口方法/别名目标（验活：给 `WithRole` 加一个参数，两侧各点名一行）。
+> - 外部评审后修正（2026-12-06）：README 从 181 行压到 138 行（后半段 94 → 40 行），
+>   细节按主题拆到 `docs/architecture/testing-and-ci.md`、`docs/guide/zh-CN/{熔断与中间件,服务发现,排错}.md`、
+>   `docs/历史/迁移/后端精简清单.md`；新增 `docs/概念/装配模型.md` 让概念层闭环；
+>   quickstart 拆出生成物树 / 配置契约 / CLI 运行时三篇；`assembly` 补 `SegmentPath`/`ProviderID`
+>   语义别名与四个段常量（不破坏 `OverrideSegment` 签名）。GitHub About 的描述需在仓库设置里改
+>   （无 API 凭据），文案见提交说明。
 > - P1-5（错误码 + `--json`）✅ 主体：`errcode` 注册表（`BALD-E<域><nn>`，E1xx 启动 / E2xx 契约配置 / E3xx 生成工具），
 >   挂在 8 处 fail-fast（配置装载、未知键、L3、同段多声明、覆盖用法、Provider 构建、装配兜底、空装配）；
 >   最终文案带 `see:` 与 `fix:`（`failureText` 可判）。`gen app --check --json` 输出

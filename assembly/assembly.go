@@ -56,6 +56,27 @@ const (
 	ReloadRestart   = api.ReloadRestart
 )
 
+// SegmentPath 与 ProviderID 是**语义类型别名**（`=`，不是新命名类型）。
+//
+// 为什么用别名而不是新类型：OverrideSegment(path string, …) 与 Providers(...) 的签名
+// 保持 string，任何既有调用点零改动；而写 Provider 的人可以给变量标注语义
+// （`var p assembly.SegmentPath = assembly.SegmentServerHTTP`），读代码时一眼看出这是
+// 段路径而不是随便一个字符串。等将来真要收紧成「只收 SegmentPath」时，常量已经在了。
+type (
+	SegmentPath = string
+	ProviderID  = string
+)
+
+// 常用契约段路径。用它们而不是裸字符串：段名拼错在编译期就该被发现，而不是等到启动期
+// 报「段无消费者」。这里只收**框架自有**的稳定段；业务段（`biz.<path>`）与后端族子段
+// （如 `cache.redis`）随能力包演进而变，不适合固定成常量——写裸字符串反而更诚实。
+const (
+	SegmentServerHTTP SegmentPath = "server.http"
+	SegmentServerGRPC SegmentPath = "server.grpc"
+	SegmentLogger     SegmentPath = "logger"
+	SegmentRegistry   SegmentPath = "registry"
+)
+
 // Phase 是节点所处的装配阶段。
 type Phase = api.Phase
 

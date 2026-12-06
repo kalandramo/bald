@@ -567,13 +567,13 @@ proto 契约只约束**框架级**配置，业务自定义段允许自由键，�
 | `registry` | 服务注册发现 |
 | `logger` | 日志（`backends` 清单，每项 type + 参数段） |
 | `tracer` / `metrics` | 链路追踪 / 指标 |
-| `broker` | 消息代理（kafka / rabbitmq / redis 等） |
-| `storage` | 对象存储（minio / s3） |
+| `broker` | 消息代理（kafka / rabbitmq） |
+| `storage` | 对象存储（s3；其它实现以自定义 endpoint 的 S3 兼容面接入） |
 | `ai` | AI 客户端（openai / langchaingo / eino） |
 | `workflow` | 工作流引擎 |
 | `cache` | 缓存（local / redis） |
 | `script` | 脚本引擎 |
-| `database` | 数据库（gorm / mongodb 等） |
+| `database` | 数据库（gorm） |
 | `audit` | 审计后端（log / store / stream） |
 
 各段的具体启用方式见对应指南：[Bald 日志设计](../../devel/zh-CN/Bald%20%E6%97%A5%E5%BF%97%E8%AE%BE%E8%AE%A1.md)、[Bald 缓存设计](../../devel/zh-CN/Bald%20%E7%BC%93%E5%AD%98%E8%AE%BE%E8%AE%A1.md)、

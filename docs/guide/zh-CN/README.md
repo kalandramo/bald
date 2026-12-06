@@ -4,22 +4,21 @@
 子系统「为什么长成这样」在[开发手册 `docs/devel/zh-CN/`](../../devel/zh-CN/README.md)，
 「必须怎么写」在蒸馏卡（`bald convention get <卡id>`）。三者不重复收录同一份知识。
 
-> **2026-11-29 文档收敛**：原先每子系统一篇使用手册（日志/缓存/指标/审计/健康检查/
-> 错误处理/授权/统一中间件/Cobra MCP 桥接/新增业务域/机制层，共 11 篇 3,287 行）已删除——
-> 它们与对应设计文档大面积重叠，且随能力增删最容易烂；要点已并入设计文档。
-> 需要原文用 `git log --diff-filter=D -- docs/guide/zh-CN/`。现存 6 篇里两篇有硬理由留着：
-> 《Bald 配置系统》是 `StrictContract` 运行时报错的 `see:` 出口，《Bald 装配计划与 doctor》
-> 是 `bald doctor` 的 L1–L5 等级口径来源。判断该读哪份：
-> 报错里印出的 `see: docs/...` 就是权威出口，其余先查 `bald convention`。
+本层按「读者带着什么问题来」组织。判断该读哪份：**启动报错里印出的 `see: docs/...` 就是
+权威出口**，其余先查 `bald convention get <卡id>`；子系统「为什么长成这样」在开发手册，
+不在这里重复。
 
 ## 现存篇目
 
 - [Bald 入门简介](./introduction/README.md)：认知层——bald 是什么、为什么这样设计、四条量化判据与阅读路径。
-- [快速入门](./quickstart/README.md)：一条命令生成骨架到 `curl :8080/healthz` 通。
+- [快速入门](./quickstart/README.md)：一条命令生成骨架到 `curl :8080/healthz` 通。配套三篇：[生成物树](./quickstart/generated-tree.md)、[配置契约](./quickstart/config-contract.md)、[CLI 运行时](./quickstart/cli-runtime.md)。
 - [用 bald CLI 起步新服务](./用%20bald%20CLI%20起步新服务.md)：`bald gen app --spec` 全流程、AppSpec 参考、生成物三态（owned/seeded/user）、Gate1 校验、常见问题。
 - [Bald 配置系统](./Bald%20配置系统.md)：四源优先级（flag > env > 本地文件 > 契约源层 > 远程桥）、配置键即契约字段路径、env 命名规则、多环境文件名、热更新粒度、未知键排错。**启动报错里的 `see:` 锚点指向本文，故保留**。
 - [Provider 接入 - contract.AppProvider 与段 Provider](./Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md)：接一面能力的统一契约；§3.1 是「声明 + 业务装饰」的共存口径（`bald doctor` 的 override 诊断也指到这里）。
 - [Bald 装配计划与 doctor](./Bald%20装配计划与%20doctor.md)：`appkit.Compile` 与 Plan IR、`--plan-format=json`、`bald doctor` 逃逸舱诊断、退出码与 CI 组合、L1–L5 等级口径。
+- [服务发现](./服务发现.md)：`discovery:///` 接法、各后端服务名规则、本地起真注册中心、注册中心的三条装配路径。
+- [熔断与中间件](./熔断与中间件.md)：链序、`circuit_breaker` 段怎么写、字段为 0 的语义、换算法。
+- [排错](./排错.md)：按症状查——`ambiguous import`、段无消费者、同段多声明、未知键、`--check` 有差异、404、停机日志缺失。
 
 ## 按主题找（原使用手册的内容落点）
 

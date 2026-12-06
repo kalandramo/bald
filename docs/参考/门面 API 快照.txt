@@ -18,8 +18,10 @@ type Option = api.Option
 
 [assembly]
 const ( ReloadStatic = api.ReloadStatic ReloadReconcile = api.ReloadReconcile ReloadRestart = api.ReloadRestart )
+const ( SegmentServerHTTP SegmentPath = "server.http" SegmentServerGRPC SegmentPath = "server.grpc" SegmentLogger SegmentPath = "logger" SegmentRegistry SegmentPath = "registry" )
 func OverrideSegment(path, reason string) Option
 func Providers(ps ...Provider) Option
+type ( SegmentPath = string ProviderID = string )
 type ApplyScope = api.ApplyScope
 type Cleanup = api.Cleanup
 type Node = api.Node

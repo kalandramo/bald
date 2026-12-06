@@ -60,7 +60,7 @@ var entries = []Entry{
 	{CodeAssemblyFailed, "装配失败", "docs/guide/zh-CN/Bald 装配计划与 doctor.md", "先看 `bald doctor` 的计划输出，确认失败发生在哪个节点；节点名会出现在原始错误里"},
 	{CodePlanCompile, "计划编译失败", "docs/架构决策/ADR-0001-重复段默认报错.md", "按报错列出的声明者与段路径逐一核对；需要覆盖时加 `api.OverrideSegment`"},
 	{CodeProviderBuild, "Provider 构建失败", "docs/guide/zh-CN/Provider 接入 - contract.AppProvider 与段 Provider.md", "检查该段的契约字段（地址、凭据、驱动）是否齐全；段缺失是合法的，构建失败不是"},
-	{CodeEmptyAssembly, "装配为空", "docs/guide/zh-CN/quickstart/README.md", "确认把 `app.Standard()` 与至少一条能力/域声明传给了 MustRun；多角色树再确认传入的角色常量"},
+	{CodeEmptyAssembly, "装配为空", "docs/guide/zh-CN/排错.md", "确认把 `app.Standard()` 与至少一条能力/域声明传给了 MustRun；多角色树再确认传入的角色常量"},
 	{CodeConfigLoad, "契约装载失败", "docs/guide/zh-CN/Bald 配置系统.md", "按报错里的路径检查文件是否存在、格式是否 yaml/json、远程源是否可达"},
 	{CodeUnknownKey, "未知契约键", "docs/guide/zh-CN/Bald 配置系统.md", "键名拼错了：对照契约字段路径；确属自定义业务段时走 `StrictContract(段名…)` 显式放行"},
 	{CodeUnconsumedSeg, "段无消费者", "docs/guide/zh-CN/Provider 接入 - contract.AppProvider 与段 Provider.md", "引入该段的 Provider，或 `api.WithUnimplementedSegments(\"<段>\")` 显式豁免，或从契约删掉该段"},

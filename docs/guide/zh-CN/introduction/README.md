@@ -31,7 +31,7 @@ bald 的对应故事是现成的，而且它不回避自己曾经的样子。重
 - **可观测**：日志 slog 默认零代码、五后端可换——[Bald 日志设计](../../../devel/zh-CN/Bald%20%E6%97%A5%E5%BF%97%E8%AE%BE%E8%AE%A1.md)；指标埋点两套体系、三后端——[Bald 指标设计](../../../devel/zh-CN/Bald%20%E6%8C%87%E6%A0%87%E8%AE%BE%E8%AE%A1.md)；metrics/trace 经 observability-otlp 桥接双通道输出。
 - **审计**：log 后端内置零注册、store/stream 引依赖即用，自动埋点四类——[Bald 审计设计](../../../devel/zh-CN/Bald%20%E5%AE%A1%E8%AE%A1%E8%AE%BE%E8%AE%A1.md)。
 - **缓存与存储**：local/redis 可并存装配、8 方法缓存契约、loadable 回源组合器——[Bald 缓存设计](../../../devel/zh-CN/Bald%20%E7%BC%93%E5%AD%98%E8%AE%BE%E8%AE%A1.md)；泛型 store 经 store-gorm 段 Provider 接入。
-- **传输面**：一个进程同时承载 HTTP 与 gRPC（可经 grpc-gateway 转码复用同一份 proto），五阶段优雅停机，注册中心可插拔（inmemory 内置；etcd/consul/nacos/kubernetes 直连 SDK）——起步见[快速入门](../quickstart/README.md)。
+- **传输面**：一个进程同时承载 HTTP 与 gRPC（可经 grpc-gateway 转码复用同一份 proto），五阶段优雅停机，注册中心可插拔（inmemory 内置；etcd / nacos 直连 SDK）——起步见[快速入门](../quickstart/README.md)。
 - **授权**：生成物产数据（默认策略行与别名表）、casbin 桥产行为——[认证与授权抽象设计](../../../devel/zh-CN/%E8%AE%A4%E8%AF%81%E4%B8%8E%E6%8E%88%E6%9D%83%E6%8A%BD%E8%B1%A1%E8%AE%BE%E8%AE%A1.md)。
 
 ## 为什么要用 Bald

@@ -5,6 +5,7 @@
 | 你关心的事 | 先读 |
 |---|---|
 | 这个仓库现在是什么结构 | [current-architecture.md](current-architecture.md) |
+| 改动该跑什么门禁、CI 怎么分作业 | [testing-and-ci.md](testing-and-ci.md) |
 | 依赖面有多大、涨了多少 | [dependency-budget.md](dependency-budget.md) |
 | 哪里有风险、消解条件与动手顺序 | [risk-review.md](risk-review.md) |
 | 架构债登记了什么、还剩什么 | [architecture-debt-remediation.md](../历史/迁移/architecture-debt-remediation.md)（ADR-1…18；状态复核见文末一节） |
@@ -29,6 +30,7 @@
 | `open-items.md` | **还剩哪些架构债**：唯一开放项入口，闭集状态 + 来源与关闭判据（R-9） | 2026-12-02 首版；`docscheck.TestOpenItemsClosedVocabulary` 逐行校验状态闭集与非空 |
 | `dependency-budget.md` | 依赖面基线：直接依赖数、模块节点数、`go.sum` 行数、可达漏洞数 | 由 `scripts/dep-budget.sh --stable` 生成；`TestDependencyBudgetMatchesSnapshot` 逐行对账 |
 | `race-coverage.md` | race 门禁的四类覆盖差额与整包豁免包清单（R-7） | 2026-12-02 首版；与 `.github/race-skip.txt` 同源 |
+| `testing-and-ci.md` | 门禁矩阵、CI 作业与集成后端、`-race` 范围、作业文件的坑 | 现状；命令与 `.github/workflows/ci.yml` 逐一对应 |
 | `render/*.svg` | 上面两份 `.dot` 与 `.dsl` 三张视图的渲染快照 | 由 graphviz 16.1.0 生成，改源后需重跑（见「校验工具与命令」） |
 
 > **已迁出本目录**：评审原文与架构债排期（2026-11 以来的各轮评审、AI 化缺口对照、
