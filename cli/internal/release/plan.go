@@ -525,7 +525,51 @@ func breakingNote(body string) string {
 		}
 		out = append(out, trimmed)
 	}
-	return strings.TrimSpace(strings.Join(out, " "))
+	return joinBreakingNote(out)
+}
+
+// joinBreakingNote 拼接多行迁移说明：中日文字符之间不插空格（中文没有词间
+// 空格，插了会读成「此前是 静默末者胜」），其余按空格拼接。
+func joinBreakingNote(lines []string) string {
+	var b strings.Builder
+	for i, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if i > 0 && b.Len() > 0 {
+			if !(endsCJK(lastRune(b.String())) && startsCJK(firstRune(line))) {
+				b.WriteString(" ")
+			}
+		}
+		b.WriteString(line)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func firstRune(s string) rune {
+	for _, r := range s {
+		return r
+	}
+	return 0
+}
+
+func lastRune(s string) rune {
+	var last rune
+	for _, r := range s {
+		last = r
+	}
+	return last
+}
+
+// endsCJK/startsCJK 用「是否落在 CJK 标点或汉字区」的粗判据：这里只需要
+// 区分「中文句末」与「英文词间」，精确的 Unicode 分类反而更容易误伤。
+func endsCJK(r rune) bool {
+	return r >= 0x2E80 && r <= 0x9FFF || r >= 0xFF00 && r <= 0xFF65
+}
+
+func startsCJK(r rune) bool {
+	return endsCJK(r)
 }
 
 func hasBreakingFooter(body string) bool {

@@ -244,7 +244,13 @@ func TestBreakingNote_ExtractsMigrationText(t *testing.T) {
 		{
 			name: "续行并入",
 			body: "正文\n\nBREAKING CHANGE:\n第一句。\n第二句。\n",
-			want: "第一句。 第二句。",
+			// 中文句末续行之间不插空格（插了会读成「此前是 静默末者胜」）。
+			want: "第一句。第二句。",
+		},
+		{
+			name: "英文续行仍按空格拼接",
+			body: "BREAKING CHANGE: first clause.\nsecond clause.\n",
+			want: "first clause. second clause.",
 		},
 		{
 			name: "空行截断（句后的其它 footer 不该被吞）",
