@@ -1,20 +1,23 @@
 # bald
 
 [![release](https://img.shields.io/github/v/tag/kalandramo/bald?sort=semver&label=latest%20tag)](https://github.com/kalandramo/bald/releases)
+[![license](https://img.shields.io/github/license/kalandramo/bald)](LICENSE)
+[![Go Reference](https://pkg.go.dev/badge/github.com/kalandramo/bald.svg)](https://pkg.go.dev/github.com/kalandramo/bald)
 
-**bald 是一个用 Go 把服务装配「工程化」的框架**：装配写成段驱动的 Provider 契约，业务域是一等公民，代码生成器用三道门守住生成物，高级机制面收进 `pkg/appkit/mech`——业务代码只声明业务，装配知识不进业务目录。
+**Bald 是一个面向 Go 服务的声明式装配与生命周期框架。** 你用一份 `appspec.json` 声明服务需要哪些 HTTP / gRPC 面、配置源与基础设施能力，Bald 生成可维护的应用骨架，并在启动前把配置、依赖和装配拓扑检查一遍——配置键拼错、声明的段没人消费、拓扑成环，都在进程跑起来之前报出来。
 
-对外口径是「**声明式装配**」并标注等级：装配拓扑由纯函数算出并打印。当前 L1–L4 达成（L4 = 节点级 `ReloadPolicy` + `Drift` + `Reconcile`，含 `biz.<path>` 业务段），L5 在生成物维度达成（`_example/bald` 已迁入生成树，`gen app` 与 `gen domain` 的 `--check` 均零差异，域 REST 面走默认绑定）。判据与口径见 [Bald 装配计划与 doctor](docs/guide/zh-CN/Bald%20装配计划与%20doctor.md)。
+三条贯穿全仓的设计：
 
-## 文档三层导览
+- **计划先于构建**：Provider 先把声明算成可打印、可比较的装配计划（Plan），再构建运行时资源（Build）；副作用只发生在 Build / Start / Reconcile / Cleanup。
+- **生成物三态**：owned 由生成器确定性重写、seeded 首次生成后归你、user 生成器不碰；`bald gen … --check` 必须零差异。
+- **配置 fail-closed**：未知键、无人消费的顶层段、未显式放行的业务段，启动即失败，不静默退化成零值。
 
-| 层 | 回答什么 | 入口 |
-|---|---|---|
-| 认知层 | bald 是什么、为什么这样设计 | [Bald 入门简介](docs/guide/zh-CN/introduction/README.md) |
-| 设计层 | 设计与决策（为什么长成现在的形状） | [开发手册 docs/devel/zh-CN/](docs/devel/zh-CN/) |
-| 使用层 | 怎么用（分页操作手册） | [用户手册 docs/guide/zh-CN/](docs/guide/zh-CN/) |
+**适合**：要把 HTTP / gRPC / SSE / WebSocket、配置、服务发现、消息、缓存、存储统一装配起来的 Go 服务，尤其是装配拓扑需要被 review、多人协作的服务。
+**不适合**：只想要一个最小 HTTP 路由库的项目——直接用 `net/http` 或 Gin 更轻；只想要依赖注入容器的项目，Bald 的装配面比它宽得多。
 
-## 30 秒最小路径
+与常见框架的分工：Gin 是 HTTP 路由与中间件库（Bald 的 web 流水线默认就绑 Gin），Bald 管它之下的装配与生命周期；Kratos 以 proto 为中心组织微服务，Bald 的重心是「声明 → 计划 → 构建」这条链和生成物归属，协议只是能力包之一。
+
+## 第一步：生成并跑起一个服务（约 5 分钟）
 
 在 Go module 根目录放一份 `appspec.json`（最小声明只需 `meta` + `bootstrap.server`）：
 
@@ -47,11 +50,27 @@ bald gen app --spec appspec.json
 go mod tidy && go run ./cmd/demo-svc
 ```
 
-把 `@latest` 换成 `@v0.1.0` 就钉住生成器行为。只有要改生成器本身、或你用的代理还没索引到新 tag 时才需要源码检出：`git clone https://github.com/kalandramo/bald.git && cd bald/cli && go install ./cmd/bald`——注意 `cli/` 目录只在拆分之后的 ref 上存在。
+把 `@latest` 换成具体 tag（如 `@v0.21.2`）就钉住生成器行为。只有要改生成器本身、或你用的代理还没索引到新 tag 时才需要源码检出：`git clone https://github.com/kalandramo/bald.git && cd bald/cli && go install ./cmd/bald`——注意 `cli/` 目录只在拆分之后的 ref 上存在。
 
 `go mod tidy` 拉的是库模块，按各自的 tag 锁版本。2026-11 起库面已收敛进**根模块**：`go get github.com/kalandramo/bald@v0.57.0` 一条 require 即可导入全部能力包（appkit/store/authn/transport/contrib/…）；仅 `bconf`（契约 proto）与 `cobramcp`（MCP 桥接）仍需单独 require——它们与 `cli` 是仓内其余的独立 module（全仓共 4 个）。`cli` 是工具 module，不是库依赖。
 
-一条命令生成整套可编译骨架，`curl :8080/healthz` 即验证探针。审计、组件、能力、业务域等更完整的声明见[快速入门](docs/guide/zh-CN/quickstart/README.md)与[用 bald CLI 起步新服务](docs/guide/zh-CN/用%20bald%20CLI%20起步新服务.md)。
+一条命令生成整套可编译骨架。跑起来之后验两件事——探针返回 200，业务面由生成的路由承接：
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz   # 200
+
+bald gen app --check      # 零写入：生成物与声明不一致就报差异，退出码非 0
+```
+
+审计、组件、能力、业务域等更完整的声明见[快速入门](docs/guide/zh-CN/quickstart/README.md)与[用 bald CLI 起步新服务](docs/guide/zh-CN/用%20bald%20CLI%20起步新服务.md)。
+
+## 文档导览
+
+| 层 | 回答什么 | 入口 |
+|---|---|---|
+| 认知层 | bald 是什么、为什么这样设计 | [Bald 入门简介](docs/guide/zh-CN/introduction/README.md) |
+| 设计层 | 设计与决策（为什么长成现在的形状） | [开发手册 docs/devel/zh-CN/](docs/devel/zh-CN/) |
+| 使用层 | 怎么用（分页操作手册） | [用户手册 docs/guide/zh-CN/](docs/guide/zh-CN/) |
 
 ## 仓库结构
 
