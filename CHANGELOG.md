@@ -6,6 +6,29 @@
 
 ## 2026-12-06
 
+### cli v0.22.0
+
+- `77eb7178` chore(codegen): 生成树的库锚点跟进 v0.64.0
+- `6a358e32` fix(release): API 差分排在「迁移」小节之前
+- `087e0f33` fix(release): 迁移说明的中文续行不再插空格
+- `e04b951d` feat(release): CHANGELOG 破坏性变更单列「迁移」小节（P0-13 前置）
+- `6a1c3b76` feat(appkit)!: 同段多声明默认报错，覆盖走 api.OverrideSegment（P0-11） **(breaking)**
+- `3c762076` fix(codegen): 生成树 go.mod 锚定根模块——修复外部消费者 tidy 失败（P0-9）
+- `015bf030` docs: 命令面与依赖各立一份清单并接机器判据（P0-7）；ADR 模板与首份 ADR（P0-8）
+- `715db630` docs: 文档分层落地——中文骨架 + 6 份历史账目迁出（P0-4）
+
+#### 迁移
+
+- `6a1c3b76` 同一契约段被两个 Provider 声明时，Compile 直接报错；此前是静默末者胜，不再可用。迁移：给接管方在装配选项里加一行 api.OverrideSegment("<段路径>", "<为什么替换>")（例如 server.http / logger）；不打算接管则删掉重复的那个 Provider，或从 appspec.json 关掉该面。报错文本会列出两个声明者并给出可直接粘贴的该行片段。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.22.0` | `bald` → `v0.57.0`, `bconf` → `v0.33.1`, `cobramcp` → `v0.5.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.64.0
 
 - `37e198ac` fix(docscheck): 依赖面基线判据在发布形态副本里跳过
