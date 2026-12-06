@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
@@ -2592,4 +2593,77 @@ func historyNarrativeOf(line string) []string {
 // 「本行不是历史」这类自证留口子。
 func exemptHistoryLink(line string) bool {
 	return strings.Contains(line, "](../历史/") || strings.Contains(line, "历史-分层前全文快照")
+}
+
+// userDocBatchIdRe 匹配维护者内部的批次/评审/设计编号：S1、S3、Q5、I12、
+// N-1、R-8、AR-3、SEG9-A3、ADR-6。这些编号在一份账目里自洽，但出现在用户
+// 文档（README 与 docs/guide/）里，读者既不知道指什么、也没处查。
+// 例外：对象存储的「S3」是协议名不是批次号，由 s3ProtocolContext 行级豁免。
+var userDocBatchIdRe = regexp.MustCompile(`\b(?:S[123]|Q\d|I\d{1,2}|N-\d+|R-\d+|AR-\d+|SEG\d+(?:-[A-Z]\d)?|ADR-\d+)\b`)
+
+// s3ProtocolContext 判定该行说的是对象存储协议而非批次号。
+func s3ProtocolContext(line string) bool {
+	for _, ctx := range []string{"S3 兼容", "S3 API", "S3 协议", "oss/s3", "OSS minio 段"} {
+		if strings.Contains(line, ctx) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestUserDocsHaveNoBatchIds 钉 P0-6：用户文档不出现内部批次/评审编号。
+// 范围是 README 与 docs/guide/ 全部 markdown——docs/devel/ 与 docs/architecture/
+// 是维护者面，编号在那里是合法坐标。
+//
+// 判据有意不判 L1–L5 与 Gate1/2/3：前者是对外能力等级，后者是 `bald gen app`
+// 报错里真实印出的前缀（`Gate1 (spec schema): ...`），删掉会让用户对不上报错。
+func TestUserDocsHaveNoBatchIds(t *testing.T) {
+	// 验活：批次号必须被检出；S3 协议语境必须豁免。
+	if got := userDocBatchReHits("见 S3 归位与 N-7 的结论"); len(got) == 0 {
+		t.Fatal("批次号夹具未命中——判据失效")
+	}
+	if got := userDocBatchReHits("`oss/minio`（S3 兼容面由 `oss/s3` 覆盖）"); len(got) != 0 {
+		t.Fatalf("S3 协议语境被误判: %v", got)
+	}
+
+	root := repoRoot(t)
+	paths := []string{"README.md"}
+	err := filepath.WalkDir(filepath.Join(root, "docs", "guide"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(p, ".md") {
+			return nil
+		}
+		rel, relErr := filepath.Rel(root, p)
+		if relErr != nil {
+			return relErr
+		}
+		paths = append(paths, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("遍历 docs/guide: %v", err)
+	}
+	if len(paths) < 8 {
+		t.Fatalf("只扫到 %d 份用户文档——遍历范围被改坏，判据会空转", len(paths))
+	}
+	for _, rel := range paths {
+		raw, readErr := os.ReadFile(filepath.Join(root, rel))
+		if readErr != nil {
+			t.Fatalf("读 %s: %v", rel, readErr)
+		}
+		for i, line := range strings.Split(string(raw), "\n") {
+			for _, hit := range userDocBatchReHits(line) {
+				t.Errorf("%s:%d 出现内部编号 %q——用户文档不写批次/评审号，改写成它指代的行为或链接到账目", rel, i+1, hit)
+			}
+		}
+	}
+}
+
+func userDocBatchReHits(line string) []string {
+	if s3ProtocolContext(line) {
+		return nil
+	}
+	return userDocBatchIdRe.FindAllString(line, -1)
 }

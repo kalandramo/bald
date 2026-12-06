@@ -71,7 +71,7 @@ demo-svc/
 ### 4. 拉依赖、起服务
 
 ```bash
-go mod tidy     # 生成物 import 了哪些 bald 模块就拉哪些（pkg / bootstrap / bconf / berrors / health / log …），各按自己的 tag 解析
+go mod tidy     # 生成物只 require 根模块（appkit/bootstrap/berrors/health/log 全在里面）与 bconf，按各自发布 tag 解析；cli 是工具模块，不进 go.mod
 go run ./cmd/demo-svc
 ```
 

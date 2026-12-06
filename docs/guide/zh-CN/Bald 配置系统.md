@@ -487,7 +487,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 `audit.backends` 段，以及**域声明的可协调节点**（含业务配置段）。`logger` 走两阶段重建
 （启动默认 → 按契约重建）；`audit.backends` 支持运行期热切（走 `mech.Reconcile` 期望态
 协调器）；域节点声明 `ReloadReconcile` 后，其段（框架路径或业务配置 `biz.<path>`）一变就
-按节点 Key 调 `Domain.Reconcile`（设计 Q8，`_example/bald` 的 greet 域即此形态）。
+按节点 Key 调 `Domain.Reconcile`（`_example/bald` 的 greet 域即此形态）。
 节点从新计划里消失（删段）属于拓扑变化：协调器没有拆除动作，引擎记 `restart-required`
 审计与告警，旧资源存活到进程退出——不假装已收敛。
 
@@ -503,7 +503,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 |---|---|---|
 | `config: unsupported format "toml"` | 文件格式不在 yaml/json 内 | 转 yaml 或 json |
 | `appkit: bootstrap.app.name is required: the config namespace (env prefix NAME_* and multi-env file name) is derived from it; set app.name in the config file loaded via --config` | Serve 路径契约缺 `app.name`——env 前缀与多环境文件名都由它派生（§3.1） | 在 `--config` 装载的配置文件里设 `app.name` |
-| `appkit: bootstrap config declares sections with no consumer:`（明细 `top-level sections with no consumer: <段名>`，或 `server.<x> is configured but has no implementation in this repo (remove the section, provide a Provider for "server.<x>", or whitelist it via api.WithUnimplementedSegments)`） | L3 段覆盖检查：契约声明了但装配无消费者——**段名拼错也落在这里**（拼错即无人覆盖） | 引入对应 Provider；或 `api.WithUnimplementedSegments("<段>")` 显式豁免；或删该段 |
+| `appkit: bootstrap config declares sections with no consumer:`（明细 `top-level sections with no consumer: <段名>`，或 `server.<x> is configured but has no implementation in this repo (remove the section, provide a Provider for "server.<x>", or whitelist it via api.WithUnimplementedSegments)`） | 段覆盖检查：契约声明了但装配无消费者——**段名拼错也落在这里**（拼错即无人覆盖） | 引入对应 Provider；或 `api.WithUnimplementedSegments("<段>")` 显式豁免；或删该段 |
 | `config: unknown contract keys (typo? or declare in AllowBusinessSections): <keys>` | 开了 `StrictContract` 后出现契约未声明的键（§7.1） | 改键名；业务自持段加进 `StrictContract` 白名单 |
 | `config: layer "nacos": Watch=true but Reader does not implement bconfig.ValueWatcher` | 层声明了 watch 但源不支持 | 去掉该层 `watch: true` |
 | `bootstrap: no config source configured` | 契约 `config` 段一个源都没配，却走了 `Build` | 至少注册并配置一个源，或不用契约源层 |
@@ -513,7 +513,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 | 校验失败（`bconf.Validate`） | 值违反契约级校验规则（地址格式、必填段等） | 按错误信息修正取值 |
 | 键写错但**无报错**、值没生效 | 未开 `StrictContract` 的默认行为（`DiscardUnknown`，为业务自定义段放行） | 开 `api.StrictContract()`（§7.1）；或用 `bconf.Validate` + 契约 getter 核对键名拼写 |
 
-「no consumer」一条值得展开：L3 段覆盖检查（`pkg/appkit/segment_coverage.go`）在启动期用
+「no consumer」一条值得展开：段覆盖检查（`pkg/appkit/segment_coverage.go`）在启动期用
 protobuf 反射枚举契约里**实际出现**的顶层段，减去本次装配真实被消费的段与白名单，
 剩余即报错并列出段名——`script` 段曾是这条规则的第一个实例（全仓零消费者，
 用户配置静默失效）。
@@ -534,7 +534,7 @@ proto 契约只约束**框架级**配置，业务自定义段允许自由键，�
 - **代码生成脚手架的产物默认开启**（appspec 未显式关闭即 emit `StrictContract()`）；
   **手写应用建议显式加一行** `api.StrictContract()`——「键写错静默失效」正是
   批 1 复盘的直接教训：校验的门造好了，没接线等于没有。
-- 未开 StrictContract 时，段级拼错由 L3 段覆盖检查兜底（键级拼错仍静默）。
+- 未开 StrictContract 时，段级拼错由段覆盖检查兜底（键级拼错仍静默）。
 
 ## 8. 快速排错清单
 

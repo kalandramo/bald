@@ -4,7 +4,7 @@
 
 ## 心智模型：一句话版
 
-**Provider 即 Option：`Segments()` 声明契约段路径（顶层段名或子段路径），`Plan` 纯函数产出计划节点，`Build` 构建段产物，`Apply` 把自身追加进声明——Provider 值直接作为 `MustServe` 变参项。段缺失 = 跳过（合法）；同段精确路径末者胜；契约里出现而无消费者的顶层段 = 启动期报错（L3，fail-closed）。**
+**Provider 即 Option：`Segments()` 声明契约段路径（顶层段名或子段路径），`Plan` 纯函数产出计划节点，`Build` 构建段产物，`Apply` 把自身追加进声明——Provider 值直接作为 `MustServe` 变参项。段缺失 = 跳过（合法）；同段精确路径末者胜；契约里出现而无消费者的顶层段 = 启动期报错（fail-closed）。**
 
 ## 1. Provider 接口：三方法 + 一个嵌入
 
@@ -21,20 +21,20 @@ type Provider interface {
 
 - **Segments：段路径即契约段**。顶层段名（"database"、"audit"）或子段路径（"database.sql"、"server.http"），精确匹配；段存在性由 protobuf 反射逐级判定（消息型字段非 nil 即 present）。契约共 17 个顶层段。
 - **Option 同款 Apply**：Provider 嵌入 Option——与 `std.Standard()`、业务域声明值并列传入 MustServe（域声明的传入姿势见[代码生成工具设计（新增业务域）](../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md)，同一手法）。`api.Providers(ps ...Provider)` 可把多个 Provider 打包为一个 Option。
-- **Plan 必须纯**：只读契约与声明，不写文件、不发网络、不改全局、不构造实例；返回的节点须带 `Key`/`Phase`（`Segments` 缺省取 `Segments()`，`Kind`/`Origin`/`Reload`/`EffectName` 由引擎补齐）。M1 起每个 Provider 恰好一个节点；`Priority` 用 `api.Priority*` 常量声明同阶段次序。
+- **Plan 必须纯**：只读契约与声明，不写文件、不发网络、不改全局、不构造实例；返回的节点须带 `Key`/`Phase`（`Segments` 缺省取 `Segments()`，`Kind`/`Origin`/`Reload`/`EffectName` 由引擎补齐）。每个 Provider 恰好一个节点；`Priority` 用 `api.Priority*` 常量声明同阶段次序。
 - **Build 输入 ApplyScope**：Config（阶段 B / server 阶段为已装载定型的完整契约；config 段构造期与 logger 阶段 A 可为 nil）、Decl（只读约定）、App（阶段 B 起非 nil，**前序段产物已填充**——audit 后端经 `storegorm.SQL.Resource(app)` 取连接即依赖此序）、Node（正在应用的节点）。
-- **Build 产物是类型化 `api.Products`**（SEG9-A3 起；旧 map[string]any 约定已废除）：每条产物用契约包自己导出的 `api.Key[T]` 经 `api.Put(key, value)` 显式登记，server 段用 `api.ServersProduct(srv...)`。键即消费侧取用键（如 `Redis = NewKey[*rediscache.Cache]("cache.redis")`、`KafkaKey = NewKey[broker.Broker]("broker.kafka.kafka")`）；引擎校验键必须落在本段族之下，写错键是装配期报错而不是静默落错。无产物返回零值 `api.Products{}`。
+- **Build 产物是类型化 `api.Products`**（旧 map[string]any 约定已废除）：每条产物用契约包自己导出的 `api.Key[T]` 经 `api.Put(key, value)` 显式登记，server 段用 `api.ServersProduct(srv...)`。键即消费侧取用键（如 `Redis = NewKey[*rediscache.Cache]("cache.redis")`、`KafkaKey = NewKey[broker.Broker]("broker.kafka.kafka")`）；引擎校验键必须落在本段族之下，写错键是装配期报错而不是静默落错。无产物返回零值 `api.Products{}`。
 
 ## 2. 三种接入粒度
 
 ### 2.1 标准能力：直接用 contract.AppProvider()
 
 标准能力包已导出现成 Provider（**下表是现役全量**，判据 `find . -type d -name contract`；
-`server.*` 十面与 CLI 的 Gate2 白名单、`bald gen app` 的接线面是同源三张名单，评审 N-7 已钉死）：
+`server.*` 十面与 CLI 的 Gate2 白名单、`bald gen app` 的接线面是同源三张名单，机器判据已钉死）：
 
 | 能力 | 构造 | 消费段 |
 | --- | --- | --- |
-| `transport/{http,grpc}` | `contract.Provider(opts ...Option)`（std 内置接线；S3/N-1 起工厂在此，`bootstrap` 不再内置 server 工厂） | `server.http` / `server.grpc` |
+| `transport/{http,grpc}` | `contract.Provider(opts ...Option)`（std 内置接线；工厂住在本族 contract 包，`bootstrap` 不含服务器构造） | `server.http` / `server.grpc` |
 | `transport/{sse,websocket,cron,asynq,mcp}` | `contract.AppProvider(opts ...Option)` | `server.<同名面>` |
 | `transport/{kafka,rabbitmq}` | `contract.AppProvider(opts ...Option)`（broker 型，见本节末） | `server.kafka` / `server.rabbitmq` |
 | `transport/gateway` | `contract.AppProvider(register RegisterFunc, opts ...gateway.Option)` | `server.gateway` |
@@ -52,7 +52,7 @@ type Provider interface {
 > **退役面别再照抄**（2026-11 精简）：`broker/redis`、`transport/{tcp,http3,graphql,webrtc,redis}`、
 > `oss/minio`、`metrics/datadog`、`registry/{consul,kubernetes}` 都不在仓内。坑在这里：除
 > `server.rocketmq` 已 `reserved`，**退役面的段字段仍留在 `bootstrap/v1` 的 proto 里**——proto
-> 裁剪属 breaking，随大版本做（`docs/历史/迁移/architecture-debt-remediation.md` ADR-6）。
+> 裁剪属 breaking，随大版本做（`docs/历史/迁移/architecture-debt-remediation.md` 的远期 proto 裁剪）。
 > 所以 YAML 写 `server.tcp:` 不会报「未知字段」，而是**声明期被 Gate2 拒**：
 > `server face(s) declared but not implemented in this repo`。
 
@@ -219,7 +219,7 @@ Provider 的 Build 里要组装多个后端时，用 `audit.Compose`（`pkg/audi
 - **同段末者胜**：引擎按精确段路径解析声明，后声明的 Provider 接管同一路径（std 默认后端由此可被覆盖）；不同路径并存（server.http 与 server.asynq 可由不同 Provider 同时供给）。
 - **缺段 = skip**：Build 仅在至少一条声明路径实际出现于契约时被调用——段缺失是合法语义（不产半成品）；段在而 Build 失败 = fail-fast，启动中止。config 段例外：无条件构建（其源可独立于契约 config 段存在，如本地文件）。
 - **构建时机按顶层段归类**：config 段构造期；server 段迟后阶段（业务 BeforeStart 之后——服务器构造消费业务建好的运行期资源）；logger 段走专用通道（不在 Provider 循环里——两阶段重建 + 热更协议，见 §6）；其余段在阶段 B 框架钩子内按计划序执行，同阶段次序由各 Provider `Plan` 声明的 `Priority` 给出（内置约定：logger → registry → tracer → metrics → database → cache → storage → audit → workflow → broker）。
-- **声明无消费者 = L3 fail-fast**：契约里实际出现的顶层段若没有任何 Provider 消费，启动期直接报错（检查实现在 `pkg/appkit/segment_coverage.go`）：
+- **声明无消费者 = 启动期 fail-fast**：契约里实际出现的顶层段若没有任何 Provider 消费，启动期直接报错（检查实现在 `pkg/appkit/segment_coverage.go`）：
 
 ```text
 appkit: bootstrap config declares sections with no consumer:
@@ -234,7 +234,7 @@ appkit: bootstrap config declares sections with no consumer:
 
 - **配方**：面本身照旧由 AppSpec 声明——单角色树看 `bootstrap.server.<面>` 段在不在，多角色树看 `meta.roles.server.<面>` 开关——它同时决定「该角色的契约里投影这一段」与「生成树为这一面发一条裸接线」，所以关掉开关并不能只留段不留接线。装饰落在 seeded 的 `internal/bootstrap/custom.go`：`customOptions(role)` 追加同段带 Option 的 Provider，例如 `ssecontract.AppProvider(ssecontract.WithServerOptions(...), ssecontract.WithAfterBuild(...))`。
 - **为什么不会起两台**：`customOptions` 展开在 `Options()` 末尾，同段路径末者胜——生成的那条裸 `AppProvider()` 被丢弃，`plan.Nodes` 里该段只剩一个节点，`appkit started servers=N` 不增。判据本体在段路径解析（`pkg/appkit/provider.go`），本节只把它套到生成树上。
-- **为什么不该反过来**（为了让装饰生效就不声明该面）：段不进契约 YAML，Gate2 的键校验与 L3 的段覆盖对账同时失去抓手，配置漂移退回人工维护——这正是 ADR-6 与评审 N-7 那一族「gen 庆祝、启动报丧」的成因。
+- **为什么不该反过来**（为了让装饰生效就不声明该面）：段不进契约 YAML，Gate2 的键校验与段覆盖对账同时失去抓手，配置漂移退回人工维护——这正是「gen 庆祝、启动报丧」那一族缺陷的成因。
 - **可见代价**：计划里留一条 `override` 诊断，形状如 `segment "server.sse" has 2 declarations: #1 contract.appProvider is overridden by #2 contract.appProvider (last declaration wins); see: …#31-…`。`#n` 是这条 Provider 在声明切片里的下标（从 0 计）——生成树的裸接线在前、`customOptions` 追加的装饰在后，所以赢的总是后者。落选那条**整体不进计划**（`newProviderPlan` 只保留每条段路径的末声明者，既不 Plan 也不 Build），这正是「只起一台」的由来。告警不改变赢家；按 `doctor-r08` 逐条处置即可。
 - **实测**（2026-11-29，`_example/bald` 的一次性副本 + 从公共代理安装的 `cli@v0.20.0`）：声明 sse 开关后在 custom.go 追加带装饰的同段 Provider，结果 `server.sse` 节点数 = 1、`servers=5`（不是 6）、装饰 Provider 的 `WithAfterBuild` 被 Build 跑到。
 
@@ -261,13 +261,13 @@ appkit: bootstrap config declares sections with no consumer:
 
 | 内置 | 段路径 | 说明 |
 | --- | --- | --- |
-| StandardHTTPProvider / StandardGRPCProvider | server.http / server.grpc（各一个 Provider） | 能力声明在代码（`WithHTTP`/`WithHTTPContract` 与 `WithGRPC` + `WithGRPCOptions`/`WithGRPCOptionsContract`——钩子形态与直给形态写进同一个 `Decl` 字段，Provider 看不出区别），契约段驱动地址/TLS；迟后阶段构建。底层工厂与其余协议族同形，住在 `transport/{http,grpc}/contract` 的 `Provider(...)`（S3 归位，此前是 bootstrap 内置的两个例外工厂）。分成两个是为了让第三方按段接管其中一面——转码面即 `transport/gateway/contract` 的 `HTTPProvider` 接管 `server.http`，gRPC 面不受影响 |
+| StandardHTTPProvider / StandardGRPCProvider | server.http / server.grpc（各一个 Provider） | 能力声明在代码（`WithHTTP`/`WithHTTPContract` 与 `WithGRPC` + `WithGRPCOptions`/`WithGRPCOptionsContract`——钩子形态与直给形态写进同一个 `Decl` 字段，Provider 看不出区别），契约段驱动地址/TLS；迟后阶段构建。底层工厂与其余协议族同形，住在 `transport/{http,grpc}/contract` 的 `Provider(...)`（此前是 bootstrap 内置的两个例外工厂）。分成两个是为了让第三方按段接管其中一面——转码面即 `transport/gateway/contract` 的 `HTTPProvider` 接管 `server.http`，gRPC 面不受影响 |
 | StandardAuditProvider | audit | audit.backends 的 "log" 项：结构化日志审计后端，核心包零依赖开箱即用 |
 | StandardLoggerProvider | logger | bslog（标准库 slog）——阶段 A 引导 logger 的持有者；两阶段重建 + 热更协议仍在引擎 |
 
-其余各段（registry/database/cache/storage/workflow/broker/tracer/metrics/config）无默认接线：段存在而无 Provider = L3 启动期报错（§3）。
+其余各段（registry/database/cache/storage/workflow/broker/tracer/metrics/config）无默认接线：段存在而无 Provider = 启动期报错（§3）。
 
-**顶替方式即末者胜**：声明同段路径的 Provider 写在 std.Standard() 之后即整体接管——audit 段被用户 audit Provider 接管后，store/stream 等第三方后端按自己的语义装配；logger 段特殊：不在 Provider 循环里、由引擎按两阶段 + 热更协议调用，但覆盖仍是同一条末者胜规则（§2.3 的 stdLoggerProvider 即范本——阶段 A 引导日志也带你的装饰）。server.http/server.grpc 按能力声明装配（单轨口径自 S3 起对全部协议族成立：段工厂一律在各族 `contract` 包，bootstrap 不含任何服务器构造），行为细节见各能力使用页。
+**顶替方式即末者胜**：声明同段路径的 Provider 写在 std.Standard() 之后即整体接管——audit 段被用户 audit Provider 接管后，store/stream 等第三方后端按自己的语义装配；logger 段特殊：不在 Provider 循环里、由引擎按两阶段 + 热更协议调用，但覆盖仍是同一条末者胜规则（§2.3 的 stdLoggerProvider 即范本——阶段 A 引导日志也带你的装饰）。server.http/server.grpc 按能力声明装配（单轨口径对全部协议族成立：段工厂一律在各族 `contract` 包，bootstrap 不含任何服务器构造），行为细节见各能力使用页。
 
 ## 报错速查
 

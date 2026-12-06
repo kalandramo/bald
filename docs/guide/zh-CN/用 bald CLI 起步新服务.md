@@ -111,7 +111,7 @@ cd my-service && go mod tidy && go build ./...
 | `meta.module` | string | 你的 Go module 路径（生成文件 import 前缀，必填） |
 | `meta.desc` | string | 应用短描述（落在 command.go 的 Short 与文件头） |
 | `components[]` | 数组 | `{kind, name, configPrefix, params}`；kind 白名单当前仅 `heartbeat`（Gate1 生成期校验） |
-| `capability.provides[]` | string[] | 本进程提供的能力（S1 启动期 fail-fast 校验） |
+| `capability.provides[]` | string[] | 本进程提供的能力（启动期 fail-fast 校验） |
 | `capability.requires[]` | 数组 | `{component, caps[]}`：组件对能力的依赖；`caps` ⊆ `provides`（Gate1 校验） |
 | `bootstrap` | 对象 | bconf 契约段（15 段整棵带入）——**唯一真相源**；生成物 `configs/<app>.yaml` 由它经 protoreflect 派生 |
 | `bootstrap.server.http` / `bootstrap.server.grpc` | 对象 | 传输面：`{addr, driver, middleware}` / `{addr}`——段存在即开通 |
@@ -123,7 +123,7 @@ cd my-service && go mod tidy && go build ./...
 | `domains[]` | 数组 | 显式域清单 `{name, goPackage}` + 声明形态三选一：`service`（单数）/ `services`（复数，同域聚合多个 proto service）/ `httpOnly`（纯 HTTP 域，无 proto 派生）；`protoPackage` 可选（§6） |
 | `variants[]` | 数组 | 构建期变体 `{name, when, buildTags[], description, effects{components[], patches[]}}`：`when` 是 `go/build/constraint` 表达式（如 `grpcgw && !nacos`），`buildTags` 是 && 糖（与 `when` 互斥）；声明恒进计划（`--plan`/`doctor` 的 `variants:` 段按 `declared`/`active` 列出并展示增量），命中的变体把 `effects`（组件 + bootstrap 字段补丁）并入真实装配；`//go:build` 实现由独立 tag 文件注册，与声明计划期对账（漂移即启动失败），不再产 `ambient` |
 
-契约段纪律：传输面、审计后端等一律声明在 `bootstrap`（唯一真相源）。旧快捷方式字段 `server` / `auditBackends` / `bundleNormalized` 已移除（Q6）——protojson 解析会直接报 `unknown field`，请把对应声明迁到 `bootstrap.server` / `bootstrap.audit.backends` / `bundle.normalized`。
+契约段纪律：传输面、审计后端等一律声明在 `bootstrap`（唯一真相源）。旧快捷方式字段 `server` / `auditBackends` / `bundleNormalized` 已移除——protojson 解析会直接报 `unknown field`，请把对应声明迁到 `bootstrap.server` / `bootstrap.audit.backends` / `bundle.normalized`。
 
 ### 3.2 示例
 
@@ -250,7 +250,7 @@ gRPC 侧把原来的 `api.WithGRPCOptions(自建链)` 搬进 seeded 的 `interna
 ## 5. 起服务
 
 ```bash
-go mod tidy     # 生成物 import 了哪些 bald 模块就拉哪些（pkg / bootstrap / bconf / berrors / health / log …），各按自己的 tag 解析
+go mod tidy     # 生成物只 require 根模块（appkit/bootstrap/berrors/health/log 全在里面）与 bconf，按各自发布 tag 解析；cli 是工具模块，不进 go.mod
 go run ./cmd/my-service
 ```
 
@@ -289,7 +289,7 @@ bald gen domain --spec appspec.json --adopt # 重写域清单、授权投影与 
 | `internal/apiserver/routes/<d>.gen.go` | 同批注解的 `api.Route` 清单（域引用 `RouteTable: routes.<Name>` 即获计划可见性） |
 | `<go_package>/domain.gen.go` | 域声明值骨架（**生成一次**：域包已有导出 `Domain` 时跳过——既有域包如 `_example/bald/greetv1` 不会被覆盖） |
 
-绑定生成（Q5 D1，默认开启）：`gen domain` 需要 proto 的 Go 类型（bind 文件 import 其 `go_package`）与 `transport/web` 依赖。Go 类型缺失时先按 `--proto-cmd` 执行 proto 阶段并复查产物——缺省值**按产出根的 buf 布局选**：树里有 `api/buf.gen.yaml`（gen app 播种的布局）时为 `cd api && buf generate`，否则裸 `buf generate`；命令失败或仍无产物即硬错误。`--check` 零写入、不执行外部命令。`--no-bind` 跳过绑定与路由清单（REST 面完全手写），`--no-routes` 只跳过清单（域保留手写 `RouteTable`）；`--rest-bind` 是已退役的兼容开关（等价于不给）。
+绑定生成（默认开启）：`gen domain` 需要 proto 的 Go 类型（bind 文件 import 其 `go_package`）与 `transport/web` 依赖。Go 类型缺失时先按 `--proto-cmd` 执行 proto 阶段并复查产物——缺省值**按产出根的 buf 布局选**：树里有 `api/buf.gen.yaml`（gen app 播种的布局）时为 `cd api && buf generate`，否则裸 `buf generate`；命令失败或仍无产物即硬错误。`--check` 零写入、不执行外部命令。`--no-bind` 跳过绑定与路由清单（REST 面完全手写），`--no-routes` 只跳过清单（域保留手写 `RouteTable`）；`--rest-bind` 是已退役的兼容开关（等价于不给）。
 
 rerun 语义：新增域 = 手写 proto + 域包 + 改 `domains[]` + 上面两条命令——装配文件改动为 0（域清单存在的意义）。Gate1 会校验 `domains[].service` 与产出根下实际 proto 匹配（扫描 `api/proto`、`api/protos`、`proto`），失配报错指明哪个域、哪个 proto 文件、实际声明了什么。详细展开见[代码生成工具设计（新增业务域）](../../devel/zh-CN/%E4%BB%A3%E7%A0%81%E7%94%9F%E6%88%90%E5%B7%A5%E5%85%B7%E8%AE%BE%E8%AE%A1.md)。
 
