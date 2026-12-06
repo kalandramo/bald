@@ -6,6 +6,20 @@
 
 ## 2026-12-06
 
+### cli v0.23.0
+
+- `8b9ced74` feat(codegen): 角色改成类型化枚举，未知角色报可用清单（P1-4）
+- `08630e69` feat(codegen): 生成树改从 app 门面起步，quickstart 同步（P1-3）
+- `367cb997` test(codegen): buf 缓存钉到模块目录之外（关闭 BUF-CRUD-BUILD）
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.23.0` | `bald` → `v0.57.0`, `bconf` → `v0.33.1`, `cobramcp` → `v0.5.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.66.0
 
 - `08630e69` feat(codegen): 生成树改从 app 门面起步，quickstart 同步（P1-3）
