@@ -311,7 +311,7 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >
 > **Q2 提前开工记录（候补 1：段路径类型化，2026-12-07）**
 >
-> ADR-0002 已实现（提交号见该文实现记录）：`api.SegmentPath` 新命名类型 + 生成常量
+> ADR-0002 已实现（`6726dc7e`）：`api.SegmentPath` 新命名类型 + 生成常量
 > `zsegment.gen.go`（proto 描述符对账测试，删字段即红）+ `assembly.BizSegment`（自动补前缀）；
 > 签名换型与引擎 map 键换型全量落地，序列化边界保持 string。门禁：lint 0 issues、
 > acceptance 33 腿/235 判据全绿、`_example` `--check` 零差异、race 净、api-diff 快照已重生成、
