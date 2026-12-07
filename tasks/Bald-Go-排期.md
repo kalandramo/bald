@@ -316,8 +316,13 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 签名换型与引擎 map 键换型全量落地，序列化边界保持 string。门禁：lint 0 issues、
 > acceptance 33 腿/235 判据全绿、`_example` `--check` 零差异、race 净、api-diff 快照已重生成、
 > docscheck 绿。仓外影响面：string 变量传 `OverrideSegment`/`Segments()` 的代码升级后编译
-> 失败（报错即迁移指引）；CHANGELOG 迁移段随下个 minor tag 发布。候补 2（`bald new` 等
-> 任务型命令面）未动，待业主拍板。
+> 失败（报错即迁移指引）；CHANGELOG 迁移段随下个 minor tag 发布。
+>
+> **候补 2 首刀（`bald new`，2026-12-07，`74f8f33e`）**：一步起项目落地——module 位置参数、
+> 目录派生 + 空目录守卫、预设声明替换（7 预设）、整树生成同 gen app 流水线、下一步从生成物
+> 派生运行入口。门禁：CLI 命令面围栏 +new、MCP 边界 mustBeExcluded +new、README/指南各加
+> 一句加速入口；判据 TestScaffoldNewApp 闭环 + 四拒绝面；端到端实跑 new → tidy → build →
+> `/healthz` 200。候补 2 剩余面（`add domain` / 顶层 `check`/`plan`/`doctor`）未动，待业主排期。
 
 内容由AI生成
 
