@@ -280,8 +280,34 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
    Replace 作为 ReloadReconcile 显式子策略，五步固定为引擎实现，并发约束逐条裁决）、`ADR-0004`
    （App-scoped Runtime：容器 + 日志/编码注入一期、Effect 账本降级二期，兼容壳不拆）。每份含
    影响面 / 关闭判据 / 需要先改哪些门禁（api-diff 快照先补、archgate 验活、错误码围栏、稳定性分级）；
-   均不做实现。`docs/架构决策/README.md` 现存表同步。Q1 排期至此全部收口（P0-1…P0-13 + P1-1…P1-9），
-   剩 W12 季度复盘。
+   均不做实现。`docs/架构决策/README.md` 现存表同步。Q1 排期至此全部收口（P0-1…P0-13 + P1-1…P1-9）。
+
+> **季度复盘（W12，2026-12-07 @ `55210803` 后 HEAD 实测）**
+>
+> §10 四条判据逐条验收，全部成立：
+>
+> 1. **空目录到 `/healthz` 200 不需要读 `docs/devel/`**：`scripts/consumer-smoke.sh` 本机实跑全通过
+>    （生成树锚 `v0.65.0`；`svc-binary-bytes` 43,710,930；`/healthz` 200；SIGTERM 后 rc=0 且停机会话
+>    判据通过）。CI `consumer` 作业常态守卫 README 逐字路径（`TestReadmeFirstRunMatchesConsumerSmoke`）。
+>    README 首屏零维护者代号；L1–L5 为 P0-6 明确保留的**对外等级**，内部批次号由
+>    `TestUserDocsHaveNoBatchIds` 判红——本日 docscheck 绿。
+> 2. **文档只有一个事实源**：`TestModuleListMatchesDerivation`、CLI 命令面与直接依赖两条派生断言、
+>    `TestCurrentArchitectureHasNoHistoryNarrative` 全绿（docscheck @ HEAD 实跑）；篡改任一处必红的
+>    性质由派生断言与 `archgate` 变异验活承担，不新增第二套清单（J2）。
+> 3. **语义只有一条路**：同段双声明报错判据（`TestSegmentConflict*` / `TestAssemble_HTTPFaceProviderTakeover`）
+>    本日实跑绿；仓内 `grep AllowLastWins` 为空；覆盖唯一通道 `OverrideSegment` + Reason（ADR-0001）。
+> 4. **架构债闭集账目**：`open-items.md` 仅 4 条（ADR-6 / ADR-PKG / NACOS-SNAPSHOT 挂账、
+>    CHECK-ARCH-SYNC 待同步），状态闭集由 `TestOpenItemsClosedVocabulary` 守；关闭项按纪律**移除**
+>    而非改「已修」——本季 `P1-5` / `P1-6` / `DX-17-DOCTOR-JSON` 三条均按此收口。
+>
+> 发布线账目：`v0.64.0`（默认收紧）→ `v0.65.0`（公开门面）→ `v0.66.0`（生成器改线）→ `v0.67.0`
+> （错误码注册表），`cli v0.22.0 → v0.24.0`；四个 minor 均带 CHANGELOG 迁移段，破坏面实测可迁。
+> 执行过程中被门禁自己揪出的非排期缺陷（`SHUTDOWN-STOPPED-LOG`、`BUF-CRUD-BUILD`、生成树
+> go.mod 未锚根模块）均已当场修复并验证——门禁存在的意义即在此。
+>
+> Q2 入口：三份 ADR 草案已立（ADR-0002/0003/0004，含影响面 / 关闭判据 / 门禁前置）；候补顺序
+> 不变（§6：1→2 每天都踩的成本，3 语义正确性、必须 ADR 铺路，5 最大且允许跨季）；实现启动前
+> 先按各 ADR「需要先改哪些门禁」补快照与验活。
 
 内容由AI生成
 
