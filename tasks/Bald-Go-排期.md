@@ -275,7 +275,7 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
    `TestDoctorJSONSchema` 严格解码 + 常量 AST 双向对账 + 诊断 code 按生产点字面量扫描（不自证）；
    文本与 JSON 形态共用同一份计划与段分组（`classifySegments` 单一数据源），缓存四态
    （`unchanged` / `changed` 等）给 CI 直接可判的 `jq` 判据（guide §3.2/§5 同步）。
- - P1-8（Q2 立项三份 ADR 草案）✅ `d86c2456`（2026-12-07）：`docs/架构决策/ADR-0002`（段路径类型化：bconf 描述符生成常量 +
+ - P1-8（Q2 立项三份 ADR 草案）✅ `d6ca0a5e`（2026-12-07）：`docs/架构决策/ADR-0002`（段路径类型化：bconf 描述符生成常量 +
    `BizSegment` 构造器，消费侧收紧、序列化边界保持 string）、`ADR-0003`（五策略按现有三档对齐落位，
    Replace 作为 ReloadReconcile 显式子策略，五步固定为引擎实现，并发约束逐条裁决）、`ADR-0004`
    （App-scoped Runtime：容器 + 日志/编码注入一期、Effect 账本降级二期，兼容壳不拆）。每份含
