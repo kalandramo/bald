@@ -22,6 +22,7 @@ bald --help   # 验证安装
 
 - 要**钉住生成器行为**，把 `@latest` 换成具体 tag（如 `@v0.7.2`）。
 - **不装二进制**、在既有工程里直接跑：`go run github.com/kalandramo/bald/cli/cmd/bald@<tag> gen …`。
+- **一步起项目**：`bald new example.com/my-service` 在空目录里直接写预置 `appspec.json`（`meta.name`/`meta.module` 已替换）并生成整棵树，等价于 `bald gen app --preset webserver --name my-service --module example.com/my-service --out ./my-service` 的三段流水线；`--preset` 可选 `webserver` / `worker` / `fullstack` 等（`bald new --help` 列出全部）。目标目录必须为空——往既有树里加生成物仍走下面的分步流程。
 - CLI 提供 6 个生成子命令：`gen app`（装配骨架目录树）、`gen domain`（域驱动生成物）、
   `gen proto`（CRUD proto 骨架）、`gen store`（实体骨架）、`gen resource`（一条命令加资源
   链路，见 §6.1）、`gen verify`（只读校验生成树与声明一致，见 §4.3）。gen 之外还有

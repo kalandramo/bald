@@ -74,6 +74,7 @@ func TestMCPSurface_OnlyReadOnlyCommands(t *testing.T) {
 	//   - release changelog 写 CHANGELOG.md，prd translate 写翻译提示词文件，
 	//     都是真实写路径，与 plan/sync/tag 同罪。
 	mustBeExcluded := []string{
+		"new",
 		"gen app", "gen proto", "gen store", "gen domain", "gen resource",
 		"ide init", "release plan", "release sync", "release changelog", "release tag",
 		"prd translate",
