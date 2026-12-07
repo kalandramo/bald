@@ -270,8 +270,28 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >   `{clean,findings[{code,kind,path}]}`，stdout 纯 JSON（顺带修掉 `using appspec.json…` 污染 stdout），
 >   Schema 用严格解码 + kind 闭集自校验（不引 JSON Schema 依赖）。
 > - `doctor --json` 未做，登记为 `DX-17-DOCTOR-JSON`（DX-17 的下半条）——不在本批假称完成。
- - P1-5 收口：`doctor --json` ✅（`DX-17-DOCTOR-JSON` 已从 `open-items.md` 移除）——输出契约落在
+ - P1-5 收口：`doctor --json` ✅ `7928e545`（`DX-17-DOCTOR-JSON` 已从 `open-items.md` 移除）——输出契约落在
    `docs/参考/错误码.md` 的 `doctor-json` 围栏：段四态 / 诊断 level 与 code / 缓存四态四个闭集，
    `TestDoctorJSONSchema` 严格解码 + 常量 AST 双向对账 + 诊断 code 按生产点字面量扫描（不自证）；
    文本与 JSON 形态共用同一份计划与段分组（`classifySegments` 单一数据源），缓存四态
    （`unchanged` / `changed` 等）给 CI 直接可判的 `jq` 判据（guide §3.2/§5 同步）。
+ - P1-8（Q2 立项三份 ADR 草案）✅ `d86c2456`（2026-12-07）：`docs/架构决策/ADR-0002`（段路径类型化：bconf 描述符生成常量 +
+   `BizSegment` 构造器，消费侧收紧、序列化边界保持 string）、`ADR-0003`（五策略按现有三档对齐落位，
+   Replace 作为 ReloadReconcile 显式子策略，五步固定为引擎实现，并发约束逐条裁决）、`ADR-0004`
+   （App-scoped Runtime：容器 + 日志/编码注入一期、Effect 账本降级二期，兼容壳不拆）。每份含
+   影响面 / 关闭判据 / 需要先改哪些门禁（api-diff 快照先补、archgate 验活、错误码围栏、稳定性分级）；
+   均不做实现。`docs/架构决策/README.md` 现存表同步。Q1 排期至此全部收口（P0-1…P0-13 + P1-1…P1-9），
+   剩 W12 季度复盘。
+
+内容由AI生成
+
+---
+AIGC:
+  Label: "1"
+  ContentProducer: 001191340100MA8QP9WJ5400000
+  ProduceID: 4fc9e130-96dd-4d93-866d-264d7f7ede9a:95f4953c-8f1b-4e40-9b80-3fe085658cc0
+  ReservedCode1: ""
+  ContentPropagator: 001191340100MA8QP9WJ5400000
+  PropagateID: 4fc9e130-96dd-4d93-866d-264d7f7ede9a:95f4953c-8f1b-4e40-9b80-3fe085658cc0
+  ReservedCode2: ""
+---
