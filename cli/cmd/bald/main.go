@@ -103,6 +103,7 @@ release 面向框架维护者：从 git 提交历史推导待发布模块与版�
 		SilenceErrors: true, // 错误统一由 CheckErr 出口打印
 	}
 	root.AddCommand(codegen.NewCommand(codegen.NewDefaultIOStreams()))
+	root.AddCommand(codegen.NewAddCommand(codegen.NewDefaultIOStreams()))
 	root.AddCommand(codegen.NewNewAppCommand(codegen.NewDefaultIOStreams()))
 	root.AddCommand(compose.NewCommand(compose.NewDefaultStreams()))
 	root.AddCommand(convention.NewCommand(convention.NewDefaultStreams()))

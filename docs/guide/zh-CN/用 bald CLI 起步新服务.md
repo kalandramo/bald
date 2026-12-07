@@ -266,6 +266,16 @@ go run ./cmd/my-service
 
 ## 6. gen domain：新增业务域
 
+一个业务域 = 手写两样 + 一行声明。**最常见形态（单 service 域）有一条命令 shortcut**：
+
+```bash
+bald add domain greet            # = 声明追加 + proto 骨架 + gen domain --adopt 重派生
+```
+
+它做三件事：appspec.json 追加 `DomainSpec`（name / protoPackage / service / goPackage 按约定派生，声明了 roles 的树同步补进角色 domains）、落一份 proto 服务骨架（与 `gen proto` 同模板；`--no-bind` 跳过注解派生绑定，buf 不可用或 REST 面手写时用）、重跑 gen domain --adopt，收尾自验 gen app / gen domain 两道 --check 全干净。派生结果是 scaffold：名字、字段都归你改。最常见形态之外（services 复数、deps、连字符域名）手改声明后走下面的两步路径。
+
+完整的手工路径：
+
 一个业务域 = 手写两样 + 一行声明：
 
 1. **域 proto**：落在 `api/proto`、`api/protos` 或 `proto` 任一候选根下（`google.api.http` 注解会被派生成 REST 路由表与授权动作投影）。

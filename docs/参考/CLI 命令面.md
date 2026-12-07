@@ -7,6 +7,8 @@
 ## 命令树
 
 ```cli-commands
+add
+add domain
 compose
 compose config
 compose down
@@ -57,6 +59,7 @@ release tag
 | 组 | 写还是读 | 做什么 |
 |---|---|---|
 | `new` | **写**（落 appspec.json + 整棵生成树） | 在空目录里一步起一个服务：`bald new <module>` = 预置声明 + 生成树（与 `gen app --preset` 同一流水线）；加速入口，不替换两步路径 |
+| `add` | **写** | 向既有生成树追加声明：`add domain <name>` = 声明追加 + proto 骨架 + gen domain --adopt 重派生（与 gen 同一流水线；仅覆盖最常见形态，复杂声明手改 spec 后走 gen domain） |
 | `gen` | **写**（`verify`/`schema` 只读） | 从 `appspec.json` 生成可编译骨架：`app` 整树、`domain` 域、`proto` 契约、`store` 存储、`resource` 单条 CRUD 资源；`verify` 与 `schema` 是自检出口 |
 | `convention` | 读 | 工程规范蒸馏卡：`overview` 索引、`get <id>` 取卡、`check` 跑确定性检查器（CI 用 `--fail-on-findings` 拦截） |
 | `compose` | **写**（起停本机容器） | 本地集成依赖（etcd / redis / nacos）的 compose 定义与生命周期 |
