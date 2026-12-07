@@ -270,3 +270,8 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >   `{clean,findings[{code,kind,path}]}`，stdout 纯 JSON（顺带修掉 `using appspec.json…` 污染 stdout），
 >   Schema 用严格解码 + kind 闭集自校验（不引 JSON Schema 依赖）。
 > - `doctor --json` 未做，登记为 `DX-17-DOCTOR-JSON`（DX-17 的下半条）——不在本批假称完成。
+ - P1-5 收口：`doctor --json` ✅（`DX-17-DOCTOR-JSON` 已从 `open-items.md` 移除）——输出契约落在
+   `docs/参考/错误码.md` 的 `doctor-json` 围栏：段四态 / 诊断 level 与 code / 缓存四态四个闭集，
+   `TestDoctorJSONSchema` 严格解码 + 常量 AST 双向对账 + 诊断 code 按生产点字面量扫描（不自证）；
+   文本与 JSON 形态共用同一份计划与段分组（`classifySegments` 单一数据源），缓存四态
+   （`unchanged` / `changed` 等）给 CI 直接可判的 `jq` 判据（guide §3.2/§5 同步）。

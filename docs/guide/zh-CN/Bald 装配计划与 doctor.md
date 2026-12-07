@@ -155,6 +155,16 @@ gen: run `bald gen app --check` and `bald gen domain --check` in the generated t
 
 声明形态（`bald gen app` 终态）：`appspec.json` 的 `variants` 里声明 `name` / `when`（或 `buildTags` 糖）/ `description` / `effects`（组件与 bootstrap 字段补丁）。生成器落两份产物：`internal/bootstrap/variants.gen.go`（声明与增量数据，任何构建都进 `Options()`）和每个变体一份 `internal/bootstrap/variant_<name>.gen.go`（`//go:build <when>` 编译条件，`init()` 注册 `api.VariantImpl`）。**声明恒进计划**：`--plan`/`doctor` 的 `variants:` 段列出全部声明与增量，未命中也能审计「命中会加什么」；`Active` 按当前二进制实际的构建约束求值（与上面的 `build tags` 行同源，`-tags` 与 GOOS/GOARCH/release tag 一视同仁）。命中的变体把组件与补丁并入真实装配（节点来源 `variant:<name>`），不再产 `ambient`；`//go:build` 实现与声明在计划期对账（实现多出、条件求值为假、组件名不对称都启动即失败）。路由挂载是闭包，仍由手写 `VariantImpl.WrapHTTP` 提供，同样受这条对账约束。`name` 重复/非法、`when` 与 `build_tags` 同时声明、`when` 非法表达式、`effects.components` 与全局组件重名在生成期（Gate1）拒绝。
 
+### 机器形态：`--json`
+
+`bald doctor --json` 把同一份诊断投影成纯 JSON（stdout），供脚本与 AI 消费：段的四态
+（`status=unconsumed` 即启动必失败）、全部诊断（`level` / `code` 闭集见
+[错误码.md](../../参考/错误码.md) 的 doctor-json 围栏）、缓存对比的机器判据
+（`cache.state` 取 `unchanged` / `changed` 等，CI 可直接
+`doctor --json | jq -e '.cache.state == "unchanged"'`）。它与文本形态共用同一次
+`Compile` 与同一份段分组，`planHash` 与 `--plan --plan-format=json` 的 `.hash` 一致；
+逐项差异明细（节点/路由/变体/诊断级 diff）只在文本形态给出。
+
 ### 3.3 只读边界
 
 `doctor` 只做「声明 + 契约 → `Compile`」，不执行 `Provider.Build`、不跑钩子、不写文件、不联网。两点诚实说明：
@@ -226,7 +236,7 @@ cache: .bald/plan-cache.json (unavailable: ...)                # 文件损坏/�
 | `doctor` | 打印诊断，退出 0 | 同上 |
 | `gen app --check` / `gen domain --check` | `clean: N files`，退出 0 | 列出 drift/stale 文件，非 0 |
 
-CI 可组合成「计划 hash 基线 + 生成物零 drift」：`--plan --plan-format=json | jq -r .hash` 与提交的基线比较；生成树跑两个 `--check`。
+CI 可组合成「计划 hash 基线 + 生成物零 drift」：`--plan --plan-format=json | jq -r .hash` 与提交的基线比较；生成树跑两个 `--check`。段覆盖与诊断也可进判据：`doctor --json | jq -e '[.segments[] | select(.status == "unconsumed")] | length == 0'`（输出契约见 [错误码.md](../../参考/错误码.md)）。
 
 ## 6. 声明式等级现状（对外口径）
 

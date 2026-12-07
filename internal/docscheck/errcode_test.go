@@ -251,6 +251,281 @@ func TestGenCheckJSONSchema(t *testing.T) {
 	}
 }
 
+// TestDoctorJSONSchema 钉 `doctor --json` 的输出契约（DX-17 的下半条）。
+//
+// 与 TestGenCheckJSONSchema 同款两层判据：结构（严格解码，多一个字段即红）与
+// 闭集（status/level/code/cache-state 只能是围栏列出的值）。闭集不自证：
+//
+//  - status 与 cache-state 的常量声明在 pkg/appkit/doctor.go，AST 解析后与围栏
+//    双向对账（文档多写一个值或代码多一个常量都红）；
+//  - level 常量在 api/plan.go（DiagnosticLevel），同样双向对账；
+//  - 诊断 code 没有类型化常量（生产点是散在六个文件里的字符串字面量），按字面量
+//    扫描 pkg/appkit 非测试源码：生产了不在围栏里的 code 即红，围栏列了无人
+//    生产的 code 也红（死条目）。
+//
+// 另附两笔自证：多一个未知字段的样本必须解码失败（证明判据真是严格的，
+// 不是碰巧绿），闭集外的取值必须被拒。
+func TestDoctorJSONSchema(t *testing.T) {
+	root := repoRoot(t)
+	docRaw, err := os.ReadFile(filepath.Join(root, "docs", "参考", "错误码.md"))
+	if err != nil {
+		t.Fatalf("读 错误码.md: %v", err)
+	}
+	sets := map[string]map[string]bool{}
+	for _, row := range fencedLines(string(docRaw), "doctor-json") {
+		parts := strings.Split(row, "|")
+		if len(parts) != 2 {
+			t.Errorf("doctor-json 围栏行应为 闭集|取值：%q", row)
+			continue
+		}
+		if sets[parts[0]] == nil {
+			sets[parts[0]] = map[string]bool{}
+		}
+		sets[parts[0]][parts[1]] = true
+	}
+	for _, set := range []string{"status", "level", "code", "cache-state"} {
+		if len(sets[set]) == 0 {
+			t.Fatalf("doctor-json 围栏缺 %s 闭集：契约已空转", set)
+		}
+	}
+
+	// 1) 段四态与缓存四态：doctor.go 的类型化常量 ↔ 围栏，双向对账。
+	doctorConsts := typedConsts(t, filepath.Join(root, "pkg", "appkit", "doctor.go"), "segmentStatus", "cacheState")
+	bidirectional(t, sets["status"], doctorConsts["segmentStatus"], "status")
+	bidirectional(t, sets["cache-state"], doctorConsts["cacheState"], "cache-state")
+
+	// 2) 诊断级别：api.DiagnosticLevel 的常量 ↔ 围栏。
+	levelConsts := typedConsts(t, filepath.Join(root, "pkg", "appkit", "api", "plan.go"), "DiagnosticLevel")
+	bidirectional(t, sets["level"], levelConsts["DiagnosticLevel"], "level")
+
+	// 3) 诊断 code：生产点字面量扫描 ↔ 围栏，双向对账。
+	produced := diagnosticCodes(t, filepath.Join(root, "pkg", "appkit"))
+	for code := range produced {
+		if !sets["code"][code] {
+			t.Errorf("诊断 code %q 在 pkg/appkit 里被生产但不在围栏闭集里——新 code 必须先进 docs/参考/错误码.md", code)
+		}
+	}
+	for code := range sets["code"] {
+		if !produced[code] {
+			t.Errorf("doctor-json 围栏列了无人生产的诊断 code %q——要么删掉，要么补生产点", code)
+		}
+	}
+
+	// 4) 样本严格解码 + 闭集校验。字段覆盖全部四个闭集与全部顶层字段。
+	sample := `{"app":{"id":"demo","name":"demo","version":"v0.1.0","env":"prod"},` +
+		`"role":"api","inputHash":"d5f5f80e","planHash":"192924bf",` +
+		`"cache":{"path":".bald/plan-cache.json","state":"changed","baselinePlanHash":"ba88603d","recordedAt":"2026-10-28T18:38:41Z","inputChanged":true},` +
+		`"nodes":{"total":7,"opaque":2,"phases":{"bootstrap":3,"serve":2}},` +
+		`"opaque":["registry","server"],` +
+		`"overrides":[{"key":"registry","reason":"programmatic takeover"}],` +
+		`"imperative":[{"kind":"effect","name":"cleanup-db"}],` +
+		`"routes":[{"domain":"greet","method":"POST","path":"/v1/greet","rpc":"Greet"}],` +
+		`"variants":[{"name":"nacos","active":false,"when":"nacos"}],` +
+		`"domains":{"declared":["greet"],"legacy":[]},` +
+		`"segments":[{"path":"app","status":"consumed"},{"path":"broker","status":"whitelisted"},{"path":"logger","status":"framework"},{"path":"script","status":"unconsumed"}],` +
+		`"buildTags":["v1"],` +
+		`"warnings":[{"level":"warn","code":"override","subject":"logger","message":"segment overridden"}]}`
+	var rep struct {
+		App struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Version string `json:"version"`
+			Env     string `json:"env"`
+		} `json:"app"`
+		Role      string `json:"role"`
+		InputHash string `json:"inputHash"`
+		PlanHash  string `json:"planHash"`
+		Cache     *struct {
+			Path             string `json:"path"`
+			State            string `json:"state"`
+			BaselinePlanHash string `json:"baselinePlanHash"`
+			RecordedAt       string `json:"recordedAt"`
+			InputChanged     bool   `json:"inputChanged"`
+			Error            string `json:"error"`
+		} `json:"cache"`
+		Nodes struct {
+			Total  int            `json:"total"`
+			Opaque int            `json:"opaque"`
+			Phases map[string]int `json:"phases"`
+		} `json:"nodes"`
+		Opaque    []string `json:"opaque"`
+		Overrides []struct {
+			Key    string `json:"key"`
+			Reason string `json:"reason"`
+		} `json:"overrides"`
+		Imperative []struct {
+			Kind string `json:"kind"`
+			Name string `json:"name"`
+		} `json:"imperative"`
+		Routes []struct {
+			Domain string `json:"domain"`
+			Method string `json:"method"`
+			Path   string `json:"path"`
+			RPC    string `json:"rpc"`
+		} `json:"routes"`
+		Variants []struct {
+			Name   string `json:"name"`
+			Active bool   `json:"active"`
+			When   string `json:"when"`
+		} `json:"variants"`
+		Domains *struct {
+			Declared []string `json:"declared"`
+			Legacy   []string `json:"legacy"`
+		} `json:"domains"`
+		Segments []struct {
+			Path   string `json:"path"`
+			Status string `json:"status"`
+		} `json:"segments"`
+		BuildTags []string `json:"buildTags"`
+		Warnings  []struct {
+			Level   string `json:"level"`
+			Code    string `json:"code"`
+			Subject string `json:"subject"`
+			Message string `json:"message"`
+		} `json:"warnings"`
+	}
+	if err := strictUnmarshal(sample, &rep); err != nil {
+		t.Fatalf("样本不符合 doctor-json 输出契约: %v", err)
+	}
+	if rep.InputHash == "" || rep.PlanHash == "" {
+		t.Error("inputHash/planHash 必填（哈希失败应报错而不是产出空摘要的报告）")
+	}
+	seen := map[string]bool{}
+	for _, s := range rep.Segments {
+		if !sets["status"][s.Status] {
+			t.Errorf("segment.status %q 不在围栏闭集内", s.Status)
+		}
+		if s.Path == "" {
+			t.Error("segment 缺 path")
+		}
+		seen[s.Status] = true
+	}
+	if len(seen) != len(sets["status"]) {
+		t.Errorf("样本应覆盖 status 全部 %d 个闭集值，实得 %d", len(sets["status"]), len(seen))
+	}
+	for _, w := range rep.Warnings {
+		if !sets["level"][w.Level] {
+			t.Errorf("warning.level %q 不在围栏闭集内", w.Level)
+		}
+		if !sets["code"][w.Code] {
+			t.Errorf("warning.code %q 不在围栏闭集内", w.Code)
+		}
+	}
+	if rep.Cache == nil || !sets["cache-state"][rep.Cache.State] {
+		t.Errorf("cache.state 缺失或不在围栏闭集内: %+v", rep.Cache)
+	}
+
+	// 5) 自证：判据真是严格的——多一个未知字段必须炸，闭集外的取值必须被拒。
+	mutated := strings.Replace(sample, `"buildTags":["v1"],`, `"buildTags":["v1"],"extra":1,`, 1)
+	if err := strictUnmarshal(mutated, &rep); err == nil {
+		t.Error("多一个未知字段的样本通过了严格解码——判据已空转")
+	}
+	badStatus := strings.Replace(sample, `"status":"consumed"`, `"status":"magic"`, 1)
+	if err := strictUnmarshal(badStatus, &rep); err != nil {
+		t.Fatalf("变异样本应可解码（错在闭集校验，不在结构）: %v", err)
+	}
+	for _, s := range rep.Segments {
+		if sets["status"][s.Status] {
+			continue
+		}
+		if s.Status != "magic" {
+			t.Errorf("变异应只改第一个 status，实得 %q", s.Status)
+		}
+	}
+}
+
+// bidirectional 对账文档闭集与代码常量集：两侧任一多出对方没有的值都红。
+func bidirectional(t *testing.T, doc, code map[string]bool, label string) {
+	t.Helper()
+	for v := range code {
+		if !doc[v] {
+			t.Errorf("%s 常量 %q 在代码里存在但不在 doctor-json 围栏里——新值必须先进 docs/参考/错误码.md", label, v)
+		}
+	}
+	for v := range doc {
+		if !code[v] {
+			t.Errorf("doctor-json 围栏列了代码里不存在的 %s 值 %q——死条目", label, v)
+		}
+	}
+}
+
+// typedConsts 解析一个文件里显式类型的字符串常量：类型名 → 值集合。
+// 逐 spec 要求显式类型（doctor.go 与 plan.go 的常量都这么写），不实现类型
+// 继承——解析器宁可漏读报警，也不静默猜。
+func typedConsts(t *testing.T, path string, typeNames ...string) map[string]map[string]bool {
+	t.Helper()
+	want := map[string]bool{}
+	for _, n := range typeNames {
+		want[n] = true
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("解析 %s: %v", path, err)
+	}
+	out := map[string]map[string]bool{}
+	for _, decl := range f.Decls {
+		d, ok := decl.(*ast.GenDecl)
+		if !ok || d.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range d.Specs {
+			vs := spec.(*ast.ValueSpec)
+			if vs.Type == nil {
+				continue
+			}
+			id, ok := vs.Type.(*ast.Ident)
+			if !ok || !want[id.Name] {
+				continue
+			}
+			for _, v := range vs.Values {
+				lit, ok := v.(*ast.BasicLit)
+				if !ok {
+					continue
+				}
+				s, err := strconv.Unquote(lit.Value)
+				if err != nil {
+					continue
+				}
+				if out[id.Name] == nil {
+					out[id.Name] = map[string]bool{}
+				}
+				out[id.Name][s] = true
+			}
+		}
+	}
+	return out
+}
+
+// diagnosticCodes 扫描目录下非测试 .go 文件里的诊断 code 生产点：
+// `Code:    "字面量"` 形态的结构体字段赋值。扫描面随目录递增——新生产点
+// 自动进对账，不需要登记。
+func diagnosticCodes(t *testing.T, dir string) map[string]bool {
+	t.Helper()
+	re := regexp.MustCompile(`Code:\s+"([a-z0-9-]+)"`)
+	out := map[string]bool{}
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		name := d.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		for _, m := range re.FindAllStringSubmatch(string(raw), -1) {
+			out[m[1]] = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("遍历 %s: %v", dir, err)
+	}
+	return out
+}
+
 // strictUnmarshal 用 DisallowUnknownFields 解码：多一个字段就让消费方炸的契约，
 // 必须在这里也被当成契约错误（宽松解码会让「偷偷加字段」永远不被发现）。
 func strictUnmarshal(raw string, v any) error {

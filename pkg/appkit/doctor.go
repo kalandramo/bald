@@ -8,6 +8,7 @@ package appkit
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -16,13 +17,25 @@ import (
 	"text/tabwriter"
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/spf13/pflag"
 )
 
 // Doctor 编译装配计划并向 stdout 输出诊断报告（纯读取，可安全用于运维探针与 CI）。
 // 声明了 WithPlanCache 时，报告追加一段与基线的只读对比（缓存不可读只提示，不报错）。
+// `--json` 把同一份报告投影成机读形态（DX-17 下半条），契约见 docs/参考/错误码.md。
 func Doctor(ctx context.Context, opts ...api.Option) error {
 	d := newDecl(opts...)
 	d.Args = declArgs(d)
+	return doctorRun(ctx, os.Stdout, d)
+}
+
+// doctorRun 是 Doctor 的可测核心：声明已定型，输出面可注入（文本与 JSON
+// 两个渲染面共用同一份计划与缓存对比，不各算一遍）。
+func doctorRun(ctx context.Context, w io.Writer, d *api.Decl) error {
+	jsonOut, err := parseDoctorJSONFlag(d.Args)
+	if err != nil {
+		return err
+	}
 	cfgFile, err := parseConfigFlag(d.ConfigFile, d.Args)
 	if err != nil {
 		return err
@@ -32,8 +45,23 @@ func Doctor(ctx context.Context, opts ...api.Option) error {
 	if err != nil {
 		return err
 	}
-	writeDoctor(os.Stdout, p, BuildTags(), comparePlanCache(d.PlanCache, p), newDomainReport(d.Domains))
+	cache := comparePlanCache(d.PlanCache, p)
+	domains := newDomainReport(d.Domains)
+	if jsonOut {
+		return writeDoctorJSON(w, p, BuildTags(), cache, domains)
+	}
+	writeDoctor(w, p, BuildTags(), cache, domains)
 	return nil
+}
+
+// parseDoctorJSONFlag 解析 doctor 的 --json：与 --config 同款 pflag 容错
+// （未知 flag 容忍、畸形值 fail-fast——W-4 与 serve 同一判据）。
+func parseDoctorJSONFlag(args []string) (bool, error) {
+	fs := pflag.NewFlagSet("bald", pflag.ContinueOnError)
+	fs.ParseErrorsAllowlist.UnknownFlags = true
+	var jsonOut bool
+	fs.BoolVar(&jsonOut, "json", false, "output the diagnostic report as JSON (stdout)")
+	return jsonOut, parseTolerantArgs(fs, args)
 }
 
 // domainReport 汇总业务域的声明式迁移进度（设计 §4.6 的量化口径）：声明了
@@ -161,26 +189,15 @@ func writeDoctor(w io.Writer, p *api.Plan, tags []string, cache *planCacheBaseli
 	}
 	domains.write(w)
 
-	// 段：未消费、白名单、框架自持、有消费者的段各自成组。
-	var unconsumed, whitelisted, framework, consumed []string
-	for _, s := range p.Segments {
-		switch {
-		case len(s.Consumers) > 0:
-			consumed = append(consumed, s.Path)
-		case s.Whitelisted:
-			whitelisted = append(whitelisted, s.Path)
-		case s.Framework:
-			framework = append(framework, s.Path)
-		default:
-			unconsumed = append(unconsumed, s.Path)
-		}
-	}
+	// 段：未消费、白名单、框架自持、有消费者的段各自成组。分组只有一个
+	// 数据源（classifySegments），JSON 形态与这里共用，不各算一遍。
+	view := classifySegments(p)
 	fmt.Fprintf(w, "\nsegments: %d (consumed %d, whitelisted %d, framework %d, unconsumed %d)\n",
-		len(p.Segments), len(consumed), len(whitelisted), len(framework), len(unconsumed))
-	printSegments(w, "whitelisted", whitelisted)
-	printSegments(w, "framework", framework)
-	printSegments(w, "unconsumed", unconsumed)
-	if len(unconsumed) > 0 {
+		len(p.Segments), len(view.consumed), len(view.whitelisted), len(view.framework), len(view.unconsumed))
+	printSegments(w, "whitelisted", view.whitelisted)
+	printSegments(w, "framework", view.framework)
+	printSegments(w, "unconsumed", view.unconsumed)
+	if len(view.unconsumed) > 0 {
 		fmt.Fprintln(w, "  hint: unconsumed segments fail startup (L3); provide a Provider or whitelist explicitly")
 		fmt.Fprintln(w, "  "+docsHintL3)
 	}
@@ -365,4 +382,224 @@ func printSegments(w io.Writer, label string, paths []string) {
 	}
 	sort.Strings(paths)
 	fmt.Fprintf(w, "  %s: %s\n", label, strings.Join(paths, ", "))
+}
+
+// ---- doctor --json（DX-17 下半条）：报告的机读投影 ----
+//
+// 输出契约由 docs/参考/错误码.md 的 doctor-json 围栏 + internal/docscheck 的
+// TestDoctorJSONSchema 对账：闭集（段四态 / 诊断级别与 code / 缓存态）不是自证
+// ——常量声明在这里逐个与围栏核对，诊断 code 按生产点字面量扫描。文本形态
+// （writeDoctor）与 JSON 形态共用同一份计划与段分组；差异明细只在文本形态列出。
+
+// segmentStatus 是段在诊断报告里的四态（与文本形态的分组同义，优先级：
+// 有消费者 > 白名单 > 框架自持 > 未消费）。
+type segmentStatus string
+
+const (
+	statusConsumed    segmentStatus = "consumed"
+	statusWhitelisted segmentStatus = "whitelisted"
+	statusFramework   segmentStatus = "framework"
+	statusUnconsumed  segmentStatus = "unconsumed"
+)
+
+// segmentStatusOf 给单段定态；classifySegments 与 JSON 形态都从这里取，
+// 优先级只写这一份。
+func segmentStatusOf(s api.SegmentUse) segmentStatus {
+	switch {
+	case len(s.Consumers) > 0:
+		return statusConsumed
+	case s.Whitelisted:
+		return statusWhitelisted
+	case s.Framework:
+		return statusFramework
+	default:
+		return statusUnconsumed
+	}
+}
+
+// doctorSegmentView 是段四态分组的唯一数据源。
+type doctorSegmentView struct {
+	consumed    []string
+	whitelisted []string
+	framework   []string
+	unconsumed  []string
+}
+
+func classifySegments(p *api.Plan) doctorSegmentView {
+	var v doctorSegmentView
+	for _, s := range p.Segments {
+		switch segmentStatusOf(s) {
+		case statusConsumed:
+			v.consumed = append(v.consumed, s.Path)
+		case statusWhitelisted:
+			v.whitelisted = append(v.whitelisted, s.Path)
+		case statusFramework:
+			v.framework = append(v.framework, s.Path)
+		default:
+			v.unconsumed = append(v.unconsumed, s.Path)
+		}
+	}
+	return v
+}
+
+// cacheState 是缓存对比在 JSON 形态里的四态闭集（guide §4 的四种缓存行
+// 折叠成机器可判的值：unavailable / no-baseline / unchanged / changed）。
+type cacheState string
+
+const (
+	cacheUnavailable cacheState = "unavailable"
+	cacheNoBaseline  cacheState = "no-baseline"
+	cacheUnchanged   cacheState = "unchanged"
+	cacheChanged     cacheState = "changed"
+)
+
+// doctorJSONReport 是 `doctor --json` 的输出体。数组恒为数组（不产 null）；
+// domains 与 cache 在无业务域 / 未声明缓存时字段缺省。
+type doctorJSONReport struct {
+	App        api.AppMeta          `json:"app"`
+	Role       string               `json:"role,omitempty"`
+	InputHash  string               `json:"inputHash"`
+	PlanHash   string               `json:"planHash"`
+	Cache      *doctorJSONCache     `json:"cache,omitempty"`
+	Nodes      doctorJSONNodes      `json:"nodes"`
+	Opaque     []string             `json:"opaque"`
+	Overrides  []doctorJSONOverride `json:"overrides"`
+	Imperative []api.Imperative     `json:"imperative"`
+	Routes     []api.Route          `json:"routes"`
+	Variants   []doctorJSONVariant  `json:"variants"`
+	Domains    *doctorJSONDomains   `json:"domains,omitempty"`
+	Segments   []doctorJSONSegment  `json:"segments"`
+	BuildTags  []string             `json:"buildTags"`
+	Warnings   []api.Diagnostic     `json:"warnings"`
+}
+
+type doctorJSONNodes struct {
+	Total  int            `json:"total"`
+	Opaque int            `json:"opaque"`
+	Phases map[string]int `json:"phases"`
+}
+
+type doctorJSONOverride struct {
+	Key    string `json:"key"`
+	Reason string `json:"reason"`
+}
+
+type doctorJSONVariant struct {
+	Name   string `json:"name"`
+	Active bool   `json:"active"`
+	When   string `json:"when"` // VariantWhenLabel：无条件声明显式写 (always)
+}
+
+type doctorJSONDomains struct {
+	Declared []string `json:"declared"`
+	Legacy   []string `json:"legacy"`
+}
+
+type doctorJSONSegment struct {
+	Path   string        `json:"path"`
+	Status segmentStatus `json:"status"`
+}
+
+type doctorJSONCache struct {
+	Path             string     `json:"path"`
+	State            cacheState `json:"state"`
+	BaselinePlanHash string     `json:"baselinePlanHash,omitempty"`
+	RecordedAt       string     `json:"recordedAt,omitempty"`
+	InputChanged     bool       `json:"inputChanged,omitempty"`
+	Error            string     `json:"error,omitempty"`
+}
+
+// doctorJSONCacheFrom 把缓存基线对比投影成 JSON 形态。逐项差异明细只在
+// 文本形态列出：JSON 给 state 与两侧哈希，CI 判据用 state == "unchanged"；
+// 需要逐节点/路由/变体/诊断明细时读文本形态（doctor-r06 的 hash 判据不受影响）。
+func doctorJSONCacheFrom(b *planCacheBaseline) *doctorJSONCache {
+	if b == nil {
+		return nil
+	}
+	c := &doctorJSONCache{Path: b.Path}
+	if b.Err != nil {
+		c.State = cacheUnavailable
+		c.Error = b.Err.Error()
+		return c
+	}
+	if b.Entry == nil {
+		c.State = cacheNoBaseline
+		return c
+	}
+	c.BaselinePlanHash = b.Entry.PlanHash
+	c.RecordedAt = b.Entry.RecordedAt
+	c.InputChanged = b.InputChanged
+	if b.PlanChanged || !b.Change.Empty() || len(b.Routes) > 0 || len(b.Variants) > 0 || len(b.Diagnostics) > 0 {
+		c.State = cacheChanged
+	} else {
+		c.State = cacheUnchanged
+	}
+	return c
+}
+
+// writeDoctorJSON 渲染 JSON 形态。输入与 writeDoctor 同源；planHash 失败
+// 时不产出报告（J4 fail-closed：空摘要会被下游当稳定值比较，两条都失败的
+// 计划互相「匹配」比报错危险得多）。
+func writeDoctorJSON(w io.Writer, p *api.Plan, tags []string, cache *planCacheBaseline, domains domainReport) error {
+	ph, err := p.Hash()
+	if err != nil {
+		return fmt.Errorf("appkit: doctor --json: plan hash: %w", err)
+	}
+	rep := doctorJSONReport{
+		App:        p.App,
+		Role:       p.Role,
+		InputHash:  p.InputHash,
+		PlanHash:   ph,
+		Cache:      doctorJSONCacheFrom(cache),
+		Nodes:      doctorJSONNodes{Total: len(p.Nodes), Opaque: p.OpaqueCount, Phases: map[string]int{}},
+		Opaque:     []string{},
+		Overrides:  []doctorJSONOverride{},
+		Imperative: []api.Imperative{},
+		Routes:     []api.Route{},
+		Variants:   []doctorJSONVariant{},
+		Segments:   []doctorJSONSegment{},
+		BuildTags:  []string{},
+		Warnings:   []api.Diagnostic{},
+	}
+	for _, n := range p.Nodes {
+		rep.Nodes.Phases[n.Phase.String()]++
+		if n.Opaque {
+			rep.Opaque = append(rep.Opaque, string(n.Key))
+		}
+		if n.Override {
+			rep.Overrides = append(rep.Overrides, doctorJSONOverride{Key: string(n.Key), Reason: n.Reason})
+		}
+	}
+	sort.Strings(rep.Opaque)
+	sort.Slice(rep.Overrides, func(i, j int) bool { return rep.Overrides[i].Key < rep.Overrides[j].Key })
+	if len(p.Imperative) > 0 {
+		rep.Imperative = append(rep.Imperative, p.Imperative...)
+	}
+	if len(p.Routes) > 0 {
+		rep.Routes = append(rep.Routes, p.Routes...)
+	}
+	for _, v := range p.Variants {
+		rep.Variants = append(rep.Variants, doctorJSONVariant{Name: v.Name, Active: v.Active, When: api.VariantWhenLabel(v)})
+	}
+	if total := len(domains.declared) + len(domains.legacy); total > 0 {
+		rep.Domains = &doctorJSONDomains{
+			Declared: append([]string{}, domains.declared...),
+			Legacy:   append([]string{}, domains.legacy...),
+		}
+	}
+	for _, s := range p.Segments {
+		rep.Segments = append(rep.Segments, doctorJSONSegment{Path: s.Path, Status: segmentStatusOf(s)})
+	}
+	if len(tags) > 0 {
+		rep.BuildTags = append(rep.BuildTags, tags...)
+	}
+	if len(p.Warnings) > 0 {
+		rep.Warnings = append(rep.Warnings, p.Warnings...)
+	}
+	raw, err := json.MarshalIndent(rep, "", "  ")
+	if err != nil {
+		return fmt.Errorf("appkit: doctor --json: marshal: %w", err)
+	}
+	_, err = w.Write(append(raw, '\n'))
+	return err
 }

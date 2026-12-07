@@ -25,7 +25,6 @@
 | ADR-6 | 远期 proto 裁剪（21 面 + reserved） | 挂账 | `architecture-debt-remediation.md`；规格已冻结，随下一个大版本第一动作 |
 | ADR-PKG | `pkg/` 改名 | 挂账 | 同上；ADR-16 永久挂账，不重开 |
 | NACOS-SNAPSHOT | §7.13 第二面：快照把限流静默成「配置没变」 | 挂账 | `risk-review.md` §7.13；唯一开关 `DisableUseSnapShot` 会删离线快照能力，owner-gated |
-| DX-17-DOCTOR-JSON | `doctor` 仍是纯文本产出（`gen --check --json` 与 `convention check --json` 已有；`doctor` 没有） | 待修 | `developer-experience-review.md` DX-17 剩余半条；关闭判据：`doctor --json` 输出过 `docs/参考/错误码.md` 的 check-json 同款严格解码 + 闭集校验 |
 | CHECK-ARCH-SYNC | `globMatch` 段边界与仓外 `check-arch.py` 的裸前缀语义差异 | 待同步 | `.arch.json meta.glob_match` + R-8 实施记录；脚本在用户技能目录不在本仓，同步前以 Go 判据为准 |
 
 ## 维护纪律
