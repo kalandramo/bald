@@ -308,6 +308,16 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > Q2 入口：三份 ADR 草案已立（ADR-0002/0003/0004，含影响面 / 关闭判据 / 门禁前置）；候补顺序
 > 不变（§6：1→2 每天都踩的成本，3 语义正确性、必须 ADR 铺路，5 最大且允许跨季）；实现启动前
 > 先按各 ADR「需要先改哪些门禁」补快照与验活。
+>
+> **Q2 提前开工记录（候补 1：段路径类型化，2026-12-07）**
+>
+> ADR-0002 已实现（提交号见该文实现记录）：`api.SegmentPath` 新命名类型 + 生成常量
+> `zsegment.gen.go`（proto 描述符对账测试，删字段即红）+ `assembly.BizSegment`（自动补前缀）；
+> 签名换型与引擎 map 键换型全量落地，序列化边界保持 string。门禁：lint 0 issues、
+> acceptance 33 腿/235 判据全绿、`_example` `--check` 零差异、race 净、api-diff 快照已重生成、
+> docscheck 绿。仓外影响面：string 变量传 `OverrideSegment`/`Segments()` 的代码升级后编译
+> 失败（报错即迁移指引）；CHANGELOG 迁移段随下个 minor tag 发布。候补 2（`bald new` 等
+> 任务型命令面）未动，待业主拍板。
 
 内容由AI生成
 

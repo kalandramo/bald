@@ -78,10 +78,11 @@ func Kind(k string) Opt { return func(p *provider) { p.node.Kind = k } }
 
 // Segments 覆盖消费段列表（缺省 = [path]；同时消费多段时显式声明）。
 // 声明面与节点面同步改——手写四件套里 Segments() 与 Node.Segments 恒一致。
-func Segments(paths ...string) Opt {
+// 参数是 [api.SegmentPath]（ADR-0002）：字面量直接传，string 变量需显式转换。
+func Segments(paths ...api.SegmentPath) Opt {
 	return func(p *provider) {
 		p.paths = paths
-		p.node.Segments = paths
+		p.node.Segments = api.SegmentPathsToStrings(paths)
 	}
 }
 
@@ -122,12 +123,12 @@ func TeardownAfter(keys ...string) Opt {
 
 // provider 是 Builder 产物：自持节点 + 构造闭包，实现 api.Provider。
 type provider struct {
-	paths []string
+	paths []api.SegmentPath
 	node  api.Node
 	build BuildFunc
 }
 
-func (p *provider) Segments() []string { return p.paths }
+func (p *provider) Segments() []api.SegmentPath { return p.paths }
 
 // Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
 func (p *provider) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) }
@@ -145,27 +146,29 @@ func (p *provider) Build(ctx context.Context, s api.ApplyScope, n api.Node) (api
 // New 按段路径构造段驱动 Provider：族缺省 + Opt 覆盖。
 //
 // path 的顶层段名必须命中段族表，否则 panic——接线期即失败（开发期错误），
-// 不留到运行期静默错排。新族后端先补段族表再接线。
-func New(path string, build BuildFunc, opts ...Opt) api.Provider {
+// 不留到运行期静默错排。新族后端先补段族表再接线。参数是 [api.SegmentPath]
+// （ADR-0002）：字面量直接传，string 变量需显式转换。
+func New(path api.SegmentPath, build BuildFunc, opts ...Opt) api.Provider {
 	if path == "" {
 		panic("segment: New(\"\") — 段路径不能为空")
 	}
 	if build == nil {
 		panic("segment: New(" + path + ") — build 函数不能为 nil")
 	}
-	head, suffix := path, ""
-	if i := strings.Index(path, "."); i >= 0 {
-		head, suffix = path[:i], path[i+1:]
+	head := string(path)
+	suffix := ""
+	if i := strings.Index(string(path), "."); i >= 0 {
+		head, suffix = string(path[:i]), string(path[i+1:])
 	}
 	fam, ok := families[head]
 	if !ok {
 		panic(fmt.Sprintf("segment: New(%q) — 未知段族 %q（不在段族表里；先补段族表或用显式 Opt 声明的构造面另行评审）", path, head))
 	}
 	p := &provider{
-		paths: []string{path},
+		paths: []api.SegmentPath{path},
 		node: api.Node{
-			Key:      api.ResourceKey(path),
-			Segments: []string{path},
+			Key:      api.ResourceKey(string(path)),
+			Segments: []string{string(path)},
 			Phase:    fam.phase,
 			Priority: fam.priority,
 			Reload:   fam.reload,

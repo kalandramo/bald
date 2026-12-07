@@ -14,8 +14,8 @@ import (
 func TestOverrideWarnings_NamesDeclarationAndDoc(t *testing.T) {
 	d := &api.Decl{
 		Providers: []api.Provider{
-			fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server"}),
-			fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server"}),
+			fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server"}),
+			fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server"}),
 		},
 		SegmentOverrides: []api.SegmentOverride{{Path: "server.sse", Reason: "decorated接线替换生成接线"}},
 	}
@@ -49,8 +49,8 @@ func TestOverrideWarnings_LoserProviderNeverPlans(t *testing.T) {
 	cfgPath := writePlanConfig(t, "override-msg", "server:\n  sse:\n    addr: \"127.0.0.1:0\"\n")
 	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		api.OverrideSegment("server.sse", "decorated接线替换生成接线"),
-		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
-		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
+		fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: "sse-generated", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
+		fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: "sse-decorated", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)

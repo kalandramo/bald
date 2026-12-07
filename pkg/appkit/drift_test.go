@@ -240,7 +240,7 @@ type reconcileProbeProvider struct {
 	builds *int32
 }
 
-func (p reconcileProbeProvider) Segments() []string { return []string{"script"} }
+func (p reconcileProbeProvider) Segments() []api.SegmentPath { return []api.SegmentPath{"script"} }
 func (p reconcileProbeProvider) Apply(d *api.Decl)  { d.Providers = append(d.Providers, p) }
 func (p reconcileProbeProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
 	return []api.Node{{
@@ -261,7 +261,7 @@ func (p reconcileProbeProvider) Build(context.Context, api.ApplyScope, api.Node)
 // 协调器只在阶段 B 注册：config/server 段的 Provider 节点声明 reconcile
 // 将来只会得到一个永远 Missing 的漂移记录——计划期即拒绝。
 func TestPlan_RejectsReconcileOnNonBootstrapProvider(t *testing.T) {
-	configProvider := segProvider{segs: []string{"config"}, plan: func(context.Context, api.PlanScope) ([]api.Node, error) {
+	configProvider := segProvider{segs: []api.SegmentPath{"config"}, plan: func(context.Context, api.PlanScope) ([]api.Node, error) {
 		return []api.Node{{Key: "config.probe", Phase: api.PhaseConfigure, Reload: api.ReloadReconcile}}, nil
 	}}
 	_, err := Compile(context.Background(),
@@ -272,7 +272,7 @@ func TestPlan_RejectsReconcileOnNonBootstrapProvider(t *testing.T) {
 
 	cfg := bconf.NewBootstrap()
 	cfg.Server.Asynq = &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"}
-	serverProvider := segProvider{segs: []string{"server.asynq"}, plan: func(context.Context, api.PlanScope) ([]api.Node, error) {
+	serverProvider := segProvider{segs: []api.SegmentPath{"server.asynq"}, plan: func(context.Context, api.PlanScope) ([]api.Node, error) {
 		return []api.Node{{Key: "server.asynq", Phase: api.PhaseServe, Reload: api.ReloadReconcile}}, nil
 	}}
 	_, err = compilePlan(context.Background(), newDecl(serverProvider), cfg, nil, nil)

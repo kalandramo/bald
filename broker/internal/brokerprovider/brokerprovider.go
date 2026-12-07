@@ -32,7 +32,7 @@ type BuildFunc func(ctx context.Context, cfg *bootstrapv1.Broker) (any, func(), 
 // 行为差异说明它不是同一个 kernel 的实例，应先回到 J2 重新裁决。
 type Spec struct {
 	// Path 是契约段路径，如 "broker.kafka"。同时用作计划节点 Key。
-	Path string
+	Path string // 以 api.SegmentPath 传给 segment.New（ADR-0002 类型收紧；字段保持 string 便于各族字面量）
 	// Resource 是产物 map 的子键，如 "kafka"：引擎按 "<top>.<子段>" 展开为
 	// broker.kafka.kafka（ADR-16）。
 	Resource string
@@ -49,7 +49,7 @@ type Spec struct {
 // Effect 名，改它等于改停机日志与效应回放的分组口径，所以要改的是段族表而
 // 不是这里。Kind 显式标为 broker，与各族此前手写的节点一致。
 func New(spec Spec) api.Provider {
-	return segment.New(spec.Path,
+	return segment.New(api.SegmentPath(spec.Path),
 		func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 			brokerSec := s.Config.GetBroker()
 			if brokerSec == nil {

@@ -23,7 +23,7 @@ import (
 func init() {
 	variantOpts["grpcgw"] = []api.Option{
 		api.OnRole(string(RoleApi),
-			api.OverrideSegment("server.http", "grpc-gateway 转码面接管 HTTP 端口，替换 gin 面"),
+			api.OverrideSegment(api.SegmentServerHTTP, "grpc-gateway 转码面接管 HTTP 端口，替换 gin 面"),
 			api.WithHTTP(nil),
 			gatewaycontract.HTTPProvider(registerGateway),
 		),

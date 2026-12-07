@@ -36,7 +36,7 @@ func StandardGRPCProvider() api.Provider { return stdGRPCProvider{} }
 // 契约段驱动地址/TLS。
 type stdHTTPProvider struct{}
 
-func (stdHTTPProvider) Segments() []string { return []string{"server.http"} }
+func (stdHTTPProvider) Segments() []api.SegmentPath { return []api.SegmentPath{api.SegmentServerHTTP} }
 
 // Apply 把自身追加进声明（Provider 即 Option，可直接作为 MustServe 变参项）。
 func (stdHTTPProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, stdHTTPProvider{}) }
@@ -93,7 +93,7 @@ func (stdHTTPProvider) StdDefault() bool { return true }
 // 决定构不构面，契约段驱动地址/TLS/reflection。
 type stdGRPCProvider struct{}
 
-func (stdGRPCProvider) Segments() []string { return []string{"server.grpc"} }
+func (stdGRPCProvider) Segments() []api.SegmentPath { return []api.SegmentPath{api.SegmentServerGRPC} }
 
 // Apply 把自身追加进声明（Provider 即 Option）。
 func (stdGRPCProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, stdGRPCProvider{}) }

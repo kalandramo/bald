@@ -284,7 +284,7 @@ func TestContractHealth_CompileMapsOnCopy(t *testing.T) {
 type declCaptureProvider struct{ seen chan *api.Decl }
 
 func (declCaptureProvider) Apply(*api.Decl)    {}
-func (declCaptureProvider) Segments() []string { return []string{"server.grpc"} }
+func (declCaptureProvider) Segments() []api.SegmentPath { return []api.SegmentPath{"server.grpc"} }
 func (declCaptureProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
 	return []api.Node{{
 		Key: "server.grpc", Kind: "server", Segments: []string{"server.grpc"},

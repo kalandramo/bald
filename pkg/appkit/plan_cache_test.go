@@ -22,7 +22,7 @@ import (
 func TestPlanCache_RoundTripAndDiff(t *testing.T) {
 	cfgPath := writePlanConfig(t, "cache-app", "script:\n  options:\n    enabled: true\n")
 	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
-	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha))
+	p, err := Compile(context.Background(), api.ConfigFile(cfgPath), fixedNodeProvider([]api.SegmentPath{"script"}, alpha))
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestPlanCache_NonNodeChangeVisible(t *testing.T) {
 	compile := func(name string) *api.Plan {
 		t.Helper()
 		p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-			fixedNodeProvider([]string{"script"}, alpha),
+			fixedNodeProvider([]api.SegmentPath{"script"}, alpha),
 			effectOpt(name, func(context.Context) error { return nil }))
 		if err != nil {
 			t.Fatalf("Compile(%s): %v", name, err)
@@ -157,7 +157,7 @@ func TestPlanCache_VariantChangeVisible(t *testing.T) {
 	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 	compile := func(vs ...api.VariantDecl) *api.Plan {
 		t.Helper()
-		opts := []api.Option{api.ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha)}
+		opts := []api.Option{api.ConfigFile(cfgPath), fixedNodeProvider([]api.SegmentPath{"script"}, alpha)}
 		if len(vs) > 0 {
 			opts = append(opts, api.WithVariantDecls(vs...))
 		}
@@ -219,7 +219,7 @@ func TestPlanCache_NodeAttributeChangeVisible(t *testing.T) {
 	compile := func(priority int) *api.Plan {
 		t.Helper()
 		p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-			fixedNodeProvider([]string{"script"},
+			fixedNodeProvider([]api.SegmentPath{"script"},
 				api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: priority}))
 		if err != nil {
 			t.Fatalf("Compile(priority=%d): %v", priority, err)
@@ -248,7 +248,7 @@ func TestPlanCache_DiagnosticsChangeVisible(t *testing.T) {
 	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 	compile := func(notes ...api.Ambient) *api.Plan {
 		t.Helper()
-		opts := []api.Option{api.ConfigFile(cfgPath), fixedNodeProvider([]string{"script"}, alpha)}
+		opts := []api.Option{api.ConfigFile(cfgPath), fixedNodeProvider([]api.SegmentPath{"script"}, alpha)}
 		if len(notes) > 0 {
 			opts = append(opts, api.WithAmbient(notes...))
 		}
@@ -291,7 +291,7 @@ func TestPlanCache_DiffOnAddedNode(t *testing.T) {
 			"broker:\n  type: \"kafka\"\n")
 	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 	base, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-		api.WithUnimplementedSegments("broker"), fixedNodeProvider([]string{"script"}, alpha))
+		api.WithUnimplementedSegments("broker"), fixedNodeProvider([]api.SegmentPath{"script"}, alpha))
 	if err != nil {
 		t.Fatalf("Compile base: %v", err)
 	}
@@ -303,8 +303,8 @@ func TestPlanCache_DiffOnAddedNode(t *testing.T) {
 	beta := api.Node{Key: "beta", Kind: "broker-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 	next, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		api.WithUnimplementedSegments("broker"),
-		fixedNodeProvider([]string{"script"}, alpha),
-		fixedNodeProvider([]string{"broker"}, beta))
+		fixedNodeProvider([]api.SegmentPath{"script"}, alpha),
+		fixedNodeProvider([]api.SegmentPath{"broker"}, beta))
 	if err != nil {
 		t.Fatalf("Compile next: %v", err)
 	}
@@ -330,7 +330,7 @@ func TestPlanCache_DiffOnAddedNode(t *testing.T) {
 func TestPlanCache_ContractChangeStillDiffs(t *testing.T) {
 	alpha := api.Node{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 	baseCfg := writePlanConfig(t, "cache-contract", "script:\n  options:\n    enabled: true\n")
-	base, err := Compile(context.Background(), api.ConfigFile(baseCfg), fixedNodeProvider([]string{"script"}, alpha))
+	base, err := Compile(context.Background(), api.ConfigFile(baseCfg), fixedNodeProvider([]api.SegmentPath{"script"}, alpha))
 	if err != nil {
 		t.Fatalf("Compile base: %v", err)
 	}
@@ -343,7 +343,7 @@ func TestPlanCache_ContractChangeStillDiffs(t *testing.T) {
 		"script:\n  options:\n    enabled: true\n"+
 			"broker:\n  type: \"kafka\"\n")
 	next, err := Compile(context.Background(), api.ConfigFile(nextCfg),
-		api.WithUnimplementedSegments("broker"), fixedNodeProvider([]string{"script"}, alpha))
+		api.WithUnimplementedSegments("broker"), fixedNodeProvider([]api.SegmentPath{"script"}, alpha))
 	if err != nil {
 		t.Fatalf("Compile next: %v", err)
 	}
@@ -447,7 +447,7 @@ func TestPlanRole_FromWithRole(t *testing.T) {
 	cfgPath := writePlanConfig(t, "role-app", "script:\n  options:\n    enabled: true\n")
 	var seen []string
 	prov := segProvider{
-		segs: []string{"script"},
+		segs: []api.SegmentPath{"script"},
 		plan: func(_ context.Context, s api.PlanScope) ([]api.Node, error) {
 			seen = append(seen, s.Role)
 			return []api.Node{{Key: "alpha", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}}, nil

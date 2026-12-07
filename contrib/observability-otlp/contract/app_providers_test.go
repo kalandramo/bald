@@ -18,7 +18,7 @@ func TestAppProviders_DeclaresTracerAndMetrics(t *testing.T) {
 	got := map[string]bool{}
 	for _, p := range d.Providers {
 		for _, s := range p.Segments() {
-			got[s] = true
+			got[string(s)] = true
 		}
 	}
 	if !got["tracer"] || !got["metrics"] {
@@ -66,7 +66,7 @@ func TestAppProviders_Build(t *testing.T) {
 	AppProviders("app-test").Apply(&d)
 	bySeg := func(seg string) api.Provider {
 		for _, p := range d.Providers {
-			if p.Segments()[0] == seg {
+			if string(p.Segments()[0]) == seg {
 				return p
 			}
 		}

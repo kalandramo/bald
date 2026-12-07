@@ -30,8 +30,8 @@ func TestDoctor_ReportsPlanFacts(t *testing.T) {
 	loser := api.Node{Key: "shared", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}
 	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		api.WithUnimplementedSegments("broker"), // broker 段无 Provider 消费者，显式豁免
-		fixedNodeProvider([]string{"script"}, winner),
-		fixedNodeProvider([]string{"database.sql"}, loser),
+		fixedNodeProvider([]api.SegmentPath{"script"}, winner),
+		fixedNodeProvider([]api.SegmentPath{"database.sql"}, loser),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
@@ -112,8 +112,8 @@ func TestDoctor_JSONReport(t *testing.T) {
 	loser := api.Node{Key: "shared", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}
 	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		api.WithUnimplementedSegments("broker"),
-		fixedNodeProvider([]string{"script"}, winner),
-		fixedNodeProvider([]string{"database.sql"}, loser),
+		fixedNodeProvider([]api.SegmentPath{"script"}, winner),
+		fixedNodeProvider([]api.SegmentPath{"database.sql"}, loser),
 	)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)

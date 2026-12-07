@@ -4,7 +4,7 @@
 //
 //	type Provider interface {
 //	    Option                        // Provider 值可直接作为 Option 传入 MustServe/NewApp
-//	    Segments() []string           // 声明消费/归属的契约段路径
+//	    Segments() []SegmentPath       // 声明消费/归属的契约段路径
 //	    Plan(ctx, PlanScope) ([]Node, error)          // 纯函数：声明阶段/优先级/依赖/停机约束
 //	    Build(ctx, ApplyScope, Node) (any, Cleanup, error) // 唯一允许副作用的入口
 //	}
@@ -44,6 +44,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/kalandramo/bald/errcode"
@@ -178,7 +179,7 @@ type providerEntry struct {
 // Plan 节点经冲突裁决（I4）与统一排序，按阶段分组。
 type providerPlan struct {
 	// byPath 记录每条声明路径的最终归属（末者胜；值 = active 下标+1，0 = 无归属）。
-	byPath map[string]int
+	byPath map[api.SegmentPath]int
 	// active 是末者胜后的活跃 Provider（保声明序；含被程序化 Registrar 接管
 	// 而跳过构建的纯 registry Provider——L3 覆盖检查仍视其段为已消费）。
 	active []api.Provider
@@ -230,10 +231,10 @@ var globalMeterSegments = map[string]bool{
 }
 
 // providerClaimsGlobalMeter 报告该 Provider 是否声明了全局 MeterProvider 写入段。
-func providerClaimsGlobalMeter(segs []string) (string, bool) {
+func providerClaimsGlobalMeter(segs []api.SegmentPath) (string, bool) {
 	for _, s := range segs {
-		if globalMeterSegments[s] {
-			return s, true
+		if globalMeterSegments[string(s)] {
+			return string(s), true
 		}
 	}
 	return "", false
@@ -244,7 +245,7 @@ func providerClaimsGlobalMeter(segs []string) (string, bool) {
 // 每 Provider 恰一节点、节点阶段与段族一致。
 func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any) (*providerPlan, error) {
 	plan := &providerPlan{
-		byPath:        map[string]int{},
+		byPath:        map[api.SegmentPath]int{},
 		unimplemented: map[string]bool{},
 		effectName:    map[api.ResourceKey]string{},
 	}
@@ -268,7 +269,7 @@ func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.Bootstra
 	// 「手误写了两遍」与「刻意替换框架默认后端」在日志上无法区分，且声明顺序
 	// 成了隐式 API。唯一合法通道是 api.OverrideSegment 登记过的路径：那时末位
 	// 声明者接管（顺序语义不变，但有人写了理由）。
-	ownersByPath := map[string][]int{}
+	ownersByPath := map[api.SegmentPath][]int{}
 	for i, p := range d.Providers {
 		segs := p.Segments()
 		if len(segs) == 0 {
@@ -282,7 +283,7 @@ func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.Bootstra
 		}
 	}
 
-	overrides := map[string]string{}
+	overrides := map[api.SegmentPath]string{}
 	for _, o := range d.SegmentOverrides {
 		if o.Path == "" {
 			return nil, fmt.Errorf("appkit: OverrideSegment: empty segment path (want a BootstrapConfig field path like \"server.http\")")
@@ -296,7 +297,7 @@ func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.Bootstra
 		overrides[o.Path] = o.Reason
 	}
 
-	lastOwner := map[string]int{}
+	lastOwner := map[api.SegmentPath]int{}
 	var conflicts []string
 	for _, path := range sortedSegmentPaths(ownersByPath) {
 		idxs := ownersByPath[path]
@@ -378,8 +379,8 @@ func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.Bootstra
 			}
 			haveLogger = true
 		}
-		if segmentTop(segs[0]) == "registry" {
-			registryOwners = append(registryOwners, segs[0])
+		if segmentTop(string(segs[0])) == "registry" {
+			registryOwners = append(registryOwners, string(segs[0]))
 		}
 		if s, ok := providerClaimsGlobalMeter(segs); ok {
 			globalMeterOwners = append(globalMeterOwners, s)
@@ -481,16 +482,16 @@ func newProviderPlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.Bootstra
 // EffectName="appkit:"+Key；Phase 必须与段族一致（config→configure、
 // server→serve、其余→bootstrap）。
 func (p *providerPlan) normalizeNode(prov api.Provider, n api.Node) (api.Node, error) {
-	declared := sortedUnique(prov.Segments())
+	declared := sortedUniqueSegmentPaths(prov.Segments())
 	if n.Key == "" {
 		return api.Node{}, fmt.Errorf("appkit: provider %v plan returned a node with empty key", declared)
 	}
 	if len(n.Segments) == 0 {
-		n.Segments = declared
+		n.Segments = api.SegmentPathsToStrings(declared)
 	}
 	n.Segments = sortedUnique(n.Segments)
 	for _, s := range n.Segments {
-		if !containsString(declared, s) {
+		if !containsSegmentPath(declared, api.SegmentPath(s)) {
 			return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q consumes undeclared segment %q", declared, n.Key, s)
 		}
 	}
@@ -526,9 +527,9 @@ func (p *providerPlan) normalizeNode(prov api.Provider, n api.Node) (api.Node, e
 // （一次 Build 无法同时服务两种调用时机与两份 scope 约定）。
 func providerPhaseFamily(p api.Provider) (providerPhase, error) {
 	segs := p.Segments()
-	ph := phaseByTop(segmentTop(segs[0]))
+	ph := phaseByTop(segmentTop(string(segs[0])))
 	for _, s := range segs[1:] {
-		if got := phaseByTop(segmentTop(s)); got != ph {
+		if got := phaseByTop(segmentTop(string(s))); got != ph {
 			return 0, fmt.Errorf("appkit: provider %v declares segments across build phases — split it into one Provider per phase", segs)
 		}
 	}
@@ -542,7 +543,7 @@ func providerAllTop(p api.Provider, top string) bool {
 		return false
 	}
 	for _, s := range segs {
-		if segmentTop(s) != top {
+		if segmentTop(string(s)) != top {
 			return false
 		}
 	}
@@ -552,14 +553,30 @@ func providerAllTop(p api.Provider, top string) bool {
 // providerTriggered 报告 Provider 至少一条声明路径出现于契约。
 func providerTriggered(cfg *bootstrapv1.BootstrapConfig, p api.Provider) bool {
 	for _, s := range p.Segments() {
-		if segmentPresent(cfg, s) {
+		if segmentPresent(cfg, string(s)) {
 			return true
 		}
 	}
 	return false
 }
 
-func containsString(in []string, want string) bool {
+// sortedUniqueSegmentPaths 是 sortedUnique 的段路径版（去重 + 排序，输入不动）。
+func sortedUniqueSegmentPaths(in []api.SegmentPath) []api.SegmentPath {
+	out := make([]api.SegmentPath, len(in))
+	copy(out, in)
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	j := 0
+	for i, v := range out {
+		if i == 0 || out[i-1] != v {
+			out[j] = v
+			j++
+		}
+	}
+	return out[:j]
+}
+
+// containsSegmentPath 报告 want 是否在段路径切片里。
+func containsSegmentPath(in []api.SegmentPath, want api.SegmentPath) bool {
 	for _, s := range in {
 		if s == want {
 			return true
@@ -569,11 +586,11 @@ func containsString(in []string, want string) bool {
 }
 
 // ownsPath 报告活跃集合中是否有 Provider 最终拥有 path。
-func (p *providerPlan) ownsPath(path string) bool { return p.byPath[path] > 0 }
+func (p *providerPlan) ownsPath(path string) bool { return p.byPath[api.SegmentPath(path)] > 0 }
 
 // ownerOf 返回 path 的最终归属 Provider（无归属 = nil）。
 func (p *providerPlan) ownerOf(path string) api.Provider {
-	i := p.byPath[path]
+	i := p.byPath[api.SegmentPath(path)]
 	if i == 0 {
 		return nil
 	}
@@ -598,8 +615,8 @@ func (p *providerPlan) triggeredPaths(cfg *bootstrapv1.BootstrapConfig) map[stri
 	out := map[string]bool{}
 	for _, prov := range p.active {
 		for _, s := range prov.Segments() {
-			if segmentPresent(cfg, s) {
-				out[s] = true
+			if segmentPresent(cfg, string(s)) {
+				out[string(s)] = true
 			}
 		}
 	}

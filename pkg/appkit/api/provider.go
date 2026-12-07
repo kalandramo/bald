@@ -4,7 +4,7 @@
 //
 //	type Provider interface {
 //	    Option                            // Provider 值可直接作为 Option 传入 MustServe/NewApp
-//	    Segments() []string               // 声明消费/归属的契约段路径
+//	    Segments() []SegmentPath           // 声明消费/归属的契约段路径
 //	    Plan(ctx, PlanScope) ([]Node, error)              // 纯函数：阶段/优先级/依赖/停机约束
 //	    Build(ctx, ApplyScope, Node) (Products, Cleanup, error) // 唯一允许副作用的入口
 //	}
@@ -160,7 +160,8 @@ func asLive(rt Runtime) (Runtime, bool) {
 type Provider interface {
 	Option
 	// Segments 声明本 Provider 消费的契约段路径（非空；空路径装配期报错）。
-	Segments() []string
+	// 返回类型是 [SegmentPath]（ADR-0002）：字面量可直接写，string 变量需显式转换。
+	Segments() []SegmentPath
 	// Plan 返回本 Provider 的资源节点（恰好一个）。
 	Plan(ctx context.Context, s PlanScope) ([]Node, error)
 	// Build 构建节点产物（逐项类型化，见 [Products]）。

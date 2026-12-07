@@ -29,7 +29,7 @@ import (
 // customProvider 是第三方 Provider 的最小形态（段驱动 + 计划节点）。
 type customProvider struct{}
 
-func (customProvider) Segments() []string { return []string{"database.sql"} }
+func (customProvider) Segments() []api.SegmentPath { return []api.SegmentPath{"database.sql"} }
 
 func (customProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, customProvider{}) }
 

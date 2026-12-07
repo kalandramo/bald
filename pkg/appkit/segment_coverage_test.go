@@ -199,7 +199,7 @@ func TestAssemble_ServerSubSegmentWithCoProvider(t *testing.T) {
 	cfg.Server.Asynq = &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"}
 
 	var buildCalled, started atomic.Bool
-	asynq := segProvider{segs: []string{"server.asynq"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+	asynq := segProvider{segs: []api.SegmentPath{"server.asynq"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 		buildCalled.Store(true)
 		return api.NewProducts(api.ServersProduct(&probeServer{name: "asynq", started: &started, mark: func(string) {}})), nil, nil
 	}}
@@ -341,7 +341,7 @@ func TestAssemble_TopLevelOwnerCoversFamilyChildren(t *testing.T) {
 		Kafka:    &bootstrapv1.Broker_Kafka{Brokers: []string{"127.0.0.1:9092"}},
 		Rabbitmq: &bootstrapv1.Broker_RabbitMQ{Url: "amqp://127.0.0.1:5672/"},
 	}
-	owner := segProvider{segs: []string{"broker"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+	owner := segProvider{segs: []api.SegmentPath{"broker"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 		return api.NewProducts(api.Put(api.NewKey[string]("broker.kafka"), "broker")), nil, nil
 	}}
 

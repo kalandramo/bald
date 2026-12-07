@@ -33,7 +33,8 @@ import (
 //
 // 注意两类「覆盖」规则不同：单值字段（健康检查、拦截器链、Opaque 预算）直接
 // 末者胜；但**同一个契约段**被两个 Provider 声明时默认编译报错，接管前必须先写
-// api.OverrideSegment("<段路径>", "<为什么替换>") 显式授权（ADR-0001）。
+// api.OverrideSegment(api.SegmentServerHTTP, "<为什么替换>") 显式授权（ADR-0001；
+// 框架段常量见 api 包 zsegment.gen.go，业务段走 assembly.BizSegment，ADR-0002）。
 //
 // 多角色树里 role 是当前角色名（接线按角色分叉），单角色树为空串。
 func customOptions(role string) []api.Option {

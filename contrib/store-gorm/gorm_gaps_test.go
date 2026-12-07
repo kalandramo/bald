@@ -449,7 +449,7 @@ func TestIsUniqueViolation_Nil(t *testing.T) {
 // TestAppProviderSegmentsAndPlan 段路径与节点声明是外部装配契约。
 func TestAppProviderSegmentsAndPlan(t *testing.T) {
 	p := AppProvider()
-	assert.Equal(t, []string{"database.sql"}, p.Segments())
+	assert.Equal(t, []api.SegmentPath{"database.sql"}, p.Segments())
 
 	nodes, err := p.Plan(context.Background(), api.PlanScope{})
 	require.NoError(t, err)

@@ -20,19 +20,19 @@ import (
 const docsHintOverride = "see: docs/guide/zh-CN/Provider 接入 - contract.AppProvider 与段 Provider.md#31-生成树里给某个服务面加业务装饰"
 
 func overrideWarnings(d *api.Decl) []api.Diagnostic {
-	owners := map[string][]int{}
+	owners := map[api.SegmentPath][]int{}
 	for i, p := range d.Providers {
 		for _, s := range p.Segments() {
 			owners[s] = append(owners[s], i)
 		}
 	}
-	paths := make([]string, 0, len(owners))
+	paths := make([]api.SegmentPath, 0, len(owners))
 	for path, idxs := range owners {
 		if len(idxs) > 1 {
 			paths = append(paths, path)
 		}
 	}
-	sort.Strings(paths)
+	sort.Slice(paths, func(i, j int) bool { return paths[i] < paths[j] })
 	var out []api.Diagnostic
 	for _, path := range paths {
 		idxs := owners[path]
@@ -49,7 +49,7 @@ func overrideWarnings(d *api.Decl) []api.Diagnostic {
 			out = append(out, api.Diagnostic{
 				Level:   api.DiagWarn,
 				Code:    "override",
-				Subject: path,
+				Subject: string(path),
 				Message: fmt.Sprintf("segment %q has %d declarations: #%d %T is overridden by #%d %T (authorized by api.OverrideSegment: %s); %s",
 					path, len(idxs), li, d.Providers[li], winIdx, winner, reason, docsHintOverride),
 			})

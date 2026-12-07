@@ -23,8 +23,8 @@ func dupSegmentCfg(t *testing.T) string {
 func TestCompile_DuplicateSegmentWithoutOverrideFails(t *testing.T) {
 	cfgPath := dupSegmentCfg(t)
 	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-a", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
-		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-b", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
+		fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: "sse-a", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
+		fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: "sse-b", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
 	)
 	if err == nil {
 		t.Fatal("同段双声明且无 OverrideSegment 必须报错（v0.64.0 起不再静默末者胜）")
@@ -50,8 +50,8 @@ func TestCompile_DuplicateSegmentAuthorizedSucceeds(t *testing.T) {
 	cfgPath := dupSegmentCfg(t)
 	p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		api.OverrideSegment("server.sse", "装饰接线替换生成的裸接线"),
-		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-a", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
-		fixedNodeProvider([]string{"server.sse"}, api.Node{Key: "sse-b", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
+		fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: "sse-a", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
+		fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: "sse-b", Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority}),
 	)
 	if err != nil {
 		t.Fatalf("显式授权后应编译通过: %v", err)
@@ -75,7 +75,7 @@ func TestCompile_DuplicateSegmentAuthorizedSucceeds(t *testing.T) {
 func TestCompile_OverrideSegmentRejectsAmbiguousAuthorizations(t *testing.T) {
 	cfgPath := dupSegmentCfg(t)
 	provider := func(key string) api.Provider {
-		return fixedNodeProvider([]string{"server.sse"}, api.Node{Key: api.ResourceKey(key), Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority})
+		return fixedNodeProvider([]api.SegmentPath{"server.sse"}, api.Node{Key: api.ResourceKey(key), Kind: "server", Phase: api.PhaseServe, Priority: testNodePriority})
 	}
 
 	t.Run("同路径登记两次", func(t *testing.T) {

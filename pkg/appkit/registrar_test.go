@@ -250,7 +250,7 @@ func TestAssemble_RegistrarVisibleToServePhaseBuild(t *testing.T) {
 		seen   registry.Registrar
 		builds atomic.Int32
 	)
-	face := segProvider{segs: []string{"server.http"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
+	face := segProvider{segs: []api.SegmentPath{"server.http"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		builds.Add(1)
 		mu.Lock()
 		seen = s.App.Registrar()

@@ -51,7 +51,7 @@ type stubScriptProvider struct {
 	rec *recorder
 }
 
-func (stubScriptProvider) Segments() []string { return []string{"script"} }
+func (stubScriptProvider) Segments() []api.SegmentPath { return []api.SegmentPath{"script"} }
 
 func (p stubScriptProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) }
 

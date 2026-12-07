@@ -9,6 +9,7 @@ package assembly_test
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kalandramo/bald/assembly"
@@ -33,6 +34,7 @@ func TestFacadeTypesAreIdentical(t *testing.T) {
 		{"Cleanup", reflect.TypeOf((*assembly.Cleanup)(nil)).Elem(), reflect.TypeOf((*api.Cleanup)(nil)).Elem()},
 		{"PlanScope", reflect.TypeOf(assembly.PlanScope{}), reflect.TypeOf(api.PlanScope{})},
 		{"ApplyScope", reflect.TypeOf(assembly.ApplyScope{}), reflect.TypeOf(api.ApplyScope{})},
+		{"SegmentPath", reflect.TypeOf(assembly.SegmentPath("")), reflect.TypeOf(api.SegmentPath(""))},
 	}
 	for _, c := range cases {
 		if c.facade != c.canonical {
@@ -56,11 +58,53 @@ func TestProviderValuesCrossBothWays(t *testing.T) {
 	}
 }
 
+// TestBizSegment 钉住业务段构造器的三个面：无前缀路径自动补 biz.、重复前缀
+// 当场 panic（装配期编程错误，与 mech.MustRegister 同款语义；报错文案给出可
+// 直接粘的修正）、空路径拒绝。
+func TestBizSegment(t *testing.T) {
+	if got := assembly.BizSegment("audit.policy"); got != "biz.audit.policy" {
+		t.Fatalf("BizSegment(audit.policy) = %q, want biz.audit.policy", got)
+	}
+	// 类型身份：返回值就是 api.SegmentPath（命名类型，不是 string）。
+	var v api.SegmentPath = assembly.BizSegment("greet")
+	if v != "biz.greet" {
+		t.Fatalf("type identity: %v", v)
+	}
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatal("BizSegment 重复前缀应 panic")
+		}
+		msg, ok := r.(string)
+		if !ok || !strings.Contains(msg, `write BizSegment("greet")`) {
+			t.Fatalf("panic 文案不含可粘贴修正： %v", r)
+		}
+	}()
+	assembly.BizSegment("biz.greet")
+}
+
+// TestFacadeSegmentConstantsMatchAPI 钉住门面常量与词汇层常量同源同值：
+// 手写常量表已删（ADR-0002），这里断言别名指向与值都一致，防倒退回手写副本。
+func TestFacadeSegmentConstantsMatchAPI(t *testing.T) {
+	cases := []struct {
+		name           string
+		facade, apiVal api.SegmentPath
+	}{{"SegmentServerHTTP", assembly.SegmentServerHTTP, api.SegmentServerHTTP},
+		{"SegmentServerGRPC", assembly.SegmentServerGRPC, api.SegmentServerGRPC},
+		{"SegmentLogger", assembly.SegmentLogger, api.SegmentLogger},
+		{"SegmentRegistry", assembly.SegmentRegistry, api.SegmentRegistry}}
+	for _, c := range cases {
+		if c.facade != c.apiVal {
+			t.Errorf("%s: 门面 %q ≠ 词汇层 %q", c.name, c.facade, c.apiVal)
+		}
+	}
+}
+
 // stubProvider 是满足 Provider 的最小实现（Plan 纯函数、Build 无副作用）。
 type stubProvider struct{}
 
 func (stubProvider) Apply(*api.Decl)                                         {}
-func (stubProvider) Segments() []string                                      { return []string{"logger"} }
+func (stubProvider) Segments() []api.SegmentPath                             { return []api.SegmentPath{"logger"} }
 func (stubProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) { return nil, nil }
 func (stubProvider) Build(context.Context, api.ApplyScope, api.Node) (api.Products, api.Cleanup, error) {
 	return api.Products{}, nil, nil

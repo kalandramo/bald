@@ -196,7 +196,7 @@ type EffectDecl struct {
 // SegmentOverride 是一条显式覆盖授权：Path 是契约段路径，Reason 是人读理由
 // （强制非空——「为什么允许被覆盖」是这个机制唯一的信息量）。
 type SegmentOverride struct {
-	Path   string
+	Path   SegmentPath
 	Reason string
 }
 

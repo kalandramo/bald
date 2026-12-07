@@ -18,10 +18,10 @@ type Option = api.Option
 
 [assembly]
 const ( ReloadStatic = api.ReloadStatic ReloadReconcile = api.ReloadReconcile ReloadRestart = api.ReloadRestart )
-const ( SegmentServerHTTP SegmentPath = "server.http" SegmentServerGRPC SegmentPath = "server.grpc" SegmentLogger SegmentPath = "logger" SegmentRegistry SegmentPath = "registry" )
-func OverrideSegment(path, reason string) Option
+const ( SegmentServerHTTP = api.SegmentServerHTTP SegmentServerGRPC = api.SegmentServerGRPC SegmentLogger = api.SegmentLogger SegmentRegistry = api.SegmentRegistry )
+func BizSegment(path string) SegmentPath
+func OverrideSegment(path SegmentPath, reason string) Option
 func Providers(ps ...Provider) Option
-type ( SegmentPath = string ProviderID = string )
 type ApplyScope = api.ApplyScope
 type Cleanup = api.Cleanup
 type Node = api.Node
@@ -32,6 +32,8 @@ type PlanScope = api.PlanScope
 type Product = api.Product
 type Products = api.Products
 type Provider = api.Provider
+type ProviderID = string
 type ReloadPolicy = api.ReloadPolicy
 type Segment = api.SegmentUse
 type SegmentOverride = api.SegmentOverride
+type SegmentPath = api.SegmentPath

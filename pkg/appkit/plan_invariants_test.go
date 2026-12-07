@@ -18,7 +18,7 @@ import (
 )
 
 // fixedNodeProvider 返回声明固定节点的测试 Provider（Build 不产生资源）。
-func fixedNodeProvider(segs []string, n api.Node) segProvider {
+func fixedNodeProvider(segs []api.SegmentPath, n api.Node) segProvider {
 	return segProvider{
 		segs: segs,
 		plan: func(context.Context, api.PlanScope) ([]api.Node, error) { return []api.Node{n}, nil },
@@ -37,8 +37,8 @@ func TestPlan_Conflict(t *testing.T) {
 
 	scriptNode := api.Node{Key: "shared", Kind: "script-impl", Phase: api.PhaseBootstrap, Priority: testNodePriority}
 	dbNode := api.Node{Key: "shared", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}
-	scriptProv := fixedNodeProvider([]string{"script"}, scriptNode)
-	dbProv := fixedNodeProvider([]string{"database.sql"}, dbNode)
+	scriptProv := fixedNodeProvider([]api.SegmentPath{"script"}, scriptNode)
+	dbProv := fixedNodeProvider([]api.SegmentPath{"database.sql"}, dbNode)
 
 	t.Run("no override fails", func(t *testing.T) {
 		_, err := Compile(context.Background(), api.ConfigFile(cfgPath), scriptProv, dbProv)
@@ -56,7 +56,7 @@ func TestPlan_Conflict(t *testing.T) {
 		winner.Reason = "test override"
 		p, err := Compile(context.Background(),
 			api.ConfigFile(cfgPath),
-			fixedNodeProvider([]string{"script"}, winner),
+			fixedNodeProvider([]api.SegmentPath{"script"}, winner),
 			dbProv,
 		)
 		if err != nil {
@@ -81,7 +81,7 @@ func TestPlan_Conflict(t *testing.T) {
 		winner.Override = true
 		_, err := Compile(context.Background(),
 			api.ConfigFile(cfgPath),
-			fixedNodeProvider([]string{"script"}, winner),
+			fixedNodeProvider([]api.SegmentPath{"script"}, winner),
 			dbProv,
 		)
 		if err == nil || !strings.Contains(err.Error(), "no Reason") {
@@ -95,8 +95,8 @@ func TestPlan_Conflict(t *testing.T) {
 		b.Override, b.Reason = true, "b"
 		_, err := Compile(context.Background(),
 			api.ConfigFile(cfgPath),
-			fixedNodeProvider([]string{"script"}, a),
-			fixedNodeProvider([]string{"database.sql"}, b),
+			fixedNodeProvider([]api.SegmentPath{"script"}, a),
+			fixedNodeProvider([]api.SegmentPath{"database.sql"}, b),
 		)
 		if err == nil || !strings.Contains(err.Error(), "at most one override") {
 			t.Fatalf("Compile = %v, want multiple-override failure", err)
@@ -219,13 +219,13 @@ func TestProviderPlan_StdTeardownOrder(t *testing.T) {
 	d := &api.Decl{Providers: []api.Provider{
 		StandardLoggerProvider(),
 		StandardAuditProvider(),
-		segProvider{segs: []string{"metrics"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+		segProvider{segs: []api.SegmentPath{"metrics"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 			return api.Products{}, nil, nil
 		}},
-		segProvider{segs: []string{"tracer"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+		segProvider{segs: []api.SegmentPath{"tracer"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 			return api.Products{}, nil, nil
 		}},
-		segProvider{segs: []string{"database"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+		segProvider{segs: []api.SegmentPath{"database"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 			return api.Products{}, nil, nil
 		}},
 	}}

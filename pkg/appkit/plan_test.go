@@ -89,14 +89,14 @@ func writePlanConfig(t *testing.T, name, extra string) string {
 
 // planCountingProvider 记录 Build 是否被调用（I1 的副作用探针）。
 type planCountingProvider struct {
-	segs  []string
+	segs  []api.SegmentPath
 	calls *int32
 }
 
-func (p planCountingProvider) Segments() []string { return p.segs }
+func (p planCountingProvider) Segments() []api.SegmentPath { return p.segs }
 func (p planCountingProvider) Apply(d *api.Decl)  { d.Providers = append(d.Providers, p) }
 func (p planCountingProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
-	segs := sortedUnique(p.segs)
+	segs := sortedUnique(api.SegmentPathsToStrings(p.segs))
 	top := segmentTop(segs[0])
 	return []api.Node{{
 		Key:      nodeKey(segs),
@@ -158,7 +158,7 @@ func TestPlan_NoSideEffects(t *testing.T) {
 	var builds, hooks int32
 	p, err := Compile(context.Background(),
 		api.ConfigFile(cfgPath),
-		planCountingProvider{segs: []string{"database.sql"}, calls: &builds},
+		planCountingProvider{segs: []api.SegmentPath{"database.sql"}, calls: &builds},
 		api.WithHTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})),
 		api.BeforeStart(func(context.Context) error { atomic.AddInt32(&hooks, 1); return nil }),
 		api.AfterStart(func(context.Context) error { atomic.AddInt32(&hooks, 1); return nil }),
@@ -190,7 +190,7 @@ func TestPlan_OrderInvariant(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-order", "database:\n  sql:\n    driver: \"sqlite\"\n    source: \"file::memory:?cache=shared&_fk=1\"\n")
 
 	var builds int32
-	db := planCountingProvider{segs: []string{"database.sql"}, calls: &builds}
+	db := planCountingProvider{segs: []api.SegmentPath{"database.sql"}, calls: &builds}
 	base := []api.Option{
 		standardProviders(),
 		db,
@@ -254,7 +254,7 @@ func TestPlan_SegmentCoverage(t *testing.T) {
 		var builds int32
 		p, err := Compile(context.Background(),
 			standardProviders(),
-			planCountingProvider{segs: []string{"database.sql"}, calls: &builds},
+			planCountingProvider{segs: []api.SegmentPath{"database.sql"}, calls: &builds},
 			api.ConfigFile(cfgPath),
 			api.WithHTTP(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})),
 			api.Domain{
@@ -412,8 +412,8 @@ func TestPlan_MultipleRegistryProvidersFailFast(t *testing.T) {
 		"registry:\n  type: \"etcd\"\n  etcd:\n    endpoints: [\"127.0.0.1:2379\"]\n"+
 			"  nacos:\n    server_addrs: [\"127.0.0.1:8848\"]\n")
 	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-		planCountingProvider{segs: []string{"registry.etcd"}, calls: new(int32)},
-		planCountingProvider{segs: []string{"registry.nacos"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"registry.etcd"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"registry.nacos"}, calls: new(int32)},
 	)
 	if err == nil || !strings.Contains(err.Error(), "registry is single-select") {
 		t.Fatalf("err = %v, want single-select error", err)
@@ -432,8 +432,8 @@ const globalMeterYAML = "metrics:\n  type: \"prometheus\"\n" +
 func TestPlan_GlobalMeterProviderFailFast(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter", globalMeterYAML)
 	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
-		planCountingProvider{segs: []string{"instrumentation.otlp"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"metrics"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"instrumentation.otlp"}, calls: new(int32)},
 	)
 	if err == nil || !strings.Contains(err.Error(), "global OTel MeterProvider") {
 		t.Fatalf("err = %v, want global meter provider error", err)
@@ -451,8 +451,8 @@ func TestPlan_GlobalMeterProviderFailFast(t *testing.T) {
 func TestPlan_GlobalMeterProviderGatedBySegment(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter-one", "metrics:\n  type: \"prometheus\"\n")
 	if _, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
-		planCountingProvider{segs: []string{"instrumentation.otlp"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"metrics"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"instrumentation.otlp"}, calls: new(int32)},
 	); err != nil {
 		t.Fatalf("Compile = %v, want nil (single global meter writer)", err)
 	}
@@ -470,8 +470,8 @@ func TestPlan_GlobalMeterProviderIgnoresNonOTelBackends(t *testing.T) {
 		cfgPath := writePlanConfig(t, "plan-global-meter-"+sub,
 			"metrics:\n  type: \"prometheus\"\n"+instrYAML)
 		if _, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-			planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
-			planCountingProvider{segs: []string{"instrumentation." + sub}, calls: new(int32)},
+			planCountingProvider{segs: []api.SegmentPath{"metrics"}, calls: new(int32)},
+			planCountingProvider{segs: []api.SegmentPath{api.SegmentPath("instrumentation." + sub)}, calls: new(int32)},
 		); err != nil {
 			t.Fatalf("instrumentation.%s + metrics: Compile = %v, want nil", sub, err)
 		}
@@ -484,7 +484,7 @@ func TestPlan_GlobalMeterProviderIgnoresNonOTelBackends(t *testing.T) {
 func TestPlan_GlobalMeterProviderSingleOwnerPerProvider(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter-packed", globalMeterYAML)
 	if _, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-		planCountingProvider{segs: []string{"metrics", "instrumentation.otlp"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"metrics", "instrumentation.otlp"}, calls: new(int32)},
 	); err != nil {
 		t.Fatalf("Compile = %v, want nil (one provider, one install)", err)
 	}
@@ -499,9 +499,9 @@ func TestPlan_GlobalMeterProviderReadsSegmentsNotProviders(t *testing.T) {
 	cfgPath := writePlanConfig(t, "plan-global-meter-custom-owner", globalMeterYAML)
 	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
 		api.OverrideSegment("metrics", "自定义 metrics owner 接管全局 MeterProvider（本用例要判的正是这条粗粒度拒绝）"),
-		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
-		planCountingProvider{segs: []string{"metrics"}, calls: new(int32)},
-		planCountingProvider{segs: []string{"instrumentation.otlp"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"metrics"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"metrics"}, calls: new(int32)},
+		planCountingProvider{segs: []api.SegmentPath{"instrumentation.otlp"}, calls: new(int32)},
 	)
 	if err == nil || !strings.Contains(err.Error(), "global OTel MeterProvider") {
 		t.Fatalf("err = %v, want coarse segment-level error (custom metrics owner is not excused)", err)
@@ -532,8 +532,8 @@ func TestPlan_EscapeHatchesReported(t *testing.T) {
 		winner.Override, winner.Reason = true, "test override"
 		loser := api.Node{Key: "shared", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}
 		p, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-			fixedNodeProvider([]string{"script"}, winner),
-			fixedNodeProvider([]string{"database.sql"}, loser),
+			fixedNodeProvider([]api.SegmentPath{"script"}, winner),
+			fixedNodeProvider([]api.SegmentPath{"database.sql"}, loser),
 		)
 		if err != nil {
 			t.Fatalf("Compile: %v", err)

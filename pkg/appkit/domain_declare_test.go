@@ -157,7 +157,7 @@ func TestDomain_DeclareDuplicateKeyNeedsOverride(t *testing.T) {
 		},
 	}
 	_, err := Compile(context.Background(), api.ConfigFile(cfgPath),
-		fixedNodeProvider([]string{"database.sql"},
+		fixedNodeProvider([]api.SegmentPath{"database.sql"},
 			api.Node{Key: "database.sql", Kind: "database-impl", Phase: api.PhaseBootstrap, Priority: api.PriorityDatabase}),
 		dom)
 	if err == nil || !strings.Contains(err.Error(), "Override") {

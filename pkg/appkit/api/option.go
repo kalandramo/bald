@@ -312,11 +312,14 @@ func WithExtraServerFunc(fn func(context.Context) (transport.Server, error)) Opt
 // 典型用法（AppSpec 声明了某面、又在 customOptions 里追加带装饰的同段
 // Provider）：保留生成的裸接线不动，追加：
 //
-//	api.OverrideSegment("server.http", "接入自研 HTTP 栈，替换 std 默认后端")
+//	api.OverrideSegment(api.SegmentServerHTTP, "接入自研 HTTP 栈，替换 std 默认后端")
+//
+// 路径参数是 [SegmentPath]：字面量直接传（编译期隐式转换）；string 变量必须
+// 显式转换，拼错在编译期显形而不是等到启动期报「段无消费者」（ADR-0002）。
 //
 // 理由必须非空；同一路径登记两次、或登记了却没有任何 Provider 声明该路径，
 // 都在编译期报错（后者通常是路径写错）。
-func OverrideSegment(path, reason string) Option {
+func OverrideSegment(path SegmentPath, reason string) Option {
 	return optionFunc(func(d *Decl) {
 		d.SegmentOverrides = append(d.SegmentOverrides, SegmentOverride{Path: path, Reason: reason})
 	})

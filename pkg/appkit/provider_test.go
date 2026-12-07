@@ -24,12 +24,12 @@ const testNodePriority = 500
 // segProvider 通用测试 Provider（v2：Plan 由段名派生节点，Build 闭包直接用
 // ApplyScope 以减少测试样板）。
 type segProvider struct {
-	segs  []string
+	segs  []api.SegmentPath
 	build func(ctx context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error)
 	plan  func(ctx context.Context, s api.PlanScope) ([]api.Node, error) // 可选：覆盖默认节点
 }
 
-func (p segProvider) Segments() []string { return p.segs }
+func (p segProvider) Segments() []api.SegmentPath { return p.segs }
 
 // Apply 把自身追加进声明（Provider 即 Option）。
 func (p segProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) }
@@ -38,7 +38,7 @@ func (p segProvider) Plan(ctx context.Context, s api.PlanScope) ([]api.Node, err
 	if p.plan != nil {
 		return p.plan(ctx, s)
 	}
-	segs := sortedUnique(p.segs)
+	segs := sortedUnique(api.SegmentPathsToStrings(p.segs))
 	top := segmentTop(segs[0])
 	n := api.Node{
 		Key:      nodeKey(segs),
@@ -94,7 +94,7 @@ func testSegmentPriority(top string) int {
 // workflow/broker/registry）：契约段存在时产出 map[string]any{子段名: 实例}，
 // 段缺失返回 nil（无产物，引擎跳过该节点产物）。cleanup 在停机时回放。
 func stubDomainProvider(seg, sub string, present func(*bootstrapv1.BootstrapConfig) bool, product any, cleanup func()) segProvider {
-	return segProvider{segs: []string{seg}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
+	return segProvider{segs: []api.SegmentPath{api.SegmentPath(seg)}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		if !present(s.Config) {
 			return api.Products{}, nil, nil
 		}
@@ -104,7 +104,7 @@ func stubDomainProvider(seg, sub string, present func(*bootstrapv1.BootstrapConf
 
 // stubRegistrarProvider 构造 registry 段 Provider：产物是 registry.Registrar。
 func stubRegistrarProvider(r registry.Registrar, cleanup func()) segProvider {
-	return segProvider{segs: []string{"registry"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
+	return segProvider{segs: []api.SegmentPath{"registry"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		if s.Config.GetRegistry() == nil {
 			return api.Products{}, nil, nil
 		}
@@ -114,7 +114,7 @@ func stubRegistrarProvider(r registry.Registrar, cleanup func()) segProvider {
 
 // stubConfigProvider 构造 config 段 Provider（构造期产层）。
 func stubConfigProvider(layers []baldconfig.Layer, cleanup func()) segProvider {
-	return segProvider{segs: []string{"config"}, build: func(_ context.Context, _ api.ApplyScope) (api.Products, api.Cleanup, error) {
+	return segProvider{segs: []api.SegmentPath{"config"}, build: func(_ context.Context, _ api.ApplyScope) (api.Products, api.Cleanup, error) {
 		return api.NewProducts(api.Put(api.NewKey[[]baldconfig.Layer]("config"), layers)), api.CleanupFrom(cleanup), nil
 	}}
 }
@@ -122,7 +122,7 @@ func stubConfigProvider(layers []baldconfig.Layer, cleanup func()) segProvider {
 // auditTestProvider 把 AuditProvider 函数值包成 audit 段 Provider（引擎按
 // storeProduct 语义全局注入并恢复 prev）。
 func auditTestProvider(p api.AuditProvider) segProvider {
-	return segProvider{segs: []string{"audit"}, build: func(ctx context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
+	return segProvider{segs: []api.SegmentPath{"audit"}, build: func(ctx context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		a, cleanup, err := p(ctx, s.Config.GetAudit(), s.App)
 		if a == nil {
 			return api.Products{}, api.Cleanup(cleanup), err

@@ -40,7 +40,7 @@ func TestFamilyDefaultsMatchPilots(t *testing.T) {
 		return api.Products{}, nil, nil
 	}
 	for _, c := range cases {
-		got, err := New(c.path, nop).Plan(context.Background(), api.PlanScope{})
+		got, err := New(api.SegmentPath(c.path), nop).Plan(context.Background(), api.PlanScope{})
 		if err != nil {
 			t.Fatalf("%s: Plan: %v", c.path, err)
 		}
@@ -50,7 +50,7 @@ func TestFamilyDefaultsMatchPilots(t *testing.T) {
 		if !reflect.DeepEqual(got[0], c.want) {
 			t.Errorf("%s: 派生节点与手写字面量不一致\n got = %+v\nwant = %+v", c.path, got[0], c.want)
 		}
-		if !reflect.DeepEqual(New(c.path, nop).Segments(), []string{c.path}) {
+		if !reflect.DeepEqual(New(api.SegmentPath(c.path), nop).Segments(), []api.SegmentPath{api.SegmentPath(c.path)}) {
 			t.Errorf("%s: Segments() 不匹配", c.path)
 		}
 	}
@@ -86,7 +86,7 @@ func TestOptsOverride(t *testing.T) {
 	if len(d.Providers) != 1 {
 		t.Fatalf("Apply 后 Providers 数 = %d, want 1", len(d.Providers))
 	}
-	if !reflect.DeepEqual(p.Segments(), []string{"server.gateway", "client"}) {
+	if !reflect.DeepEqual(p.Segments(), []api.SegmentPath{"server.gateway", "client"}) {
 		t.Errorf("Segments 覆盖失败: %v", p.Segments())
 	}
 	nodes, err := d.Providers[0].Plan(context.Background(), api.PlanScope{})

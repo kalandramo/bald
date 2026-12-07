@@ -48,7 +48,7 @@ func StandardLoggerProvider(deco ...bslog.Option) api.Provider { return stdLogge
 // stdLoggerProvider 消费 logger 段。
 type stdLoggerProvider struct{ deco []bslog.Option }
 
-func (stdLoggerProvider) Segments() []string { return []string{"logger"} }
+func (stdLoggerProvider) Segments() []api.SegmentPath { return []api.SegmentPath{api.SegmentLogger} }
 
 // Apply 把自身追加进声明（Provider 即 Option）。
 func (p stdLoggerProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) }
@@ -129,7 +129,7 @@ func (stdLoggerProvider) StdDefault() bool { return true }
 // stdAuditProvider 消费 audit 段。
 type stdAuditProvider struct{}
 
-func (stdAuditProvider) Segments() []string { return []string{"audit"} }
+func (stdAuditProvider) Segments() []api.SegmentPath { return []api.SegmentPath{"audit"} }
 
 // Apply 把自身追加进声明（Provider 即 Option）。
 func (stdAuditProvider) Apply(d *api.Decl) { d.Providers = append(d.Providers, stdAuditProvider{}) }

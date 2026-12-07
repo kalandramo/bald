@@ -112,7 +112,7 @@ func TestSegmentPath_RepeatedMessageFieldIsNotASegment(t *testing.T) {
 	// 撞上 list 直接 panic 并打崩测试二进制；修复后启动照常走完。
 	t.Run("端到端：Provider 声明 logger.backends 不崩溃且按 logger 通道构建", func(t *testing.T) {
 		var built bool
-		prov := segProvider{segs: []string{"logger.backends"},
+		prov := segProvider{segs: []api.SegmentPath{"logger.backends"},
 			build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 				built = true
 				return wrapLogger(log.GetLogger()), nil, nil

@@ -45,7 +45,7 @@ func customOptions(role string) []api.Option {
 		// Attr 层脱敏 + 服务标识：覆盖 std 的默认 logger Provider。
 		// v0.64.0 起同段双声明是编译错误（ADR-0001），「刻意的覆盖」必须显式
 		// 授权并写清理由——此前靠声明顺序静默生效，正是这条改动要终结的形态。
-		api.OverrideSegment("logger", "Attr 层脱敏 + 服务标识，替换 std 默认 logger Provider"),
+		api.OverrideSegment(api.SegmentLogger, "Attr 层脱敏 + 服务标识，替换 std 默认 logger Provider"),
 		newLoggerProvider(),
 		// biz.* 是业务配置段（域经 Settings 快照读取），不在 bconf 契约里。
 		api.StrictContract("biz"),

@@ -25,21 +25,21 @@ import (
 
 // sortedSegmentPaths 给错误文案一个确定顺序：同一次错误在 CI 与本地必须逐字节
 // 一致，否则「比对两次日志」这种排查手段直接失效。
-func sortedSegmentPaths(owners map[string][]int) []string {
-	paths := make([]string, 0, len(owners))
+func sortedSegmentPaths(owners map[api.SegmentPath][]int) []api.SegmentPath {
+	paths := make([]api.SegmentPath, 0, len(owners))
 	for p := range owners {
 		paths = append(paths, p)
 	}
-	sort.Strings(paths)
+	sort.Slice(paths, func(i, j int) bool { return paths[i] < paths[j] })
 	return paths
 }
 
-func sortedOverridePaths(overrides map[string]string) []string {
-	paths := make([]string, 0, len(overrides))
+func sortedOverridePaths(overrides map[api.SegmentPath]string) []api.SegmentPath {
+	paths := make([]api.SegmentPath, 0, len(overrides))
 	for p := range overrides {
 		paths = append(paths, p)
 	}
-	sort.Strings(paths)
+	sort.Slice(paths, func(i, j int) bool { return paths[i] < paths[j] })
 	return paths
 }
 
@@ -50,7 +50,7 @@ func sortedOverridePaths(overrides map[string]string) []string {
 //  2. 给一行能原样粘贴的 `api.OverrideSegment(...)`——让人现翻文档是迁移期
 //     最常见的卡点；
 //  3. 说清「否则删掉一个」的替代路径——不是所有冲突都该用覆盖解决。
-func duplicateSegmentConflict(path string, idxs []int, d *api.Decl) string {
+func duplicateSegmentConflict(path api.SegmentPath, idxs []int, d *api.Decl) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "appkit: compile: segment %q is declared by %d providers with no explicit override:", path, len(idxs))
 	for _, i := range idxs {

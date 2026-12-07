@@ -121,7 +121,7 @@ type clientProbe struct{ conns chan *grpc.ClientConn }
 
 func (p *clientProbe) Apply(d *api.Decl) { d.Providers = append(d.Providers, p) }
 
-func (p *clientProbe) Segments() []string { return []string{"client.grpc"} }
+func (p *clientProbe) Segments() []api.SegmentPath { return []api.SegmentPath{"client.grpc"} }
 
 func (p *clientProbe) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
 	return []api.Node{{

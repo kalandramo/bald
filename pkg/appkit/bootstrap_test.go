@@ -44,7 +44,7 @@ func stubLogger() log.Logger {
 // 契约）各有一个调用点。
 func TestResolveLoggerSource(t *testing.T) {
 	var contractHits int
-	loggerProv := segProvider{segs: []string{"logger"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
+	loggerProv := segProvider{segs: []api.SegmentPath{"logger"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		if s.Config == nil {
 			return wrapLogger(stubLogger()), nil, nil
 		}
@@ -484,7 +484,7 @@ func TestAssemble_HTTPFaceProviderTakeover(t *testing.T) {
 
 	// gwLike 是转码面 Provider 的桩：声明 server.http，产物一个 probeServer。
 	var builds atomic.Int32
-	gwLike := segProvider{segs: []string{"server.http"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
+	gwLike := segProvider{segs: []api.SegmentPath{"server.http"}, build: func(context.Context, api.ApplyScope) (api.Products, api.Cleanup, error) {
 		builds.Add(1)
 		return api.NewProducts(api.ServersProduct(&probeServer{name: "gateway", started: &atomic.Bool{}, mark: func(string) {}})), nil, nil
 	}}
@@ -547,7 +547,7 @@ func TestAssemble_LoggerLifecycle(t *testing.T) {
 	// logger Provider：记录每次调用收到的契约（nil = 阶段 A）。
 	var mu sync.Mutex
 	var got []*bootstrapv1.BootstrapConfig
-	loggerProv := segProvider{segs: []string{"logger"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
+	loggerProv := segProvider{segs: []api.SegmentPath{"logger"}, build: func(_ context.Context, s api.ApplyScope) (api.Products, api.Cleanup, error) {
 		mu.Lock()
 		got = append(got, s.Config) // 构造与 BeforeStart 均主 goroutine，无需锁。
 		mu.Unlock()

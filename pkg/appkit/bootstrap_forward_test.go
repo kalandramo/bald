@@ -50,7 +50,7 @@ type forwardConfigProvider struct{}
 func (forwardConfigProvider) Apply(d *api.Decl) {
 	d.Providers = append(d.Providers, forwardConfigProvider{})
 }
-func (forwardConfigProvider) Segments() []string { return []string{"config"} }
+func (forwardConfigProvider) Segments() []api.SegmentPath { return []api.SegmentPath{"config"} }
 
 func (forwardConfigProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
 	return []api.Node{{Key: "config.provider", Segments: []string{"config"}, Phase: api.PhaseConfigure}}, nil

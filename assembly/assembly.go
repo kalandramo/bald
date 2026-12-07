@@ -17,6 +17,9 @@
 package assembly
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/kalandramo/bald/pkg/appkit/api"
 )
 
@@ -56,25 +59,25 @@ const (
 	ReloadRestart   = api.ReloadRestart
 )
 
-// SegmentPath 与 ProviderID 是**语义类型别名**（`=`，不是新命名类型）。
-//
-// 为什么用别名而不是新类型：OverrideSegment(path string, …) 与 Providers(...) 的签名
-// 保持 string，任何既有调用点零改动；而写 Provider 的人可以给变量标注语义
-// （`var p assembly.SegmentPath = assembly.SegmentServerHTTP`），读代码时一眼看出这是
-// 段路径而不是随便一个字符串。等将来真要收紧成「只收 SegmentPath」时，常量已经在了。
-type (
-	SegmentPath = string
-	ProviderID  = string
-)
+// SegmentPath 是契约段路径的类型（ADR-0002 起**新命名类型**，真身在
+// `api.SegmentPath`；此处别名转发）。字面量可直接传给 OverrideSegment / Providers，
+// string 变量必须显式转换——拼错在编译期显形，不等到启动期报「段无消费者」。
+// 序列化边界（`--plan` JSON / doctor / AppSpec）仍是 string。
+type SegmentPath = api.SegmentPath
 
-// 常用契约段路径。用它们而不是裸字符串：段名拼错在编译期就该被发现，而不是等到启动期
-// 报「段无消费者」。这里只收**框架自有**的稳定段；业务段（`biz.<path>`）与后端族子段
-// （如 `cache.redis`）随能力包演进而变，不适合固定成常量——写裸字符串反而更诚实。
+// ProviderID 是 Provider 身份定位符，维持字符串别名：它是对账键不是路径，
+// 没有类型收紧的需求。
+type ProviderID = string
+
+// 框架自有稳定段常量（真身由 bconf proto 描述符派生生成，见 api 包的
+// zsegment.gen.go 与对账测试；此处逐个别名转发，单一事实源在 proto）。
+// 业务段（`biz.<path>`）不在这里：走下方 BizSegment 构造器；后端族子段
+// （如 `cache.redis`）随能力包演进，不固定成常量——写裸字符串反而更诚实。
 const (
-	SegmentServerHTTP SegmentPath = "server.http"
-	SegmentServerGRPC SegmentPath = "server.grpc"
-	SegmentLogger     SegmentPath = "logger"
-	SegmentRegistry   SegmentPath = "registry"
+	SegmentServerHTTP = api.SegmentServerHTTP
+	SegmentServerGRPC = api.SegmentServerGRPC
+	SegmentLogger     = api.SegmentLogger
+	SegmentRegistry   = api.SegmentRegistry
 )
 
 // Phase 是节点所处的装配阶段。
@@ -100,4 +103,25 @@ func Providers(ps ...Provider) Option { return api.Providers(ps...) }
 //
 // 没有这条授权时，同一条段路径被两个 Provider 声明会让编译直接报错；这正是
 // 「覆盖必须显式」的落点（理由非空、每路径一条、登记了就必须有人声明）。
-func OverrideSegment(path, reason string) Option { return api.OverrideSegment(path, reason) }
+func OverrideSegment(path SegmentPath, reason string) Option { return api.OverrideSegment(path, reason) }
+
+// BizSegment 声明一条业务配置段路径：BizSegment("greet") 即 "biz.greet"。
+//
+// 业务段的真相源是业务自己的配置，框架不替业务生成常量（ADR-0002 备选 B）；
+// 构造器把前缀约定从口口相传变成一处校验。参数收**无前缀**的配置路径（与
+// 配置文件里 `biz:` 层级下的写法一致），前缀由这里统一补——这就是本函数的全部
+// 价值；已带前缀的输入在调用点当场 panic（与 mech.MustRegister 同款装配期
+// 编程错误语义）：重复前缀几乎总是「把完整段路径当参数」的手误，报错文案
+// 给出可直接粘的修正。空路径同理。
+func BizSegment(path string) SegmentPath {
+	if strings.HasPrefix(path, bizSegmentPrefix) {
+		panic(fmt.Sprintf("assembly: BizSegment(%q): already carries the %q prefix; write BizSegment(%q) — the parameter is the path under the biz section, not the full segment", path, bizSegmentPrefix, strings.TrimPrefix(path, bizSegmentPrefix)))
+	}
+	if path == "" {
+		panic("assembly: BizSegment(\"\"): empty business config path")
+	}
+	return SegmentPath(bizSegmentPrefix + path)
+}
+
+// bizSegmentPrefix 与引擎的 biz 段约定同源（pkg/appkit/segment_biz.go）。
+const bizSegmentPrefix = "biz."
