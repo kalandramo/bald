@@ -322,7 +322,19 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 目录派生 + 空目录守卫、预设声明替换（7 预设）、整树生成同 gen app 流水线、下一步从生成物
 > 派生运行入口。门禁：CLI 命令面围栏 +new、MCP 边界 mustBeExcluded +new、README/指南各加
 > 一句加速入口；判据 TestScaffoldNewApp 闭环 + 四拒绝面；端到端实跑 new → tidy → build →
-> `/healthz` 200。候补 2 剩余面（`add domain` / 顶层 `check`/`plan`/`doctor`）未动，待业主排期。
+> `/healthz` 200。候补 2 剩余面（顶层 `check`/`plan`/`doctor`）未动，待业主排期。
+>
+> **候补 2 第二刀（`bald add domain`，2026-12-07，`1eee399d`）**：一步加域落地——
+> 声明追加（roles 并集同步补位）→ proto 服务骨架（同 gen proto 模板）→ gen domain
+> --adopt 重派生 → gen app --adopt 刷 app 侧清单（它记录 spec 文件哈希，不刷新则
+> gen app --check 永远 dirty）→ 双 --check 收尾自验。守卫：连字符域名拒收（gen
+> domain 的 convert 产物以域名作 Go 标识符产非法 Go——既有形状问题，待修项）、
+> 漂移树拒绝（指路 gen app --adopt）、多角色 --role 必答；--no-bind 透传是既有
+> gen domain 逃生口，不另造口径。门禁：命令面围栏 +add/add domain、MCP 边界、
+> TestAddDomain 闭环 + 拒绝面；端到端实跑 new → add domain → tidy → build →
+> `/healthz` 200（--no-bind；本机 buf.build 不可达，完整绑定路径由 gen domain
+> 既有报错给修法，CI/用户机可用）。待办：连字符域名的标识符派生修复随候补 2
+> 后续刀处理。
 
 内容由AI生成
 
