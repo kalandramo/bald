@@ -386,6 +386,12 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >   入 `open-items.md` 的 `ADAPTER-ROOT-FACADE`，关闭前需先裁决「根适配器包能否
 >   依赖 appkit/bconf」——那是依赖预算级的决定，不由实现顺手定。
 >
+> **候补 5 一期第 1 步前半（`encoding` 注册表实例化，e333a588）**：`Registry` 实例 + 
+> `NewRegistry` / `DefaultRegistry`；包级三函数改为默认表的纯转发（删除面 0）。
+> 判据：实例表相隔离且不写全局 / 大小写折叠与 panic 文案与包级同源；`-race` 绿。
+> 核实：`App` 暂无 metrics 槽，`api.Runtime.Metrics()` 需先有 App 作用域记录器——
+> 一期里唯一会引入新状态的一件，已写进 ADR-0004 实现记录。
+
 内容由AI生成
 
 ---
