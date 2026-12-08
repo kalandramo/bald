@@ -54,7 +54,7 @@ func TestStabilityTiers(t *testing.T) {
 
 	// 1) 每档必须出现的「定义样本」：这些条目是档位的证据，删了档位就名不副实。
 	samples := map[string][]string{
-		"Stable":       {"app", "assembly", "transport.Server"},
+		"Stable":       {"app", "assembly", "transport.Server", "api.Cleanup"},
 		"Experimental": {"Reconcile", "MCP", "MountComponent", "encoding.Registry"},
 		"Internal":     {"internal/docscheck", "plan-cache.json"},
 	}

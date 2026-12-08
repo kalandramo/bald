@@ -1175,3 +1175,79 @@ Bald 的架构基础已经足够支撑一个严肃的 Go 服务框架。当前�
 4. 用一个 PR 增加仓外消费者 CI。
 5. 为“重复段默认报错、显式 Override”单独写一份 ADR。
 6. 在不移动现有实现的前提下，设计 `app` 和 `assembly` 两个兼容门面。
+---
+
+## 十一、执行销账（2026-12-08 追加）
+
+> **本报告正文是 2026-12-06 的快照，不改。** 本节是后加的执行记录，供读者对照「§九 优先级建议」
+> 与「§十 90 天路线」逐条核对现状。状态只用三值：**✅ 完成** / **⚖️ 有据不做**（决策已记录）/
+> **⚠️ 部分完成**（残留写明）。
+>
+> 核对日期 2026-12-08，`main` @ `v0.68.0`。
+
+### §九 优先级建议（14 条）
+
+| 优先级 | 建议 | 状态 | 证据 |
+|---|---|---|---|
+| P0 | 添加 LICENSE | ✅ | Apache-2.0（`722182a2`），pkg.go.dev 可见 |
+| P0 | 重写 README 第一屏 | ✅ | 首屏零维护者代号；`TestReadmeFirstRunMatchesConsumerSmoke` 钉住「纸面 == 判据」 |
+| P0 | 拆分 current/history 文档 | ✅ | 现状视图只写现状（`TestCurrentArchitectureHasNoHistoryNarrative`），历史在 `docs/历史/` |
+| P0 | 重复段默认报错，覆盖必须显式 | ✅ | ADR-0001，v0.64.0；`TestSegmentConflict` |
+| P0 | 增加仓外生成、构建、启动测试 | ✅ | `scripts/consumer-smoke.sh` + CI `consumer` 作业 |
+| P1 | 增加 `app` 稳定门面 | ✅ | v0.65.0；`TestFacadeTypesAreIdentical`（别名非新类型） |
+| P1 | 增加 `assembly` 扩展门面 | ✅ | 同上；适配器只需 import 这一个包 |
+| P1 | 段路径类型化 | ✅ | ADR-0002；`api.SegmentPath` + proto 派生常量（`zsegment.gen.go` 对账测试） |
+| P1 | 明确 Reconcile 事务和回滚语义 | ✅ | ADR-0003；五策略 + Replace 五步 + 并发不变量（轮次串行 / 与停机互斥） |
+| P1 | 统一错误码和 JSON 输出 | ✅ | `errcode` 注册表 + `doctor --json`；`TestErrorCodes` 三条不变量 |
+| P1 | 建立依赖体积基线 | ✅ | `dependency-budget.md` + `TestDependencyBudgetSnapshot` |
+| P2 | App-scoped registry 替代全局状态 | ✅ | ADR-0004 一期+二期：容器 + 四件读取口 + 作用域 codec；全局表降级为兼容默认（裁决即此形状） |
+| P2 | `kafka.Provider()` 等根包门面 | ⚖️ | ADR-0005 裁决**不做**：根包转发必然成环、根包自实现要放宽 `allow.spi` 并打破「spi 零 bconf」不变量；发现性改由生成树 import + 适配器清单承担 |
+| P2 | API diff 和稳定性分级 | ✅ | `scripts/api-diff.sh`（快照 app/assembly/transport）+ `稳定性分级.md`（三档 + 弃用流程 + 语义收紧累积表） |
+
+### §十 第 1–30 天（7 条）
+
+| 建议 | 状态 | 证据 |
+|---|---|---|
+| 添加 LICENSE | ✅ | 同上 |
+| 重写 README，第一屏只保留定位/适用/五分钟示例 | ✅ | 首屏四段结构 |
+| 把编号移出用户文档 | ✅ | `TestUserDocsHaveNoBatchIds`（S3 协议名行级豁免） |
+| `current-architecture.md` 历史迁 `docs/history/` | ✅ | 旧全文留档 + 索引修订记录迁出 |
+| 修正快速入门过时表述 | ✅ | 四单元口径清扫（`b5b13e6d`），`consumer-smoke` 逐字对齐 |
+| 增加仓外消费者 CI | ✅ | CI `consumer` 作业 |
+| 为 doctor/plan/check 增加统一错误码 | ✅ | `errcode` 六域；`BALD-E3xx` 走 CLI，`E1xx/E2xx` 走启动 |
+
+### §十 第 31–60 天（8 条）
+
+| 建议 | 状态 | 证据 |
+|---|---|---|
+| 新增 `app` 门面 | ✅ | v0.65.0 |
+| 新增 `assembly` 门面 | ✅ | 同上 |
+| 普通 quickstart 只使用 `app` | ✅ | guide §4 主路径只引 `app` |
+| 扩展开发文档才用 `assembly.Provider` | ✅ | `公开门面.md` 的「从哪 import」三行表 |
+| 重复段改为默认报错 | ✅ | ADR-0001 |
+| 增加显式 Override | ✅ | `api.OverrideSegment(path, reason)`，理由必填 |
+| 为常用段生成类型化常量 | ✅ | `zsegment.gen.go`（bconf 描述符派生 + 对账测试） |
+| 生成角色枚举，未知角色 CLI 报错 | ✅ | `RoleSpec` 枚举 + `BALD-E302`（带可用角色清单） |
+
+### §十 第 61–90 天（7 条）
+
+| 建议 | 状态 | 证据 |
+|---|---|---|
+| 冻结 Build/Cleanup 语义 | ✅ | **ADR-0007**（本轮补）：三条不变量入 Stable 档——Plan 纯函数、Build 唯一副作用入口、Cleanup 与 Build 一一对应且只兑现一次。此前**结构稳定、判据齐全但无成文承诺**，本条正是补那句话 |
+| 明确五种 ReloadPolicy | ✅ | ADR-0003：Ignore/InPlace/Replace/RestartApp/Reject 落位（正交子策略轴） |
+| 实现 Replace 的候选构建、健康检查和原子切换 | ✅ | ADR-0003：五步固定为引擎实现，1–3 步失败旧实例继续服务 |
+| 增加 Reconcile 与 Stop 并发测试 | ✅ | `TestReconcileRoundsAreSerialized`（在途峰值 = 1）、`TestReconReplace_SwitchBarrierInsideWindow`、`TestReconReplace_DuringShutdownNoDoubleDispose` |
+| 建立最小应用依赖、构建时间和二进制大小基线 | ⚠️ | 依赖面 ✅（`dependency-budget.md`）；二进制约 ✅（`consumer-smoke` 打 `svc-binary-bytes`）；**构建时间 ⚖️ 有据不量**——墙钟受机器负载支配，同提交两次能差一倍，做成判据只会被 `continue-on-error` 废掉（`dependency-budget.md` §4） |
+| 评估最重 2–3 个适配器是否值得拆出根模块 | ⚖️ | **已裁决不拆**：实测 nacos 独占 45 模块但最小消费者里完全不出现、真编译的只有 otel；三条触发线（go.sum>400 / require-direct>80 / 重型被真编译）留作复核条件（`dependency-budget.md` §5） |
+| 发布第一份稳定 API 清单和弃用策略 | ✅ | `稳定性分级.md` 三档 + 弃用五步 + 配置字段「先停用再删」+ 「已发生的语义收紧」累积表 |
+
+### 汇总
+
+| 状态 | 条数 | 说明 |
+|---|---:|---|
+| ✅ 完成 | 33 | 其中 1 条（冻结 Build/Cleanup）由本轮 ADR-0007 补上 |
+| ⚖️ 有据不做 | 2 | 根包门面（ADR-0005）、拆发布单元（数据裁决）；第三项「构建时间做判据」并在那条 ⚠️ 里，不重复计 |
+| ⚠️ 部分完成 | 1 | 「最小应用依赖 / 构建时间 / 二进制大小基线」三项里两项已建，构建时间明确不量（墙钟不可比） |
+
+一句话：**§九 与 §十 共 36 条建议，没有一条处于「未开始」状态**。三条不做都有 ADR 或数据支撑，
+一条部分完成的部分本身有「为什么不做」的明确理由。
