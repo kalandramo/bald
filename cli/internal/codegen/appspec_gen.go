@@ -145,7 +145,11 @@ func goMinorVersion() string {
 // 显式 require 根模块把解析锚在扁平化后的布局上，旧模块不再进入构建列表。
 // 版本值由 CHANGELOG 的最新根模块小节背书（TestDefaultLibVersionMatchesChangelog），
 // 发版时随 CHANGELOG 一起更新。
-const defaultLibVersion = "v0.65.0"
+//
+// 跟到 v0.68.0 的理由不只是「跟最新」：本版发布的是段路径类型化（ADR-0002），
+// 生成树若锚在更早版本，脚手架注释里教的 api.SegmentServerHTTP 常量在拉到的
+// 库里并不存在——注释与真相源脱节是 J8 要拦的那类漂移。
+const defaultLibVersion = "v0.68.0"
 
 // libVersion 返回生成树 go.mod 该 require 的根模块版本。
 func libVersion() string { return defaultLibVersion }
