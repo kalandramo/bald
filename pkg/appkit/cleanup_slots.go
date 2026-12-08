@@ -18,6 +18,15 @@ import (
 type loggerSlot struct {
 	old     log.Logger
 	cleanup atomic.Pointer[func()]
+	// installed 记录「本槽真的接管过全局 Logger」。restore 只在该标志为真时
+	// 才写全局表——否则会抹掉别的 App。
+	//
+	// 这个窗口是可达的：closeLogger 的 defer 在 loadConfig 成功后注册，而
+	// install 发生在阶段 B（框架 BeforeStart 内）；中间的 Resolve 失败（能力
+	// 缺失 fail-fast）会让一个**从未 install 过**的 App 走到 restore。单 App
+	// 时无害（|SetLogger(nil)| 回退 nop），一进程两 App 时会把先启动那个的
+	// 全局 Logger 抹成静默——正是 ADR-0004 要支持的多实例场景。
+	installed atomic.Bool
 	// mu/cur 是「此刻生效的 Logger」。它让 App 作用域容器（ADR-0004 一期）有
 	// 一个**不读全局表**的取值点：单进程单 App 时两者恒等，多 App 才能真正各自
 	// 一套。空槽（从未 install）时 App.Logger() 回退全局表。
@@ -49,6 +58,7 @@ func (l *loggerSlot) install(boot log.Logger, cleanup func()) {
 		cleanup = func() {}
 	}
 	l.cleanup.Store(&cleanup)
+	l.installed.Store(true)
 	l.setCurrent(boot)
 	log.SetLogger(boot)
 }
@@ -66,9 +76,16 @@ func (l *loggerSlot) swap(next log.Logger, cleanup func()) {
 	}
 }
 
-// restore 恢复装配前的全局 Logger 并兑现当前生效后端的 cleanup（幂等：Swap(nil)
-// 保证并发/重复回滚不二次释放）。
+// restore 恢复装配前的全局 Logger 并兑现当前生效后端的 cleanup。
+//
+// 幂等且**有所有权**：只有本槽确实 install 过才动全局表（CompareAndSwap 同时
+// 给出「只执行一次」与「只能由装过的那一方执行」）。未装过的槽（比如在阶段 B
+// 之前就失败退出的 App）调用它是空操作——否则会把另一个在跑 App 的 Logger 抹成
+// 静默。cleanup 的 Swap(nil) 是第二重幂等（并发/重复回滚不二次释放）。
 func (l *loggerSlot) restore() {
+	if !l.installed.CompareAndSwap(true, false) {
+		return // 未装过，或已还原过
+	}
 	l.setCurrent(l.old)
 	log.SetLogger(l.old)
 	if old := l.cleanup.Swap(nil); old != nil {

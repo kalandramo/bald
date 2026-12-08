@@ -23,8 +23,10 @@ import (
 // installBootLogger 装配阶段 A：装默认 Logger 并打印计划期诊断。
 //
 // 调用方必须在失败路径沿用本函数已做的「不切全局 Logger」语义；反过来，
-// 成功路径的旧 Logger 恢复由 slots.effects 的停机 Effect 承担，这里不再
-// 注册任何回滚（否则会双重释放）。
+// 成功路径的旧 Logger 恢复由 App 在 Run 退出的最后一刻完成（`App.closeLogger`，
+// 它是唯一「关掉之后什么都记不下」的资源，必须晚于所有收尾日志）——
+// `cleanupSlots.effectDecls` 因此显式跳过 logger 位置，不制造「已回放过」的错觉。
+// 这里不再注册任何回滚（否则会双重释放）。
 func installBootLogger(logSrc loggerSource, warnings []api.Diagnostic) (*loggerSlot, error) {
 	bootLogger, cleanup, err := logSrc.bootstrapLogger(context.Background())
 	if err != nil {
