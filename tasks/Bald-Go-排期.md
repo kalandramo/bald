@@ -442,6 +442,33 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 列表漏掉的 `contrib/config-nacos` 与 `contrib/store-gorm`；变异验活两条（段路径/入口符号写错即红）。
 > `open-items.md` 已按关闭纪律移除 `ADAPTER-ROOT-FACADE`。
 
+> **发布：bald v0.68.0 + cli v0.25.0（2026-12-08，`6d5187a8` / `7a8f3d84`）**
+>
+> 本季三笔对外变更随本批发布：段路径类型化（ADR-0002，breaking）、Reconcile 五策略与
+> `Replace`（ADR-0003）、App 作用域运行时一期（ADR-0004，含 broker 与 transport 三族的
+> 作用域 codec 接入）。CHANGELOG 由 `release changelog` 生成，含新增导出清单与迁移小节。
+>
+> **工具抓不到、手写补齐的两条**：① `api.WithCodecs` 从「配了不生效」变为真正生效
+> （`r` 非 nil 只看 `r`、缺名不跨表回退），给表却未注册所需 codec 的工程从静默回退变为
+> 启动期 fail-fast——区间提交未带 `!`/`BREAKING CHANGE` 页脚，徽标不会自动挂，故正文显式写；
+> ② cli 节迁移条目里「随下个 minor 发布」的指针落到 `bald v0.68.0` 小节。
+>
+> **发布链的四步实测**：`release plan`（bald minor 39 提交；cli 因宿主自锁延期）→
+> `release sync --write`（`_example/bald`、`cobramcp` 归位 v0.68.0）→ `release changelog --write`
+> → `release tag --apply --push`。`v0.68.0` 推送后重跑 plan，cli 自然进批（v0.25.0，6 提交），
+> 同批把生成树库锚点从 v0.65.0 跟到 v0.68.0（`TestDefaultLibVersionIsReleasedAndNotAhead` 复核）。
+>
+> **发布后外部实证（不靠仓内 replace）**：空目录 `go get bald@v0.68.0` 成功；用发布版
+> `cli@v0.25.0` 跑 `bald new` → 生成树 require `v0.68.0` → `go mod tidy` → `go build` →
+> 启动 `/healthz` **200**。新 API 面在外部逐一可用（`assembly.SegmentServerHTTP`、
+> `BizSegment("greet")` → `biz.greet`、`Strategy.replace` / `ReloadReject`、`encoding.NewRegistry`）。
+>
+> **ADR-0004 二期窗口**：ADR 约定「与一期之间隔一个发布窗口」，本批发布即为该窗口——
+> 下次可开二期（Effect 账本降级）。
+>
+> 门禁：docscheck 全量（含 CHANGELOG 去重判据）、lint 0 issues、verify-modules（四 module
+> 全测）全绿。
+
 内容由AI生成
 
 ---
