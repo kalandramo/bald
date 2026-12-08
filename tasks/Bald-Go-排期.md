@@ -350,6 +350,17 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > **连字符域名的标识符派生（2026-12-08，`186e8f41`）**：`goName` 升级真驼峰
 > （my-thing → MyThing）、`goPkgSeg` 下划线化（my-thing → my_thing），
 > add domain 去掉拒收、测试改正向闭环。待修项关闭。
+>
+> **候补 3 首刀（Reconcile 五策略与 `Replace` 原子切换，2026-12-08，`a7283bf1`）**：
+> `ReloadReject` 新档位 + `Strategy` 闭集（inPlace/replace）+ `Node.Strategy`；
+> `HealthChecker` 可选接口；`ReconcileCtx.Replace` 五步（候选 Start → 健康检查 →
+> 归属表单点换引用 → `unmountComponentHead` 停旧 → 基线落账），1–3 步失败旧实例
+> 继续服务；Reject 走 `DriftRejected` 显式行不冒充 missing。判据 8 条（成功换芯 /
+> 构建失败 / 健康失败 / 候选 panic / 停旧失败 / 停机互斥 / Reject 行 / 混轴）。
+> 门禁：pkg/appkit 全量+race、lint、docscheck、acceptance 33 腿 236 判据、
+> example --check 零差异；稳定性分级新面入 Experimental。未做如实登记在 ADR：
+> 健康检查超时原语、切引用并发读者压测、连续变更合并/Reject 折叠专项（属
+> `hotReloadGate` 既有语义）、错误码围栏（沿既有 `normalizeError` 同形）。
 
 内容由AI生成
 
