@@ -34,6 +34,7 @@
 | [ADR-0002：段路径类型化](ADR-0002-段路径类型化.md) | 框架段常量由 bconf 描述符生成、业务段走 `BizSegment` 构造器，消费侧收紧为类型；序列化边界保持字符串 | 已实现，待发布 |
 | [ADR-0003：Reconcile 五策略与 Replace 原子切换](ADR-0003-Reconcile五策略与Replace原子切换.md) | 五策略按现有三档对齐落位，Replace 作为 ReloadReconcile 的显式子策略；五步固定为引擎实现 | 已实现，待发布 |
 | [ADR-0004：App-scoped Runtime](ADR-0004-App-scoped-Runtime.md) | 框架运行时依赖进应用容器，全局表降级为兼容默认，Effect 账本只兑第三方全局状态（J1）；强制分期 | 一期完成（二期未启动） |
+| [ADR-0005：根适配器包不做 Provider 门面](ADR-0005-根适配器包不做Provider门面.md) | 适配器入口维持 `<族>/contract.AppProvider()`；发现性由生成树与公开门面的适配器清单承担 | 已裁决——不做（候补 4 关闭） |
 
 ## 和 `docs/devel/zh-CN/设计判据.md` 的分界
 
