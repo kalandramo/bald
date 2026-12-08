@@ -138,6 +138,7 @@ bald/
 | 你想 | 读 |
 |---|---|
 | 先懂 5 个核心词 | [装配模型](docs/概念/装配模型.md) |
+| 懂启动 / 热更 / 停机的顺序 | [生命周期](docs/概念/生命周期.md) |
 | 从头跑通并加第一个端点 | [快速入门](docs/guide/zh-CN/quickstart/README.md) |
 | 接一面能力（写 Provider） | [Provider 接入](docs/guide/zh-CN/Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md) |
 | 用服务发现 / 配熔断 | [服务发现](docs/guide/zh-CN/服务发现.md)、[熔断与中间件](docs/guide/zh-CN/熔断与中间件.md) |
