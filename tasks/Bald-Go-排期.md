@@ -434,6 +434,14 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 二期（Effect 账本降级）**未启动**——ADR-0004 自己写明「与一期隔一个发布窗口」，
 > 同日硬做违反其分期约束；候补 4 仍挂账（等根适配器包依赖面的裁决）。
 
+> **候补 4 关闭：根适配器包不做 Provider 门面（ADR-0005，`b2778897`）**：立项设想「根包转发 contract」
+> 实测成环（`contract` 用根包构造器，方向不可逆）；「根包自实现」代价实测为 `broker/kafka` 外部模块
+> 7→24 + 须放宽 `allow.spi`（现仅 `leaf`）+ 打破「spi 层零 bconf 依赖」不变量（15 包全空）。
+> 裁决不做；发现性改由生成树 `assemble.gen.go` 逐条 import（实测 6 条）+ 公开门面新增「可用适配器清单」
+> 承担。清单由 `TestAdapterCatalog{MatchesCode,CoversAllProviders}` 双向钉住——反向那条当场抓到手工
+> 列表漏掉的 `contrib/config-nacos` 与 `contrib/store-gorm`；变异验活两条（段路径/入口符号写错即红）。
+> `open-items.md` 已按关闭纪律移除 `ADAPTER-ROOT-FACADE`。
+
 内容由AI生成
 
 ---
