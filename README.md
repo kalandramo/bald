@@ -26,7 +26,7 @@
 
 这一节不是示意：`scripts/consumer-smoke.sh` 在**空目录**里逐字跑它（CI 的 `consumer` 作业），断言 `go mod tidy` 通过、`go build` 通过、`/healthz` 返回 200、`SIGTERM` 后退出码 0。命令一旦对不上，`docscheck` 判红。
 
-> 想一步到位：`bald new example.com/demo-svc` 在空目录里直接落预置声明并生成整棵树（`--preset` 可选 webserver / worker / fullstack 等），打印的下一步就是下面这条命令链。两步手工路径仍是判据路径，`bald new` 只是它的加速入口。
+> 想一步到位：`bald new example.com/demo-svc` 在空目录里直接落预置声明并生成整棵树（`--preset` 缺省 webserver，全部可选值见 `bald new --help`——那是唯一清单，列七个：webserver / worker / fullstack / mqserver / jobserver / mcpserver / clitool），打印的下一步就是下面这条命令链。两步手工路径仍是判据路径，`bald new` 只是它的加速入口。
 
 **1. 装 CLI**（它住在独立 module，零 `replace`，所以 `go install` 装得上）：
 

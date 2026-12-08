@@ -69,6 +69,7 @@ type RuntimeDeps struct {
 
 | 2026-12-08 | 一期第 2 步：框架内部读侧 | `log.WithLoggerSource/FromContext`（ctx 上挂**来源**而非实例，热更换芯后旧 ctx 自动读新后端）；包级 `Debug/Info/Warn/Error` 解析序改为 ctx 来源 → 全局表，**框架调用点零改动**；`App` 实现 `log.LoggerSource`；`Run` 在生命周期 ctx 挂来源、停机阶段新增 `lifecycleCtx()`（`context.Background()` 不带来源，多 App 时停机日志会记到别人家） | `log.TestFromContext_Precedence/_FollowsSwap/_PackageHelpersUseContext`；`appkit.TestLifecycleCtx_CarriesSource`（变异验活：换回 `Background()` 即红）；`appkit.TestRun_FrameworkLogsFollowAppLogger`（启动+停机日志落本 App 后端） |
 
+| 2026-12-08 | 一期**语义收紧**（不是纯新增） | `api.WithCodecs` 从「配了不生效」变为真正生效：`r` 非 nil 时只看 `r`，缺名返回 nil、不跨表回退。此前配了表却未注册所需 codec 的工程会静默回退全局表而能跑；此后启动期 fail-fast | 该变更**没有**可被工具识别的破面标记（提交未带 `!`/`BREAKING CHANGE`），故不靠 CHANGELOG 徽标：① 在 `CHANGELOG` v0.68.0 的「迁移」小节手写显式说明与两条迁移路径；② 在 `docs/参考/稳定性分级.md` 新增「已发生的语义收紧」累积表（按「面」登记，`git bisect` 到启动失败时从符号名可查） |
 | 2026-12-08 | 一期新增公开面的档位归属 | `docs/参考/稳定性分级.md` 的 Experimental 档补三条：`encoding.Registry`（`NewRegistry`/`DefaultRegistry`/`Resolve`）、`api.WithCodecs`、transport 三族的 `WithCodecInstance` | `docscheck.TestStabilityTierSymbolsExist`（新增：表里「包.符号」条目必须真的导出，变异验活＝符号名写错即红）；`TestStabilityTiers` 的 Experimental 样本锚点补 `encoding.Registry`（删条目即红） |
 
 > **一期三步全部落地**（2026-12-08）：① 注册表实例化；② 框架内部 logger 读侧走 ctx 来源；③ 容器 + `api.Runtime` 四件取值方法 + 查表优先作用域。`WithCodecs` 现在真的对 broker 族生效，不再只是读取口上的摆设。

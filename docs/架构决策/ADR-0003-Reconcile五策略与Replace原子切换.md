@@ -97,6 +97,17 @@ if err := a.MountComponent(ctx, c); err != nil {
 | 连续变更折叠 + Reject 折叠 | `TestHotReloadGate_FoldsToLatestSnapshot`（闸门未开推三朵只留最后一朵，开门补跑最新一份）；`TestApplyPlanChange_RejectDoesNotBlockSiblings`（Reject 每轮重新拒绝、同轮其他节点照常协调、不产重启诉求） |
 | 错误码围栏 | 新增 `BALD-E205`（策略混轴）；`provider.go` `normalizeNode` 与 `domain.go` 域节点校验两处混轴报错挂上该码；`docs/参考/错误码.md` 围栏表同步（`TestErrorCodes` 逐行对账绿） |
 
+**并发收口（2026-12-08，把「一个季度后再看」升级成判据）**：
+
+外部评审指出两条并发缺口，复核后**一条成立且比评审描述的更广、一条只需把既有语义钉住**：
+
+| 缺口 | 复核结论 | 落地 |
+|---|---|---|
+| 协调轮次无互斥 | **成立且更广**：配置变更路径经 `hotReload.mu` 整链持锁，但 `wrapKeyWatch` 末尾还有一次**锁外** `runReconcilers`（每次配置变更实际跑两轮协调），导出的 `ReconcileNow` 也不持锁——三条入口都落到同一协调器 fn，可重入 | `reconcileState.serialMu`：`runReconcilersWith` 入口持锁至整轮结束（锁序单向 `hotReload.mu → serialMu`）；判据 `TestReconcileRoundsAreSerialized`（在途峰值必须为 1，变异：摘锁后峰值 4） |
+| Replace 与停机交叠 | **已有一半防护、缺一半**：`MountComponent` 已防「销毁后挂载」（回滚 Dispose + 返错），`disposeComponents` 已原子出队快照（不会重复 Dispose）。缺口是「候选已 Start、切引用前一刻停机进来」→ 归属表指向已被停机快照 Dispose 的候选，且停旧报「not mounted」把正常停机记成故障 | 切引用加 `components.disposed` 屏障（拒绝并保留旧引用）；`disposeComponents` 同批 `clear(reconcile.items)`（不留悬挂）；判据三条：`TestReconReplace_RefusesWhileDisposing`、`TestReconReplace_SwitchBarrierInsideWindow`（睡眠制造窗口）、`TestReconReplace_DuringShutdownNoDoubleDispose`（交叠压测：Dispose ≤ Start，`-race` 绿） |
+
+**为什么不按评审的字面实现**：评审建议「要么 Replace 持锁覆盖停旧、要么 stopAll 等待在役 Replace 完成」。前者的代价是 Replace 全程持有组件锁（健康检查最长 5s，期间任何 `MountComponent`/`ListComponents` 都被阻塞），后者的代价是停机多等一轮协调。实际选的是**更窄的屏障**：只在「改归属」这一次写操作上与销毁互斥——既消除了「归属指向死实例」，又不把长耗时的健康检查放进临界区。停机窗口内 Replace 被拒绝是**正确结果**（进程正在退出，候选本就该被回滚）。
+
 ## 备选
 
 ### A. 推翻三值枚举，直接落地五策略枚举
@@ -158,10 +169,12 @@ if err := a.MountComponent(ctx, c); err != nil {
 3. **健康检查失败**：同上，且候选实例被完整 Dispose（无残骸）；
 4. **原子性**：第 3 步前后各取一次引用，要么全旧要么全新（并发读者测试，`-race` 绿）；
 5. **停旧失败**：切换不回滚，审计 + 日志记账，基线已更新；
-6. **8 条故障测试**全绿且各自只被自己的变异打红（候选构建 panic / 健康检查超时 / 切引用失败 / 停旧失败 / Reject 生效 / Reject 与并发变更折叠 / 与 Stop 互斥 / 连续变更合并到最新快照）；
-7. 现有 `ReloadReconcile` 消费方（`_example`、仓内测试）零改动通过——Strategy 缺省即现状语义；
-8. `task lint`、`task race`、`task acceptance`、`task example-bald-vet` 全绿；
-9. 稳定性分级表与错误码围栏同批更新，`check-cites --strict` 绿。
+6. **8 条故障测试**全绿且各自只被自己的变异打红（候选构建 panic / 健康检查超时 / 切引用失败 / 停旧失败 / Reject 生效 / Reject 与并发变更折叠 / 连续变更合并到最新快照 / 未运行时拒绝）；
+7. **Replace 与组件销毁互斥（显式不变量，不是「一个季度后再看」）**：组件系统进入销毁（`components.disposed`）后，替换的切引用必须被拒绝且归属表不被改写；停机同批清空归属表（不留悬挂引用）。判据 `TestReconReplace_RefusesWhileDisposing`、`TestReconReplace_SwitchBarrierInsideWindow`（覆盖「候选已 Start、切引用前一刻停机进来」的窗口）、`TestReconReplace_DuringShutdownNoDoubleDispose`（交叠压测：Dispose 次数 ≤ Start 次数，`-race` 绿）；
+8. **协调轮次串行（三条入口统一）**：配置变更 / keywatch / 导出的 `ReconcileNow` 全部经 `reconcileState.serialMu`，判据 `TestReconcileRoundsAreSerialized` 观测「在途峰值必须为 1」——同一节点被两次协调重入会造出两个在役候选；
+9. 现有 `ReloadReconcile` 消费方（`_example`、仓内测试）零改动通过——Strategy 缺省即现状语义；
+10. `task lint`、`task race`、`task acceptance`、`task example-bald-vet` 全绿；
+11. 稳定性分级表与错误码围栏同批更新，`check-cites --strict` 绿。
 
 ## 回滚
 
