@@ -69,6 +69,8 @@ type RuntimeDeps struct {
 
 | 2026-12-08 | 一期第 2 步：框架内部读侧 | `log.WithLoggerSource/FromContext`（ctx 上挂**来源**而非实例，热更换芯后旧 ctx 自动读新后端）；包级 `Debug/Info/Warn/Error` 解析序改为 ctx 来源 → 全局表，**框架调用点零改动**；`App` 实现 `log.LoggerSource`；`Run` 在生命周期 ctx 挂来源、停机阶段新增 `lifecycleCtx()`（`context.Background()` 不带来源，多 App 时停机日志会记到别人家） | `log.TestFromContext_Precedence/_FollowsSwap/_PackageHelpersUseContext`；`appkit.TestLifecycleCtx_CarriesSource`（变异验活：换回 `Background()` 即红）；`appkit.TestRun_FrameworkLogsFollowAppLogger`（启动+停机日志落本 App 后端） |
 
+| 2026-12-08 | 一期新增公开面的档位归属 | `docs/参考/稳定性分级.md` 的 Experimental 档补三条：`encoding.Registry`（`NewRegistry`/`DefaultRegistry`/`Resolve`）、`api.WithCodecs`、transport 三族的 `WithCodecInstance` | `docscheck.TestStabilityTierSymbolsExist`（新增：表里「包.符号」条目必须真的导出，变异验活＝符号名写错即红）；`TestStabilityTiers` 的 Experimental 样本锚点补 `encoding.Registry`（删条目即红） |
+
 > **一期三步全部落地**（2026-12-08）：① 注册表实例化；② 框架内部 logger 读侧走 ctx 来源；③ 容器 + `api.Runtime` 四件取值方法 + 查表优先作用域。`WithCodecs` 现在真的对 broker 族生效，不再只是读取口上的摆设。
 >
 > **一期覆盖范围（如实列出，避免误读成「全框架生效」）**：作用域表接入的适配器是 **broker 族**（kafka / rabbitmq）与 **transport 族**（websocket / sse / asynq）的段驱动 Provider。其余走直接函数式接线（业务自己 `NewServer(...WithCodec(name))`）的路径仍读包级默认表——那不是 App 的接线面。这条范围同时写在 `api.WithCodecs` 的文档与 `encoding/registry.go` 的包注释里。
