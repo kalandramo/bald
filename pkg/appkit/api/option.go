@@ -315,9 +315,12 @@ func WithExtraServerFunc(fn func(context.Context) (transport.Server, error)) Opt
 //   - `api.Runtime.Codecs()` / `App.Codecs()`：恒返回本表（域钩子、Provider.Build
 //     自取自用）；
 //   - broker 族的段驱动 Provider（`brokerkafka.AppProvider()`、
-//     `brokerrabbitmq.AppProvider()`）：构造 broker 时按本表解析默认 codec；
-//   - 其他适配器（transport websocket / sse / asynq 等）**仍读包级默认表**——
-//     它们各自的 codec 解析点是 `WithCodec(name)`，尚未接入作用域表。
+//     `brokerrabbitmq.AppProvider()`）：构造 broker 时按本表解析 codec；
+//   - transport 族的段驱动 Provider（websocket / sse / asynq 的 `AppProvider()`）：
+//     构造该服务器时按本表解析 codec；业务显式给的 `WithServerOptions(...WithCodecs)`
+//     覆盖这里的兜底；
+//   - 其余未走段驱动的直接函数式接线（自己 `NewServer(...WithCodec(name))`）仍读
+//     包级默认表——那不是 App 的接线面，作用域表无从介入。
 func WithCodecs(r *encoding.Registry) Option {
 	return optionFunc(func(d *Decl) { d.Codecs = r })
 }

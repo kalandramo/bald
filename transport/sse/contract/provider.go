@@ -34,9 +34,25 @@ import (
 // Build 语义：server.sse 段在 → 经既有工厂构造（addr 必填，配段不给地址
 // 即 fail-fast）→ 产物 transport.Server 落服务器列表 → cleanup 透传
 // （sse 工厂当前不产停机清理，nil 合法）。
+// scopeOptions 把 App 作用域的 codec 表接到本 Provider 的 Option 链尾部
+// （ADR-0004 一期）：App 为 nil（手工 Build / 测试）时原样返回；业务显式给的
+// WithCodecs 在 opts 里，会先于这里追加的项生效——即业务覆盖作用域默认值，
+// 与既有「后者覆盖前者」约定同向（追加的这份是**兜底**，不是覆盖）。
+func scopeOptions(opts []Option, s api.ApplyScope) []Option {
+	if s.App == nil {
+		return opts
+	}
+	// 顺序有意义：作用域表是**兜底**（先应用），业务显式给的 WithCodecs 在
+	// opts 里、后应用因而能覆盖它。反过来写就成了「框架覆盖业务配置」。
+	out := append([]Option{}, WithCodecs(s.App.Codecs()))
+	return append(out, opts...)
+}
+
 func AppProvider(opts ...Option) api.Provider {
-	factory := Provider(opts...)
+	// factory 在 Build 期构造：作用域 codec 表来自 s.App.Codecs()，只有那时存在。
+	// Provider(opts...) 只写 providerConfig（纯数据），推迟求值与既有行为等价。
 	return segment.New("server.sse", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
+		factory := Provider(scopeOptions(opts, s)...)
 		serverSec := s.Config.GetServer()
 		if serverSec == nil {
 			return api.Products{}, nil, fmt.Errorf("transport/sse: server section is missing " +

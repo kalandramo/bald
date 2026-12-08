@@ -18,6 +18,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bconf/tlsconf"
 
+	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/transport"
 	websocket "github.com/kalandramo/bald/transport/websocket"
 )
@@ -34,6 +35,9 @@ type providerConfig struct {
 	// afterBuild 是「server 构造后」执行的回调（如业务侧接线：注册消息处理器）。
 	// 返回 error 则装配失败并短路。
 	afterBuild []func(context.Context, *websocket.Server) error
+	// codecs 是本 App 的编解码器注册表（ADR-0004 一期）：nil = 包级默认表。
+	// 段里的 codec 名按这张表解析，WithCodecs 因此对本族真实生效。
+	codecs *encoding.Registry
 }
 
 // WithServerOptions 追加 websocket.Option——覆盖契约段表达不了的能力。
@@ -51,6 +55,12 @@ func WithServerOptions(opts ...websocket.Option) Option {
 // 的 Start，所以消息处理器必须在监听建立前登记完。
 func WithAfterBuild(fn func(context.Context, *websocket.Server) error) Option {
 	return func(c *providerConfig) { c.afterBuild = append(c.afterBuild, fn) }
+}
+
+// WithCodecs 指定按哪张注册表解析契约段的 codec 名（ADR-0004 一期）。
+// nil 等价于不配置（回退包级默认表）。
+func WithCodecs(r *encoding.Registry) Option {
+	return func(c *providerConfig) { c.codecs = r }
 }
 
 // Provider 返回契约驱动的 WebSocket 工厂函数。
@@ -83,7 +93,7 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 		}
 
 		// 契约字段在前，业务 Option 在后（后者可覆盖前者——与 sse/tcp 同约定）。
-		base, err := buildOpts(sec)
+		base, err := buildOpts(sec, c.codecs)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -107,10 +117,17 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 // server.proto 的「默认 /ws」一致），避免「空段 websocket: {} 反而把 path 设成
 // 空串」的反向陷阱。tls 则按**段存在与否**决定传不传：空 tls 段（`tls: {}`）是
 // 「启用但没证书」，交给 tlsconf 报错而不是静默回落明文。
-func buildOpts(sec *bootstrapv1.Server_Websocket) ([]websocket.Option, error) {
+func buildOpts(sec *bootstrapv1.Server_Websocket, r *encoding.Registry) ([]websocket.Option, error) {
 	var opts []websocket.Option
 	if path := sec.GetPath(); path != "" {
 		opts = append(opts, websocket.WithPath(path))
+	}
+	// codec：server.websocket 段没有 codec 字段（确实如此，见 server.proto），
+	// 名固定为实现默认 "json"；名→实例的解析优先 App 作用域表、回退包级默认表
+	// （encoding.Resolve 单点语义）。r 为 nil 时结果与 NewServer 内的兜底完全
+	// 相同，故不改变任何既有行为。
+	if r != nil {
+		opts = append(opts, websocket.WithCodecInstance(encoding.Resolve("json", r)))
 	}
 	if tlsSec := sec.GetTls(); tlsSec != nil {
 		tc, err := tlsconf.Server(tlsSec)

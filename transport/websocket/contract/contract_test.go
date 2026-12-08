@@ -77,7 +77,7 @@ func TestBuildOpts_EmptyPathNotApplied(t *testing.T) {
 // mustBuildOpts 取 buildOpts 的 Option 序列（不配 tls 段即不触证书解析）。
 func mustBuildOpts(t *testing.T, sec *bootstrapv1.Server_Websocket) []ws.Option {
 	t.Helper()
-	opts, err := buildOpts(sec)
+	opts, err := buildOpts(sec, nil) // nil 表 = 回退包级默认表（与旧行为等价）
 	if err != nil {
 		t.Fatalf("buildOpts: %v", err)
 	}

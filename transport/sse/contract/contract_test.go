@@ -82,7 +82,7 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 // 反向陷阱防护：若恒传 WithPath("")，空段 sse: {} 会把路径设成空串，
 // 与契约注释「默认 /events」相悖。
 func TestBuildOpts_EmptyPathNotApplied(t *testing.T) {
-	opts := buildOpts(&bootstrapv1.Server_Sse{})
+	opts := buildOpts(&bootstrapv1.Server_Sse{}, nil)
 	if len(opts) != 0 {
 		t.Fatalf("len(buildOpts) = %d, want 0 (empty path must not append Option)", len(opts))
 	}
@@ -90,7 +90,7 @@ func TestBuildOpts_EmptyPathNotApplied(t *testing.T) {
 
 // TestBuildOpts_PathTransferred path 非空 → 追加一个 Option。
 func TestBuildOpts_PathTransferred(t *testing.T) {
-	opts := buildOpts(&bootstrapv1.Server_Sse{Path: "/custom-events"})
+	opts := buildOpts(&bootstrapv1.Server_Sse{Path: "/custom-events"}, nil)
 	if len(opts) != 1 {
 		t.Fatalf("len(buildOpts) = %d, want 1", len(opts))
 	}
@@ -117,7 +117,7 @@ func TestBuildOpts_BoolPresenceSemantics(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := len(buildOpts(tc.sec)); got != tc.want {
+			if got := len(buildOpts(tc.sec, nil)); got != tc.want {
 				t.Fatalf("len(buildOpts) = %d, want %d", got, tc.want)
 			}
 		})

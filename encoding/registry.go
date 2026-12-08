@@ -13,9 +13,9 @@
 //     不会出现「实例说没有、全局说有」的双轨语义。
 //   - 容器接线（查表优先走作用域、回退默认表）的**单点语义**在 broker 包
 //     （`broker.CodecFromRegistry`）：r 非 nil 只看 r，r 为 nil 才看包级表。
-//     目前接上这条语义的适配器是 broker 族的 kafka / rabbitmq；transport 各族
-//     （websocket / sse / asynq）仍直读包级表，尚未接入（ADR-0004 一期覆盖
-//     范围，见该文实现记录）。
+//     单点实现在本包的 Resolve(name, r)；接上它的适配器是 broker 族
+//     （kafka / rabbitmq）与 transport 族的 websocket / sse / asynq
+//     （ADR-0004 一期覆盖范围，见该文实现记录）。
 package encoding
 
 import (
@@ -23,6 +23,19 @@ import (
 	"strings"
 	"sync"
 )
+
+// Resolve 按名称解析 codec：r 非 nil 时**只看 r**（缺名返回 nil，不跨表回退），
+// r 为 nil 时回退包级默认表。
+//
+// 这是「优先作用域、回退默认表」的**唯一实现**（ADR-0004 一期）：方向与
+// 「缺名不回退」都收在这一处，适配器只负责决定「用哪张表」。各适配器自己写一遍
+// 会让方向与回退规则随实现漂移。
+func Resolve(name string, r *Registry) Codec {
+	if r != nil {
+		return r.Get(name)
+	}
+	return GetCodec(name)
+}
 
 // Registry 是编解码器注册表的一个实例。零值不可用——用 NewRegistry 构造。
 //

@@ -96,6 +96,17 @@ func WithPayloadType(payloadType PayloadType) Option {
 	}
 }
 
+// WithCodecInstance 直接设编解码器实例，不经名称查表（ADR-0004 一期）。
+//
+// 与 [WithCodec] 互补：名称→实例的解析归调用方（典型为段装配层按 App 作用域
+// 注册表解析），本 Option 只接收结果。nil 实例与「未注册」同语义——随后
+// fail-fast，不静默回落。
+func WithCodecInstance(c encoding.Codec) Option {
+	return func(s *Server) {
+		s.codec = c
+	}
+}
+
 // WithCodec 设置编解码器名称（如 "json"、"proto" 等）。
 // codec 会通过 encoding.GetCodec(name) 获取。
 func WithCodec(name string) Option {

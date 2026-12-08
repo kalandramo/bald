@@ -19,6 +19,7 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
+	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/transport"
 	"github.com/kalandramo/bald/transport/sse"
 )
@@ -35,6 +36,8 @@ type providerConfig struct {
 	// afterBuild 是「server 构造后」执行的回调（如业务侧接线：把 server 适配为
 	// 业务发布器）。返回 error 则装配失败并短路。
 	afterBuild []func(context.Context, *sse.Server) error
+	// codecs 是本 App 的编解码器注册表（ADR-0004 一期）：nil = 包级默认表。
+	codecs *encoding.Registry
 }
 
 // WithServerOptions 追加 sse.Option——覆盖契约段表达不了的能力。
@@ -55,6 +58,12 @@ func WithServerOptions(opts ...sse.Option) Option {
 // ctx 为 provider 收到的启动上下文（Run 期），可透传给回调内的日志/初始化。
 func WithAfterBuild(fn func(context.Context, *sse.Server) error) Option {
 	return func(c *providerConfig) { c.afterBuild = append(c.afterBuild, fn) }
+}
+
+// WithCodecs 指定按哪张注册表解析 codec（ADR-0004 一期）。
+// nil 等价于不配置（回退包级默认表）。
+func WithCodecs(r *encoding.Registry) Option {
+	return func(c *providerConfig) { c.codecs = r }
 }
 
 // Provider 返回契约驱动的 SSE 工厂函数。
@@ -87,7 +96,7 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 		}
 
 		// 契约字段在前，业务 Option 在后（后者可覆盖前者——与 cron/asynq 同约定）。
-		allOpts := buildOpts(sec)
+		allOpts := buildOpts(sec, c.codecs)
 		allOpts = append(allOpts, c.serverOpts...)
 
 		srv := sse.NewServer(sec.GetAddr(), allOpts...)
@@ -110,8 +119,14 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 // auto_stream / auto_replay 是 proto3 optional：只有显式写下的值才映射成
 // Option，不表态时保留实现默认。这一区分对 auto_replay 是承重的——实现默认
 // 开启重放，若按 GetAutoReplay() 的真假判断，则契约里永远无法表达「关掉」。
-func buildOpts(sec *bootstrapv1.Server_Sse) []sse.Option {
+func buildOpts(sec *bootstrapv1.Server_Sse, r *encoding.Registry) []sse.Option {
 	var opts []sse.Option
+	// codec：server.sse 段没有 codec 字段，名固定为实现默认 "json"；解析优先
+	// App 作用域表、回退包级默认表（encoding.Resolve 单点语义）。r 为 nil 时
+	// 与 NewServer 内的兜底同结果，不改变既有行为。
+	if r != nil {
+		opts = append(opts, sse.WithCodecInstance(encoding.Resolve("json", r)))
+	}
 	if path := sec.GetPath(); path != "" {
 		opts = append(opts, sse.WithPath(path))
 	}

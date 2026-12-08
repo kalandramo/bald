@@ -21,6 +21,7 @@ import (
 	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/encoding"
 
 	"github.com/kalandramo/bald/transport"
 	"github.com/kalandramo/bald/transport/asynq"
@@ -42,6 +43,8 @@ type providerConfig struct {
 	codecRegist   func()
 	addrResolver  func() string
 	codecResolver func() string
+	// codecs 是本 App 的编解码器注册表（ADR-0004 一期）：nil = 包级默认表。
+	codecs *encoding.Registry
 }
 
 // WithHandlers 注册「server 构造后」的处理器挂载回调。
@@ -70,6 +73,12 @@ func WithAddressResolver(fn func() string) Option {
 // BALD_ADMIN_ASYNQ_CODEC）。段字段非空时本回调**不**被调用。
 func WithCodecResolver(fn func() string) Option {
 	return func(c *providerConfig) { c.codecResolver = fn }
+}
+
+// WithCodecs 指定按哪张注册表解析 codec（ADR-0004 一期）。
+// nil 等价于不配置（回退包级默认表）。
+func WithCodecs(r *encoding.Registry) Option {
+	return func(c *providerConfig) { c.codecs = r }
 }
 
 // WithServerOptions 追加 asynq.Option——补齐契约段表达不了的能力（约 46 个
@@ -118,12 +127,20 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 				allOpts = append(allOpts, asynq.WithRedisAddress(addr))
 			}
 		}
-		// 段未配 codec 时回退到业务解析器（保 env BALD_ADMIN_ASYNQ_CODEC 兼容）。
-		if sec.GetCodec() == "" && c.codecResolver != nil {
-			if name := c.codecResolver(); name != "" {
-				allOpts = append(allOpts, asynq.WithCodec(name))
-			}
+		// codec 决策收成一处（ADR-0004 一期）：段名 > 业务解析器（保 env
+		// BALD_ADMIN_ASYNQ_CODEC 兼容）> 实现默认 json；名→实例的解析优先 App
+		// 作用域表、回退包级默认表（encoding.Resolve 单点语义）。
+		//
+		// 放在 extraOpts 之前：契约值与作用域表先应用，业务 WithServerOptions
+		// 追加的 codec 仍能覆盖（与既有「后者覆盖前者」约定同向）。
+		codecName := sec.GetCodec()
+		if codecName == "" && c.codecResolver != nil {
+			codecName = c.codecResolver()
 		}
+		if codecName == "" {
+			codecName = "json"
+		}
+		allOpts = append(allOpts, asynq.WithCodecInstance(encoding.Resolve(codecName, c.codecs)))
 		allOpts = append(allOpts, c.extraOpts...)
 
 		srv := asynq.NewServer(allOpts...)
@@ -160,9 +177,8 @@ func buildOpts(sec *bootstrapv1.Server_Asynq) []asynq.Option {
 	if qs := sec.GetQueues(); len(qs) > 0 {
 		opts = append(opts, asynq.WithQueues(queueWeights(qs)))
 	}
-	if name := sec.GetCodec(); name != "" {
-		opts = append(opts, asynq.WithCodec(name))
-	}
+	// codec 不在这里：它需要「段名 > 解析器 > 默认」的优先序与作用域表解析，
+	// 统一在 Provider 的构造里决策一次（见那里注释），避免两处各判一半。
 	if v := sec.StrictPriority; v != nil {
 		opts = append(opts, asynq.WithStrictPriority(*v))
 	}
