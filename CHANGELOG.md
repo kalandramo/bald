@@ -6,6 +6,20 @@
 
 ## 2026-12-08
 
+### bald v0.68.2
+
+- `cac5004e` fix(appkit): 根包 Route 改为 api.Route 的别名（真实消费者验证发现）
+
+> **本批 fix 的消费者含义**：`pkg/appkit.Route` 此前是独立类型（词汇下沉漏了等号），于是生成物里的 `routes` 清单（`[]appkit.Route`）与 `Domain.RouteTable` 的 `[]api.Route` 不兼容——**任何用生成器产出的域在升级后都会编译失败**。本版把它改为别名（`type Route = api.Route`），旧代码无需改动即可升级。此缺陷由真实消费者（bald-admin）从 v0.60 升级到 v0.68.x 的实测暴露，仓内测试无法覆盖（生成物与 Domain 只在消费者工程相遇）。
+>
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.68.2` | `bconf` → `v0.34.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.68.1
 
 - `bab1749c` chore: 账目回填——审查报告 36 条销账 + ADR-0007（bd8b0dfa）
