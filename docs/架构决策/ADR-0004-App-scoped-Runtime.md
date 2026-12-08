@@ -1,6 +1,6 @@
 # ADR-0004：App-scoped Runtime——框架运行时依赖进应用容器，Effect 账本降级为第三方兜底
 
-> 状态：**一期完成**（第 1–3 步与「查表优先作用域」均已落地，见「实现记录」；二期按「决定」里的分期推进）
+> 状态：**一期完成、二期落地**（两期均已完成，见「实现记录」；二期经核实范围比原文更窄，收口说明见该节）
 > 日期：2026-12-07
 > 相关：[审查报告 §3.7](../../tasks/Bald-Go.md)、[J1 判据](../../docs/devel/zh-CN/设计判据.md)、`pkg/appkit/api/provider.go`（`Runtime` 接口）、`pkg/appkit/effect.go`、`log/global.go`、`encoding/encoding.go`、`pkg/appkit/mount.go`（`resolveAuditor`）
 > 估算：10–20 人日；Q2 候补最大一块，**强制分期**（一期：容器 + 日志/编码注入；二期：Effect 账本降级）
@@ -52,6 +52,8 @@ type RuntimeDeps struct {
 
 **二期（Effect 账本降级，约 4–12 人日，与一期之间隔一个发布窗口）**
 
+> **收口（2026-12-08）**：二期已在既有改动中落地，且范围比本段原文更窄——详见「实现记录」的二期两行。要点：logger 的全局写入迁移由 AR-1 分层那次完成（`effectDecls` 显式跳过 logger 位置、还原交给 `App.closeLogger`），本次补的是**所有权**（未 install 的 App 不得还原，否则抹掉另一个 App 的日志后端）；audit 的 `appkit:audit-restore` 经核实是 Provider 的 cleanup（stream flush），不是框架内部全局写入，**不在迁移范围**。
+
 5. 框架自有全局写入（logger 段、audit 段的 restore Effect）迁为容器生命周期（App 持有，Dispose 时还原）——Effect 账本从「框架内部默认注入方式」降级为「第三方全局状态的兜底通道」（otel `SetMeterProvider` 这类改不了的进程级单例继续走账本）。
 6. 一期不做的部分：容器与 Effect 账本的**双轨期不设截止日**——降级跟着消费者走，每季度按稳定性分级复盘（J1 的边界：账本保留是能力面决策，不是删除决策）。
 
@@ -69,6 +71,8 @@ type RuntimeDeps struct {
 
 | 2026-12-08 | 一期第 2 步：框架内部读侧 | `log.WithLoggerSource/FromContext`（ctx 上挂**来源**而非实例，热更换芯后旧 ctx 自动读新后端）；包级 `Debug/Info/Warn/Error` 解析序改为 ctx 来源 → 全局表，**框架调用点零改动**；`App` 实现 `log.LoggerSource`；`Run` 在生命周期 ctx 挂来源、停机阶段新增 `lifecycleCtx()`（`context.Background()` 不带来源，多 App 时停机日志会记到别人家） | `log.TestFromContext_Precedence/_FollowsSwap/_PackageHelpersUseContext`；`appkit.TestLifecycleCtx_CarriesSource`（变异验活：换回 `Background()` 即红）；`appkit.TestRun_FrameworkLogsFollowAppLogger`（启动+停机日志落本 App 后端） |
 
+| 2026-12-08 | 二期第 5 条（logger 一半）：**所有权修复** | `loggerSlot` 加 `installed` 标志，`restore` 用 `CompareAndSwap` 短路：只有本槽真的 install 过才写全局表。修的是一个可达窗口——`closeLogger` 的 defer 在 `loadConfig` 成功后注册、而 `install` 在阶段 B，中间的 `Resolve` 失败会让从未 install 的 App 走到 restore，把**另一个在跑 App** 的全局 Logger 抹成 nop（单 App 无害故长期未显形，一进程两 App 必现） | 三条判据 + 变异验活：`TestLoggerSlot_NeverInstalledRestoreIsNoop`（未装过不动全局）、`TestLoggerSlot_InstallThenRestore`（恢复原值 + cleanup 恰好一次 + 重复还原不二次释放）、`TestLoggerSlot_TwoAppsNeverCrossRestore`（B 未装退出不得影响 A）；摘掉所有权短路即红两条 |
+| 2026-12-08 | 二期第 5 条（audit 一半）：**经核实不在范围** | `appkit:audit-restore` 是 std audit Provider 节点声明的 effect 名，回放的是它自己的 Build cleanup（stream 后端 flush 尾批审计事件）——那是**Provider 资源回收**（deferred 资源类），不是「框架内部写全局再还原」。ADR 原文把它当成待迁移项是口径偏差，按事实缩小范围 | 代码证据：`standard.go` 的 `EffectName: "appkit:audit-restore"` 挂在 `stdAuditProvider.Plan` 节点上，`cleanup_slots.go` 的 `effectDecls` 只跳过 logger 位置（其余槽位都是 Provider cleanup） |
 | 2026-12-08 | 一期**语义收紧**（不是纯新增） | `api.WithCodecs` 从「配了不生效」变为真正生效：`r` 非 nil 时只看 `r`，缺名返回 nil、不跨表回退。此前配了表却未注册所需 codec 的工程会静默回退全局表而能跑；此后启动期 fail-fast | 该变更**没有**可被工具识别的破面标记（提交未带 `!`/`BREAKING CHANGE`），故不靠 CHANGELOG 徽标：① 在 `CHANGELOG` v0.68.0 的「迁移」小节手写显式说明与两条迁移路径；② 在 `docs/参考/稳定性分级.md` 新增「已发生的语义收紧」累积表（按「面」登记，`git bisect` 到启动失败时从符号名可查） |
 | 2026-12-08 | 一期新增公开面的档位归属 | `docs/参考/稳定性分级.md` 的 Experimental 档补三条：`encoding.Registry`（`NewRegistry`/`DefaultRegistry`/`Resolve`）、`api.WithCodecs`、transport 三族的 `WithCodecInstance` | `docscheck.TestStabilityTierSymbolsExist`（新增：表里「包.符号」条目必须真的导出，变异验活＝符号名写错即红）；`TestStabilityTiers` 的 Experimental 样本锚点补 `encoding.Registry`（删条目即红） |
 
