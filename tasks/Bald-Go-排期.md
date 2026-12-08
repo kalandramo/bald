@@ -566,6 +566,26 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 只剩三条各自卡在「版本节奏 / 永久挂账 / 仓外同步」**。本季（v0.64→v0.68 之后）的架构侧工作可以
 > 告一段落，下一轮若继续需要有新输入：新需求、外部消费者接入，或版本窗口。
 
+> **真实消费者验证 + v0.68.2（`cac5004e` / `1801378a`，2026-12-09）**：用 bald-admin（上游真实消费者，
+> 声明 v0.60.0）做升级验证，结论三条：
+>
+> - **发布物可用性 ✅**：v0.68.1/v0.68.2 能被真实工程拉取、解析、参与构建；构建错误全部来自
+>   消费者用了 v0.63.0 已声明移除的词汇（`pkg/appkit.Domain/Node/Option…`），CHANGELOG 有
+>   breaking 记录且给出 `pkg/appkit/api.*` 迁移目标——不是发布物缺陷。
+> - **发现并修复一个仓内真缺陷（v0.68.2）**：`pkg/appkit.Route` 与 `api.Route` 是两份字段相同的
+>   独立类型（词汇下沉漏了等号）——生成物 routes 清单 `[]appkit.Route` 与 `Domain.RouteTable`
+>   的 `[]api.Route` 不兼容，任何用生成器产出的域升级后编译失败。修法 `type Route = api.Route`；
+>   判据 `TestRouteIsAliasOfAPI` 反射钉类型同一性（变异验活）。仓内测试覆盖不到（生成物与
+>   Domain 只在消费者工程相遇）。
+> - **迁移面量化**：81 文件机械迁移（`appkit.X → api.X`/`mech.X`）+ domains 层签名适配
+>   （`ApplyNode/Reconcile` 的 `*appkit.App → api.Runtime`）已完成验证；bootstrap 层剩余 3 文件
+>   （`segment.BuildFunc` 的 `any → api.Products`、`appRef` 的 App 绑定改 Runtime）属业务绑定层
+>   重构，超出验证范围，已存 patch（`/tmp/bald-admin-v0.68.2-migration.patch`）作下次迁移起点；
+>   bald-admin 已恢复原状（未提交任何改动）。
+>
+> **P0-9 的空白由此被真实证据填上一角**：此前「仓外消费者」只有冒烟级（空目录跑通），
+> 这次是**存量真实工程**的升级验证，并当场抓到一个仓内测试盲区的缺陷。
+
 内容由AI生成
 
 ---
