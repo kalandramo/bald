@@ -236,20 +236,81 @@ func TestContract_Gate2_RealMapField(t *testing.T) {
 // ADR-6 近期段：契约面多于实现——声明了 transport/ 未落地的 server 面，
 // Gate2 生成期即报（点名 ADR-6），不再 gen 庆祝、启动期报丧。
 func TestGate2RejectsUnimplementedFaces(t *testing.T) {
-	as := &appspecv1.AppSpec{
-		Meta: &appspecv1.AppMeta{Name: "x", Module: "example.com/x"},
-		Bootstrap: &bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{
-			Mqtt: &bootstrapv1.Server_Mqtt{},
-		}},
+	// 白名单判据本身不依赖具体 proto 字段：直接喂面名列表。这样 ADR-6 大版本
+	// 裁剪（删掉 mqtt 等 21 个待裁字段）时，本腿不需要跟着改。
+	// 用**永不存在的**面名，不用某个具体待裁面（mqtt 之类）：后者在裁剪完成后
+	// 会变白名单内，这条主腿就会自己红掉——那就等于把「未来要改测试」写回来了。
+	const ghost = "no_such_face_xyz"
+	if err := checkFacesImplemented([]string{ghost}); err == nil {
+		t.Fatal("白名单外的面必须被拒")
+	} else if !strings.Contains(err.Error(), "not implemented") || !strings.Contains(err.Error(), ghost) {
+		t.Fatalf("报错须点名未实现面与主因, got %v", err)
 	}
+	// 已实现面 + 特判放行面都不受影响。
+	ok := make([]string, 0, len(implementedServerFaces)+1)
+	for f := range implementedServerFaces {
+		ok = append(ok, f)
+	}
+	ok = append(ok, "unified_middleware")
+	if err := checkFacesImplemented(ok); err != nil {
+		t.Fatalf("已实现面被判未实现: %v", err)
+	}
+	// 混合列表：只报未实现的那几个。
+	err := checkFacesImplemented([]string{"http", ghost})
+	if err == nil || !strings.Contains(err.Error(), ghost) {
+		t.Fatalf("混合列表应只点名未实现面, got %v", err)
+	}
+	if strings.Contains(err.Error(), "http") {
+		t.Errorf("已实现的 http 不该出现在报错里: %v", err)
+	}
+
+	// 端到端腿：从当前 proto 里挑一个白名单外的面，走真实 Gate2。
+	// 裁剪完成后这里一个都挑不到——不是静默跳过，而是显式确认「裁剪已完成」。
+	probe := firstUnimplementedProtoFace(t)
+	if probe == "" {
+		t.Log("契约里已没有「声明有、实现无」的面（ADR-6 裁剪已完成）——端到端腿无对象")
+		return
+	}
+	as := &appspecv1.AppSpec{
+		Meta:      &appspecv1.AppMeta{Name: "x", Module: "example.com/x"},
+		Bootstrap: &bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{}},
+	}
+	setFace(t, as.Bootstrap.Server, probe)
 	if _, err := contractGate(as, contractBootstrap(as)); err == nil {
-		t.Fatal("unimplemented face must be rejected at Gate2")
-	} else if !strings.Contains(err.Error(), "not implemented") || !strings.Contains(err.Error(), "mqtt") {
-		t.Fatalf("err = %v", err)
+		t.Fatalf("未实现面 %q 必须在 Gate2 被拒", probe)
 	}
 	// 已实现面不受影响。
 	as.Bootstrap.Server = &bootstrapv1.Server{Http: &bootstrapv1.Server_Http{}}
 	if _, err := contractGate(as, contractBootstrap(as)); err != nil {
 		t.Fatalf("implemented face rejected: %v", err)
 	}
+}
+
+// firstUnimplementedProtoFace 从 Server 描述符里找一个不在白名单的消息型字段名。
+// 找不到（裁剪完成）返回空串。
+func firstUnimplementedProtoFace(t *testing.T) string {
+	t.Helper()
+	fields := (&bootstrapv1.Server{}).ProtoReflect().Descriptor().Fields()
+	for i := 0; i < fields.Len(); i++ {
+		fd := fields.Get(i)
+		if fd.Kind() != protoreflect.MessageKind || fd.IsList() {
+			continue
+		}
+		name := fd.TextName()
+		if !implementedServerFaces[name] && name != "unified_middleware" {
+			return name
+		}
+	}
+	return ""
+}
+
+// setFace 用反射在 Server 上把指定消息型字段置位（即「声明了这个面」）。
+func setFace(t *testing.T, srv *bootstrapv1.Server, face string) {
+	t.Helper()
+	m := srv.ProtoReflect()
+	fd := m.Descriptor().Fields().ByName(protoreflect.Name(face))
+	if fd == nil {
+		t.Fatalf("proto 里没有面 %q", face)
+	}
+	m.Set(fd, protoreflect.ValueOfMessage(m.NewField(fd).Message()))
 }

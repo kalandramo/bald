@@ -225,8 +225,17 @@ func checkImplementedFaces(bs *bootstrapv1.BootstrapConfig) error {
 	if bs.GetServer() == nil {
 		return nil
 	}
+	return checkFacesImplemented(declaredServerFaces(bs.GetServer()))
+}
+
+// checkFacesImplemented 是白名单判据本身，入参是面名列表。
+//
+// 与「从 proto 挑字段」解耦的原因（ADR-6 大版本裁剪的准备）：裁剪删除待裁字段后，
+// 基于具体字段名（如 Server_Mqtt）的测试会一并失去对象；把判据收成对列表的纯函数，
+// 判据就能直接喂「一个白名单外的面」而不依赖 proto 里还剩什么。
+func checkFacesImplemented(faces []string) error {
 	var unimplemented []string
-	for _, child := range declaredServerFaces(bs.GetServer()) {
+	for _, child := range faces {
 		if implementedServerFaces[child] || child == "unified_middleware" {
 			continue
 		}
