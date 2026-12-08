@@ -504,6 +504,26 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 二期收口前不再新增实验面，所以它已在队首。规模 4–12 人日，碰停机语义（最敏感处），需先
 > 侦察 logger / audit 两处 Effect 登记点的实际迁移面再动。
 
+> **ADR-0004 二期收口（`e41249df` / `22964079`，2026-12-08）**：侦察后结论是**二期已在既有
+> 改动中落地**，范围比 ADR 原文更窄——用代码事实而非原文口径修正：
+>
+> - **logger 一半已落地**（AR-1 分层那次）：`cleanupSlots.effectDecls` 显式跳过 logger
+>   位置，还原交给 `App.closeLogger`（`loggerSlot` 由 App 持有）——正是「框架自有全局写入
+>   迁为容器生命周期」的形态。
+> - **本次补的是所有权**（真 bug）：`closeLogger` 的 defer 在 `loadConfig` 成功后注册，而
+>   `install` 在阶段 B，中间的 `Resolve` 失败会让**从未 install 过**的 App 走到 restore，
+>   把另一个在跑 App 的全局 Logger 抹成 nop。单 App 无害故长期未显形，一进程两 App 必现。
+>   修法 `installed` 标志 + `CompareAndSwap` 短路；三条判据 + 变异验活。
+> - **audit 一半经核实不在范围**：`appkit:audit-restore` 是 std audit Provider 的 effect 名，
+>   回放的是它自己的 Build cleanup（stream flush），属 Provider 资源回收，不是框架内部全局
+>   写入。原文把它列为待迁移项是口径偏差。
+> - 第 6 条是政策（双轨不设截止日），无需实现。
+>
+> 由此：稳定性分级的 Experimental 准入冻结解除（保留「先进 ADR、成批入档」的节奏）。
+> **Q2 候补 1–7 全部有结论**（1/2/3/5/6/7 完成，4 裁决不做），ADR-0002/0003/0004/0005 全部
+> 收口。下一轮候选：Q2 表里已无未决项，需要新立项——候选方向见 `tasks/Bald-Go.md` 的 P2
+> 清单与 `open-items.md` 的三条挂账（ADR-6 proto 裁剪、ADR-PKG 改名、NACOS-SNAPSHOT）。
+
 内容由AI生成
 
 ---
