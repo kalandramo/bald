@@ -469,6 +469,29 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 门禁：docscheck 全量（含 CHANGELOG 去重判据）、lint 0 issues、verify-modules（四 module
 > 全测）全绿。
 
+> **外部评审收口（2026-12-08，`c7a06a04` / `88cfda7d`）**
+>
+> 评审确认 v0.64→v0.68 的把 P0/P1 与 90 天路线整条跑完，并肯定两处「没照做」是对的
+> （ADR-0005 不做根适配器门面、依赖预算实测后不拆模块）。三条新风险的处理：
+>
+> 1. **Reconcile 与停机并发边界（唯一碰运行时正确性）✅ 已升级为带判据的压测腿**：
+>    复核发现比评审描述更广——`wrapKeyWatch` 末尾还有一次**锁外** `runReconcilers`
+>    （每次配置变更实际跑两轮），加 `ReconcileNow` 也无声，三条入口可重入同一节点。修法
+>    两条：`reconcileState.serialMu` 串行整轮（在途峰值判据，摘锁即红）；切引用加
+>    `components.disposed` 屏障 + 停机 `clear(reconcile.items)`。ADR-0003 关闭判据补两条
+>    显式不变量，不再靠「一个季度后默认安全」。
+> 2. **Experimental 面偏大 ⚠️ 已采纳为先收口再加**：两个月（ADR-0004 一期）未收口前不再
+>    新增 Experimental 条目；二期启动前先把容器形状定下来。已记在稳定性分级的档位说明里。
+> 3. **WithCodecs 语义收紧藏 minor ✅ 已补留痕**：稳定性分级新增「已发生的语义收紧」累积表
+>    （按「面」登记，不只靠 CHANGELOG 版本正文），ADR-0004 补留痕链路。
+>
+> 评审另两条经复核不采纳：`Options(role)` 的 `default: return nil` 是有意设计（写错角色名
+> 须是清晰的启动期错误，panic 更糟）；`bald new --preset` 的 help 本来就列全（
+> `strings.Join(PresetNames())`），只是 README 写了「等」字——改成指向 `--help`。
+>
+> 待办（评审提出的、本轮未做）：概念页照「装配模型」的模子再补一篇「生命周期」
+> （计划→构建→启动→协调→停机）；ADR-0004 二期（Effect 账本降级）待本批发布窗口后续做。
+
 内容由AI生成
 
 ---
