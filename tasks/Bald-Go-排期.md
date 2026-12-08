@@ -399,6 +399,13 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > api 导入白名单扩 `log`/`encoding`/`pkg/metrics`（容器必须有地方写这三个类型）。
 > 稳定性分级新增面入 Experimental。一期剩余：框架内部读侧迁移（步 2）、查表优先作用域。
 
+> **候补 5 一期第 2 步（框架日志读侧跟随 App，a8e33a75）**：`log.WithLoggerSource/FromContext`
+> 在 ctx 挂**来源**（不是实例，换芯后旧 ctx 自动读新后端）；包级四函数解析序改为
+> ctx 来源 → 全局表，**框架调用点零改动**；`Run` 生命周期 ctx 挂来源，停机新增
+> `lifecycleCtx()`（`Background()` 不带来源——多 App 时停机日志会记到别人家）。
+> 判据 5 条，其中 `TestLifecycleCtx_CarriesSource` 做过变异验活（换回 Background 即红）；
+> Run 级判据断言「不漏进被改写的全局表」。一期剩余：查表优先作用域（codecs 读取侧）。
+
 内容由AI生成
 
 ---
