@@ -416,6 +416,16 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > （ADR-0002/0003 → 已实现待发布，ADR-0004 → 一期完成）。门禁：broker 全量 -race、
 > pkg/appkit、lint 0、docscheck、api-diff、acceptance 33 腿 236 判据、example --check。
 
+> **一期覆盖补全：transport 族接入（`700ec32b`，2026-12-08）**：单点语义下沉到
+> `encoding.Resolve(name, r)`（`broker.CodecFromRegistry` 改转发，全仓一份实现）；
+> websocket/sse/asynq 各加 `WithCodecInstance`，三族 contract 加 `WithCodecs(r)` 并把
+> factory 推迟到 Build 期从 `s.App.Codecs()` 注入（`scopeOptions`：作用域表作兜底、
+> 业务显式配置覆盖）；asynq codec 决策收成一处（段名 > 解析器 > 默认 json）。
+> 判据 9 条 + 两条变异验活（不注入即红、顺序写反即红）。ADR-0004 一期覆盖范围至此
+> 完整：broker 族 + transport 族段驱动 Provider 均生效；直连函数式接线不属 App 接线面
+> （文档已明说）。门禁：transport 三族+broker+encoding 全量/race、lint 0、docscheck、
+> api-diff、acceptance 33 腿 236 判据、example vet + --check。
+
 内容由AI生成
 
 ---
