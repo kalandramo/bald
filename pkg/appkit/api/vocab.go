@@ -24,6 +24,13 @@ type Component interface {
 	Dispose(ctx context.Context) error
 }
 
+// HealthChecker 是组件可选接口：Replace 候选的健康检查（ADR-0003）。
+// 未实现即视为「Start 成功即健康」——组件自证缺省，引擎不替组件猜健康判据。
+// 返回错误即候选不健康：引擎不切引用，候选完整 Dispose，旧实例继续服务。
+type HealthChecker interface {
+	HealthCheck(ctx context.Context) error
+}
+
 // Ambient 是一条「计划之外、由构建环境注入」的接线说明：build tag 分叉、
 // init() 注册回调、外部代码直接改写全局钩子等。它不产生节点——内部对计划
 // 不可分析——但必须可见：Compile 把每条 Ambient 投影为 Plan.Warnings 的
@@ -57,6 +64,9 @@ type Reconciler interface {
 	Mount(ctx context.Context, name string, c Component) error
 	// Unmount 卸载本协调器名下的组件（移除 + Dispose + 审计事件）。
 	Unmount(ctx context.Context, name string) error
+	// Replace 换芯一个组件（候选构建 → 健康检查 → 原子切引用 → 停旧 →
+	// 更新基线，五步由引擎实现；ADR-0003）。失败时旧实例继续服务。
+	Replace(ctx context.Context, name string, c Component) error
 }
 
 // ReconcileFunc 是期望态协调钩子（mech.Reconcile 的函数形状；幂等，

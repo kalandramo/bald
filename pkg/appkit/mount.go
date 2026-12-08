@@ -119,6 +119,39 @@ func (a *App) UnmountComponent(ctx context.Context, name string) error {
 	return nil
 }
 
+// unmountComponentHead 停掉**最早**挂载的同名实例（Replace 停旧专用）。
+//
+// 为什么不用 UnmountComponent：那是 LIFO（停机序逆序语义），Replace 的候选
+// 刚经 MountComponent 追加在尾部，LIFO 会找到候选而不是旧实例。换芯的停旧
+// 必须精确指向旧实例——按「同名实例中最早者」取，与候选天然区分。
+func (a *App) unmountComponentHead(ctx context.Context, name string) error {
+	if !a.running.Load() {
+		return ErrNotRunning
+	}
+	a.components.mu.Lock()
+	idx := -1
+	for i := 0; i < len(a.components.started); i++ {
+		if a.components.started[i].Name() == name {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		a.components.mu.Unlock()
+		return fmt.Errorf("appkit: component %q not mounted", name)
+	}
+	c := a.components.started[idx]
+	a.components.started = append(a.components.started[:idx], a.components.started[idx+1:]...)
+	a.components.mu.Unlock()
+
+	if err := a.runHook(ctx, a.components.timeout, "component:"+name+":dispose", c.Dispose); err != nil {
+		log.Error(ctx, "appkit component unmount dispose failed", "component", name, "error", err)
+	}
+	log.Info(ctx, "appkit component unmounted (replaced)", "component", name)
+	a.auditComponent(ctx, "unmount", name)
+	return nil
+}
+
 // ListComponents 返回当前纳入停机序列的组件名（装配期 + 运行期挂载的合集，
 // 按启动/挂载序排列），供管理面观测端点使用。
 func (a *App) ListComponents() []string {

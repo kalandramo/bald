@@ -516,6 +516,11 @@ func (p *providerPlan) normalizeNode(prov api.Provider, n api.Node) (api.Node, e
 	// 协调器只在阶段 B 注册（bootstrap.go 按 plan.stageB 登记）；logger 走
 	// 专用热更协议。config/server 段节点声明 reconcile 只会得到一个永远
 	// Missing 的漂移记录——计划期拦下，不留给运行期告警。
+	// Strategy 是协调的子策略轴：只有 reload=reconcile 的节点有协调动作，
+	// 其他档位声明策略是计划说谎（J5：显式声明，不基于空值推断）。
+	if n.Strategy != api.StrategyInPlace && n.Reload != api.ReloadReconcile {
+		return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q declares strategy=%s, but strategy is only meaningful with reload=reconcile (drop it or declare reload=reconcile)", declared, n.Key, n.Strategy)
+	}
 	if n.Reload == api.ReloadReconcile && ph != phaseStageB && ph != phaseLogger {
 		return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q declares reload=reconcile, but %s-phase providers have no hot-reload path "+
 			"(config/server nodes are rebuilt only on restart)", declared, n.Key, segmentTop(n.Segments[0]))

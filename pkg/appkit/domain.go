@@ -187,6 +187,9 @@ func declaredDomainNodes(ctx context.Context, dom api.Domain, scope api.PlanScop
 				}
 			}
 		}
+		if n.Strategy != api.StrategyInPlace && n.Reload != api.ReloadReconcile {
+			return nil, fmt.Errorf("appkit: domain %q: declared node %q: strategy=%s is only meaningful with reload=reconcile", dom.Name, n.Key, n.Strategy)
+		}
 		if n.Reload == api.ReloadReconcile {
 			// 可协调节点必须可收敛：段缺失时期望态摘要只剩 Key/Kind，配置
 			// 变更永远 diff 不出该节点（钩子静默不触发）；钩子缺失时引擎

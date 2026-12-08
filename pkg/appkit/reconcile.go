@@ -239,6 +239,82 @@ func (a *App) reconUnmount(ctx context.Context, recon, name string) error {
 	return a.UnmountComponent(ctx, name)
 }
 
+// reconReplace 换芯一个组件（ADR-0003 五步，固定为引擎实现，不是业务约定）：
+//
+//	1 候选构建（Start 候选，不摘旧引用）
+//	2 候选健康检查（组件自证：实现 HealthChecker 才检查，未实现即 Start 成功即健康）
+//	3 原子切引用（归属表单点替换：读侧要么全旧要么全新）
+//	4 停旧（Dispose 走既有停机预算）
+//	5 更新基线（由调用方落账：applyPlanChange 的 setAppliedHash）
+//
+// 关键不变式：第 1–3 步任何一步失败，旧实例继续服务——配置变更失败不能造成
+// 「配置已更新、资源半更新」的状态。第 4 步失败按停机语义记账，不回滚切换
+// （引用已换，回滚会造成第二次切换）；基线更新只在第 5 步，此前失败 Drift
+// 如实报 Stale，下次变更重试。
+//
+// 没有在役实例时退化为 Mount：首挂载没有「旧」可换，五步里的 2–4 无对象。
+func (a *App) reconReplace(ctx context.Context, recon, name string, c api.Component) error {
+	if c == nil {
+		return fmt.Errorf("appkit: reconcile replace %s: nil component", name)
+	}
+	if !a.running.Load() {
+		return ErrNotRunning
+	}
+	old, ok := a.reconGet(recon, name)
+	if !ok {
+		return a.reconMount(ctx, recon, name, c)
+	}
+
+	// 1) 候选构建：Start 候选并纳入停机序列（MountComponent 的既有语义），
+	//    但归手表仍指向旧实例——「挂上了」不等于「已接管」。
+	if err := a.MountComponent(ctx, c); err != nil {
+		return fmt.Errorf("appkit: reconcile replace %s: build candidate: %w", name, err)
+	}
+
+	// 2) 候选健康检查：组件自证。失败时完整 Dispose 候选（无残骸），旧实例
+	//    继续服务——UnmountComponent 是 LIFO，找到的正是刚挂载的候选。
+	if hc, isChecker := c.(api.HealthChecker); isChecker {
+		if err := hc.HealthCheck(ctx); err != nil {
+			if derr := a.UnmountComponent(ctx, c.Name()); derr != nil {
+				log.Error(ctx, "appkit: replace candidate dispose failed", "component", name, "error", derr)
+			}
+			return fmt.Errorf("appkit: reconcile replace %s: candidate health check: %w", name, err)
+		}
+	}
+
+	// 3) 原子切引用：归属表单点替换。此后漂移、Mounted() 读到的都是新实例。
+	a.reconcile.mu.Lock()
+	items := a.reconcile.items[recon]
+	for i := range items {
+		if items[i].name == name {
+			items[i].comp = c
+			break
+		}
+	}
+	a.reconcile.mu.Unlock()
+
+	// 4) 停旧：按实例（同名实例中最早挂载的那个）停止，不能用名字走 LIFO
+	//    ——那会停掉刚挂上的候选。失败只记账不回滚。
+	if old.Name() != c.Name() {
+		if err := a.UnmountComponent(ctx, old.Name()); err != nil {
+			log.Error(ctx, "appkit: replace old instance unmount failed (reference already switched)",
+				"component", name, "error", err)
+		}
+	} else if err := a.unmountComponentHead(ctx, old.Name()); err != nil {
+		log.Error(ctx, "appkit: replace old instance unmount failed (reference already switched)",
+			"component", name, "error", err)
+	}
+
+	// 5) 基线：调用方（applyPlanChange）在返回 nil 后落账摘要。
+	return nil
+}
+
+// Replace 换芯本协调器名下的组件（语义见 reconReplace：五步由引擎实现，
+// 失败时旧实例继续服务）。
+func (r *ReconcileCtx) Replace(ctx context.Context, name string, c api.Component) error {
+	return r.app.reconReplace(ctx, r.name, name, c)
+}
+
 // auditReconcile 旁路发出协调审计事件（与运行期挂载/卸载同源，Object="reconciler"；
 // 后端经 resolveAuditor 单一解析，与请求级审计同源）。
 func (a *App) auditReconcile(ctx context.Context, action, name string, err error) {

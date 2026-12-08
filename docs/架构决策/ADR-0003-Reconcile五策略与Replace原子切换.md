@@ -1,6 +1,6 @@
 # ADR-0003：配置变更的五策略与 `Replace` 原子切换
 
-> 状态：**草案**（Q2 立项，排期 P1-8；未实现）
+> 状态：**已实现，待发布**（2026-12-08；随下个 minor tag 对外发布）
 > 日期：2026-12-07
 > 相关：[审查报告 §3.6](../../tasks/Bald-Go.md)、`pkg/appkit/api/plan.go`、`pkg/appkit/reconcile.go`、`pkg/appkit/drift.go`、`pkg/appkit/hotreload.go`、[稳定性分级](../参考/稳定性分级.md)（`mech.Reconcile` 已标 Experimental，理由栏预留本草案）
 > 估算：8–12 人日；Q2 候补里最大的一块——唯一会碰运行时正确性的改动，ADR 先行
@@ -73,6 +73,27 @@ if err := a.MountComponent(ctx, c); err != nil {
 | Drift 基线何时更新 | 仅第 5 步成功后更新；失败不更新（现状契约不变） | `NodeReconciler` 幂等约定 + Stale 重试已成立 |
 
 `Reject` 档的语义边界：拒绝的是**该节点的重算**，不是整个配置变更——同轮其他节点照常协调；拒绝留 `Drift` 诊断（`policy=reject` 的显式行），不冒充成功。
+
+## 实现记录（2026-12-08）
+
+| 项 | 落地 |
+|---|---|
+| `ReloadReject` + `Strategy` 闭集 | `api/plan.go`：枚举、String/Marshal/Unmarshal、`Node.Strategy` 字段 |
+| 计划期混轴 fail-fast | `provider.go` `normalizeNode` + `domain.go` 域节点校验：Strategy 仅在 `reload=reconcile` 合法 |
+| `HealthChecker` 可选接口 | `api/vocab.go`：未实现即「Start 成功即健康」，引擎不替组件猜判据 |
+| `Reconciler.Replace` + 五步 | `reconcile.go` `reconReplace`：候选 Start → 健康检查 → 归属表单点换引用 → `unmountComponentHead` 停旧 → 基线由调用方落账 |
+| 停旧按实例 | `mount.go` `unmountComponentHead`（同名实例中最早者）：LIFO 会停掉刚挂的候选，换芯必须精确指向旧实例 |
+| Reject 引擎行为 | `drift.go`：`DriftRejected` 新 Kind + `applyPlanChange` 的 reject 分支（保持旧期望态，留日志/审计） |
+| `--plan` 可读 | `plan_explain.go` 打印 `strategy=replace`（缺省 inPlace 不打印） |
+| 判据测试 | `recon_replace_test.go` 8 条：成功换芯 / 候选构建失败 / 健康检查失败 / 候选 panic / 停旧失败 / 停机互斥 / Reject Drift 行 / Strategy 混轴 |
+| 稳定性分级 | `mech.Reconcile` 理由栏改「已定型，观察一季度」；`Node.Strategy`/`ReloadReject` 入 Experimental |
+
+**未做（如实登记，随下批）**：
+
+1. 健康检查超时原语——现接口只表达「健康与否」，超时由调用方 ctx 控制，无独立预算；
+2. 切引用的并发读者专项测试——原子性由锁内单点替换结构保证，未写并发压测（`-race` 全量已绿）；
+3. 「连续变更合并到最新快照」与「Reject 与并发变更折叠」两条属于 `hotReloadGate` 既有语义，本批未新增专项测试；
+4. 错误码围栏：新校验点沿用 `fmt.Errorf`（与既有 `normalizeNode` 报错同形），未加 `errcode` 码。
 
 ## 备选
 

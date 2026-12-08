@@ -66,6 +66,7 @@ const (
 	ReloadStatic    ReloadPolicy = iota // 重启生效（默认；诚实缺省）
 	ReloadReconcile                     // 引擎可按 want/have 协调
 	ReloadRestart                       // 明确需要进程重启
+	ReloadReject                        // 配置变更到达时拒绝该节点重算（保持旧期望态，留诊断）
 )
 
 func (r ReloadPolicy) String() string {
@@ -76,6 +77,8 @@ func (r ReloadPolicy) String() string {
 		return "reconcile"
 	case ReloadRestart:
 		return "restart"
+	case ReloadReject:
+		return "reject"
 	default:
 		return fmt.Sprintf("reload(%d)", uint8(r))
 	}
@@ -86,13 +89,52 @@ func (r ReloadPolicy) MarshalText() ([]byte, error) { return []byte(r.String()),
 
 // UnmarshalText 与 MarshalText 对称（计划 JSON 可回读）。
 func (r *ReloadPolicy) UnmarshalText(b []byte) error {
-	for _, rp := range []ReloadPolicy{ReloadStatic, ReloadReconcile, ReloadRestart} {
+	for _, rp := range []ReloadPolicy{ReloadStatic, ReloadReconcile, ReloadRestart, ReloadReject} {
 		if rp.String() == string(b) {
 			*r = rp
 			return nil
 		}
 	}
 	return fmt.Errorf("api: unknown reload policy %q", string(b))
+}
+
+// Strategy 声明可协调节点（ReloadReconcile）的协调策略：引擎按 want/have
+// diff-apply 时「怎么换」。只在 Reload == ReloadReconcile 时合法（其他档位
+// 没有协调动作，声明策略是计划说谎）。
+//
+//   - StrategyInPlace（缺省）：在现有实例上逐组件增删（现 diff-apply 语义）；
+//   - StrategyReplace：候选构建 → 健康检查 → 原子切引用 → 停旧 → 更新基线，
+//     五步由引擎实现（见 reconcile.go 的 reconReplace）。
+type Strategy uint8
+
+const (
+	StrategyInPlace Strategy = iota // 原地增量（默认；现状语义）
+	StrategyReplace                 // 换芯：候选构建后原子切换
+)
+
+func (s Strategy) String() string {
+	switch s {
+	case StrategyInPlace:
+		return "inPlace"
+	case StrategyReplace:
+		return "replace"
+	default:
+		return fmt.Sprintf("strategy(%d)", uint8(s))
+	}
+}
+
+// MarshalText 同 Phase：JSON 中输出可读字符串。
+func (s Strategy) MarshalText() ([]byte, error) { return []byte(s.String()), nil }
+
+// UnmarshalText 与 MarshalText 对称（计划 JSON 可回读）。
+func (s *Strategy) UnmarshalText(b []byte) error {
+	for _, st := range []Strategy{StrategyInPlace, StrategyReplace} {
+		if st.String() == string(b) {
+			*s = st
+			return nil
+		}
+	}
+	return fmt.Errorf("api: unknown strategy %q", string(b))
 }
 
 // ResourceKey 是资源的稳定身份（序列化/日志/计划里出现的字符串形态）。
@@ -143,7 +185,10 @@ type Node struct {
 	Phase    Phase        `json:"phase"`
 	Priority int          `json:"priority"` // 同阶段 ready 集合的显式排序键（越小越先）
 	Reload   ReloadPolicy `json:"reload"`
-	Override bool         `json:"override,omitempty"` // 显式覆盖同 Key 节点
+	// Strategy 是可协调节点的协调策略（仅 Reload == ReloadReconcile 合法）：
+	// 缺省 InPlace（现状语义），Replace 走候选构建与原子切换五步。
+	Strategy Strategy `json:"strategy,omitempty"`
+	Override bool     `json:"override,omitempty"` // 显式覆盖同 Key 节点
 	Reason   string       `json:"reason,omitempty"`   // Override 的理由
 
 	// Opaque 表示该节点内部是命令式闭包，计划只能看到边界（期望态无法由

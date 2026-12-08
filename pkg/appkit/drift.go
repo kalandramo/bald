@@ -176,6 +176,14 @@ func (a *App) applyPlanChange(ctx context.Context, next *api.Plan, settings map[
 
 	for _, ch := range change.Changes {
 		switch ch.Policy {
+		case api.ReloadReject:
+			// 配置变更到达时拒绝该节点重算：保持旧期望态并留诊断（J5：拒绝是
+			// 声明，不是推断失败）。同轮其他节点照常协调；基线不动，Drift 报
+			// rejected。
+			log.Warn(ctx, "appkit: config change rejected by policy; keeping previous desired state",
+				"node", string(ch.Key), "kind", ch.Kind)
+			a.auditReconcile(ctx, "reject", string(ch.Key), nil)
+			continue
 		case api.ReloadReconcile:
 			if ch.Removed {
 				// 节点从计划消失 = 拓扑变化：协调器没有「拆除节点」的动作，旧
@@ -234,6 +242,7 @@ const (
 	DriftMissing    DriftKind = "missing"    // 期望有、实际无（未落账或组件未启动）
 	DriftUnexpected DriftKind = "unexpected" // 实际有、计划无（协调器挂载的组件不在计划）
 	DriftStale      DriftKind = "stale"      // 实际态摘要落后于期望态
+	DriftRejected   DriftKind = "rejected"   // 声明 reject：配置变更不自动生效（显式拒绝）
 )
 
 // Drift 是一条漂移记录。
@@ -267,6 +276,15 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 	var out []Drift
 	for _, n := range p.Nodes {
 		planned[n.Key] = true
+		if n.Reload == api.ReloadReject {
+			// 拒绝是显式声明（J5）：保持旧期望态，Drift 如实报 rejected，
+			// 不冒充成功也不冒充 missing。
+			out = append(out, Drift{
+				Key: n.Key, Kind: DriftRejected, Policy: n.Reload, Want: n.DesiredHash,
+				Message: "config change is rejected by policy; the node keeps its previous desired state",
+			})
+			continue
+		}
 		if n.Reload != api.ReloadReconcile {
 			continue
 		}
