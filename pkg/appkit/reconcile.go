@@ -57,6 +57,16 @@ type reconcileState struct {
 	mu          sync.RWMutex
 	reconcilers []reconciler
 	items       map[string][]reconItem // reconciler 名 → 其管理的组件（实际态）
+
+	// serialMu 是**协调轮次**的串行锁（ADR-0003 的「整轮串行」裁决落地）。
+	//
+	// 为什么需要它（而不是只靠各自的入口锁）：协调有三条入口，锁语义各不相同——
+	// 配置变更经 hotReload.mu 全程持锁跑；keywatch 包装层在**锁外**又跑一次；
+	// 导出的 ReconcileNow 不持任何锁。三条路径都能落到同一个协调器 fn 上，
+	// 于是同一个节点可被两次协调重入（候选两次 Start、停旧停错实例）。
+	//
+	// 锁序单向（hotReload.mu → serialMu）；协调器 fn 内部不得再触发协调。
+	serialMu sync.Mutex
 }
 
 // ReconcileFunc 的执行形状归词汇层（api.ReconcileFunc，入参是本包的
@@ -162,6 +172,13 @@ func (a *App) runReconcilers(ctx context.Context) {
 // runReconcilersWith 以给定期望态快照执行协调（测试/手动注入用；正常路径走
 // runReconcilers 由配置仓库取快照）。
 func (a *App) runReconcilersWith(ctx context.Context, settings map[string]any) {
+	// 轮次串行：三条入口（配置变更 / keywatch / ReconcileNow）都会落到这里，
+	// 同一节点被两次协调重入会造出「两个候选同时在役」或「停旧停错实例」。
+	// 代价是一轮协调的时长（典型 Mount/Unmount 毫秒级），换来的是可预测的
+	// 「任何时刻至多一轮协调在跑」。
+	a.reconcile.serialMu.Lock()
+	defer a.reconcile.serialMu.Unlock()
+
 	a.reconcile.mu.RLock()
 	rs := append([]reconciler(nil), a.reconcile.reconcilers...)
 	a.reconcile.mu.RUnlock()
@@ -296,6 +313,18 @@ func (a *App) reconReplace(ctx context.Context, recon, name string, c api.Compon
 	}
 
 	// 3) 原子切引用：归属表单点替换。此后漂移、Mounted() 读到的都是新实例。
+	//
+	// 「停机在途」屏障（ADR-0003 并发不变量的落地）：组件系统一旦进入销毁
+	// （disposed=true，由 disposeComponents 在本锁内置位），候选可能已被停机
+	// 快照捕获并 Dispose——此时再切引用就是把归属表指向一个已死实例，而停旧
+	// 那一步也会因为条目已被出队而报「not mounted」（正常停机被记成故障）。
+	// 所以切引用与销毁互斥：要么引用先切（销毁随后扫到新实例），要么拒绝切。
+	// 锁序与 reconMount/MountComponent 一致（components.mu → reconcile.mu）。
+	a.components.mu.Lock()
+	if a.components.disposed {
+		a.components.mu.Unlock()
+		return fmt.Errorf("appkit: reconcile replace %s: component system is disposing (shutdown in progress); reference left on the previous instance", name)
+	}
 	a.reconcile.mu.Lock()
 	items := a.reconcile.items[recon]
 	for i := range items {
@@ -305,6 +334,7 @@ func (a *App) reconReplace(ctx context.Context, recon, name string, c api.Compon
 		}
 	}
 	a.reconcile.mu.Unlock()
+	a.components.mu.Unlock()
 
 	// 4) 停旧：按实例（同名实例中最早挂载的那个）停止，不能用名字走 LIFO
 	//    ——那会停掉刚挂上的候选。失败只记账不回滚。

@@ -85,6 +85,14 @@ func (a *App) disposeComponents(parent context.Context) {
 	a.components.started = nil
 	a.components.mu.Unlock()
 
+	// 停机开始后归属表不再有业务含义：组件即将全部 Dispose，留着就是一组悬挂
+	// 引用（Mounted()/Drift 能在停机过程中读到已死实例）。与 replace 的切引用
+	// 屏障互补——那里拒绝「disposed 后再改归属」，这里清掉既有归属。
+	// 锁序 components.mu → reconcile.mu，与 mount/replace 同向（单向）。
+	a.reconcile.mu.Lock()
+	clear(a.reconcile.items)
+	a.reconcile.mu.Unlock()
+
 	for i := len(started) - 1; i >= 0; i-- {
 		c := started[i]
 		if err := a.runHook(parent, a.components.timeout, "component:"+c.Name()+":dispose", c.Dispose); err != nil {
