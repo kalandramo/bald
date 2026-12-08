@@ -6,6 +6,29 @@
 
 ## 2026-12-08
 
+### cli v0.25.0
+
+- `ab880fdf` chore(codegen): 生成树的库锚点跟进 v0.68.0
+- `186e8f41` feat(cli): add domain 支持连字符域名——goName 驼峰化 + goPkgSeg 下划线化
+- `fd8e6494` feat(cli): 顶层 check/plan/doctor——自证、装配计划与诊断（Q2 候补 2 第三刀）
+- `1eee399d` feat(cli): bald add domain——既有生成树一步加业务域（Q2 候补 2 第二刀）
+- `74f8f33e` feat(cli): bald new——空目录一步起服务（Q2 候补 2 首刀）
+- `6726dc7e` feat(api,assembly): 段路径类型化——SegmentPath 命名类型 + proto 派生常量 + BizSegment（ADR-0002 / Q2 候补 1） **(breaking)**
+
+#### 迁移
+
+- `6726dc7e` Provider.Segments() 返回 []api.SegmentPath（原 []string）、 OverrideSegment 首参为 api.SegmentPath（原 string）、SegmentOverride.Path 为 api.SegmentPath。传 string 变量的调用点需显式转换（api.SegmentPath(s)）或改用框架段常量；字面量调用点零影响。迁移段随下个 minor CHANGELOG 发布。
+
+> 上条末尾的「下个 minor」即本次发布的 `bald v0.68.0`：迁移细则（含哪些签名换了类型、哪类调用点需要显式转换）见今日同批的 **bald v0.68.0** 小节。CLI 侧另有两条使用面变化值得知道：`bald new` / `bald add domain` / 顶层 `check`·`plan`·`doctor` 四个新入口，以及生成树锚点跟进 `v0.68.0`（新 `bald new` 落的树 require 本版库）。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.25.0` | `bald` → `v0.57.0`, `bconf` → `v0.33.1`, `cobramcp` → `v0.5.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.68.0
 
 - `b8f55f94` chore: 账目回填——候补 4 关闭（b2778897）
