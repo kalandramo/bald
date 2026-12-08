@@ -406,6 +406,16 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 判据 5 条，其中 `TestLifecycleCtx_CarriesSource` 做过变异验活（换回 Background 即红）；
 > Run 级判据断言「不漏进被改写的全局表」。一期剩余：查表优先作用域（codecs 读取侧）。
 
+> **候补 5 一期收口（`88562573`，2026-12-08）**：`broker.CodecFromRegistry` 落「优先作用域、
+> 回退默认表」单点语义（r 非 nil 只看 r，缺名不跨表回退）；`WithCodecResolved` +
+> `brokerprovider.Spec.BuildWithRegistry`（工厂形，闭包从 `s.App.Codecs()` 取表）+
+> kafka/rabbitmq `ProviderWithRegistry`，**`WithCodecs` 对 broker 族真正生效**。
+> 判据 5 条（含变异验活：摘掉 `s.App.Codecs()` 即红）。覆盖范围如实写进 `WithCodecs`
+> 文档、`encoding/registry.go` 包注释与 ADR-0004：transport 各族（websocket/sse/asynq）
+> 仍读包级表，未接入。ADR-0004 一期三步全部落地；架构决策 README 状态列按事实更正
+> （ADR-0002/0003 → 已实现待发布，ADR-0004 → 一期完成）。门禁：broker 全量 -race、
+> pkg/appkit、lint 0、docscheck、api-diff、acceptance 33 腿 236 判据、example --check。
+
 内容由AI生成
 
 ---
