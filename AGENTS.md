@@ -30,7 +30,7 @@ bald convention get <卡id>      # 卡全文；项目自定义卡放 .bald/conve
 | 文档 | `go test ./internal/docscheck/` | 改了 docs/ 或架构制品 |
 | workflow | `task ci-workflow-lint` | 改了 `.github/workflows/*.yml` |
 | 生成物 | `task example-bald-vet` / `task acceptance` | 改了生成器或 AppSpec |
-| 生成树自证 | `bald gen verify`（只读：app 树 + 域产物是否与声明一致） | 改完 appspec.json 后、提交前 |
+| 生成树自证 | `bald check`（= `gen verify`，只读：app 树 + 域产物是否与声明一致） | 改完 appspec.json 后、提交前 |
 | 规范卡 | `task convention` | 改了 `cli/internal/convention/` |
 
 ## 设计判据（J1–J9）

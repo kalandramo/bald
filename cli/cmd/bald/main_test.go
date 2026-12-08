@@ -76,6 +76,10 @@ func TestMCPSurface_OnlyReadOnlyCommands(t *testing.T) {
 	mustBeExcluded := []string{
 		"add domain",
 		"new",
+		// plan/doctor 编译并运行树里的二进制（首次还联网 tidy）——与 gen app 同罪；
+		// check 虽只读，但它与已暴露的 gen verify 是同一个命令，重复暴露只会给
+		// AI 两条名字干同一件事。
+		"plan", "doctor", "check",
 		"gen app", "gen proto", "gen store", "gen domain", "gen resource",
 		"ide init", "release plan", "release sync", "release changelog", "release tag",
 		"prd translate",

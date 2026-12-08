@@ -97,14 +97,24 @@ convention 把工程规范做成可查询、可检查的蒸馏卡：overview 先
 需取卡（MCP 工具 bald_convention_get 供 AI 用），check 跑确定性检查器（CI 用
 --fail-on-findings 拦截）。ide init 为 AI 会话生成引导物（规范去哪里查）。
 
+日常动作在顶层：new 在空目录一步起服务，add domain 往既有树加域，
+check 是 gen verify 的别名（提交前自证），plan / doctor 转发到树自己的二进制
+打印装配计划与诊断。
+
 release 面向框架维护者：从 git 提交历史推导待发布模块与版本，统一生成
 变更日志并打 tag。`,
 		SilenceUsage:  true, // 错误不打 usage（flag 错误由 cobra 单独提示）
 		SilenceErrors: true, // 错误统一由 CheckErr 出口打印
 	}
-	root.AddCommand(codegen.NewCommand(codegen.NewDefaultIOStreams()))
-	root.AddCommand(codegen.NewAddCommand(codegen.NewDefaultIOStreams()))
-	root.AddCommand(codegen.NewNewAppCommand(codegen.NewDefaultIOStreams()))
+	streams := codegen.NewDefaultIOStreams()
+	root.AddCommand(codegen.NewCommand(streams))
+	// 顶层任务型面（Q2 候补 2）：check 是 gen verify 的入口别名；plan/doctor
+	// 转发到生成树自己的二进制（编译并运行用户代码，故不进 MCP 工具面）。
+	root.AddCommand(codegen.NewCheckCommand(streams))
+	root.AddCommand(codegen.NewPlanCommand(streams))
+	root.AddCommand(codegen.NewDoctorCommand(streams))
+	root.AddCommand(codegen.NewAddCommand(streams))
+	root.AddCommand(codegen.NewNewAppCommand(streams))
 	root.AddCommand(compose.NewCommand(compose.NewDefaultStreams()))
 	root.AddCommand(convention.NewCommand(convention.NewDefaultStreams()))
 	root.AddCommand(ide.NewCommand())

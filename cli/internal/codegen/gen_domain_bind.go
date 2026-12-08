@@ -359,6 +359,15 @@ func (o *domainOptions) runProtoStage(protoPkg string) error {
 // runShellCommand 以 shell 语义执行命令（管道/重定向/&& 都可用）：--proto-cmd
 // 是作者配置的流水线命令，不是生成器拼接的参数，不能按空白强拆。
 func runShellCommand(dir, cmdline string, stdout, stderr io.Writer) error {
+	return shellRunner(dir, cmdline, stdout, stderr)
+}
+
+// shellRunner 是 shell 执行的实际实现，独立成变量是为了让判据能注入假实现：
+// 转发类命令（plan/doctor）的信息量在「拼哪条命令行」，不必真跑用户的 go run
+// （那要网络与编译，CI 里不可靠）。生产路径恒为 shellRun。
+var shellRunner = shellRun
+
+func shellRun(dir, cmdline string, stdout, stderr io.Writer) error {
 	name, args := "sh", []string{"-c", cmdline}
 	if runtime.GOOS == "windows" {
 		name, args = "cmd", []string{"/C", cmdline}

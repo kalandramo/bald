@@ -28,6 +28,9 @@ bald --help   # 验证安装
   链路，见 §6.1）、`gen verify`（只读校验生成树与声明一致，见 §4.3）。gen 之外还有
   `convention`（查规范，AI 会话的规范通道）、`compose`（本地集成依赖，README 有速查）、
   `prd`（会话翻译提示词）与 `ide init`（生成 AI 工具的引导物）。
+- **日常动作在顶层**（不在 `gen` 下）：`bald check`（= `gen verify`，提交前自证）、
+  `bald plan` / `bald doctor`（转发到树自己的二进制打印装配计划与诊断，多角色树用 `--cmd` 指名）、
+  `bald add domain`（既有树加域，见 §6.1）。
 
 ### 2.1 多发布单元升级守则
 
@@ -218,7 +221,7 @@ bald gen app --spec appspec.json --adopt   # owned 重写；seeded 输出 kept: 
 只想知道「改完之后树还对不对」时用 `bald gen verify`（缺 `--spec` 时自动取当前目录的 `appspec.json`）：
 
 ```bash
-bald gen verify      # 只读：app 树 + 域产物逐字节对照声明，有差异即失败并列出文件
+bald check           # = gen verify 的顶层入口；只读：app 树 + 域产物逐字节对照声明，有差异即失败并列出文件
 ```
 
 它把 `gen app --check` 与 `gen domain --check` 串成一次校验，**零写入、不执行外部命令**，所以也能安全地
@@ -263,6 +266,20 @@ go run ./cmd/my-service
 - **计划基线**：生成物默认声明 `api.WithPlanCache(".bald/plan-cache.json")`——真实启动记录计划基线，`doctor` 报告相对上次的节点级差异。`.bald/` 是本地目录，记得进 `.gitignore`。
 
 端到端路径：gen → tidy → build → 起服务 → `GET /readyz` 200 → 优雅退出（`cli/internal/codegen/appspec_timed_test.go` 可复跑）。
+
+## 5.1 plan 与 doctor：看装配的两种视角
+
+计划与诊断都要读 Go 声明值、走 appkit 装配，静态分析给不出来——所以 CLI 不另造一套算法，
+而是**转发到树自己的二进制**：
+
+```bash
+bald plan      # = go run ./cmd/<app> --plan：节点、阶段、优先级、段覆盖
+bald doctor    # = go run ./cmd/<app> doctor：计划摘要、opaque 节点、段四态、缓存基线
+```
+
+- 首次运行会按 `go.mod` 解析依赖（需网络），之后走缓存。
+- 多角色树有多个 `cmd/<name>-<role>`，用 `--cmd <name>` 指名；只有一个时自动选中。
+- 这两条会**编译并运行你的代码**，所以它们不在 MCP 工具面里（AI 会话拿不到）。
 
 ## 6. gen domain：新增业务域
 

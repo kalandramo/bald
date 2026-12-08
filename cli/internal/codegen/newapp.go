@@ -83,6 +83,9 @@ func ScaffoldNewApp(dir, module, appName, preset string, streams ioStreams) erro
 	for _, cmdName := range runTargets(dir) {
 		fmt.Fprintf(streams.Out, "  go run ./cmd/%s\n", cmdName)
 	}
+	// 日常动作的入口：改完声明用 check 自证，看装配用 plan/doctor（都是顶层命令，
+	// 不必记 gen verify / 二进制路径）。
+	fmt.Fprintf(streams.Out, "next: after editing appspec.json run \"bald check\"; inspect the assembly with \"bald plan\" / \"bald doctor\"\n")
 	return nil
 }
 
