@@ -360,7 +360,7 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 门禁：pkg/appkit 全量+race、lint、docscheck、acceptance 33 腿 236 判据、
 > example --check 零差异；稳定性分级新面入 Experimental。未做如实登记在 ADR：
 > 健康检查超时原语、切引用并发读者压测、连续变更合并/Reject 折叠专项（属
-> `hotReloadGate` 既有语义）、错误码围栏（沿既有 `normalizeError` 同形）。
+> `hotReloadGate` 既有语义）、错误码围栏（沿既有 `normalizeNode` 报错同形）。
 
 内容由AI生成
 
