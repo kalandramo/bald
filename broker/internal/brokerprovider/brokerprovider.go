@@ -20,6 +20,7 @@ import (
 	"fmt"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
 )
@@ -40,6 +41,16 @@ type Spec struct {
 	Label string
 	// Build 是各族既有的构造逻辑（保留在原包，不动其语义）。
 	Build BuildFunc
+	// BuildWithRegistry 是 Build 的「接受 App 作用域注册表」工厂变体（ADR-0004
+	// 一期收口）：非 nil 时 Build 闭包先从 s.App.Codecs() 取表、调本工厂拿到
+	// 真正的构造函数再执行；nil 时走 Build（包级默认表）。两者互斥，本字段优先。
+	//
+	// 用「工厂形」而不是给 BuildFunc 加参数：各族既有的 ProviderWithRegistry(r)
+	// 正好是这个形状，Spec 里一行引用即可，不必为签名差异写适配闭包。
+	// 返回类型写未命名形（不用命名类型 BuildFunc）：Go 里「返回命名函数类型的
+	// 函数」与「返回同形未命名类型的函数」不可赋值，写成 BuildFunc 会让各族
+	// 既有的 ProviderWithRegistry(r) 直接对不上。
+	BuildWithRegistry func(codecs *encoding.Registry) func(context.Context, *bootstrapv1.Broker) (any, func(), error)
 }
 
 // New 返回消费 spec.Path 段的 api.Provider。
@@ -58,7 +69,7 @@ func New(spec Spec) api.Provider {
 				return api.Products{}, nil, fmt.Errorf("%s: broker section is missing "+
 					"(provider matched by segment path; report this as a bug)", spec.Label)
 			}
-			out, cleanup, err := spec.Build(ctx, brokerSec)
+			out, cleanup, err := buildBroker(spec, ctx, brokerSec, s)
 			if err != nil {
 				return api.Products{}, nil, err
 			}
@@ -67,4 +78,18 @@ func New(spec Spec) api.Provider {
 		},
 		segment.Kind("broker"),
 	)
+}
+
+// buildBroker 选择走 Build 还是 BuildWithRegistry，并把 App 作用域的注册表
+// 交给后者。s.App 在测试与手工装配下可能为 nil（ApplyScope 不强制），此时
+// 传 nil 表 = 回退包级默认表，与 Build 分支同语义。
+func buildBroker(spec Spec, ctx context.Context, cfg *bootstrapv1.Broker, s api.ApplyScope) (any, func(), error) {
+	if spec.BuildWithRegistry == nil {
+		return spec.Build(ctx, cfg)
+	}
+	var reg *encoding.Registry
+	if s.App != nil {
+		reg = s.App.Codecs()
+	}
+	return spec.BuildWithRegistry(reg)(ctx, cfg)
 }

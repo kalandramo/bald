@@ -11,8 +11,11 @@
 //     注册表的转发」——既有调用点零改动，删除面 0。
 //   - 默认注册表就是 NewRegistry() 的一个实例：两套查表逻辑因此只有一份实现，
 //     不会出现「实例说没有、全局说有」的双轨语义。
-//   - 容器接线（查表优先走作用域、回退默认表）属同期的后一半，落地前包级表
-//     仍是唯一读取口。
+//   - 容器接线（查表优先走作用域、回退默认表）的**单点语义**在 broker 包
+//     （`broker.CodecFromRegistry`）：r 非 nil 只看 r，r 为 nil 才看包级表。
+//     目前接上这条语义的适配器是 broker 族的 kafka / rabbitmq；transport 各族
+//     （websocket / sse / asynq）仍直读包级表，尚未接入（ADR-0004 一期覆盖
+//     范围，见该文实现记录）。
 package encoding
 
 import (

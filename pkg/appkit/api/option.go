@@ -310,6 +310,14 @@ func WithExtraServerFunc(fn func(context.Context) (transport.Server, error)) Opt
 // 场景是隔离：并行测试各持一张表、或一个进程跑两个 App 各自一套格式。表由调用方
 // 持有并自行注册（`r := encoding.NewRegistry(); r.MustRegister(json.New())`）——
 // 框架不替它注册任何格式，也不把这张表写回全局（显式配置不污染默认表）。
+//
+// **生效范围（ADR-0004 一期，如实列出，别当成「全框架生效」）**：
+//   - `api.Runtime.Codecs()` / `App.Codecs()`：恒返回本表（域钩子、Provider.Build
+//     自取自用）；
+//   - broker 族的段驱动 Provider（`brokerkafka.AppProvider()`、
+//     `brokerrabbitmq.AppProvider()`）：构造 broker 时按本表解析默认 codec；
+//   - 其他适配器（transport websocket / sse / asynq 等）**仍读包级默认表**——
+//     它们各自的 codec 解析点是 `WithCodec(name)`，尚未接入作用域表。
 func WithCodecs(r *encoding.Registry) Option {
 	return optionFunc(func(d *Decl) { d.Codecs = r })
 }

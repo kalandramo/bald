@@ -31,9 +31,9 @@
 | ADR | 决定 | 状态 |
 |---|---|---|
 | [ADR-0001：重复段默认报错](ADR-0001-重复段默认报错.md) | 同一契约段被两个 Provider 声明时启动报错，唯一覆盖通道是显式 `OverrideSegment` | 已发布（v0.64.0） |
-| [ADR-0002：段路径类型化](ADR-0002-段路径类型化.md) | 框架段常量由 bconf 描述符生成、业务段走 `BizSegment` 构造器，消费侧收紧为类型；序列化边界保持字符串 | 草案（Q2 立项，未实现） |
-| [ADR-0003：Reconcile 五策略与 Replace 原子切换](ADR-0003-Reconcile五策略与Replace原子切换.md) | 五策略按现有三档对齐落位，Replace 作为 ReloadReconcile 的显式子策略；五步固定为引擎实现 | 草案（Q2 立项，未实现） |
-| [ADR-0004：App-scoped Runtime](ADR-0004-App-scoped-Runtime.md) | 框架运行时依赖进应用容器，全局表降级为兼容默认，Effect 账本只兑第三方全局状态（J1）；强制分期 | 草案（Q2 立项，未实现） |
+| [ADR-0002：段路径类型化](ADR-0002-段路径类型化.md) | 框架段常量由 bconf 描述符生成、业务段走 `BizSegment` 构造器，消费侧收紧为类型；序列化边界保持字符串 | 已实现，待发布 |
+| [ADR-0003：Reconcile 五策略与 Replace 原子切换](ADR-0003-Reconcile五策略与Replace原子切换.md) | 五策略按现有三档对齐落位，Replace 作为 ReloadReconcile 的显式子策略；五步固定为引擎实现 | 已实现，待发布 |
+| [ADR-0004：App-scoped Runtime](ADR-0004-App-scoped-Runtime.md) | 框架运行时依赖进应用容器，全局表降级为兼容默认，Effect 账本只兑第三方全局状态（J1）；强制分期 | 一期完成（二期未启动） |
 
 ## 和 `docs/devel/zh-CN/设计判据.md` 的分界
 

@@ -165,6 +165,33 @@ func WithCodec(name string) Option {
 	}
 }
 
+// CodecFromRegistry 按名称从给定注册表解析 codec：r 为 nil 时回退包级默认表。
+//
+// 「优先作用域、回退默认表」的方向落在这**一处**（ADR-0004 一期收口）：调用方
+// 只决定「用哪张表」，回退方向不散到各适配器里。r 与包级表都未注册该名时返回
+// nil——与 [WithCodec] 同语义（随后 fail-fast，不静默回落）。
+func CodecFromRegistry(r *encoding.Registry, name string) encoding.Codec {
+	if r != nil {
+		return r.Get(name)
+	}
+	return encoding.GetCodec(name)
+}
+
+// WithCodecResolved 按 broker 的默认编解码器名，从给定注册表解析并设置 codec
+// （r 为 nil 回退包级默认表，等价于缺省行为）。
+//
+// 给「契约段没有 codec 字段的族」用（broker.kafka / broker.rabbitmq 都是如此：
+// codec 是代码级决定，不由配置驱动）。它让 App 作用域的 WithCodecs 对这些族
+// 真实生效，而不是只在 Runtime.Codecs() 读取口上生效。
+func WithCodecResolved(r *encoding.Registry) Option {
+	return func(o *Options) {
+		if o == nil {
+			return
+		}
+		o.Codec = CodecFromRegistry(r, defaultCodecName)
+	}
+}
+
 // WithErrorHandler sets error handler
 func WithErrorHandler(handler Handler) Option {
 	return func(o *Options) {

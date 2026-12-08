@@ -1,6 +1,6 @@
 # ADR-0004：App-scoped Runtime——框架运行时依赖进应用容器，Effect 账本降级为第三方兜底
 
-> 状态：**进行中**（一期第 1 步前半已落地，见「实现记录」；二期按「决定」里的分期推进）
+> 状态：**一期完成**（第 1–3 步与「查表优先作用域」均已落地，见「实现记录」；二期按「决定」里的分期推进）
 > 日期：2026-12-07
 > 相关：[审查报告 §3.7](../../tasks/Bald-Go.md)、[J1 判据](../../docs/devel/zh-CN/设计判据.md)、`pkg/appkit/api/provider.go`（`Runtime` 接口）、`pkg/appkit/effect.go`、`log/global.go`、`encoding/encoding.go`、`pkg/appkit/mount.go`（`resolveAuditor`）
 > 估算：10–20 人日；Q2 候补最大一块，**强制分期**（一期：容器 + 日志/编码注入；二期：Effect 账本降级）
@@ -63,11 +63,15 @@ type RuntimeDeps struct {
 
 | 2026-12-08 | 一期第 3 步：容器 + 读取口 | `api.RuntimeDeps`（Logger/Codecs/Auditor/Metrics 四个契约类型）；`Runtime` 扩四个取值方法；`WithCodecs` 指定实例表；`loggerSlot` 增 `current`（RWMutex，非 atomic.Value——接口值混存会 panic）；`App.Metrics` 构造期 `metrics.New("bald/<name>")` | `TestRuntimeDeps_Defaults`（未配置=旧口径，四项恒非 nil）、`_CodecsOverride`（显式配置不污染默认表）、`_LoggerFollowsSlot`（读槽不读全局表）、`_TwoAppsIsolated`（两 App 互不可见，并发读换 `-race`）；`api.TestRuntimeSurfacePinned`（方法集只能显式改） |
 
+| 2026-12-08 | 一期收口：查表优先作用域、回退默认表 | `broker.CodecFromRegistry(r, name)`（单点语义：r 非 nil 只看 r，nil 才看包级表，**不回落到另一张表**）；`broker.WithCodecResolved(r)`；`brokerprovider.Spec.BuildWithRegistry`（工厂形，Build 闭包从 `s.App.Codecs()` 取表）；`kafka`/`rabbitmq` 各加 `ProviderWithRegistry(r)`，`AppProvider()` 接上 | `broker.TestWithCodecResolved_RegistryFirst`（用表里的 codec 且不污染默认表）、`_NilFallsBack`（不配=旧口径）、`TestCodecFromRegistry_Direction`（缺名不跨表回退）；`brokerprovider.TestBuildBroker_PassesAppCodecs`（变异验活：摘掉 `s.App.Codecs()` 即红）、`_NilAppPassesNilTable`、`_RegistryWinsOverBuild` |
+
 | 2026-12-08 | 一期第 2 步：框架内部读侧 | `log.WithLoggerSource/FromContext`（ctx 上挂**来源**而非实例，热更换芯后旧 ctx 自动读新后端）；包级 `Debug/Info/Warn/Error` 解析序改为 ctx 来源 → 全局表，**框架调用点零改动**；`App` 实现 `log.LoggerSource`；`Run` 在生命周期 ctx 挂来源、停机阶段新增 `lifecycleCtx()`（`context.Background()` 不带来源，多 App 时停机日志会记到别人家） | `log.TestFromContext_Precedence/_FollowsSwap/_PackageHelpersUseContext`；`appkit.TestLifecycleCtx_CarriesSource`（变异验活：换回 `Background()` 即红）；`appkit.TestRun_FrameworkLogsFollowAppLogger`（启动+停机日志落本 App 后端） |
 
-> 一期剩余（同批，按序）：容器（`RuntimeDeps`）+ `api.Runtime` 四件取值方法 → 框架内部读侧改走容器 → 查表优先作用域、回退默认表。容器接线落地前，包级默认表仍是唯一读取口——这一点写在 `encoding/registry.go` 的包注释里，避免下一个人以为注入已经生效。
+> **一期三步全部落地**（2026-12-08）：① 注册表实例化；② 框架内部 logger 读侧走 ctx 来源；③ 容器 + `api.Runtime` 四件取值方法 + 查表优先作用域。`WithCodecs` 现在真的对 broker 族生效，不再只是读取口上的摆设。
 >
-> 顺带核实：`App` 目前**没有** metrics 槽（`pkg/appkit/decl.go` 无 metrics 字段），所以 `api.Runtime.Metrics()` 不是加个方法就行——它要求先有 App 作用域的 metrics 记录器，属一期里唯一会碰「新状态」的一件。日志（logger 槽）、审计（`resolveAuditor`）已有落点，编码表现在也有了。
+> **一期覆盖范围（如实列出，避免误读成「全框架生效」）**：作用域表接入的适配器目前只有 **broker 族**（kafka / rabbitmq）——它们的 codec 是代码级决定、契约段无该字段、边界最清晰。transport 各族（websocket / sse / asynq）的 codec 解析点仍是 `WithCodec(name)` → 包级表，尚未接入；它们各有一套回退形态（`codecResolver` / 构造期查表），接入属后续切片。这条范围同时写在 `api.WithCodecs` 的文档与 `encoding/registry.go` 的包注释里。
+>
+> metrics 槽：一期实现第 3 步时已补（`App.metricsRec` 构造期 `metrics.New("bald/<name>")`），比初版计划更完整——原先「`App` 没有 metrics 槽」的核实结论已被该切片取代。
 
 ## 备选
 

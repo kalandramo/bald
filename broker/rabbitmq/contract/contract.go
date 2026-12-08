@@ -15,6 +15,7 @@ import (
 
 	"github.com/kalandramo/bald/broker"
 	"github.com/kalandramo/bald/broker/rabbitmq"
+	"github.com/kalandramo/bald/encoding"
 )
 
 // Type 是契约 broker 段中 rabbitmq 后端的段名。
@@ -26,6 +27,18 @@ const Type = "rabbitmq"
 // 字段消费：url=连接地址（缺 amqp:// 前缀自动补）、username/password=凭证
 // （URL 无 userinfo 时注入）、exchange=默认 exchange、queue=默认订阅队列。
 func Provider(ctx context.Context, cfg *bootstrapv1.Broker) (any, func(), error) {
+	return providerWithRegistry(ctx, cfg, nil)
+}
+
+// ProviderWithRegistry 是 [Provider] 的「按 App 作用域注册表解析 codec」变体
+// （ADR-0004 一期收口）：r 为 nil 时与 Provider 完全等价（回退包级默认表）。
+func ProviderWithRegistry(r *encoding.Registry) func(context.Context, *bootstrapv1.Broker) (any, func(), error) {
+	return func(ctx context.Context, cfg *bootstrapv1.Broker) (any, func(), error) {
+		return providerWithRegistry(ctx, cfg, r)
+	}
+}
+
+func providerWithRegistry(ctx context.Context, cfg *bootstrapv1.Broker, r *encoding.Registry) (any, func(), error) {
 	sec := cfg.GetRabbitmq()
 	if sec == nil {
 		return nil, nil, fmt.Errorf("broker: type=%q but rabbitmq section is missing", Type)
@@ -42,6 +55,8 @@ func Provider(ctx context.Context, cfg *bootstrapv1.Broker) (any, func(), error)
 	}
 
 	var opts []broker.Option
+	// codec：契约段无该字段，按 App 作用域表解析默认名，nil 表回退包级默认表。
+	opts = append(opts, broker.WithCodecResolved(r))
 	opts = append(opts, broker.WithAddress(addr))
 
 	if exchange := sec.GetExchange(); exchange != "" {

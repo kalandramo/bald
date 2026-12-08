@@ -29,6 +29,9 @@ func AppProvider() api.Provider {
 		Resource: "kafka",
 		Label:    "broker/kafka",
 		Build:    Provider, // 签名一致，直接复用既有构造逻辑
+		// 作用域 codec（ADR-0004 一期收口）：Build 闭包从 s.App.Codecs() 取表，
+		// 让 WithCodecs 对本族真实生效；未配置时与 Build 分支同语义。
+		BuildWithRegistry: ProviderWithRegistry,
 	})
 }
 
