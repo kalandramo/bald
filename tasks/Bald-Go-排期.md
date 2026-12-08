@@ -164,9 +164,9 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 | 1 | 段路径类型化（`assembly.SegmentServerHTTP`、`BizSegment("greet")`） | 3–6 | P1-1 | 由 bconf 描述符生成常量；字符串仍用于序列化与 doctor 展示 |
 | 2 | 任务型命令面：`bald new` / `add domain` / `check` / `plan` / `doctor` | 5–8 | P0-9、P1-5 | `bald new` 优先（README 5 分钟路径的真正降本点） |
 | 3 | Reconcile 五策略 + `Replace` 原子切换 + 8 条故障测试 | 8–12 | P1-8 ADR | 最大一块；候选构建→健康检查→原子切引用→停旧→更新基线 |
-| 4 | 适配器根包门面（`kafka.Provider()`、`nacos.Provider()`） | 3–6 | P1-1 | `contract` 子包保留，根包只做转发 |
+| 4 | 适配器根包门面（`kafka.Provider()`、`nacos.Provider()`） | 3–6 | P1-1 | **挂账（2026-12-08 实测阻断）**：`contract` 的 legacy `Provider` 消费根包类型，根包转发回 `contract` 即 import cycle；需先裁决「根适配器包能否依赖 appkit/bconf」（见 `open-items.md` ADAPTER-ROOT-FACADE） |
 | 5 | App-scoped Runtime（`Logger/Codecs/Auditor/Metrics`） | 10–20 | P1-1、P2-2 | 建议分期：先容器 + 日志/编码注入，再动 Effect 账本 |
-| 6 | 根模块是否拆 6–10 发布单元 | 决策项 | P0-10 基线 | 先看数据；无「某重型适配器明显拉高基线」就不拆 |
+| 6 | 根模块是否拆 6–10 发布单元 | 决策项 | P0-10 基线 | **已裁决：不拆**（`docs/architecture/dependency-budget.md` §5，2026-12-08 实测）：编译面只有 otel 一家真拉入（属 `app.Standard()` 自带）、nacos 独占 45 模块但最小消费者里完全不出现、sarama/aws-sdk 仅 `/go.mod` 哈希；三条触发线（go.sum>400 / 直接依赖>80 / 重型被真编译）越过才复核 |
 | 7 | `transport/broker/cache/registry` API diff 扩面 | 2–3 | P1-6 | 门禁扩到稳定包，先补快照再开判红 |
 
 顺序理由：1→2 是「用户看不见但每天都踩」的成本；3 是唯一会碰运行时正确性的，必须有 ADR 铺路；5 最大、且最容易在中途被 issue 打断，所以放最后并允许跨季。

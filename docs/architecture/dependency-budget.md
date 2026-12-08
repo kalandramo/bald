@@ -50,3 +50,58 @@ go.sum-lines 1748
 | 冷构建耗时 | `sh scripts/dep-budget.sh`（advisory 段） | 墙钟受机器负载支配，同提交两次能差一倍；做成判据只会被人加 `continue-on-error` 废掉 |
 | 最小消费者二进物体积 | `scripts/consumer-smoke.sh` 输出的 `svc-binary-bytes` | 只有在**生成树 + 裁剪后的依赖图**上才有意义；在这里造一个假的最小 main 等于测了个不存在的东西 |
 | `_example/bald` 的依赖面 | 同上（示例是 consumers 的一员） | 它有 `replace` 指向仓内，不反映发布形态 |
+
+## 5. 发布单元拆分：实测数据与结论（2026-12-08，`8173d07e`）
+
+> 回答的问题（排期 §6 候补 6）：根模块要不要按适配器拆成 6–10 个发布单元。
+> 排期定的口径是「先看数据；无『某重型适配器明显拉高基线』就不拆」。下面是复核过的数据。
+
+**三个量、三条命令**（都可原地重跑）：
+
+```bash
+# ① 基线：最小骨架自己需要的第三方模块数（去重后）
+go list -deps -f '{{if .Module}}{{.Module.Path}}{{end}}' ./app \
+  | sort -u | grep -v '^github.com/kalandramo/bald' | wc -l        # → 13
+# ② 适配器独占：某适配器比基线多需要的模块数
+for p in registry/nacos/contract oss/s3/contract metrics/otel/contract \
+         contrib/store-gorm transport/kafka/contract cache/redis/contract; do
+  printf '%-28s %s\n' "$p" "$(comm -23 \
+    <(go list -deps -f '{{if .Module}}{{.Module.Path}}{{end}}' ./$p | sort -u) \
+    <(go list -deps -f '{{if .Module}}{{.Module.Path}}{{end}}' ./app | sort -u) | wc -l)"
+done
+# ③ 消费者实态：bald new 的树 tidy 之后
+cd /tmp/probe && bald new example.com/probe --dir . && go mod tidy
+grep -c '^\t' go.mod                      # → 66（其中 61 是 indirect）
+awk '{print $1}' go.sum | sort -u | wc -l  # → 266
+```
+
+**实测结果**：
+
+| 观测 | 数字 | 读法 |
+|---|---|---|
+| 基线（`app` 自身的第三方模块） | **13** | 只做 HTTP+gRPC 的服务，模块面很轻 |
+| `registry/nacos` 独占模块 | **45** | 最重的一个；nacos SDK 全家桶 |
+| `oss/s3` 独占 | 18 | aws-sdk 分支 |
+| `metrics/otel` 独占 | 16 | otel exporters |
+| `contrib/store-gorm` 独占 | 13 | gorm 驱动 |
+| `transport/kafka` 独占 | 5 | sarama/kgo |
+| `cache/redis` 独占 | 3 | go-redis |
+| 最小消费者 `go.mod` require | 66（61 indirect） | 根模块的所有直接依赖都进了图 |
+| 最小消费者 `go.sum` 模块 | 266 | 其中重型者多为 `/go.mod` 哈希行 |
+| 消费者的**编译**面 | 只有 otel 一家 | `go.sum` 里 sarama / aws-sdk 只有 `/go.mod` 行（不编译），nacos / gorm 完全不出现 |
+
+**结论：不拆，保持单一根模块。**
+
+理由按权重排：
+
+1. **编译面没有被拉高**。用户不 import 的后端就不编译——nacos（独占 45 个模块）在最小消费者里**完全不出现**，sarama / aws-sdk 只有 `/go.mod` 哈希。真正编进去的只有 otel，而它是 `app.Standard()` 自带的可观测后端，不是「某个适配器偷偷拉高」。
+2. **拆分的代价是扁平化刚消灭的那笔债**：6–10 个 go.mod 的版本配套矩阵、跨模块 `replace`、ambiguous import 风险（P0-9 实测过这条路是断的）。为一个**不编译**的依赖面付这个代价不划算。
+3. 数字本身不到「明显拉高」的量级：266 个 go.sum 模块、63 个直接依赖，属于中型 Go 服务的正常范围。
+
+**什么时候重新打开这个决定**（三条触发线，任一越过即复核）：
+
+- 最小消费者 `go.sum` 模块数 **> 400**（当前 266，留约 50% 余量）；
+- `require-direct` **> 80**（当前 63）；
+- 出现「用户没 import、却真的被编译进二进制」的重型包（判据：消费者的 `go.sum` 里出现云 SDK / k8s / 大模型 SDK 的 **zip 哈希行**，而不只是 `/go.mod` 行）。
+
+> 三条都写成了可执行的量，不是「感觉大了再说」——这正是第 1 节说的「把代价变成一次 diff」。

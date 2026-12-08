@@ -29,9 +29,13 @@ import (
 
 var updateSnapshot = flag.Bool("update-api-snapshot", false, "重写 docs/参考/门面 API 快照.txt")
 
-// snapshotPackages 是被快照的门面包（本轮只覆盖这两个；transport 等稳定包
-// 在下一季扩，理由是它们的签名面大且仍在演进）。
-var snapshotPackages = []string{"app", "assembly"}
+// snapshotPackages 是被快照的包：两个门面（app / assembly）+ 稳定档适配器契约
+// （transport，见 docs/参考/稳定性分级.md 的 Stable 表）。
+//
+// 范围口径是**稳定性档位**，不是「所有适配器根包」：Experimental 档承诺
+// 「形状可能在小版本内变」，把它们纳入快照等于给每个形状变更加一道红，正好
+// 抵消那档承诺。要扩大覆盖面，先把对应包在稳定性分级里升档。
+var snapshotPackages = []string{"app", "assembly", "transport"}
 
 // apiSnapshotLines 渲染一个门面包的全部导出声明，按包名分节、符号名排序。
 func apiSnapshotLines(t *testing.T, root, pkgDir string) []string {
@@ -134,6 +138,29 @@ func renderSnapshot(t *testing.T, root string) string {
 		}
 	}
 	return b.String()
+}
+
+// TestSnapshotScopeIsStableTier 钉住扩面口径：被快照的包必须全部出现在稳定性
+// 分级的 **Stable** 档里。
+//
+// 为什么值得一条独立判据：快照的语义是「改了就是红，必须显式 --write 并进评审」。
+// 这对 Stable 是承诺，对 Experimental 是**反承诺**（那一档明说形状可在小版本内
+// 变）。没有这条判据，扩面会变成「顺手把新包加进列表」——一年后 Experimental 的
+// 东西全被冻住，而没人记得是谁加的。
+func TestSnapshotScopeIsStableTier(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, "docs", "参考", "稳定性分级.md"))
+	if err != nil {
+		t.Fatalf("读 稳定性分级.md: %v", err)
+	}
+	stable := stabilitySection(t, string(raw), "Stable")
+	for _, pkg := range snapshotPackages {
+		// 稳定档条目按 Go 写法记（`transport.Server`、`app`、`assembly`）：包名
+		// 出现在反引号里即算覆盖，不要求写成导入路径。
+		if !strings.Contains(stable, "`"+pkg) {
+			t.Errorf("快照包 %q 不在稳定性分级的 Stable 档里——要么先升档，要么从 snapshotPackages 移除（Experimental 承诺形状可变，快照会与它相反）", pkg)
+		}
+	}
 }
 
 // TestFacadeAPISnapshot 把门面签名与仓内快照逐行对账。带 -update-api-snapshot

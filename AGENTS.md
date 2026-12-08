@@ -28,6 +28,7 @@ bald convention get <卡id>      # 卡全文；项目自定义卡放 .bald/conve
 | race | `task race`（模块清单 `scripts/list-modules.sh` 派生） | 每次提交 |
 | 漏洞 | `task vuln`（govulncheck，只拦代码可达） | 每次提交 |
 | 文档 | `go test ./internal/docscheck/` | 改了 docs/ 或架构制品 |
+| API 快照 | `task api-diff`（app / assembly / transport 的导出签名逐行比对；有意改动用 `-- --write` 重生成并进评审） | 改了门面或 transport 契约 |
 | workflow | `task ci-workflow-lint` | 改了 `.github/workflows/*.yml` |
 | 生成物 | `task example-bald-vet` / `task acceptance` | 改了生成器或 AppSpec |
 | 生成树自证 | `bald check`（= `gen verify`，只读：app 树 + 域产物是否与声明一致） | 改完 appspec.json 后、提交前 |
