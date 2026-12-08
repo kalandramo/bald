@@ -4,6 +4,68 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-08
+
+### bald v0.68.0
+
+- `b8f55f94` chore: 账目回填——候补 4 关闭（b2778897）
+- `b2778897` docs(adr): 候补 4 裁决——根适配器包不做 Provider 门面（ADR-0005）
+- `d6a12703` chore: 账目回填——一期档位归属与符号判据（379f9662）
+- `379f9662` docs(stability): 一期新增公开面纳入档位 + 符号存在性判据
+- `43e114de` chore: 账目回填——transport 族作用域 codec 接入（700ec32b）
+- `700ec32b` feat(transport): 作用域 codec 接入 websocket/sse/asynq——一期覆盖补全（ADR-0004）
+- `9794ee21` chore: 账目回填——候补 5 一期收口（88562573）
+- `88562573` feat(broker): 作用域 codec 接入 broker 族——WithCodecs 不再只是读取口（ADR-0004 一期收口）
+- `d136ac01` chore: 账目回填——框架日志读侧跟随 App（a8e33a75）
+- `a8e33a75` feat(log,appkit): 框架日志读侧跟着 App 走——ctx 挂来源而非实例（ADR-0004 一期第 2 步）
+- `ae184aa3` chore: 账目回填——容器与 Runtime 四件读取口（d7cb07a5）
+- `d7cb07a5` feat(appkit): App 作用域运行时容器 + Runtime 四件读取口（ADR-0004 一期第 3 步）
+- `8de6d332` chore: 账目回填——encoding 注册表实例化（e333a588）
+- `e333a588` feat(encoding): 注册表实例化——容器可持有编码表（ADR-0004 一期第 1 步前半）
+- `186e70b3` chore: 账目回填——候补 6/7 收口与候补 4 挂账（c37ff557）
+- `c37ff557` feat(docscheck): 门面快照扩面到 transport + 发布单元拆分裁决（候补 6/7）
+- `8173d07e` chore: 账目回填——Reconcile 五策略收口提交号（2c8b2282）
+- `2c8b2282` feat(appkit): Reconcile 五策略收口——超时原语/并发压测/折叠判据/错误码（ADR-0003 未做项清零）
+- `3348691b` chore: 修正账目笔误（normalizeNode）
+- `3d7aae26` chore: 账目回填——Reconcile 五策略与 Replace 原子切换（a7283bf1）
+- `a7283bf1` feat(appkit): Reconcile 五策略与 Replace 原子切换（ADR-0003 / Q2 候补 3）
+- `56d516e9` chore: 账目回填——连字符域名标识符派生（186e8f41），待修项关闭
+- `186e8f41` feat(cli): add domain 支持连字符域名——goName 驼峰化 + goPkgSeg 下划线化
+- `e9671ef4` chore: 账目回填——顶层 check/plan/doctor 执行记录（fd8e6494）
+- `fd8e6494` feat(cli): 顶层 check/plan/doctor——自证、装配计划与诊断（Q2 候补 2 第三刀）
+- `9887cc14` chore: 账目回填——bald add domain 执行记录（1eee399d）
+- `1eee399d` feat(cli): bald add domain——既有生成树一步加业务域（Q2 候补 2 第二刀）
+- `4e501c5e` chore: 账目回填——bald new 落地记录（74f8f33e）
+- `74f8f33e` feat(cli): bald new——空目录一步起服务（Q2 候补 2 首刀）
+- `6fea1279` chore: 账目回填——ADR-0002 实现提交号（6726dc7e）
+- `6726dc7e` feat(api,assembly): 段路径类型化——SegmentPath 命名类型 + proto 派生常量 + BizSegment（ADR-0002 / Q2 候补 1） **(breaking)**
+- `c497f8f1` docs: 季度复盘——§10 四条判据逐条实测全绿（W12 收口，Q1 全季完成）
+- `55210803` chore: 账目回填 P1-8 提交号（d6ca0a5e）
+- `d6ca0a5e` docs: Q2 立项三份 ADR 草案（P1-8，Q1 排期收口）
+- `7928e545` feat(appkit): doctor --json 机读诊断契约，DX-17-DOCTOR-JSON 关闭（P1-5 收口）
+- `3f239bca` docs: README 回到产品入口，细节按主题下沉（外部评审修正）
+- `43dc4841` chore: 清掉误入库的 Windows 缓存文件，并加 gitignore 守卫
+- `3a39d164` chore(release): 发布 cli v0.24.0（gen --check --json、角色解析带码）
+- 新增导出声明：assembly.BizSegment, assembly.ProviderID, assembly.SegmentLogger, assembly.SegmentPath, assembly.SegmentRegistry, assembly.SegmentServerGRPC, assembly.SegmentServerHTTP, broker.CodecFromRegistry, broker.WithCodecResolved, broker/kafka/contract.ProviderWithRegistry, broker/rabbitmq/contract.ProviderWithRegistry, encoding.DefaultRegistry, encoding.NewRegistry, encoding.Registry, encoding.Registry.Get, encoding.Registry.MustRegister, encoding.Registry.Names, encoding.Resolve, errcode.CodeStrategyMixed, log.FromContext, log.LoggerFromContext, log.LoggerSource, log.WithLoggerSource, pkg/appkit.App.Auditor, pkg/appkit.App.Codecs, pkg/appkit.App.CurrentLogger, pkg/appkit.App.Logger, pkg/appkit.App.Metrics, pkg/appkit.DriftRejected, pkg/appkit.ReconcileCtx.Replace, pkg/appkit/api.HealthCheckTimeouter, pkg/appkit/api.HealthChecker, pkg/appkit/api.ReloadReject, pkg/appkit/api.RuntimeDeps, pkg/appkit/api.SegmentLogger, pkg/appkit/api.SegmentPath, pkg/appkit/api.SegmentPathsToStrings, pkg/appkit/api.SegmentRegistry, pkg/appkit/api.SegmentServerGRPC, pkg/appkit/api.SegmentServerHTTP, pkg/appkit/api.Strategy, pkg/appkit/api.Strategy.MarshalText, pkg/appkit/api.Strategy.String, pkg/appkit/api.Strategy.UnmarshalText, pkg/appkit/api.StrategyInPlace, pkg/appkit/api.StrategyReplace, pkg/appkit/api.WithCodecs, transport/asynq.WithCodecInstance, transport/asynq/contract.WithCodecs, transport/sse.WithCodecInstance, transport/sse/contract.WithCodecs, transport/websocket.WithCodecInstance, transport/websocket/contract.WithCodecs
+
+#### 迁移
+
+- `6726dc7e` Provider.Segments() 返回 []api.SegmentPath（原 []string）、 OverrideSegment 首参为 api.SegmentPath（原 string）、SegmentOverride.Path 为 api.SegmentPath。传 string 变量的调用点需显式转换（api.SegmentPath(s)）或改用框架段常量；字面量调用点零影响。迁移段随下个 minor CHANGELOG 发布。
+
+> **语义收紧（本区间的提交都没带 `!` 或 `BREAKING CHANGE:` 页脚，所以工具不会给这些条目挂 (breaking) 徽标，破面只能在此显式写）**：`api.WithCodecs(r)` 此前是**配了不生效**——表被 App 持有，但没有任何适配器消费它，实际 codec 一律来自全局表。本批让它对段驱动 Provider 真正生效（broker 的 kafka / rabbitmq、transport 的 websocket / sse / asynq），解析语义是「`r` 非 nil 时只看 `r`，缺名返回 nil，**不跨表回退**」。
+>
+> 影响面只有一类工程：**给 `WithCodecs` 传了表，但表里没有该适配器需要的 codec（默认名 `json`）**。此前它静默回退全局表因而能跑，本批起启动期 fail-fast（`codec is nil (nothing registered); register one via encoding.MustRegister`）。这是有意为之——配置写了 A 却实际用 B 正是本批要消灭的静默失效（J9）。
+>
+> 迁移两条，任选其一：**①** 把需要的 codec 注册进那张表（`r.MustRegister(json.New())`）；**②** 不传 `WithCodecs`（`r` 为 nil 即完整回退全局表，行为与本批之前一致）。未使用 `WithCodecs` 的工程零影响；业务侧直接 `NewServer(..., WithCodec(name))` 的函数式接线不在本批范围，仍按全局表解析。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.68.0` | `bconf` → `v0.34.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-06
 
 ### cli v0.24.0
