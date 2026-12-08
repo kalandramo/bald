@@ -524,6 +524,20 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 收口。下一轮候选：Q2 表里已无未决项，需要新立项——候选方向见 `tasks/Bald-Go.md` 的 P2
 > 清单与 `open-items.md` 的三条挂账（ADR-6 proto 裁剪、ADR-PKG 改名、NACOS-SNAPSHOT）。
 
+> **ADR-6 裁剪清单可机器校验（`9cf658aa`，2026-12-08）**：把历史层的冻结规格抬成现状层清单
+> `docs/architecture/adr6-proto-trim-plan.md`（三表带字段号 + 7 步清单 + 影响面/回滚），并接三条
+> 判据：三表与 `bootstrapv1.Server` 描述符逐项对账（完备/无重复/无遗漏/号一致）、30 仍在
+> reserved、已实现表与 CLI `implementedServerFaces` 双向相等（跨 module 用 AST）。三条变异验活。
+> 现状核对：proto 与 2026-11-27 冻结快照**完全一致**（32 = 21 待裁 + 10 已实现 + 1 特判 +
+> reserved 30），规格没漂。
+>
+> 顺带消除裁剪时的必改项（原规格第 5 步）：`checkImplementedFaces` 拆出纯函数
+> `checkFacesImplemented`（入参面名列表），`TestGate2RejectsUnimplementedFaces` 改用伪造面名、
+> 端到端腿动态挑面——**预演已验**（临时把 21 面全加进白名单，测试自动退化并仍 PASS），裁剪时
+> 不需要回来改测试。
+>
+> 状态仍「挂账」：等大版本窗口。下一个大版本第一动作照该文执行 7 步即可，无待决问题。
+
 内容由AI生成
 
 ---
