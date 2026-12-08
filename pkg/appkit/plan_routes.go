@@ -11,18 +11,14 @@ import (
 // Route 是一条域自持 REST 路由的声明（域名 + 方法 + 路径 + 可选 RPC 名）。
 //
 // 它是计划可检视的路由清单，不是路由的实现：域在 Domain.RouteTable 里声明
-// 自己实际挂载的路由（生成器可从 proto 的 google.api.http 注解派生），
-// Compile 汇总进 Plan.Routes。方法归一化为大写，路径须以 "/" 开头；
-// 同一方法下路径冲突（完全重复，或 gin 无法并存的通配形态）是编译错误——
-// 路由冲突在计划期暴露，而不是等 gin 在启动期 panic。
-type Route struct {
-	Domain string `json:"domain"`
-	Method string `json:"method"`
-	Path   string `json:"path"`
-	RPC    string `json:"rpc,omitempty"`
-	// Variant 非空表示这条路由由命中变体声明（Domain = "variant:<name>"）。
-	Variant string `json:"variant,omitempty"`
-}
+// Route 是计划可检视的 REST 路由清单条目的**别名**（`=`，不是新命名类型）。
+//
+// 为什么必须是别名：词汇下沉时本文件留下了独立定义，于是根包 Route 与
+// api.Route 成了两个不兼容的类型——消费者侧「生成物 routes 清单」是
+// []appkit.Route，「Domain.RouteTable」却要 []api.Route，同一份形状表达式
+// 不成立（真实消费者 bald-admin 实测踩到）。别名让两者恒等，且根包旧名
+// 继续可用（删除面 0）。
+type Route = api.Route
 
 // httpRoutingMethods 是计划期接受的路由方法（typo 在计划期报错）。
 var httpRoutingMethods = map[string]bool{
