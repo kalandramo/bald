@@ -95,6 +95,13 @@ func namespaceID(ns string) string {
 
 // clientConfig 组装 SDK 客户端参数。命名空间单独走 [namespaceID]——它是这条
 // 路径上唯一会被写错的字段，所以拆成可测的一层，而不是埋在 init 里。
+//
+// **离线快照能力刻意保留**（ADR-0006）：`DisableUseSnapShot` 与
+// `NotLoadCacheAtStart` 都保持默认 false。打开前者会把「服务端不可达」从「用旧值
+// 继续跑」变成「起不来」——那是删能力而不是修缺陷。保留的代价是：SDK 在「服务端
+// 失败但读盘成功」时返回 `err == nil` 且**一行日志都不打**，于是「读到旧值」对应用
+// 不可见；这个已知限制写在 guide「怎么判断读到的是旧快照」一节，并由
+// `TestNacosSnapshotCapabilityStaysEnabled` 守住「不得无声改动」。
 func clientConfig(o options) constant.ClientConfig {
 	return constant.ClientConfig{
 		NamespaceId: namespaceID(o.namespace),

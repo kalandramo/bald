@@ -290,6 +290,23 @@ func TestNamespaceID_DefaultNameFoldsToEmpty(t *testing.T) {
 	}
 }
 
+// TestNacosSnapshotCapabilityStaysEnabled 守住 ADR-0006 的裁决：离线快照能力保留。
+//
+// 这条判据不测「功能好不好用」，它测的是**不许无声删能力**——ADR-0006 否掉了
+// 「打开 DisableUseSnapShot 换可观测性」这条最省事的路，理由是那会把「远端不可达」
+// 从「用旧值继续跑」变成「起不来」。将来若有人图省事把这里改成 true（看起来还更像
+// 「修好了静默」），这条判据会拦住他，并把他引到那份 ADR。
+func TestNacosSnapshotCapabilityStaysEnabled(t *testing.T) {
+	cc := clientConfig(options{})
+	if cc.DisableUseSnapShot {
+		t.Error("DisableUseSnapShot=true 等于删掉离线快照能力（断网起不来）——ADR-0006 已裁决保留；" +
+			"要改这个决定请先写新 ADR 取代它，不要在这里顺手改")
+	}
+	if cc.NotLoadCacheAtStart {
+		t.Error("NotLoadCacheAtStart=true 等于启动时不加载本地快照——同样属于能力删除（ADR-0006）")
+	}
+}
+
 // TestClientConfig_NamespaceIsFolded 判折叠真的接进了建连参数（只测纯函数
 // 判不出「init 用了别的字段」这条形状）。
 func TestClientConfig_NamespaceIsFolded(t *testing.T) {
