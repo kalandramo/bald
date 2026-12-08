@@ -17,11 +17,14 @@
 - **未注册即报错**：按名取用未注册的格式返回 `nil`，调用方 fail-fast，不静默回落
 - **零依赖根包**：`encoding` 根包只有契约与注册表，不引三方库
 - **大小写无关**：`"json"` / `"JSON"` / `"Json"` 等价
+- **表可实例化**（ADR-0004 一期）：`encoding.NewRegistry()` 给出独立的一张表；
+  包级 `MustRegister` / `GetCodec` / `Names` 是**默认表**的转发（签名与语义不变）。
+  容器（App 作用域）未配置编码表时回退默认表——显式配置胜过全局默认，方向单一
 
 ## 布局
 
 ```
-bald/encoding/          # 根包：Codec 契约 + 全局注册表
+bald/encoding/          # 根包：Codec 契约 + 注册表（默认表 + 可实例化 Registry）
 bald/encoding/json/     # 格式实现（聚合根的普通包，非独立 module）
 bald/encoding/proto/
 bald/encoding/yaml/

@@ -11,8 +11,6 @@ package encoding
 
 import (
 	"sort"
-	"strings"
-	"sync"
 )
 
 // Codec 定义报文体编解码契约，所有具体编解码器（json/proto/yaml…）必须满足。
@@ -22,48 +20,21 @@ type Codec interface {
 	Name() string
 }
 
-var (
-	mu     sync.RWMutex
-	codecs = map[string]Codec{}
-)
+// 包级函数是**默认注册表**的转发（ADR-0004 一期）：签名与语义与既往完全一致，
+// 既有调用点零改动；实现只有一份（[Registry] 的方法），所以不会出现「实例表说
+// 没有、包级表说有」的双轨语义。新代码若要「每个 App 一套 codec」，持有
+// [NewRegistry] 的实例并把它交给容器，而不是再读写包级表。
 
 // MustRegister 按 c.Name() 注册编解码器（名称大小写无关，统一小写存储）。
 // nil codec、空名称、重复名称均 panic——注册期编程错误 fail-fast。
-func MustRegister(c Codec) {
-	if c == nil {
-		panic("encoding: codec cannot be nil")
-	}
-	name := strings.ToLower(c.Name())
-	if name == "" {
-		panic("encoding: codec name cannot be empty")
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if _, dup := codecs[name]; dup {
-		panic("encoding: codec already registered: " + name)
-	}
-	codecs[name] = c
-}
+func MustRegister(c Codec) { defaultRegistry.MustRegister(c) }
 
 // GetCodec 按名称返回已注册编解码器；未注册返回 nil。名称大小写无关。
-func GetCodec(name string) Codec {
-	if name == "" {
-		return nil
-	}
-	name = strings.ToLower(name)
-	mu.RLock()
-	defer mu.RUnlock()
-	return codecs[name]
-}
+func GetCodec(name string) Codec { return defaultRegistry.Get(name) }
 
 // Names 返回全部已注册编解码器名称（升序），用于诊断与文档。
 func Names() []string {
-	mu.RLock()
-	defer mu.RUnlock()
-	names := make([]string, 0, len(codecs))
-	for n := range codecs {
-		names = append(names, n)
-	}
+	names := defaultRegistry.Names()
 	sort.Strings(names)
 	return names
 }

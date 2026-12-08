@@ -1,6 +1,6 @@
 # ADR-0004：App-scoped Runtime——框架运行时依赖进应用容器，Effect 账本降级为第三方兜底
 
-> 状态：**草案**（Q2 立项，排期 P1-8；未实现）
+> 状态：**进行中**（一期第 1 步前半已落地，见「实现记录」；二期按「决定」里的分期推进）
 > 日期：2026-12-07
 > 相关：[审查报告 §3.7](../../tasks/Bald-Go.md)、[J1 判据](../../docs/devel/zh-CN/设计判据.md)、`pkg/appkit/api/provider.go`（`Runtime` 接口）、`pkg/appkit/effect.go`、`log/global.go`、`encoding/encoding.go`、`pkg/appkit/mount.go`（`resolveAuditor`）
 > 估算：10–20 人日；Q2 候补最大一块，**强制分期**（一期：容器 + 日志/编码注入；二期：Effect 账本降级）
@@ -54,6 +54,16 @@ type RuntimeDeps struct {
 
 5. 框架自有全局写入（logger 段、audit 段的 restore Effect）迁为容器生命周期（App 持有，Dispose 时还原）——Effect 账本从「框架内部默认注入方式」降级为「第三方全局状态的兜底通道」（otel `SetMeterProvider` 这类改不了的进程级单例继续走账本）。
 6. 一期不做的部分：容器与 Effect 账本的**双轨期不设截止日**——降级跟着消费者走，每季度按稳定性分级复盘（J1 的边界：账本保留是能力面决策，不是删除决策）。
+
+## 实现记录
+
+| 日期 | 切片 | 落地 | 判据 |
+|---|---|---|---|
+| 2026-12-08 | 一期第 1 步**前半**：注册表实例化 | `encoding/registry.go`：`Registry` 实例 + `NewRegistry()` + `DefaultRegistry()`；包级 `MustRegister/GetCodec/Names` 改为对默认表的**纯转发**（签名与语义不变，删除面 0） | `TestRegistryInstanceIsolation`（实例表相隔离、且不写全局）、`TestRegistryParityWithPackageFuncs`（大小写折叠与三类 panic 文案与包级同源）；`encoding/...` 既有测试零改动全绿 |
+
+> 一期剩余（同批，按序）：容器（`RuntimeDeps`）+ `api.Runtime` 四件取值方法 → 框架内部读侧改走容器 → 查表优先作用域、回退默认表。容器接线落地前，包级默认表仍是唯一读取口——这一点写在 `encoding/registry.go` 的包注释里，避免下一个人以为注入已经生效。
+>
+> 顺带核实：`App` 目前**没有** metrics 槽（`pkg/appkit/decl.go` 无 metrics 字段），所以 `api.Runtime.Metrics()` 不是加个方法就行——它要求先有 App 作用域的 metrics 记录器，属一期里唯一会碰「新状态」的一件。日志（logger 槽）、审计（`resolveAuditor`）已有落点，编码表现在也有了。
 
 ## 备选
 
