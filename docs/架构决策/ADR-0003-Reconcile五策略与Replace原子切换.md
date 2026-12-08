@@ -88,12 +88,14 @@ if err := a.MountComponent(ctx, c); err != nil {
 | 判据测试 | `recon_replace_test.go` 8 条：成功换芯 / 候选构建失败 / 健康检查失败 / 候选 panic / 停旧失败 / 停机互斥 / Reject Drift 行 / Strategy 混轴 |
 | 稳定性分级 | `mech.Reconcile` 理由栏改「已定型，观察一季度」；`Node.Strategy`/`ReloadReject` 入 Experimental |
 
-**未做（如实登记，随下批）**：
+**补充记录（2026-12-08，本批收口四条未做项）**：
 
-1. 健康检查超时原语——现接口只表达「健康与否」，超时由调用方 ctx 控制，无独立预算；
-2. 切引用的并发读者专项测试——原子性由锁内单点替换结构保证，未写并发压测（`-race` 全量已绿）；
-3. 「连续变更合并到最新快照」与「Reject 与并发变更折叠」两条属于 `hotReloadGate` 既有语义，本批未新增专项测试；
-4. 错误码围栏：新校验点沿用 `fmt.Errorf`（与既有 `normalizeNode` 报错同形），未加 `errcode` 码。
+| 项 | 落地 |
+|---|---|
+| 健康检查超时原语 | `api.HealthCheckTimeouter` 可选接口 + `defaultHealthCheckTimeout`（5s）引擎兜底；`reconReplace` 用 `context.WithTimeout` 独立预算调健康检查（不拖慢整轮协调）；判据 `TestReconReplace_HealthCheckTimeout`（声明预算 20ms 生效）+ `TestReconReplace_HealthCheckDefaultTimeout` |
+| 并发读者压测 | `reconcile.mu` 升级 `sync.RWMutex`，读点（`reconGet`/`reconMounted`/`runReconcilersWith`/drift 快照）改 `RLock`；判据 `TestReconReplace_ConcurrentReaders` 在 `-race` 下断言读者读到的要么旧要么新、永不为 nil |
+| 连续变更折叠 + Reject 折叠 | `TestHotReloadGate_FoldsToLatestSnapshot`（闸门未开推三朵只留最后一朵，开门补跑最新一份）；`TestApplyPlanChange_RejectDoesNotBlockSiblings`（Reject 每轮重新拒绝、同轮其他节点照常协调、不产重启诉求） |
+| 错误码围栏 | 新增 `BALD-E205`（策略混轴）；`provider.go` `normalizeNode` 与 `domain.go` 域节点校验两处混轴报错挂上该码；`docs/参考/错误码.md` 围栏表同步（`TestErrorCodes` 逐行对账绿） |
 
 ## 备选
 

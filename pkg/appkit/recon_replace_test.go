@@ -4,7 +4,8 @@
 //  2. 候选构建失败：旧实例继续服务（关键不变式）；
 //  3. 候选健康检查失败：候选完整 Dispose、旧实例继续服务；
 //  4. Reject 档的 Drift 显式行（不冒充 missing，也不冒充成功）；
-//  5. Strategy 与 Reload 混轴在计划期 fail-fast。
+//  5. Strategy 与 Reload 混轴在计划期 fail-fast；
+//  6. 健康检查超时原语：声明预算生效、缺省走引擎常量、挂住的检查不拖整轮。
 package appkit
 
 import (
@@ -12,7 +13,10 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
 )
@@ -96,6 +100,130 @@ func TestReconReplace_CandidateBuildFails(t *testing.T) {
 	}
 	if started, disposed := old.state(); !started || disposed {
 		t.Error("旧实例必须继续服务（started 且未 dispose）")
+	}
+}
+
+// TestReconReplace_ConcurrentReaders 换芯并发读者压测：N 个 goroutine 循环
+// reconGet 读归属表，主 goroutine 连续换芯——-race 下断言无数据竞争，且读者
+// 读到的要么旧实例、要么新实例，永不是 nil/半更新态（归属表单点替换）。
+func TestReconReplace_ConcurrentReaders(t *testing.T) {
+	app := NewHarness()
+	rc := NewReconcileCtxT(app)
+	ctx := context.Background()
+
+	old := &reconComp{name: "cache", log: &compLog{}}
+	if err := rc.Mount(ctx, "cache", old); err != nil {
+		t.Fatalf("mount old: %v", err)
+	}
+
+	var stop atomic.Bool
+	var wg sync.WaitGroup
+	// N 个读者：每次读到的必须是已挂载的合法实例。
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for !stop.Load() {
+				got, ok := app.reconGet("probe", "cache")
+				if !ok || got == nil {
+					t.Errorf("读者读到 nil/未挂载（半更新态）")
+					return
+				}
+			}
+		}()
+	}
+
+	// 主 goroutine 连续换芯 5 轮。
+	for i := 0; i < 5; i++ {
+		cand := &reconComp{name: "cache", log: &compLog{}}
+		if err := rc.Replace(ctx, "cache", cand); err != nil {
+			t.Fatalf("replace #%d: %v", i, err)
+		}
+	}
+	stop.Store(true)
+	wg.Wait()
+
+	// 收尾：归属表恰一条，且是最后一轮的候选。
+	if n := len(rc.Mounted()); n != 1 {
+		t.Fatalf("Mounted() = %d，want 1（同名不重复）", n)
+	}
+	if got, ok := app.reconGet("probe", "cache"); !ok || got == nil {
+		t.Error("收尾归属表应有实例")
+	}
+}
+
+// hangComp 的健康检查阻塞到 ctx 结束（钉住超时预算真的传给了组件）。
+type hangComp struct {
+	*reconComp
+	timeout time.Duration // 0 = 不实现 HealthCheckTimeouter
+}
+
+func (c *hangComp) HealthCheck(ctx context.Context) error {
+	<-ctx.Done() // 挂住：只有预算真的生效才会返回
+	return ctx.Err()
+}
+
+func (c *hangComp) HealthCheckTimeout() time.Duration { return c.timeout }
+
+// noTimeoutHangComp 故意不实现 HealthCheckTimeouter（缺省走引擎常量）。
+type noTimeoutHangComp struct{ *reconComp }
+
+func (c *noTimeoutHangComp) HealthCheck(ctx context.Context) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// TestReconReplace_HealthCheckTimeout 组件声明的超时预算真的生效：挂住的健康
+// 检查在预算到点时返回错误，候选 Dispose、旧实例继续服务——不会拖住整轮协调。
+func TestReconReplace_HealthCheckTimeout(t *testing.T) {
+	app := NewHarness()
+	rc := NewReconcileCtxT(app)
+	ctx := context.Background()
+
+	old := &reconComp{name: "cache", log: &compLog{}}
+	if err := rc.Mount(ctx, "cache", old); err != nil {
+		t.Fatalf("mount old: %v", err)
+	}
+	cand := &hangComp{reconComp: &reconComp{name: "cache", log: &compLog{}}, timeout: 20 * time.Millisecond}
+
+	start := time.Now()
+	err := rc.Replace(ctx, "cache", cand)
+	elapsed := time.Since(start)
+	if err == nil || !strings.Contains(err.Error(), "candidate health check") {
+		t.Fatalf("超时应带指路错误: %v", err)
+	}
+	// 上界给足（CI 抖动），但必须远小于「永不返回」：证明预算真的生效。
+	if elapsed > 2*time.Second {
+		t.Fatalf("健康检查超时预算未生效：耗时 %v（声明 20ms）", elapsed)
+	}
+	if got, ok := app.reconGet("probe", "cache"); !ok || got != api.Component(old) {
+		t.Fatalf("超时后归属表必须仍是旧实例: got=%v", got)
+	}
+	if _, disposed := cand.reconComp.state(); !disposed {
+		t.Error("超时候选必须被完整 Dispose（无残骸）")
+	}
+}
+
+// TestReconReplace_HealthCheckDefaultTimeout 未实现 HealthCheckTimeouter 的组件
+// 走引擎缺省预算：判据只钉「超时确实发生且不挂死」，不钉缺省值本身（那是
+// defaultHealthCheckTimeout 常量的事，改它应当有意识地改这一条）。
+func TestReconReplace_HealthCheckDefaultTimeout(t *testing.T) {
+	if defaultHealthCheckTimeout <= 0 || defaultHealthCheckTimeout > 30*time.Second {
+		t.Fatalf("defaultHealthCheckTimeout = %v，应在 (0, 30s] 内", defaultHealthCheckTimeout)
+	}
+	app := NewHarness()
+	rc := NewReconcileCtxT(app)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	old := &reconComp{name: "cache", log: &compLog{}}
+	if err := rc.Mount(ctx, "cache", old); err != nil {
+		t.Fatalf("mount old: %v", err)
+	}
+	cand := &noTimeoutHangComp{reconComp: &reconComp{name: "cache", log: &compLog{}}}
+	// 外层 ctx 100ms 先到：证明「缺省预算」之外还有整轮预算兜底，两层都不挂死。
+	if err := rc.Replace(ctx, "cache", cand); err == nil {
+		t.Fatal("挂住的健康检查必须返回错误")
 	}
 }
 

@@ -40,6 +40,7 @@ const (
 	CodeUnconsumedSeg    Code = "BALD-E202" // 顶层段声明了但无消费者（L3）
 	CodeDuplicateSegment Code = "BALD-E203" // 同一段被多个 Provider 声明且未授权覆盖
 	CodeBadOverride      Code = "BALD-E204" // OverrideSegment 用法错误（空理由/重复/无人声明）
+	CodeStrategyMixed    Code = "BALD-E205" // 策略混轴（strategy 声明了但 reload 不是 reconcile）
 
 	// E3xx 生成与工具。
 	CodeGenSpecInvalid Code = "BALD-E300" // AppSpec 不合法（Gate1）
@@ -66,6 +67,7 @@ var entries = []Entry{
 	{CodeUnconsumedSeg, "段无消费者", "docs/guide/zh-CN/Provider 接入 - contract.AppProvider 与段 Provider.md", "引入该段的 Provider，或 `api.WithUnimplementedSegments(\"<段>\")` 显式豁免，或从契约删掉该段"},
 	{CodeDuplicateSegment, "同段多声明", "docs/架构决策/ADR-0001-重复段默认报错.md", "给接管方加一行 `api.OverrideSegment(\"<段路径>\", \"<理由>\")`，或删掉重复的那个 Provider"},
 	{CodeBadOverride, "覆盖授权用法错误", "docs/架构决策/ADR-0001-重复段默认报错.md", "理由必须非空、每个段路径只能授权一次、且授权后必须真的有 Provider 声明该段"},
+	{CodeStrategyMixed, "策略混轴", "docs/架构决策/ADR-0003-Reconcile五策略与Replace原子切换.md", "strategy 只在 reload=reconcile 的节点上有意义；改成 reload=reconcile 或删掉 strategy 声明"},
 	{CodeGenSpecInvalid, "AppSpec 不合法", "docs/guide/zh-CN/用 bald CLI 起步新服务.md", "按 Gate1 报错改 `appspec.json` 对应字段；字段名后括号里是允许的取值"},
 	{CodeGenDrift, "生成物漂移", "docs/guide/zh-CN/用 bald CLI 起步新服务.md", "改的是 owned 生成物：跑 `bald gen app --adopt` 重生成；改的是 seeded/user 文件则该调整声明"},
 	{CodeUnknownRole, "未知角色", "docs/参考/公开门面.md", "角色名取自 AppSpec.meta.roles；用生成物里的 `bootstrap.ParseRole` 或角色常量，不要手写字符串"},

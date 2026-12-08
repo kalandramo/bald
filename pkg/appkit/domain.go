@@ -53,6 +53,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kalandramo/bald/errcode"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	"google.golang.org/grpc"
 )
@@ -188,7 +189,8 @@ func declaredDomainNodes(ctx context.Context, dom api.Domain, scope api.PlanScop
 			}
 		}
 		if n.Strategy != api.StrategyInPlace && n.Reload != api.ReloadReconcile {
-			return nil, fmt.Errorf("appkit: domain %q: declared node %q: strategy=%s is only meaningful with reload=reconcile", dom.Name, n.Key, n.Strategy)
+			return nil, errcode.Wrap(errcode.CodeStrategyMixed,
+				fmt.Errorf("appkit: domain %q: declared node %q: strategy=%s is only meaningful with reload=reconcile", dom.Name, n.Key, n.Strategy))
 		}
 		if n.Reload == api.ReloadReconcile {
 			// 可协调节点必须可收敛：段缺失时期望态摘要只剩 Key/Kind，配置

@@ -54,7 +54,7 @@ import (
 
 // reconcileState 封装 R1-2 期望态协调器的注册表与实际态归属跟踪。
 type reconcileState struct {
-	mu          sync.Mutex
+	mu          sync.RWMutex
 	reconcilers []reconciler
 	items       map[string][]reconItem // reconciler 名 → 其管理的组件（实际态）
 }
@@ -162,9 +162,9 @@ func (a *App) runReconcilers(ctx context.Context) {
 // runReconcilersWith 以给定期望态快照执行协调（测试/手动注入用；正常路径走
 // runReconcilers 由配置仓库取快照）。
 func (a *App) runReconcilersWith(ctx context.Context, settings map[string]any) {
-	a.reconcile.mu.Lock()
+	a.reconcile.mu.RLock()
 	rs := append([]reconciler(nil), a.reconcile.reconcilers...)
-	a.reconcile.mu.Unlock()
+	a.reconcile.mu.RUnlock()
 
 	for _, rc := range rs {
 		r := &ReconcileCtx{settings: settings, name: rc.name, app: a}
@@ -181,8 +181,8 @@ func (a *App) runReconcilersWith(ctx context.Context, settings map[string]any) {
 
 // reconMounted 返回协调器 name 名下已挂载的组件名（挂载序）。
 func (a *App) reconMounted(recon string) []string {
-	a.reconcile.mu.Lock()
-	defer a.reconcile.mu.Unlock()
+	a.reconcile.mu.RLock()
+	defer a.reconcile.mu.RUnlock()
 	names := make([]string, 0, len(a.reconcile.items[recon]))
 	for _, it := range a.reconcile.items[recon] {
 		names = append(names, it.name)
@@ -192,8 +192,8 @@ func (a *App) reconMounted(recon string) []string {
 
 // reconGet 取协调器名下的组件实例。
 func (a *App) reconGet(recon, name string) (api.Component, bool) {
-	a.reconcile.mu.Lock()
-	defer a.reconcile.mu.Unlock()
+	a.reconcile.mu.RLock()
+	defer a.reconcile.mu.RUnlock()
 	for _, it := range a.reconcile.items[recon] {
 		if it.name == name {
 			return it.comp, true
@@ -273,13 +273,26 @@ func (a *App) reconReplace(ctx context.Context, recon, name string, c api.Compon
 
 	// 2) 候选健康检查：组件自证。失败时完整 Dispose 候选（无残骸），旧实例
 	//    继续服务——UnmountComponent 是 LIFO，找到的正是刚挂载的候选。
+	//
+	// 超时预算独立于 ctx：协调调用方传入的 ctx 是整轮预算（长），健康检查
+	// 只是其中一步，给它正确的独立上界才能保证「一次失败的候选不拖慢整轮
+	// 收敛」。组件经 HealthCheckTimeouter 声明预算，缺省用引擎常量。
 	if hc, isChecker := c.(api.HealthChecker); isChecker {
-		if err := hc.HealthCheck(ctx); err != nil {
+		timeout := defaultHealthCheckTimeout
+		if t, ok := c.(api.HealthCheckTimeouter); ok {
+			if d := t.HealthCheckTimeout(); d > 0 {
+				timeout = d
+			}
+		}
+		hcCtx, cancel := context.WithTimeout(ctx, timeout)
+		if err := hc.HealthCheck(hcCtx); err != nil {
+			cancel()
 			if derr := a.UnmountComponent(ctx, c.Name()); derr != nil {
 				log.Error(ctx, "appkit: replace candidate dispose failed", "component", name, "error", derr)
 			}
 			return fmt.Errorf("appkit: reconcile replace %s: candidate health check: %w", name, err)
 		}
+		cancel()
 	}
 
 	// 3) 原子切引用：归属表单点替换。此后漂移、Mounted() 读到的都是新实例。

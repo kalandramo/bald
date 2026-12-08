@@ -519,7 +519,8 @@ func (p *providerPlan) normalizeNode(prov api.Provider, n api.Node) (api.Node, e
 	// Strategy 是协调的子策略轴：只有 reload=reconcile 的节点有协调动作，
 	// 其他档位声明策略是计划说谎（J5：显式声明，不基于空值推断）。
 	if n.Strategy != api.StrategyInPlace && n.Reload != api.ReloadReconcile {
-		return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q declares strategy=%s, but strategy is only meaningful with reload=reconcile (drop it or declare reload=reconcile)", declared, n.Key, n.Strategy)
+		return api.Node{}, errcode.Wrap(errcode.CodeStrategyMixed,
+			fmt.Errorf("appkit: provider %v plan node %q declares strategy=%s, but strategy is only meaningful with reload=reconcile (drop it or declare reload=reconcile)", declared, n.Key, n.Strategy))
 	}
 	if n.Reload == api.ReloadReconcile && ph != phaseStageB && ph != phaseLogger {
 		return api.Node{}, fmt.Errorf("appkit: provider %v plan node %q declares reload=reconcile, but %s-phase providers have no hot-reload path "+

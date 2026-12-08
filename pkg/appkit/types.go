@@ -7,6 +7,12 @@ import "time"
 // （bconf 默认 30s）。
 const defaultStopTimeout = 10 * time.Second
 
+// defaultHealthCheckTimeout 是 Replace 候选健康检查的代码层兜底预算。
+// 健康检查是「候选可接管」的自证判据，必须比停机预算短得多——一次失败的
+// 健康检查的代价是候选 Dispose + 重试，拖长只会延迟收敛，不会提高成功率。
+// 组件可实现 HealthCheckTimeouter 声明自己的预算；缺省用本常量。
+const defaultHealthCheckTimeout = 5 * time.Second
+
 // fallbackPhaseBudget 是从 stopTimeout 派生不出预算时（显式 0）的兜底。
 const fallbackPhaseBudget = 5 * time.Second
 

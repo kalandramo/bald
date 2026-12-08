@@ -305,7 +305,7 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 	}
 
 	// 协调器挂载的组件若不在计划里 = 逃逸出声明面（Unexpected）。
-	a.reconcile.mu.Lock()
+	a.reconcile.mu.RLock()
 	for recon, items := range a.reconcile.items {
 		for _, it := range items {
 			key := api.ResourceKey("component." + it.name)
@@ -318,7 +318,7 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 			})
 		}
 	}
-	a.reconcile.mu.Unlock()
+	a.reconcile.mu.RUnlock()
 
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Key != out[j].Key {

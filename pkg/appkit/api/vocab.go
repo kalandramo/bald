@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/pkg/audit"
@@ -29,6 +30,15 @@ type Component interface {
 // 返回错误即候选不健康：引擎不切引用，候选完整 Dispose，旧实例继续服务。
 type HealthChecker interface {
 	HealthCheck(ctx context.Context) error
+}
+
+// HealthCheckTimeouter 是组件可选接口：声明自己的健康检查超时预算。
+//
+// 未实现即用引擎的 defaultHealthCheckTimeout（5s）。为什么独立于 ctx：
+// 协调调用方传入的 ctx 可能是整轮协调的预算（长），健康检查只是其中一步，
+// 给它正确的独立上界才能保证「一次失败的候选不拖慢整轮收敛」。
+type HealthCheckTimeouter interface {
+	HealthCheckTimeout() time.Duration
 }
 
 // Ambient 是一条「计划之外、由构建环境注入」的接线说明：build tag 分叉、

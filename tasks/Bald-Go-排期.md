@@ -361,6 +361,16 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > example --check 零差异；稳定性分级新面入 Experimental。未做如实登记在 ADR：
 > 健康检查超时原语、切引用并发读者压测、连续变更合并/Reject 折叠专项（属
 > `hotReloadGate` 既有语义）、错误码围栏（沿既有 `normalizeNode` 报错同形）。
+>
+> **候补 3 收口（本批补完四条未做项，2026-12-08）**：
+> ① 健康检查超时原语——`HealthCheckTimeouter` 可选接口 + `defaultHealthCheckTimeout`
+> 5s 兜底，`reconReplace` 用独立预算调健康检查，判据两条（声明预算生效 / 缺省走引擎常量）；
+> ② 并发读者压测——`reconcile.mu` 升 `RWMutex`、读点改 `RLock`，`-race` 下读者永不见
+> nil/半更新态；③ 连续变更折叠 + Reject 折叠——闸门未开推多朵只留最新、开门补跑一次；
+> Reject 每轮重新拒绝且不阻塞同轮其他节点、不产重启诉求；④ 错误码围栏——新码
+> `BALD-E205`（策略混轴），两处混轴报错挂码，错误码文档围栏表同步对账绿。
+> 门禁：pkg/appkit 全量+race、lint 0 issues、docscheck、acceptance 33 腿 236 判据、
+> example --check 全绿。
 
 内容由AI生成
 
