@@ -538,6 +538,19 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >
 > 状态仍「挂账」：等大版本窗口。下一个大版本第一动作照该文执行 7 步即可，无待决问题。
 
+> **ADR-0006 裁决 Nacos 快照静默的边界（`f79e7768`，2026-12-08）**：读 SDK v2.3.5 源码把「静默」
+> 拆成两层——① 内存 failover 命中会打 `is using failover content!`；② 服务端失败读盘快照成功则
+> **一行日志都没有**（问题本体）。裁决：保留离线快照能力、把不可观测性显式化；否掉「开
+> DisableUseSnapShot」（删断网启动能力）与「接管 SDK 全局 logger」（包级一次性、且只覆盖第①层）；
+> 自持快照登记为候选（要覆盖 Load+Watch 两条路径 + 新增快照目录状态面）。
+>
+> 落地：`clientConfig` 守门注释 + `TestNacosSnapshotCapabilityStaysEnabled`（改 true 即红）+
+> guide §7.2「怎么判断读到旧快照」+ `TestNacosSnapshotDocsExplainSilence`（三处关键信息缺一即红）。
+> `NACOS-SNAPSHOT` 从 `open-items.md` 移除（已裁决项不入开放清单）。
+>
+> **open-items 现值三条**：ADR-6（清单已可机器校验，等大版本窗口）、ADR-PKG（永久挂账）、
+> CHECK-ARCH-SYNC（仓外脚本，需在用户技能目录侧同步）。三者都不再有「助手可独立推进」的空间。
+
 内容由AI生成
 
 ---
