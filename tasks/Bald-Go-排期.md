@@ -426,6 +426,14 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > （文档已明说）。门禁：transport 三族+broker+encoding 全量/race、lint 0、docscheck、
 > api-diff、acceptance 33 腿 236 判据、example vet + --check。
 
+> **文档纪律收口：一期新增面的档位归属 + 符号存在性判据（`379f9662`，2026-12-08）**：
+> ADR-0004 一期新增的 `encoding.Registry` 家族、`api.WithCodecs`、transport 三族
+> `WithCodecInstance` 此前没有稳定性档位归属（表漂移），补入 Experimental；
+> `docscheck` 新增 `TestStabilityTierSymbolsExist` 补掉「只核路径、不核符号」的
+> J8 盲区（变异验活＝符号名写错即红），并清掉 `pathExistsInRepo` 一处已不可达的分支。
+> 二期（Effect 账本降级）**未启动**——ADR-0004 自己写明「与一期隔一个发布窗口」，
+> 同日硬做违反其分期约束；候补 4 仍挂账（等根适配器包依赖面的裁决）。
+
 内容由AI生成
 
 ---
