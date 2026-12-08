@@ -392,6 +392,13 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 核实：`App` 暂无 metrics 槽，`api.Runtime.Metrics()` 需先有 App 作用域记录器——
 > 一期里唯一会引入新状态的一件，已写进 ADR-0004 实现记录。
 
+> **候补 5 一期第 3 步（容器 + Runtime 四件读取口，d7cb07a5）**：`api.RuntimeDeps` + `Runtime`
+> 扩 `Logger`/`Codecs`/`Auditor`/`Metrics`；`WithCodecs` 指定实例表；`loggerSlot.current`
+> 用 RWMutex（接口值混存 atomic.Value 会 panic，实测）；`App.Metrics` 构造期创建。
+> 判据四条 + `TestRuntimeSurfacePinned`（方法集只能显式改）；`-race` 两 App 并发读换干净。
+> api 导入白名单扩 `log`/`encoding`/`pkg/metrics`（容器必须有地方写这三个类型）。
+> 稳定性分级新增面入 Experimental。一期剩余：框架内部读侧迁移（步 2）、查表优先作用域。
+
 内容由AI生成
 
 ---
