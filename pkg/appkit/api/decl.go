@@ -26,6 +26,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/bootstrap/config"
+	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/health"
 	"github.com/kalandramo/bald/pkg/audit"
 	"github.com/kalandramo/bald/registry"
@@ -113,6 +114,12 @@ type Decl struct {
 	// Identity 是 appkit 对业务身份的最小端口：nil = 空身份。适配（如
 	// authn claims）由应用侧 1 行 lambda 提供。
 	Identity IdentityFunc
+	// Codecs 是本 App 的编解码器注册表实例（[WithCodecs] 写入；nil = 未配置，
+	// 引擎回退 encoding.DefaultRegistry——「未配置」与「旧口径用全局表」等价）。
+	//
+	// 用途是**隔离**：并行测试、一进程多 App 各自一套 codec。写侧仍可用包级
+	// encoding.MustRegister（写默认表），本字段不改变它。
+	Codecs *encoding.Registry
 
 	// ---- 业务域（Domain.Apply 追加；每域包导出一个 Domain 值，变参直传
 	// MustServe——引擎只接受域声明值，域清单的承载者是生成文件

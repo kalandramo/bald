@@ -23,6 +23,10 @@ import (
 	"reflect"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/encoding"
+	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/pkg/metrics"
 	"github.com/kalandramo/bald/registry"
 )
 
@@ -85,6 +89,21 @@ type Runtime interface {
 	// HTTPHandler 取业务 HTTP handler（WithHTTP/契约钩子求值后的形态；
 	// 未声明 HTTP 面为 nil）。
 	HTTPHandler() http.Handler
+
+	// ---- App 作用域运行时依赖（ADR-0004 一期） ----
+	//
+	// 四个取值方法让声明侧（Domain 钩子、Provider.Build）不必读写包级全局表：
+	// 未显式配置时各自回退默认值（见 [RuntimeDeps] 的包注释），所以「不配置」
+	// 与「按旧口径用全局」行为一致。恒不返回 nil。
+
+	// Logger 取本 App 的日志后端。
+	Logger() log.Logger
+	// Codecs 取本 App 的编解码器注册表实例。
+	Codecs() *encoding.Registry
+	// Auditor 取本 App 的审计接收后端（解析序同引擎的 resolveAuditor）。
+	Auditor() audit.Auditor
+	// Metrics 取本 App 的指标记录器。
+	Metrics() metrics.Recorder
 }
 
 // ApplyScope 是 Build 的输入（PlanScope + 资源容器与当前节点）。

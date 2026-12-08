@@ -5,6 +5,7 @@ package appkit
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 
 	"github.com/kalandramo/bald/log"
@@ -17,6 +18,28 @@ import (
 type loggerSlot struct {
 	old     log.Logger
 	cleanup atomic.Pointer[func()]
+	// mu/cur 是「此刻生效的 Logger」。它让 App 作用域容器（ADR-0004 一期）有
+	// 一个**不读全局表**的取值点：单进程单 App 时两者恒等，多 App 才能真正各自
+	// 一套。空槽（从未 install）时 App.Logger() 回退全局表。
+	//
+	// 用 RWMutex 而不是 atomic.Value：Logger 是接口，atomic.Value 要求每次
+	// Store 的具体类型一致——nopLogger 与 slog 后端混存会直接 panic（实测踩到）。
+	mu  sync.RWMutex
+	cur log.Logger
+}
+
+// current 读此刻生效的 Logger（未安装时返回 nil）。
+func (l *loggerSlot) current() log.Logger {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.cur
+}
+
+// setCurrent 记录此刻生效的 Logger。
+func (l *loggerSlot) setCurrent(lg log.Logger) {
+	l.mu.Lock()
+	l.cur = lg
+	l.mu.Unlock()
 }
 
 // install 装入阶段 A 默认 Logger 并保存装配前的全局 Logger 与初始释放钩子。
@@ -26,6 +49,7 @@ func (l *loggerSlot) install(boot log.Logger, cleanup func()) {
 		cleanup = func() {}
 	}
 	l.cleanup.Store(&cleanup)
+	l.setCurrent(boot)
 	log.SetLogger(boot)
 }
 
@@ -35,6 +59,7 @@ func (l *loggerSlot) swap(next log.Logger, cleanup func()) {
 	if cleanup == nil {
 		cleanup = func() {}
 	}
+	l.setCurrent(next)
 	log.SetLogger(next)
 	if old := l.cleanup.Swap(&cleanup); old != nil {
 		(*old)()
@@ -44,6 +69,7 @@ func (l *loggerSlot) swap(next log.Logger, cleanup func()) {
 // restore 恢复装配前的全局 Logger 并兑现当前生效后端的 cleanup（幂等：Swap(nil)
 // 保证并发/重复回滚不二次释放）。
 func (l *loggerSlot) restore() {
+	l.setCurrent(l.old)
 	log.SetLogger(l.old)
 	if old := l.cleanup.Swap(nil); old != nil {
 		(*old)()

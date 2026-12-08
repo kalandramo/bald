@@ -33,7 +33,9 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/pkg/metrics"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/transport"
@@ -89,6 +91,12 @@ type App struct {
 	plan       planState      // 计划快照、已应用摘要与节点协调器（drift.go）
 	components componentState // C1/A1 进程内组件生命周期与热插拔（component.go/mount.go）
 	auditor    auditorSlot    // 运行期审计器槽位（mount.go）
+
+	// App 作用域运行时依赖（ADR-0004 一期）：codecs 是显式配置的实例（nil =
+	// 回退 encoding.DefaultRegistry）；metricsRec 构造期创建、运行期只读。
+	// Logger / Auditor 不另立字段——分别走 logger 槽与 auditor 槽（见 runtime_deps.go）。
+	codecs     *encoding.Registry
+	metricsRec metrics.Recorder
 	// variantBase 是变体效果的首次应用基线（从 Decl 搬入 App——纯数据声明
 	// 不携带运行期状态，见 variant.go）；热更重算据此走「补丁重放、组件只装
 	// 一次」分支。装配期写入，运行期只读。

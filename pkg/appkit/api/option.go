@@ -5,6 +5,8 @@ package api
 
 import (
 	"context"
+
+	"github.com/kalandramo/bald/encoding"
 	"net/http"
 	"time"
 
@@ -301,6 +303,15 @@ func WithGRPCOptionsContract(fn GRPCOptionsContractFunc) Option {
 // 是否声明——只声明额外服务器（无主协议面）时同样生效。
 func WithExtraServerFunc(fn func(context.Context) (transport.Server, error)) Option {
 	return optionFunc(func(d *Decl) { d.ServersFunc = append(d.ServersFunc, fn) })
+}
+
+// WithCodecs 指定本 App 的编解码器注册表实例（缺省用 encoding.DefaultRegistry）。
+//
+// 场景是隔离：并行测试各持一张表、或一个进程跑两个 App 各自一套格式。表由调用方
+// 持有并自行注册（`r := encoding.NewRegistry(); r.MustRegister(json.New())`）——
+// 框架不替它注册任何格式，也不把这张表写回全局（显式配置不污染默认表）。
+func WithCodecs(r *encoding.Registry) Option {
+	return optionFunc(func(d *Decl) { d.Codecs = r })
 }
 
 // OverrideSegment 显式授权「某条契约段路径可以被接管」，并给出一句理由。

@@ -61,6 +61,8 @@ type RuntimeDeps struct {
 |---|---|---|---|
 | 2026-12-08 | 一期第 1 步**前半**：注册表实例化 | `encoding/registry.go`：`Registry` 实例 + `NewRegistry()` + `DefaultRegistry()`；包级 `MustRegister/GetCodec/Names` 改为对默认表的**纯转发**（签名与语义不变，删除面 0） | `TestRegistryInstanceIsolation`（实例表相隔离、且不写全局）、`TestRegistryParityWithPackageFuncs`（大小写折叠与三类 panic 文案与包级同源）；`encoding/...` 既有测试零改动全绿 |
 
+| 2026-12-08 | 一期第 3 步：容器 + 读取口 | `api.RuntimeDeps`（Logger/Codecs/Auditor/Metrics 四个契约类型）；`Runtime` 扩四个取值方法；`WithCodecs` 指定实例表；`loggerSlot` 增 `current`（RWMutex，非 atomic.Value——接口值混存会 panic）；`App.Metrics` 构造期 `metrics.New("bald/<name>")` | `TestRuntimeDeps_Defaults`（未配置=旧口径，四项恒非 nil）、`_CodecsOverride`（显式配置不污染默认表）、`_LoggerFollowsSlot`（读槽不读全局表）、`_TwoAppsIsolated`（两 App 互不可见，并发读换 `-race`）；`api.TestRuntimeSurfacePinned`（方法集只能显式改） |
+
 > 一期剩余（同批，按序）：容器（`RuntimeDeps`）+ `api.Runtime` 四件取值方法 → 框架内部读侧改走容器 → 查表优先作用域、回退默认表。容器接线落地前，包级默认表仍是唯一读取口——这一点写在 `encoding/registry.go` 的包注释里，避免下一个人以为注入已经生效。
 >
 > 顺带核实：`App` 目前**没有** metrics 槽（`pkg/appkit/decl.go` 无 metrics 字段），所以 `api.Runtime.Metrics()` 不是加个方法就行——它要求先有 App 作用域的 metrics 记录器，属一期里唯一会碰「新状态」的一件。日志（logger 槽）、审计（`resolveAuditor`）已有落点，编码表现在也有了。
