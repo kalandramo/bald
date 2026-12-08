@@ -372,6 +372,20 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 门禁：pkg/appkit 全量+race、lint 0 issues、docscheck、acceptance 33 腿 236 判据、
 > example --check 全绿。
 
+> **候补 6 / 7 收口 + 候补 4 挂账（2026-12-08，`c37ff557`）**：
+>
+> - **候补 7（API diff 扩面）✅**：快照扩到 `transport`（稳定档）。扩面口径写死在
+>   判据里——`TestSnapshotScopeIsStableTier` 要求快照包必在 Stable 档，变异验活
+>   （塞 `metrics` 即红）。实测 transport 只贡献 2 行，快照 39→43 行。
+> - **候补 6（发布单元拆分）✅ 裁决：不拆**：数据见 `dependency-budget.md` §5
+>   （基线 13 模块 / nacos 独占 45 但消费者侧零出现 / sarama+aws 仅 `/go.mod` 哈希 /
+>   真编译只有 otel）。三条可机器化触发线（go.sum>400、require-direct>80、
+>   重型包真进 zip 哈希）越过才复核。
+> - **候补 4（适配器根包门面）挂账**：探针实测「根包转发回 `contract`」是 import
+>   cycle（`contract` 的 legacy `Provider` 消费根包类型，`import cycle not allowed`）。
+>   入 `open-items.md` 的 `ADAPTER-ROOT-FACADE`，关闭前需先裁决「根适配器包能否
+>   依赖 appkit/bconf」——那是依赖预算级的决定，不由实现顺手定。
+>
 内容由AI生成
 
 ---
