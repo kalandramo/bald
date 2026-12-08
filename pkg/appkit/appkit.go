@@ -260,6 +260,10 @@ func (a *App) Run(ctx context.Context) error {
 	callerCtx := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// 框架内部读侧（ADR-0004 一期第 2 步）：把本 App 作为日志后端来源挂到生命
+	// 周期 ctx 上——此后框架所有 `log.Info(ctx, ...)` 都跟着本 App 走，调用点
+	// 零改动。挂来源而非实例：logger 段与热更会换芯，实例会冻进旧 ctx。
+	ctx = log.WithLoggerSource(ctx, a)
 
 	// S1：能力解析 fail-fast（装配一致性检查，紧随配置加载；缺失依赖在启动期
 	// 报清晰错误，而非运行时 nil panic）。
@@ -288,7 +292,7 @@ func (a *App) Run(ctx context.Context) error {
 	// 基础设施）。失败经 stopAll 逆序 Dispose 已启动组件。
 	if err := a.startComponents(ctx); err != nil {
 		cancel()
-		a.stopAll(context.Background())
+		a.stopAll(a.lifecycleCtx())
 		if outcome := a.startupOutcome(callerCtx, err); outcome != nil {
 			log.Error(ctx, "appkit component start failed", "error", outcome)
 			return outcome
@@ -310,7 +314,7 @@ func (a *App) Run(ctx context.Context) error {
 	// 否则绑定 ":0" 的 server 会把 "xxx://:0" 注册出去，导致服务发现拿到无效地址。
 	if err := a.waitForEndpoints(gctx); err != nil {
 		cancel()
-		a.stopAll(context.Background())
+		a.stopAll(a.lifecycleCtx())
 		if abort := a.abortStartup(callerCtx, g, err); abort != nil {
 			log.Error(ctx, "appkit wait for endpoints failed", "error", abort)
 			return abort
@@ -321,7 +325,7 @@ func (a *App) Run(ctx context.Context) error {
 	// 服务注册（使用 Endpoint 解析后的真实地址，支持 :0 动态端口）。
 	if err := a.register(gctx); err != nil {
 		cancel()
-		a.stopAll(context.Background())
+		a.stopAll(a.lifecycleCtx())
 		if abort := a.abortStartup(callerCtx, g, err); abort != nil {
 			log.Error(ctx, "appkit register failed", "error", abort)
 			return abort
@@ -342,7 +346,7 @@ func (a *App) Run(ctx context.Context) error {
 			deregCtx, cancelDereg := context.WithTimeout(context.Background(), phaseBudgetFor(a.stopTimeout))
 			logDeregister(ctx, a.deregister(deregCtx))
 			cancelDereg()
-			a.stopAll(context.Background())
+			a.stopAll(a.lifecycleCtx())
 			if abort := a.abortStartup(callerCtx, g, err); abort != nil {
 				log.Error(ctx, "appkit afterStart hook failed", "error", abort)
 				return abort
@@ -381,7 +385,7 @@ func (a *App) Run(ctx context.Context) error {
 	cancelDereg()
 
 	// 优雅停机：传入未取消的新 ctx（带 stopTimeout），否则取消信号会让停机立即放弃等待。
-	a.stopAll(context.Background())
+	a.stopAll(a.lifecycleCtx())
 
 	// 收集启动错误：仅非 ctx 取消的错误视为致命，返回给调用方。
 	if err := g.Wait(); err != nil && !errors.Is(err, context.Canceled) {

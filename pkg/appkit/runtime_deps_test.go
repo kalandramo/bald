@@ -8,14 +8,26 @@
 package appkit
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
+	"net/http"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/log/bslog"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 )
+
+// bufferLoggerRaw 返回一个写内存 buffer 的 Logger（判据用它当「全局表」的观察窗；
+// 与 bufferLogger 的 api.Provider 形态不同，这里是直接可 SetLogger 的实例）。
+func bufferLoggerRaw(buf *bytes.Buffer) log.Logger {
+	return bslog.New(nil, bslog.WithHandler(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+}
 
 // loggerProbe 是可比较身份的最小 Logger（判据只关心「容器读的是哪一个实例」）。
 type loggerProbe struct{ id string }
@@ -166,4 +178,97 @@ func TestDeps_HarnessContext(t *testing.T) {
 		t.Fatal("api.Runtime 视图下四项同样非 nil")
 	}
 	_ = context.Background()
+}
+// TestLifecycleCtx_CarriesSource 停机阶段的 ctx 必须自带日志来源。
+//
+// 为什么不能只靠 Run 级判据：单 App 运行时「全局表」本身就指向本 App 的后端，
+// 于是「带来源」与「不带来源」在日志内容上完全等价——那条判据会假绿（变异实测
+// 过：把 stopAll 换回 Background 它仍绿）。真正能区分的是「全局表被第三方改写成
+// 另一个后端」的场景，也就是第二个 App 存在的时候。
+func TestLifecycleCtx_CarriesSource(t *testing.T) {
+	old := log.GetLogger()
+	t.Cleanup(func() { log.SetLogger(old) })
+
+	appHits, globalHits := 0, 0
+	appLogger := &countingLogger{onInfo: func() { appHits++ }}
+
+	a := NewApp()
+	slot := &loggerSlot{}
+	slot.install(appLogger, nil) // 注意顺序：install 会写全局表
+	a.logSlot = slot
+
+	// install 之后再把全局表改写成「另一个 App」的后端——模拟多 App。
+	log.SetLogger(&countingLogger{onInfo: func() { globalHits++ }})
+
+	log.Info(a.lifecycleCtx(), "stop-phase line")
+
+	if appHits != 1 {
+		t.Errorf("停机 ctx 的日志应落本 App 后端（appHits=%d）", appHits)
+	}
+	if globalHits != 0 {
+		t.Errorf("不得落到被改写的全局表（globalHits=%d）——那正是多 App 记到别人家", globalHits)
+	}
+}
+
+// countingLogger 只在 Info 时计数。
+type countingLogger struct{ onInfo func() }
+
+func (*countingLogger) Debug(context.Context, string, ...any) {}
+func (l *countingLogger) Info(context.Context, string, ...any) { l.onInfo() }
+func (*countingLogger) Warn(context.Context, string, ...any)  {}
+func (*countingLogger) Error(context.Context, string, ...any) {}
+func (*countingLogger) Enabled(log.Level) bool                { return true }
+func (l *countingLogger) With(...any) log.Logger              { return l }
+
+// TestRun_FrameworkLogsFollowAppLogger 框架内部读侧（ADR-0004 一期第 2 步）：
+// 装配期装槽之后，框架的启动/停机日志落**本 App 的后端**，而不是全局表。
+//
+// 判据设计：把全局表换成一个独立的 buffer（第二个 App 的视角），然后断言
+// 生命周期日志出现在 App 的 buffer、不出现在全局 buffer 里。只断言「App 的
+// buffer 有日志」是不够的——全局表在单 App 时也会收到，那样判据会假绿。
+func TestRun_FrameworkLogsFollowAppLogger(t *testing.T) {
+	globalBuf := &bytes.Buffer{}
+	old := log.GetLogger()
+	log.SetLogger(bufferLoggerRaw(globalBuf))
+	t.Cleanup(func() { log.SetLogger(old) })
+
+	cfg, appBuf := deregFailCfg()
+	a := assembleForTest(t, cfg,
+		api.WithHTTP(new(http.ServeMux)),
+		stubRegistrarProvider(&failingDeregistrar{}, nil),
+		bufferLogger(appBuf),
+	)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- a.Run(ctx) }()
+	select {
+	case <-a.startedCh:
+	case err := <-done:
+		cancel()
+		t.Fatalf("Run returned early: %v", err)
+	case <-time.After(5 * time.Second):
+		cancel()
+		t.Fatal("Run did not start within 5s")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not return")
+	}
+
+	appLog := appBuf.String()
+	if !strings.Contains(appLog, "appkit starting") {
+		t.Errorf("启动日志未落本 App 后端：%s", appLog)
+	}
+	if !strings.Contains(appLog, "appkit stopped") {
+		t.Errorf("停机日志未落本 App 后端（停机 ctx 也要带来源）：%s", appLog)
+	}
+	if g := globalBuf.String(); strings.Contains(g, "appkit starting") || strings.Contains(g, "appkit stopped") {
+		t.Errorf("框架生命周期日志漏进了全局表（多 App 时就是记到别人家）：%s", g)
+	}
 }
