@@ -120,14 +120,14 @@ func (o *addDomainOptions) Validate() error {
 // convert/bind 产物以域名作 Go 标识符（var <Title>Actions 等），连字符域名会
 // 产出非法 Go——那是 gen domain 的既有形状问题，add 不把它藏在自己的派生里；
 // 修好标识符派生前，连字符域请手改 appspec.json 声明。
-var addDomainNameRe = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+var addDomainNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
 // addSpecMutation 是声明追加的结果：改动落地前先整体算好，域产物派生失败时
 // 不留半份改动（声明与 proto 同写、gen domain 失败即报错退出——树处于
 // 「声明已加、产物已重派生」的一致态，重跑 add 会因重名拒绝，指引 gen domain --adopt）。
 func (o *addDomainOptions) Run() error {
 	if !addDomainNameRe.MatchString(o.Name) {
-		return fmt.Errorf("domain name %q is not valid (must match %s; hyphenated domains are not scaffolded yet — declare them by hand in %s and run bald gen domain --adopt)", o.Name, addDomainNameRe, o.Spec)
+		return fmt.Errorf("domain name %q is not valid (must match %s)", o.Name, addDomainNameRe)
 	}
 	raw, err := os.ReadFile(o.Spec)
 	if err != nil {
@@ -187,17 +187,18 @@ func (o *addDomainOptions) Run() error {
 
 	// 1) proto 骨架（service 域）。写进既有 proto 根（gen domain 扫描序第一个）；
 	//    树还没有 proto 根时建 api/proto——它同时是 gen app 播种的 buf 模块根。
-	seg := o.Name // 连字符已在形状门拒收：标识符段与域名同串
+	idSeg := goName(o.Name)     // Go 标识符：my-thing → MyThing
+	pkgSeg := goPkgSeg(o.Name)  // 包/路径段：my-thing → my_thing
 	if !o.HTTPOnly {
 		root, err := protoRootFor(o.Dir)
 		if err != nil {
 			return err
 		}
 		content, err := renderTmpl("proto", protoTmpl, map[string]string{
-			"Name":         seg,
+			"Name":         idSeg,
 			"Plural":       o.Plural,
-			"GoPackage":    module + "/api/gen/go/" + seg + "/v1",
-			"ProtoPackage": seg + ".v1",
+			"GoPackage":    module + "/api/gen/go/" + pkgSeg + "/v1",
+			"ProtoPackage": pkgSeg + ".v1",
 		})
 		if err != nil {
 			return err
@@ -208,14 +209,14 @@ func (o *addDomainOptions) Run() error {
 	}
 
 	// 2) 声明追加 + 角色补位，protojson 规整化写回（与 applyPresetOverrides 同一序列化）。
-	d := &appspecv1.DomainSpec{GoPackage: module + "/" + seg + "v1"}
+	d := &appspecv1.DomainSpec{GoPackage: module + "/" + pkgSeg + "v1"}
 	if o.HTTPOnly {
 		d.Name = o.Name
 		d.HttpOnly = true
 	} else {
 		d.Name = o.Name
-		d.ProtoPackage = seg + ".v1"
-		d.Service = seg + ".v1." + title(seg) + "Service"
+		d.ProtoPackage = pkgSeg + ".v1"
+		d.Service = pkgSeg + ".v1." + idSeg + "Service"
 	}
 	as.Domains = append(as.Domains, d)
 	if roleIdx >= 0 {
@@ -265,10 +266,10 @@ func (o *addDomainOptions) Run() error {
 
 	if o.HTTPOnly {
 		fmt.Fprintf(o.ioStreams.Out, "next: implement the %q domain (REST face is yours to write in %s/%sv1; the seeded domain.gen.go declares the appkit.Domain value)\n",
-			o.Name, o.Dir, seg)
+			o.Name, o.Dir, idSeg)
 	} else {
 		fmt.Fprintf(o.ioStreams.Out, "next: implement %sService in %s/%sv1 (skeleton seeded; add fields to api/proto/%s.proto then rerun \"bald gen domain --spec %s --adopt\"), then go mod tidy && go build ./...\n",
-			seg, o.Dir, seg, o.Name, o.Spec)
+			pkgSeg, o.Dir, pkgSeg, o.Name, o.Spec)
 	}
 	return nil
 }

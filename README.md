@@ -74,6 +74,25 @@ curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/healthz   # 200
 bald gen app --check      # 零写入：生成物与声明不一致就报差异，退出码非 0
 ```
 
+## 从零到自证：四条命令串成一条链
+
+上面一节是「起一个空服务」。这一节把日常动作的四条命令串成一条链：**new**（起服务）→ **add domain**（加业务域）→ **check**（提交前自证）→ **plan / doctor**（排查装配）。
+
+```bash
+bald new example.com/demo-svc                    # 1. 空目录一步起服务
+bald add domain greet                            # 2. 既有树加一个业务域
+bald check                                       # 3. 提交前自证：生成树与声明一致
+bald plan                                        # 4a. 打印装配计划（每个节点的优先级/依赖）
+bald doctor                                      # 4b. 打印诊断（装配摘要 + 缓存基线）
+```
+
+各自的口径：
+
+- **`new`**：在空目录落预置声明并生成整棵树，等价于 `gen app --preset`。目录必须为空——它是新服务的起点，不是往既有仓库塞生成物。
+- **`add domain`**：给既有树加一个业务域，一条命令做五件事（声明追加 → proto 骨架 → 重派生域产物 → 刷 app 清单 → 双 check 收尾）。连字符域名也支持：`add domain my-thing` 会把它驼峰化成 `MyThing` 作 Go 标识符、下划线化成 `my_thing` 作包路径。
+- **`check`**：`gen verify` 的顶层别名，零写入。只读校验生成树与声明一致，有差异即非零退出。提交前跑它。
+- **`plan` / `doctor`**：转发到生成树自己的二进制。`plan` 打出完整节点表（优先级、依赖、segment），`doctor` 打出装配摘要和缓存基线。多角色树要 `--cmd` 指名。
+
 ## 最小代码长什么样
 
 生成树里，一个 `main` 只有这么多：

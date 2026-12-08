@@ -111,7 +111,7 @@ func (o *domainOptions) emitGRPCSkeletons(v *treeView, scan *protoScan, files *[
 		}
 		// bindViewOf 需要每个 rpc 都有 google.api.http 注解才会产 routes；骨架
 		// 不依赖注解，故即使 bindViewOf 返回 nil 也要拿到它的 service/method 视图。
-		bind, err := bindViewOf(title(d.GetName()), d, svcs)
+		bind, err := bindViewOf(goName(d.GetName()), d, svcs)
 		if err != nil {
 			return err
 		}

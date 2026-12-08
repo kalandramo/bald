@@ -384,13 +384,47 @@ func domainsOf(as *appspecv1.AppSpec, names []string) []*appspecv1.DomainSpec {
 	return out
 }
 
-// goName 把角色名转成 Go 标识片段（api → Api），供 domainOptions<GoName> 用。
+// goName 把域名/角色名转成 Go 标识片段（驼峰）：api → Api、my-thing → MyThing、
+// my_thing → MyThing。非字母数字都是分段边界——连字符与下划线在 Go 标识符里
+// 一个都不能留。空值返回 Role（角色名必填，此处为防御）。
 func goName(s string) string {
-	s = identRe.ReplaceAllString(s, "_")
 	if s == "" {
 		return "Role"
 	}
-	return strings.ToUpper(s[:1]) + s[1:]
+	var b []byte
+	up := true
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
+			if up && 'a' <= c && c <= 'z' {
+				c -= 'a' - 'A'
+			}
+			b = append(b, c)
+			up = false
+		} else {
+			up = true
+		}
+	}
+	return string(b)
+}
+
+// goPkgSeg 把域名转成 Go 包/目录段：非字母数字换 '_'，首字符是数字则补 '_'。
+// my-thing → my_thing、greet → greet。用于 proto package 与 go_package 目录段。
+func goPkgSeg(s string) string {
+	var b []byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || ('0' <= c && c <= '9') {
+			b = append(b, c)
+		} else {
+			b = append(b, '_')
+		}
+	}
+	out := string(b)
+	if out == "" || ('0' <= out[0] && out[0] <= '9') {
+		out = "_" + out
+	}
+	return out
 }
 
 // treeFuncs 是目录树模板的共享函数集。
@@ -398,6 +432,8 @@ var treeFuncs = template.FuncMap{
 	"alias":      domainAlias, // import 路径 → Go import 别名（包基名）
 	"q":          func(s string) string { return fmt.Sprintf("%q", s) },
 	"title":      title,                                     // 首字母大写（域函数名派生：greet → MountGreet）
+	"goName":     goName,                                    // 域名 → Go 标识符驼峰（my-thing → MyThing）
+	"goPkgSeg":   goPkgSeg,                                  // 域名 → Go 包/目录段（my-thing → my_thing）
 	"grpcObject": grpcObjectOf,                              // service 全名 → 授权 object（pkg/authz.DefaultGRPCObject 同源规则）
 	"services":   domainServices,                            // 域声明 → 有效 service 全名（services[] 优先；http_only 为空）
 	"list":       func(ss ...string) []string { return ss }, // 模板内联字面量列表

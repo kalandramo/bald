@@ -225,7 +225,7 @@ func (o *domainOptions) emitAPIServerSide(v *treeView, scan *protoScan, files *[
 			}
 			svcs = append(svcs, svc)
 		}
-		name := title(d.GetName())
+		name := goName(d.GetName())
 		if err := emit(filepath.Join("internal", v.APIDir, "handler", "convert", d.GetName()+".gen.go"), handlerConvertTmpl,
 			map[string]any{"Name": name, "ServiceLabel": strings.Join(names, ", "), "Actions": derivedActionsOf(svcs)}); err != nil {
 			return err

@@ -174,7 +174,7 @@ var ObjectAliases = map[string]string{
 // internal/bootstrap/seed/policies.go 的默认策略行以它对账——
 // object = pkg/authz.DefaultGRPCObject(fullMethod)）。
 {{- if .HasDomains }}
-var DefaultActions = mergeActions({{ range $i, $d := .Domains }}{{ if $i }}, {{ end }}convert.{{ title $d.Name }}Actions{{ end }})
+var DefaultActions = mergeActions({{ range $i, $d := .Domains }}{{ if $i }}, {{ end }}convert.{{ goName $d.Name }}Actions{{ end }})
 {{- else }}
 var DefaultActions = map[string]string{}
 {{- end }}

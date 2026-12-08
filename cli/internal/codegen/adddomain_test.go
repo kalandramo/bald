@@ -105,9 +105,7 @@ func TestAddDomain(t *testing.T) {
 	}
 }
 
-// TestAddDomain_Hyphenated 拒收连字符域名并说明去向（gen domain 的 convert/bind
-// 产物以域名作 Go 标识符，连字符域名产出非法 Go——那是 gen domain 的既有形状
-// 问题，add 不把它包进自己的派生里）。声明必须原封不动。
+// TestAddDomain_Hyphenated 连字符域名正确处理：goName 驼峰化，goPkgSeg 下划线化。
 func TestAddDomain_Hyphenated(t *testing.T) {
 	dir := t.TempDir()
 	var out, errOut bytes.Buffer
@@ -115,20 +113,29 @@ func TestAddDomain_Hyphenated(t *testing.T) {
 	if err := ScaffoldNewApp(dir, "example.com/demo", "", "webserver", streams); err != nil {
 		t.Fatalf("scaffold: %v", err)
 	}
-	o := &addDomainOptions{ioStreams: streams, Name: "my-thing", Dir: dir}
+	o := &addDomainOptions{ioStreams: streams, Name: "my-thing", Dir: dir, NoBind: true}
 	if err := o.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	err := o.Run()
-	if err == nil || !strings.Contains(err.Error(), "hyphenated domains") {
-		t.Fatalf("hyphenated name must refuse with guidance, got %v", err)
+	if err := o.Run(); err != nil {
+		t.Fatalf("hyphenated name should be handled, got %v", err)
 	}
-	// appspec.json 不得被改动。
+	// appspec.json 里 domain 名保留原样，proto/service 走清洗后的标识符。
 	as := &appspecv1.AppSpec{}
 	raw, _ := os.ReadFile(filepath.Join(dir, "appspec.json"))
 	_ = protojson.Unmarshal(raw, as)
-	if len(as.GetDomains()) != 0 {
-		t.Errorf("refused add must not mutate the spec, domains = %d", len(as.GetDomains()))
+	if len(as.GetDomains()) != 1 {
+		t.Fatalf("domains = %d, want 1", len(as.GetDomains()))
+	}
+	d := as.GetDomains()[0]
+	if d.GetName() != "my-thing" {
+		t.Errorf("domain name = %q, want my-thing", d.GetName())
+	}
+	if d.GetProtoPackage() != "my_thing.v1" {
+		t.Errorf("proto package = %q, want my_thing.v1", d.GetProtoPackage())
+	}
+	if d.GetService() != "my_thing.v1.MyThingService" {
+		t.Errorf("service = %q, want my_thing.v1.MyThingService", d.GetService())
 	}
 }
 

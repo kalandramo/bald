@@ -115,7 +115,7 @@ func TestHelpers_GoName(t *testing.T) {
 	cases := map[string]string{
 		"":       "Role",
 		"greet":  "Greet",
-		"a-b":    "A_b",
+		"a-b":    "AB",
 		"worker": "Worker",
 		"123":    "123",
 	}
