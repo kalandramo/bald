@@ -6,6 +6,7 @@ package gin
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -283,5 +284,34 @@ func TestTimeout_PositiveStillPassesThrough(t *testing.T) {
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("正预算下瞬时 handler 得 %d，want 200", w.Code)
+	}
+}
+
+// TestTimeout_ParentCancelIsNotTimeout 钉住「越预算判定用**自己的**预算终点」
+// 这一设计选择。
+//
+// 父 ctx 比预算更早取消（客户端断开、上游撤销）时，handler 会跟着返回。这种
+// 返回属于「被取消」而非「超预算」，不该改写成 503。若实现改用 ctx 实际
+// deadline（context.WithDeadline 会取父与子中更早者）当判定基准，这里就会
+// 误判成超时 —— 本判据即为该错误的探针。
+func TestTimeout_ParentCancelIsNotTimeout(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	// 预算 5s（远大于下面的父取消），确保判定基准若取错会立刻显形。
+	r.Use(Timeout(TimeoutConfig{DefaultTimeoutMs: 5000}))
+	r.GET("/parent-cancel", func(c *gin.Context) {
+		<-c.Request.Context().Done() // 只等取消，不写响应
+	})
+
+	// 父 ctx 带 20ms **deadline**（不是 cancel：WithCancel 的 ctx.Deadline() 为
+	// 空，构造不出口径差异，探针就失效了 —— 这一点实测踩过）。
+	parent, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	req := httptest.NewRequest(http.MethodGet, "/parent-cancel", nil).WithContext(parent)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code == DefaultTimeoutStatusCode {
+		t.Fatalf("父 ctx 的 deadline 被误判成超时 503——判定基准必须是本中间件的预算终点(5s)，不是 context.WithDeadline 取到的更早者")
 	}
 }

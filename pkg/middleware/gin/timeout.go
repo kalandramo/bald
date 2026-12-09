@@ -94,12 +94,29 @@ func Timeout(cfg TimeoutConfig) gin.HandlerFunc {
 		// 链；gin 池化复用与超时后仍在跑的 handler 竞争同一份 Context——gin
 		// 架构约束，无安全实现）。不感知 ctx 的 handler 拖长响应体关闭是
 		// 已知残留，影响是时延而非正确性。
-		timeoutCtx, cancelTimeoutCtx := context.WithTimeout(c.Request.Context(), timeout)
+		//
+		// budgetDeadline 是本中间件**自己的**预算终点，同时用作 ctx 的 deadline
+		// 与「handler 是否越预算」的判定基准。为什么不用 timeoutCtx.Deadline()：
+		// 父 ctx 若带更早的 deadline（客户端断开等），WithDeadline 会取更早者，
+		// 那时刻的返回属于「被取消」而非「超预算」，不该判 503。
+		budgetDeadline := time.Now().Add(timeout)
+		timeoutCtx, cancelTimeoutCtx := context.WithDeadline(c.Request.Context(), budgetDeadline)
 		defer cancelTimeoutCtx()
 		c.Request = c.Request.WithContext(timeoutCtx)
 
 		done := make(chan struct{})
-		var panicked any
+		var (
+			panicked any
+			// finishedAt 是 handler goroutine 真正结束的时刻。它是「是否越预算」
+			// 的判定依据：主 goroutine 何时被调度**不参与**判定。
+			//
+			// 为什么需要它（v0.69.2 修的第二个 flaky）：handler 在 deadline 时刻
+			// 经 ctx.Done() 收口时，done 与 timer.C 几乎同时就绪，select 随机选。
+			// 选中 done 就按「正常完成」snapshot，而 handler 一字未写 ⇒ code=0
+			// ⇒ 200；选中 timer 则 503。同一个请求两种结果，CI 上前者偶发。
+			// 有了 finishedAt，done 分支能自己判断「其实已经超了预算」。
+			finishedAt time.Time
+		)
 		go func() {
 			defer func() {
 				// handler panic 必须带回主 goroutine 重抛：外层 Recovery 的
@@ -109,6 +126,7 @@ func Timeout(cfg TimeoutConfig) gin.HandlerFunc {
 				if r := recover(); r != nil {
 					panicked = r
 				}
+				finishedAt = time.Now()
 				close(done)
 			}()
 			c.Next()
@@ -147,11 +165,26 @@ func Timeout(cfg TimeoutConfig) gin.HandlerFunc {
 			return
 		}
 
-		timer := time.NewTimer(timeout)
+		timer := time.NewTimer(time.Until(budgetDeadline))
 		defer timer.Stop()
 
 		select {
 		case <-done:
+			// 预算之外才收尾 ⇒ 实际是超时（handler 可能经 ctx.Done() 收口、
+			// 一字未写，这时按「正常完成」snapshot 会得到 200 —— 那是错的）。
+			// 判定只看 handler 自己的结束时刻与预算终点，不看主 goroutine 何时
+			// 被调度，因此同一请求的结论稳定。
+			//
+			// 已流式时状态码已随提交上线，无法再改 503，按完成处理（与 timer
+			// 分支的 timeoutResponse 行为一致：那里也只断流）。
+			if finishedAt.After(budgetDeadline) && !bw.IsStreaming() {
+				bw.timeoutResponse(status)
+				c.Writer = original
+				if panicked != nil {
+					panic(panicked)
+				}
+				return
+			}
 			// 正常完成：已流式则响应已直写真实 writer，不能再 snapshot 重放
 			// （否则重复 WriteHeader 且 body 已被清空）；否则原样刷出缓冲。
 			if bw.IsStreaming() {
