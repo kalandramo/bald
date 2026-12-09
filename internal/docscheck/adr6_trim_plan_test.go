@@ -52,10 +52,13 @@ func protoServerFaces(t *testing.T) map[string]int {
 // parseFaceTable 解析 `名字|字段号` 形的围栏表。
 func parseFaceTable(t *testing.T, doc, tag string) map[string]int {
 	t.Helper()
-	lines := fencedLines(doc, tag)
-	if len(lines) == 0 {
-		t.Fatalf("围栏 ```%s 不存在或为空——裁剪清单缺这一节", tag)
+	// 围栏必须存在；内容允许为空——待裁表在裁剪完成后就是空的（见下方
+	// TestADR6TrimPlanMatchesProto 的空表分支）。区分「围栏缺失」与「围栏空」：
+	// 前者是清单被删，后者是裁剪到位的合法终态。
+	if !strings.Contains(doc, "```"+tag) {
+		t.Fatalf("围栏 ```%s 不存在——裁剪清单缺这一节", tag)
 	}
+	lines := fencedLines(doc, tag)
 	out := make(map[string]int, len(lines))
 	for _, line := range lines {
 		name, numStr, ok := strings.Cut(strings.TrimSpace(line), "|")
@@ -87,9 +90,14 @@ func TestADR6TrimPlanMatchesProto(t *testing.T) {
 	kept := parseFaceTable(t, doc, "adr6-kept-faces")
 	special := parseFaceTable(t, doc, "adr6-special-faces")
 
-	if len(trim) == 0 || len(kept) == 0 || len(special) == 0 {
-		t.Fatalf("某张表被清空（待裁 %d / 已实现 %d / 特判 %d）——裁剪清单必须三分类齐全",
-			len(trim), len(kept), len(special))
+	if len(kept) == 0 || len(special) == 0 {
+		t.Fatalf("「已实现」或「特判」表被清空（%d / %d）——这两张永远不该空",
+			len(kept), len(special))
+	}
+	if len(trim) == 0 {
+		// 裁剪到位的合法终态：proto 里无白名单外的面，由下方覆盖断言兜底
+		// （任何实际字段都必须落在 kept/special 里）。
+		t.Logf("待裁表为空：ADR-6 裁剪已完成")
 	}
 
 	// 汇总三表并按 proto 描述符逐项核对。

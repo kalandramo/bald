@@ -49,12 +49,12 @@ type Provider interface {
 | `contrib/config-nacos` | `confignacos.AppProvider()` | `config`（nacos 源） |
 | `cache/local`、`contrib/database/gorm`、`workflow/argo`、`log/{loki,aliyun,tencent}`、`contrib/audit-{gorm,stream}` | 只有 `Provider(ctx, *段)` 段映射函数，**没有 `AppProvider`**——要接进装配得自己包一层 Provider（§2.2 的 `segment.New`；`log` / `audit` 两组由 std 按后端列表代劳） | `cache.local` / `database.sql` / `workflow.argo` / `logger.backends[]` / `audit.backends[]` |
 
-> **退役面别再照抄**（2026-11 精简）：`broker/redis`、`transport/{tcp,http3,graphql,webrtc,redis}`、
-> `oss/minio`、`metrics/datadog`、`registry/{consul,kubernetes}` 都不在仓内。坑在这里：除
-> `server.rocketmq` 已 `reserved`，**退役面的段字段仍留在 `bootstrap/v1` 的 proto 里**——proto
-> 裁剪属 breaking，随大版本做（`docs/历史/迁移/architecture-debt-remediation.md` 的远期 proto 裁剪）。
-> 所以 YAML 写 `server.tcp:` 不会报「未知字段」，而是**声明期被 Gate2 拒**：
-> `server face(s) declared but not implemented in this repo`。
+> **退役面别再照抄**（2026-11 精简 + v0.69.0 契约裁剪）——以下均**不在仓内**（已退役）：
+> `broker/redis`（已退役）、`transport/{tcp,http3,graphql,webrtc,redis}`（已退役）、
+> `oss/minio`（已退役）、`metrics/datadog`（已退役）、`registry/{consul,kubernetes}`（已退役）。
+> 从 v0.69.0 起，这些面的**契约段字段也已从 proto 删除并 `reserved`**（21 个面，字段号不复用）——
+> 所以 YAML 里写 `server.tcp:` / `server.http3:` 这些段，现在是**未知键**：装载期直接报错，
+> 把对应配置段删掉即可启动。升级清单见 `docs/architecture/adr6-proto-trim-plan.md`。
 
 接入三步（以 redis 缓存为例，与 [Bald 缓存设计](../../devel/zh-CN/Bald%20%E7%BC%93%E5%AD%98%E8%AE%BE%E8%AE%A1.md) 同构）：引依赖 → MustServe 变参接一行 → yaml 声明段：
 

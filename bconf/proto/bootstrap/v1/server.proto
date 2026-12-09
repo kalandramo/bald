@@ -161,13 +161,6 @@ message Server {
     uint64 max_body_bytes = 7;
   }
 
-  // HTTP/3 (QUIC) 传输层。
-  message Http3 {
-    // 监听地址，如 ":443"。
-    string addr = 1;
-    TLS tls = 2;
-  }
-
   // gRPC 传输层。
   message Grpc {
     // gRPC 中间件配置。
@@ -263,13 +256,6 @@ message Server {
     Middleware middleware = 4;
   }
 
-  // GraphQL 传输层（基于 gqlgen，运行在 HTTP 之上）。
-  message Graphql {
-    // 监听地址，如 ":8080"。
-    string addr = 1;
-    TLS tls = 2;
-  }
-
   // SSE (Server-Sent Events) 传输层。
   message Sse {
     // 监听地址，如 ":8080"。
@@ -293,71 +279,6 @@ message Server {
     TLS tls = 3;
   }
 
-  // TCP 传输层。
-  message Tcp {
-    // 报文字段（uint32 类型头）的字节序。只作用于本 server 实例：
-    // 同进程的多台 tcp server 可各用各的，不再共享包级默认。
-    enum ByteOrder {
-      // 小端——与历史包级默认一致，缺省即此档。
-      BYTE_ORDER_UNSPECIFIED = 0;
-      LITTLE = 1;
-      BIG = 2;
-    }
-
-    // 监听地址，如 ":9000"。
-    string addr = 1;
-    TLS tls = 2;
-    ByteOrder byte_order = 3;
-  }
-
-  // UDP 传输层。
-  message Udp {
-    // 监听地址，如 ":9000"。
-    string addr = 1;
-  }
-
-  // KCP 传输层（基于 UDP 的可靠传输）。
-  message Kcp {
-    // 监听地址，如 ":9000"。
-    string addr = 1;
-    // 加密密码。
-    string block_crypt_password = 2;
-    // 加密盐值。
-    string block_crypt_salt = 3;
-    // 前向纠错数据分片数。
-    int32 data_shards = 4;
-    // 前向纠错校验分片数。
-    int32 parity_shards = 5;
-  }
-
-  // Thrift RPC 传输层。
-  message Thrift {
-    // 监听地址，如 ":7700"。
-    string addr = 1;
-    // 协议类型：binary / compact / json。默认 binary。
-    string protocol = 2;
-    // 是否启用缓冲传输。
-    bool buffered = 3;
-    // 是否启用帧传输。
-    bool framed = 4;
-    // 缓冲区大小（字节），默认 8192。
-    int32 buffer_size = 5;
-    TLS tls = 6;
-  }
-
-  // tRPC 传输层（腾讯 tRPC 框架）。
-  message Trpc {
-    // 监听地址。
-    string addr = 1;
-  }
-
-  // WebTransport 传输层（基于 HTTP/3）。
-  message Webtransport {
-    // 监听地址，如 ":443"。
-    string addr = 1;
-    TLS tls = 2;
-  }
-
   // Cron 定时任务调度器。
   //
   // 布尔字段用 optional 表达三态：未设置（nil）→ 用实现默认值；显式
@@ -373,12 +294,6 @@ message Server {
     string location = 3;
   }
 
-  // 高精度定时器。
-  message Hptimer {
-    // 是否优雅关闭。默认 false。
-    bool gracefully_shutdown = 1;
-  }
-
   // MCP (Model Context Protocol) 传输层。
   message Mcp {
     // 服务名称。
@@ -387,43 +302,6 @@ message Server {
     string version = 2;
     // 监听地址。
     string address = 3;
-  }
-
-  // SignalR 传输层。
-  message Signalr {
-    // 监听地址，如 ":8080"。
-    string addr = 1;
-    // 网络类型，如 "tcp"。
-    string network = 2;
-    TLS tls = 3;
-    // 编解码器：json / proto。
-    string codec = 4;
-  }
-
-  // Socket.IO 传输层。
-  message Socketio {
-    // 监听地址，如 ":8080"。
-    string addr = 1;
-    // 网络类型，如 "tcp"。
-    string network = 2;
-    TLS tls = 3;
-    // 编解码器：json / proto。
-    string codec = 4;
-    // Socket.IO 路径，默认 "/socket.io/"。
-    string path = 5;
-  }
-
-  // WebRTC 传输层。
-  message Webrtc {
-    // 监听地址，如 ":8080"。
-    string addr = 1;
-    // 网络类型，如 "tcp"。
-    string network = 2;
-    TLS tls = 3;
-    // 编解码器。
-    string codec = 4;
-    // WebSocket 路径。
-    string path = 5;
   }
 
   // Asynq 任务队列（基于 Redis）。
@@ -452,38 +330,13 @@ message Server {
     optional bool scheduler_enabled = 10;
   }
 
-  // Machinery 分布式任务队列。
-  message Machinery {
-    // Broker 地址。
-    string broker_address = 1;
-    // Result backend 地址。
-    string result_backend_address = 2;
-    // Broker 类型：redis / amqp / sqs。默认 redis。
-    string broker_type = 3;
-    // DB 编号（用于 Redis）。
-    int32 db = 4;
-  }
-
   optional Http http = 1;
-  optional Http3 http3 = 2;
   optional Grpc grpc = 3;
-  optional Graphql graphql = 4;
   optional Sse sse = 5;
   optional Websocket websocket = 6;
-  optional Tcp tcp = 7;
-  optional Udp udp = 8;
-  optional Kcp kcp = 9;
-  optional Thrift thrift = 10;
-  optional Trpc trpc = 11;
-  optional Webtransport webtransport = 12;
   optional Cron cron = 13;
-  optional Hptimer hptimer = 14;
   optional Mcp mcp = 15;
-  optional Signalr signalr = 16;
-  optional Socketio socketio = 17;
-  optional Webrtc webrtc = 18;
   optional Asynq asynq = 19;
-  optional Machinery machinery = 20;
 
   // Kafka 消息队列 Server。
   message Kafka {
@@ -501,92 +354,14 @@ message Server {
     string codec = 2;
   }
 
-  // Redis 消息队列 Server。
-  message RedisServer {
-    // Redis 地址。
-    string addr = 1;
-    // 编解码器：json / proto。
-    string codec = 2;
-  }
-
-  // NATS 消息队列 Server。
-  message Nats {
-    // Broker 地址列表。
-    repeated string addrs = 1;
-    // 编解码器：json / proto。
-    string codec = 2;
-  }
-
-  // MQTT 消息队列 Server。
-  message Mqtt {
-    // Broker 地址列表。
-    repeated string addrs = 1;
-    // 编解码器：json / proto。
-    string codec = 2;
-  }
-
-  // Pulsar 消息队列 Server。
-  message Pulsar {
-    // Broker 地址列表。
-    repeated string addrs = 1;
-    // 编解码器：json / proto。
-    string codec = 2;
-  }
-
-  // ActiveMQ 消息队列 Server。
-  message Activemq {
-    // Broker 地址列表。
-    repeated string addrs = 1;
-    // 编解码器：json / proto。
-    string codec = 2;
-  }
-
-  // Azure Service Bus 消息队列 Server。
-  message Azuresb {
-    // 连接字符串。
-    string connection_string = 1;
-    // 编解码器：json / proto。
-    string codec = 2;
-  }
-
-  // NSQ 消息队列 Server。
-  message Nsq {
-    // NSQd 地址列表。
-    repeated string addrs = 1;
-    // Lookupd 地址列表。
-    repeated string lookupd_addrs = 2;
-    // 编解码器：json / proto。
-    string codec = 3;
-  }
-
-  // SQS 消息队列 Server。
-  message Sqs {
-    // AWS 区域。
-    string region = 1;
-    // SQS 端点。
-    string endpoint = 2;
-    // 队列 URL。
-    string queue_url = 3;
-    // 编解码器：json / proto。
-    string codec = 4;
-  }
-
   optional Kafka kafka = 21;
   optional Rabbitmq rabbitmq = 22;
-  optional RedisServer redis_server = 23;
-  optional Nats nats = 24;
-  optional Mqtt mqtt = 25;
-  optional Pulsar pulsar = 26;
-  optional Activemq activemq = 27;
-  optional Azuresb azuresb = 28;
-  optional Nsq nsq = 29;
 
   // server.rocketmq 段已随 transport/rocketmq 模块整体下线（2026-11）。
   // 字段号 30 与段名保留，禁止复用——历史配置里的 server.rocketmq 段不得被新字段静默解释。
-  reserved 30;
-  reserved "rocketmq";
+  reserved 2, 4, 7, 8, 9, 10, 11, 12, 14, 16, 17, 18, 20, 23, 24, 25, 26, 27, 28, 29, 30, 31;
+  reserved "http3", "graphql", "tcp", "udp", "kcp", "thrift", "trpc", "webtransport", "hptimer", "signalr", "socketio", "webrtc", "machinery", "redis_server", "nats", "mqtt", "pulsar", "activemq", "azuresb", "nsq", "sqs", "rocketmq";
 
-  optional Sqs sqs = 31;
 
   // grpc-gateway REST 转码面（独立端口）。
   //

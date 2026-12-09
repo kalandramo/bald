@@ -22,93 +22,20 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// 报文字段（uint32 类型头）的字节序。只作用于本 server 实例：
-// 同进程的多台 tcp server 可各用各的，不再共享包级默认。
-type Server_Tcp_ByteOrder int32
-
-const (
-	// 小端——与历史包级默认一致，缺省即此档。
-	Server_Tcp_BYTE_ORDER_UNSPECIFIED Server_Tcp_ByteOrder = 0
-	Server_Tcp_LITTLE                 Server_Tcp_ByteOrder = 1
-	Server_Tcp_BIG                    Server_Tcp_ByteOrder = 2
-)
-
-// Enum value maps for Server_Tcp_ByteOrder.
-var (
-	Server_Tcp_ByteOrder_name = map[int32]string{
-		0: "BYTE_ORDER_UNSPECIFIED",
-		1: "LITTLE",
-		2: "BIG",
-	}
-	Server_Tcp_ByteOrder_value = map[string]int32{
-		"BYTE_ORDER_UNSPECIFIED": 0,
-		"LITTLE":                 1,
-		"BIG":                    2,
-	}
-)
-
-func (x Server_Tcp_ByteOrder) Enum() *Server_Tcp_ByteOrder {
-	p := new(Server_Tcp_ByteOrder)
-	*p = x
-	return p
-}
-
-func (x Server_Tcp_ByteOrder) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (Server_Tcp_ByteOrder) Descriptor() protoreflect.EnumDescriptor {
-	return file_bootstrap_v1_server_proto_enumTypes[0].Descriptor()
-}
-
-func (Server_Tcp_ByteOrder) Type() protoreflect.EnumType {
-	return &file_bootstrap_v1_server_proto_enumTypes[0]
-}
-
-func (x Server_Tcp_ByteOrder) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Server_Tcp_ByteOrder.Descriptor instead.
-func (Server_Tcp_ByteOrder) EnumDescriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 7, 0}
-}
-
 // Server 描述一个传输层实例，对应 wind.WithServer。
 // 同一 Server 消息中可同时包含多种传输层配置，bootstrap 会分别创建对应的实例。
 type Server struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	Http         *Server_Http           `protobuf:"bytes,1,opt,name=http,proto3,oneof" json:"http,omitempty"`
-	Http3        *Server_Http3          `protobuf:"bytes,2,opt,name=http3,proto3,oneof" json:"http3,omitempty"`
-	Grpc         *Server_Grpc           `protobuf:"bytes,3,opt,name=grpc,proto3,oneof" json:"grpc,omitempty"`
-	Graphql      *Server_Graphql        `protobuf:"bytes,4,opt,name=graphql,proto3,oneof" json:"graphql,omitempty"`
-	Sse          *Server_Sse            `protobuf:"bytes,5,opt,name=sse,proto3,oneof" json:"sse,omitempty"`
-	Websocket    *Server_Websocket      `protobuf:"bytes,6,opt,name=websocket,proto3,oneof" json:"websocket,omitempty"`
-	Tcp          *Server_Tcp            `protobuf:"bytes,7,opt,name=tcp,proto3,oneof" json:"tcp,omitempty"`
-	Udp          *Server_Udp            `protobuf:"bytes,8,opt,name=udp,proto3,oneof" json:"udp,omitempty"`
-	Kcp          *Server_Kcp            `protobuf:"bytes,9,opt,name=kcp,proto3,oneof" json:"kcp,omitempty"`
-	Thrift       *Server_Thrift         `protobuf:"bytes,10,opt,name=thrift,proto3,oneof" json:"thrift,omitempty"`
-	Trpc         *Server_Trpc           `protobuf:"bytes,11,opt,name=trpc,proto3,oneof" json:"trpc,omitempty"`
-	Webtransport *Server_Webtransport   `protobuf:"bytes,12,opt,name=webtransport,proto3,oneof" json:"webtransport,omitempty"`
-	Cron         *Server_Cron           `protobuf:"bytes,13,opt,name=cron,proto3,oneof" json:"cron,omitempty"`
-	Hptimer      *Server_Hptimer        `protobuf:"bytes,14,opt,name=hptimer,proto3,oneof" json:"hptimer,omitempty"`
-	Mcp          *Server_Mcp            `protobuf:"bytes,15,opt,name=mcp,proto3,oneof" json:"mcp,omitempty"`
-	Signalr      *Server_Signalr        `protobuf:"bytes,16,opt,name=signalr,proto3,oneof" json:"signalr,omitempty"`
-	Socketio     *Server_Socketio       `protobuf:"bytes,17,opt,name=socketio,proto3,oneof" json:"socketio,omitempty"`
-	Webrtc       *Server_Webrtc         `protobuf:"bytes,18,opt,name=webrtc,proto3,oneof" json:"webrtc,omitempty"`
-	Asynq        *Server_Asynq          `protobuf:"bytes,19,opt,name=asynq,proto3,oneof" json:"asynq,omitempty"`
-	Machinery    *Server_Machinery      `protobuf:"bytes,20,opt,name=machinery,proto3,oneof" json:"machinery,omitempty"`
-	Kafka        *Server_Kafka          `protobuf:"bytes,21,opt,name=kafka,proto3,oneof" json:"kafka,omitempty"`
-	Rabbitmq     *Server_Rabbitmq       `protobuf:"bytes,22,opt,name=rabbitmq,proto3,oneof" json:"rabbitmq,omitempty"`
-	RedisServer  *Server_RedisServer    `protobuf:"bytes,23,opt,name=redis_server,json=redisServer,proto3,oneof" json:"redis_server,omitempty"`
-	Nats         *Server_Nats           `protobuf:"bytes,24,opt,name=nats,proto3,oneof" json:"nats,omitempty"`
-	Mqtt         *Server_Mqtt           `protobuf:"bytes,25,opt,name=mqtt,proto3,oneof" json:"mqtt,omitempty"`
-	Pulsar       *Server_Pulsar         `protobuf:"bytes,26,opt,name=pulsar,proto3,oneof" json:"pulsar,omitempty"`
-	Activemq     *Server_Activemq       `protobuf:"bytes,27,opt,name=activemq,proto3,oneof" json:"activemq,omitempty"`
-	Azuresb      *Server_Azuresb        `protobuf:"bytes,28,opt,name=azuresb,proto3,oneof" json:"azuresb,omitempty"`
-	Nsq          *Server_Nsq            `protobuf:"bytes,29,opt,name=nsq,proto3,oneof" json:"nsq,omitempty"`
-	Sqs          *Server_Sqs            `protobuf:"bytes,31,opt,name=sqs,proto3,oneof" json:"sqs,omitempty"`
-	Gateway      *Server_Gateway        `protobuf:"bytes,32,opt,name=gateway,proto3,oneof" json:"gateway,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Http      *Server_Http           `protobuf:"bytes,1,opt,name=http,proto3,oneof" json:"http,omitempty"`
+	Grpc      *Server_Grpc           `protobuf:"bytes,3,opt,name=grpc,proto3,oneof" json:"grpc,omitempty"`
+	Sse       *Server_Sse            `protobuf:"bytes,5,opt,name=sse,proto3,oneof" json:"sse,omitempty"`
+	Websocket *Server_Websocket      `protobuf:"bytes,6,opt,name=websocket,proto3,oneof" json:"websocket,omitempty"`
+	Cron      *Server_Cron           `protobuf:"bytes,13,opt,name=cron,proto3,oneof" json:"cron,omitempty"`
+	Mcp       *Server_Mcp            `protobuf:"bytes,15,opt,name=mcp,proto3,oneof" json:"mcp,omitempty"`
+	Asynq     *Server_Asynq          `protobuf:"bytes,19,opt,name=asynq,proto3,oneof" json:"asynq,omitempty"`
+	Kafka     *Server_Kafka          `protobuf:"bytes,21,opt,name=kafka,proto3,oneof" json:"kafka,omitempty"`
+	Rabbitmq  *Server_Rabbitmq       `protobuf:"bytes,22,opt,name=rabbitmq,proto3,oneof" json:"rabbitmq,omitempty"`
+	Gateway   *Server_Gateway        `protobuf:"bytes,32,opt,name=gateway,proto3,oneof" json:"gateway,omitempty"`
 	// 双协议一份声明的中间件段（见 UnifiedMiddleware 注释）。opt-in：段缺省
 	// 时不挂统一链，两面段行为不变（现有部署零影响）。
 	UnifiedMiddleware *Server_UnifiedMiddleware `protobuf:"bytes,33,opt,name=unified_middleware,json=unifiedMiddleware,proto3,oneof" json:"unified_middleware,omitempty"`
@@ -153,23 +80,9 @@ func (x *Server) GetHttp() *Server_Http {
 	return nil
 }
 
-func (x *Server) GetHttp3() *Server_Http3 {
-	if x != nil {
-		return x.Http3
-	}
-	return nil
-}
-
 func (x *Server) GetGrpc() *Server_Grpc {
 	if x != nil {
 		return x.Grpc
-	}
-	return nil
-}
-
-func (x *Server) GetGraphql() *Server_Graphql {
-	if x != nil {
-		return x.Graphql
 	}
 	return nil
 }
@@ -188,58 +101,9 @@ func (x *Server) GetWebsocket() *Server_Websocket {
 	return nil
 }
 
-func (x *Server) GetTcp() *Server_Tcp {
-	if x != nil {
-		return x.Tcp
-	}
-	return nil
-}
-
-func (x *Server) GetUdp() *Server_Udp {
-	if x != nil {
-		return x.Udp
-	}
-	return nil
-}
-
-func (x *Server) GetKcp() *Server_Kcp {
-	if x != nil {
-		return x.Kcp
-	}
-	return nil
-}
-
-func (x *Server) GetThrift() *Server_Thrift {
-	if x != nil {
-		return x.Thrift
-	}
-	return nil
-}
-
-func (x *Server) GetTrpc() *Server_Trpc {
-	if x != nil {
-		return x.Trpc
-	}
-	return nil
-}
-
-func (x *Server) GetWebtransport() *Server_Webtransport {
-	if x != nil {
-		return x.Webtransport
-	}
-	return nil
-}
-
 func (x *Server) GetCron() *Server_Cron {
 	if x != nil {
 		return x.Cron
-	}
-	return nil
-}
-
-func (x *Server) GetHptimer() *Server_Hptimer {
-	if x != nil {
-		return x.Hptimer
 	}
 	return nil
 }
@@ -251,37 +115,9 @@ func (x *Server) GetMcp() *Server_Mcp {
 	return nil
 }
 
-func (x *Server) GetSignalr() *Server_Signalr {
-	if x != nil {
-		return x.Signalr
-	}
-	return nil
-}
-
-func (x *Server) GetSocketio() *Server_Socketio {
-	if x != nil {
-		return x.Socketio
-	}
-	return nil
-}
-
-func (x *Server) GetWebrtc() *Server_Webrtc {
-	if x != nil {
-		return x.Webrtc
-	}
-	return nil
-}
-
 func (x *Server) GetAsynq() *Server_Asynq {
 	if x != nil {
 		return x.Asynq
-	}
-	return nil
-}
-
-func (x *Server) GetMachinery() *Server_Machinery {
-	if x != nil {
-		return x.Machinery
 	}
 	return nil
 }
@@ -296,62 +132,6 @@ func (x *Server) GetKafka() *Server_Kafka {
 func (x *Server) GetRabbitmq() *Server_Rabbitmq {
 	if x != nil {
 		return x.Rabbitmq
-	}
-	return nil
-}
-
-func (x *Server) GetRedisServer() *Server_RedisServer {
-	if x != nil {
-		return x.RedisServer
-	}
-	return nil
-}
-
-func (x *Server) GetNats() *Server_Nats {
-	if x != nil {
-		return x.Nats
-	}
-	return nil
-}
-
-func (x *Server) GetMqtt() *Server_Mqtt {
-	if x != nil {
-		return x.Mqtt
-	}
-	return nil
-}
-
-func (x *Server) GetPulsar() *Server_Pulsar {
-	if x != nil {
-		return x.Pulsar
-	}
-	return nil
-}
-
-func (x *Server) GetActivemq() *Server_Activemq {
-	if x != nil {
-		return x.Activemq
-	}
-	return nil
-}
-
-func (x *Server) GetAzuresb() *Server_Azuresb {
-	if x != nil {
-		return x.Azuresb
-	}
-	return nil
-}
-
-func (x *Server) GetNsq() *Server_Nsq {
-	if x != nil {
-		return x.Nsq
-	}
-	return nil
-}
-
-func (x *Server) GetSqs() *Server_Sqs {
-	if x != nil {
-		return x.Sqs
 	}
 	return nil
 }
@@ -532,60 +312,6 @@ func (x *Server_Http) GetMaxBodyBytes() uint64 {
 	return 0
 }
 
-// HTTP/3 (QUIC) 传输层。
-type Server_Http3 struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":443"。
-	Addr          string      `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	Tls           *Server_TLS `protobuf:"bytes,2,opt,name=tls,proto3" json:"tls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Http3) Reset() {
-	*x = Server_Http3{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Http3) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Http3) ProtoMessage() {}
-
-func (x *Server_Http3) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Http3.ProtoReflect.Descriptor instead.
-func (*Server_Http3) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2}
-}
-
-func (x *Server_Http3) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Http3) GetTls() *Server_TLS {
-	if x != nil {
-		return x.Tls
-	}
-	return nil
-}
-
 // gRPC 传输层。
 type Server_Grpc struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -602,7 +328,7 @@ type Server_Grpc struct {
 
 func (x *Server_Grpc) Reset() {
 	*x = Server_Grpc{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[4]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -614,7 +340,7 @@ func (x *Server_Grpc) String() string {
 func (*Server_Grpc) ProtoMessage() {}
 
 func (x *Server_Grpc) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[4]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -627,7 +353,7 @@ func (x *Server_Grpc) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Grpc.ProtoReflect.Descriptor instead.
 func (*Server_Grpc) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2}
 }
 
 func (x *Server_Grpc) GetAddr() string {
@@ -658,60 +384,6 @@ func (x *Server_Grpc) GetMiddleware() *Server_Grpc_Middleware {
 	return nil
 }
 
-// GraphQL 传输层（基于 gqlgen，运行在 HTTP 之上）。
-type Server_Graphql struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":8080"。
-	Addr          string      `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	Tls           *Server_TLS `protobuf:"bytes,2,opt,name=tls,proto3" json:"tls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Graphql) Reset() {
-	*x = Server_Graphql{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Graphql) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Graphql) ProtoMessage() {}
-
-func (x *Server_Graphql) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Graphql.ProtoReflect.Descriptor instead.
-func (*Server_Graphql) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 4}
-}
-
-func (x *Server_Graphql) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Graphql) GetTls() *Server_TLS {
-	if x != nil {
-		return x.Tls
-	}
-	return nil
-}
-
 // SSE (Server-Sent Events) 传输层。
 type Server_Sse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -731,7 +403,7 @@ type Server_Sse struct {
 
 func (x *Server_Sse) Reset() {
 	*x = Server_Sse{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[6]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -743,7 +415,7 @@ func (x *Server_Sse) String() string {
 func (*Server_Sse) ProtoMessage() {}
 
 func (x *Server_Sse) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[6]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -756,7 +428,7 @@ func (x *Server_Sse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Sse.ProtoReflect.Descriptor instead.
 func (*Server_Sse) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 5}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3}
 }
 
 func (x *Server_Sse) GetAddr() string {
@@ -808,7 +480,7 @@ type Server_Websocket struct {
 
 func (x *Server_Websocket) Reset() {
 	*x = Server_Websocket{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[7]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -820,7 +492,7 @@ func (x *Server_Websocket) String() string {
 func (*Server_Websocket) ProtoMessage() {}
 
 func (x *Server_Websocket) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[7]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -833,7 +505,7 @@ func (x *Server_Websocket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Websocket.ProtoReflect.Descriptor instead.
 func (*Server_Websocket) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 6}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 4}
 }
 
 func (x *Server_Websocket) GetAddr() string {
@@ -851,386 +523,6 @@ func (x *Server_Websocket) GetPath() string {
 }
 
 func (x *Server_Websocket) GetTls() *Server_TLS {
-	if x != nil {
-		return x.Tls
-	}
-	return nil
-}
-
-// TCP 传输层。
-type Server_Tcp struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":9000"。
-	Addr          string               `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	Tls           *Server_TLS          `protobuf:"bytes,2,opt,name=tls,proto3" json:"tls,omitempty"`
-	ByteOrder     Server_Tcp_ByteOrder `protobuf:"varint,3,opt,name=byte_order,json=byteOrder,proto3,enum=bootstrap.v1.Server_Tcp_ByteOrder" json:"byte_order,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Tcp) Reset() {
-	*x = Server_Tcp{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[8]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Tcp) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Tcp) ProtoMessage() {}
-
-func (x *Server_Tcp) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[8]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Tcp.ProtoReflect.Descriptor instead.
-func (*Server_Tcp) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 7}
-}
-
-func (x *Server_Tcp) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Tcp) GetTls() *Server_TLS {
-	if x != nil {
-		return x.Tls
-	}
-	return nil
-}
-
-func (x *Server_Tcp) GetByteOrder() Server_Tcp_ByteOrder {
-	if x != nil {
-		return x.ByteOrder
-	}
-	return Server_Tcp_BYTE_ORDER_UNSPECIFIED
-}
-
-// UDP 传输层。
-type Server_Udp struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":9000"。
-	Addr          string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Udp) Reset() {
-	*x = Server_Udp{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Udp) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Udp) ProtoMessage() {}
-
-func (x *Server_Udp) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Udp.ProtoReflect.Descriptor instead.
-func (*Server_Udp) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 8}
-}
-
-func (x *Server_Udp) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-// KCP 传输层（基于 UDP 的可靠传输）。
-type Server_Kcp struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":9000"。
-	Addr string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	// 加密密码。
-	BlockCryptPassword string `protobuf:"bytes,2,opt,name=block_crypt_password,json=blockCryptPassword,proto3" json:"block_crypt_password,omitempty"`
-	// 加密盐值。
-	BlockCryptSalt string `protobuf:"bytes,3,opt,name=block_crypt_salt,json=blockCryptSalt,proto3" json:"block_crypt_salt,omitempty"`
-	// 前向纠错数据分片数。
-	DataShards int32 `protobuf:"varint,4,opt,name=data_shards,json=dataShards,proto3" json:"data_shards,omitempty"`
-	// 前向纠错校验分片数。
-	ParityShards  int32 `protobuf:"varint,5,opt,name=parity_shards,json=parityShards,proto3" json:"parity_shards,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Kcp) Reset() {
-	*x = Server_Kcp{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Kcp) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Kcp) ProtoMessage() {}
-
-func (x *Server_Kcp) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Kcp.ProtoReflect.Descriptor instead.
-func (*Server_Kcp) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 9}
-}
-
-func (x *Server_Kcp) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Kcp) GetBlockCryptPassword() string {
-	if x != nil {
-		return x.BlockCryptPassword
-	}
-	return ""
-}
-
-func (x *Server_Kcp) GetBlockCryptSalt() string {
-	if x != nil {
-		return x.BlockCryptSalt
-	}
-	return ""
-}
-
-func (x *Server_Kcp) GetDataShards() int32 {
-	if x != nil {
-		return x.DataShards
-	}
-	return 0
-}
-
-func (x *Server_Kcp) GetParityShards() int32 {
-	if x != nil {
-		return x.ParityShards
-	}
-	return 0
-}
-
-// Thrift RPC 传输层。
-type Server_Thrift struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":7700"。
-	Addr string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	// 协议类型：binary / compact / json。默认 binary。
-	Protocol string `protobuf:"bytes,2,opt,name=protocol,proto3" json:"protocol,omitempty"`
-	// 是否启用缓冲传输。
-	Buffered bool `protobuf:"varint,3,opt,name=buffered,proto3" json:"buffered,omitempty"`
-	// 是否启用帧传输。
-	Framed bool `protobuf:"varint,4,opt,name=framed,proto3" json:"framed,omitempty"`
-	// 缓冲区大小（字节），默认 8192。
-	BufferSize    int32       `protobuf:"varint,5,opt,name=buffer_size,json=bufferSize,proto3" json:"buffer_size,omitempty"`
-	Tls           *Server_TLS `protobuf:"bytes,6,opt,name=tls,proto3" json:"tls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Thrift) Reset() {
-	*x = Server_Thrift{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Thrift) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Thrift) ProtoMessage() {}
-
-func (x *Server_Thrift) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Thrift.ProtoReflect.Descriptor instead.
-func (*Server_Thrift) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 10}
-}
-
-func (x *Server_Thrift) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Thrift) GetProtocol() string {
-	if x != nil {
-		return x.Protocol
-	}
-	return ""
-}
-
-func (x *Server_Thrift) GetBuffered() bool {
-	if x != nil {
-		return x.Buffered
-	}
-	return false
-}
-
-func (x *Server_Thrift) GetFramed() bool {
-	if x != nil {
-		return x.Framed
-	}
-	return false
-}
-
-func (x *Server_Thrift) GetBufferSize() int32 {
-	if x != nil {
-		return x.BufferSize
-	}
-	return 0
-}
-
-func (x *Server_Thrift) GetTls() *Server_TLS {
-	if x != nil {
-		return x.Tls
-	}
-	return nil
-}
-
-// tRPC 传输层（腾讯 tRPC 框架）。
-type Server_Trpc struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址。
-	Addr          string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Trpc) Reset() {
-	*x = Server_Trpc{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Trpc) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Trpc) ProtoMessage() {}
-
-func (x *Server_Trpc) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Trpc.ProtoReflect.Descriptor instead.
-func (*Server_Trpc) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11}
-}
-
-func (x *Server_Trpc) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-// WebTransport 传输层（基于 HTTP/3）。
-type Server_Webtransport struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":443"。
-	Addr          string      `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	Tls           *Server_TLS `protobuf:"bytes,2,opt,name=tls,proto3" json:"tls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Webtransport) Reset() {
-	*x = Server_Webtransport{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Webtransport) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Webtransport) ProtoMessage() {}
-
-func (x *Server_Webtransport) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Webtransport.ProtoReflect.Descriptor instead.
-func (*Server_Webtransport) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 12}
-}
-
-func (x *Server_Webtransport) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Webtransport) GetTls() *Server_TLS {
 	if x != nil {
 		return x.Tls
 	}
@@ -1257,7 +549,7 @@ type Server_Cron struct {
 
 func (x *Server_Cron) Reset() {
 	*x = Server_Cron{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[14]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1269,7 +561,7 @@ func (x *Server_Cron) String() string {
 func (*Server_Cron) ProtoMessage() {}
 
 func (x *Server_Cron) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[14]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1282,7 +574,7 @@ func (x *Server_Cron) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Cron.ProtoReflect.Descriptor instead.
 func (*Server_Cron) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 13}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 5}
 }
 
 func (x *Server_Cron) GetSeconds() bool {
@@ -1306,52 +598,6 @@ func (x *Server_Cron) GetLocation() string {
 	return ""
 }
 
-// 高精度定时器。
-type Server_Hptimer struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 是否优雅关闭。默认 false。
-	GracefullyShutdown bool `protobuf:"varint,1,opt,name=gracefully_shutdown,json=gracefullyShutdown,proto3" json:"gracefully_shutdown,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
-}
-
-func (x *Server_Hptimer) Reset() {
-	*x = Server_Hptimer{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Hptimer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Hptimer) ProtoMessage() {}
-
-func (x *Server_Hptimer) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Hptimer.ProtoReflect.Descriptor instead.
-func (*Server_Hptimer) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 14}
-}
-
-func (x *Server_Hptimer) GetGracefullyShutdown() bool {
-	if x != nil {
-		return x.GracefullyShutdown
-	}
-	return false
-}
-
 // MCP (Model Context Protocol) 传输层。
 type Server_Mcp struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1367,7 +613,7 @@ type Server_Mcp struct {
 
 func (x *Server_Mcp) Reset() {
 	*x = Server_Mcp{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[16]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1379,7 +625,7 @@ func (x *Server_Mcp) String() string {
 func (*Server_Mcp) ProtoMessage() {}
 
 func (x *Server_Mcp) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[16]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1392,7 +638,7 @@ func (x *Server_Mcp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Mcp.ProtoReflect.Descriptor instead.
 func (*Server_Mcp) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 15}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 6}
 }
 
 func (x *Server_Mcp) GetName() string {
@@ -1412,240 +658,6 @@ func (x *Server_Mcp) GetVersion() string {
 func (x *Server_Mcp) GetAddress() string {
 	if x != nil {
 		return x.Address
-	}
-	return ""
-}
-
-// SignalR 传输层。
-type Server_Signalr struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":8080"。
-	Addr string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	// 网络类型，如 "tcp"。
-	Network string      `protobuf:"bytes,2,opt,name=network,proto3" json:"network,omitempty"`
-	Tls     *Server_TLS `protobuf:"bytes,3,opt,name=tls,proto3" json:"tls,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,4,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Signalr) Reset() {
-	*x = Server_Signalr{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Signalr) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Signalr) ProtoMessage() {}
-
-func (x *Server_Signalr) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Signalr.ProtoReflect.Descriptor instead.
-func (*Server_Signalr) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 16}
-}
-
-func (x *Server_Signalr) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Signalr) GetNetwork() string {
-	if x != nil {
-		return x.Network
-	}
-	return ""
-}
-
-func (x *Server_Signalr) GetTls() *Server_TLS {
-	if x != nil {
-		return x.Tls
-	}
-	return nil
-}
-
-func (x *Server_Signalr) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// Socket.IO 传输层。
-type Server_Socketio struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":8080"。
-	Addr string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	// 网络类型，如 "tcp"。
-	Network string      `protobuf:"bytes,2,opt,name=network,proto3" json:"network,omitempty"`
-	Tls     *Server_TLS `protobuf:"bytes,3,opt,name=tls,proto3" json:"tls,omitempty"`
-	// 编解码器：json / proto。
-	Codec string `protobuf:"bytes,4,opt,name=codec,proto3" json:"codec,omitempty"`
-	// Socket.IO 路径，默认 "/socket.io/"。
-	Path          string `protobuf:"bytes,5,opt,name=path,proto3" json:"path,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Socketio) Reset() {
-	*x = Server_Socketio{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Socketio) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Socketio) ProtoMessage() {}
-
-func (x *Server_Socketio) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Socketio.ProtoReflect.Descriptor instead.
-func (*Server_Socketio) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 17}
-}
-
-func (x *Server_Socketio) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Socketio) GetNetwork() string {
-	if x != nil {
-		return x.Network
-	}
-	return ""
-}
-
-func (x *Server_Socketio) GetTls() *Server_TLS {
-	if x != nil {
-		return x.Tls
-	}
-	return nil
-}
-
-func (x *Server_Socketio) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-func (x *Server_Socketio) GetPath() string {
-	if x != nil {
-		return x.Path
-	}
-	return ""
-}
-
-// WebRTC 传输层。
-type Server_Webrtc struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 监听地址，如 ":8080"。
-	Addr string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	// 网络类型，如 "tcp"。
-	Network string      `protobuf:"bytes,2,opt,name=network,proto3" json:"network,omitempty"`
-	Tls     *Server_TLS `protobuf:"bytes,3,opt,name=tls,proto3" json:"tls,omitempty"`
-	// 编解码器。
-	Codec string `protobuf:"bytes,4,opt,name=codec,proto3" json:"codec,omitempty"`
-	// WebSocket 路径。
-	Path          string `protobuf:"bytes,5,opt,name=path,proto3" json:"path,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Webrtc) Reset() {
-	*x = Server_Webrtc{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Webrtc) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Webrtc) ProtoMessage() {}
-
-func (x *Server_Webrtc) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Webrtc.ProtoReflect.Descriptor instead.
-func (*Server_Webrtc) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 18}
-}
-
-func (x *Server_Webrtc) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_Webrtc) GetNetwork() string {
-	if x != nil {
-		return x.Network
-	}
-	return ""
-}
-
-func (x *Server_Webrtc) GetTls() *Server_TLS {
-	if x != nil {
-		return x.Tls
-	}
-	return nil
-}
-
-func (x *Server_Webrtc) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-func (x *Server_Webrtc) GetPath() string {
-	if x != nil {
-		return x.Path
 	}
 	return ""
 }
@@ -1681,7 +693,7 @@ type Server_Asynq struct {
 
 func (x *Server_Asynq) Reset() {
 	*x = Server_Asynq{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[20]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1693,7 +705,7 @@ func (x *Server_Asynq) String() string {
 func (*Server_Asynq) ProtoMessage() {}
 
 func (x *Server_Asynq) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[20]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1706,7 +718,7 @@ func (x *Server_Asynq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Asynq.ProtoReflect.Descriptor instead.
 func (*Server_Asynq) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 19}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 7}
 }
 
 func (x *Server_Asynq) GetRedisAddress() string {
@@ -1779,79 +791,6 @@ func (x *Server_Asynq) GetSchedulerEnabled() bool {
 	return false
 }
 
-// Machinery 分布式任务队列。
-type Server_Machinery struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Broker 地址。
-	BrokerAddress string `protobuf:"bytes,1,opt,name=broker_address,json=brokerAddress,proto3" json:"broker_address,omitempty"`
-	// Result backend 地址。
-	ResultBackendAddress string `protobuf:"bytes,2,opt,name=result_backend_address,json=resultBackendAddress,proto3" json:"result_backend_address,omitempty"`
-	// Broker 类型：redis / amqp / sqs。默认 redis。
-	BrokerType string `protobuf:"bytes,3,opt,name=broker_type,json=brokerType,proto3" json:"broker_type,omitempty"`
-	// DB 编号（用于 Redis）。
-	Db            int32 `protobuf:"varint,4,opt,name=db,proto3" json:"db,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Machinery) Reset() {
-	*x = Server_Machinery{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[21]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Machinery) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Machinery) ProtoMessage() {}
-
-func (x *Server_Machinery) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[21]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Machinery.ProtoReflect.Descriptor instead.
-func (*Server_Machinery) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 20}
-}
-
-func (x *Server_Machinery) GetBrokerAddress() string {
-	if x != nil {
-		return x.BrokerAddress
-	}
-	return ""
-}
-
-func (x *Server_Machinery) GetResultBackendAddress() string {
-	if x != nil {
-		return x.ResultBackendAddress
-	}
-	return ""
-}
-
-func (x *Server_Machinery) GetBrokerType() string {
-	if x != nil {
-		return x.BrokerType
-	}
-	return ""
-}
-
-func (x *Server_Machinery) GetDb() int32 {
-	if x != nil {
-		return x.Db
-	}
-	return 0
-}
-
 // Kafka 消息队列 Server。
 type Server_Kafka struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1865,7 +804,7 @@ type Server_Kafka struct {
 
 func (x *Server_Kafka) Reset() {
 	*x = Server_Kafka{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[22]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1877,7 +816,7 @@ func (x *Server_Kafka) String() string {
 func (*Server_Kafka) ProtoMessage() {}
 
 func (x *Server_Kafka) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[22]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1890,7 +829,7 @@ func (x *Server_Kafka) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Kafka.ProtoReflect.Descriptor instead.
 func (*Server_Kafka) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 21}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 8}
 }
 
 func (x *Server_Kafka) GetAddrs() []string {
@@ -1920,7 +859,7 @@ type Server_Rabbitmq struct {
 
 func (x *Server_Rabbitmq) Reset() {
 	*x = Server_Rabbitmq{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[23]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1932,7 +871,7 @@ func (x *Server_Rabbitmq) String() string {
 func (*Server_Rabbitmq) ProtoMessage() {}
 
 func (x *Server_Rabbitmq) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[23]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1945,7 +884,7 @@ func (x *Server_Rabbitmq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Rabbitmq.ProtoReflect.Descriptor instead.
 func (*Server_Rabbitmq) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 22}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 9}
 }
 
 func (x *Server_Rabbitmq) GetAddrs() []string {
@@ -1956,473 +895,6 @@ func (x *Server_Rabbitmq) GetAddrs() []string {
 }
 
 func (x *Server_Rabbitmq) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// Redis 消息队列 Server。
-type Server_RedisServer struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Redis 地址。
-	Addr string `protobuf:"bytes,1,opt,name=addr,proto3" json:"addr,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,2,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_RedisServer) Reset() {
-	*x = Server_RedisServer{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[24]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_RedisServer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_RedisServer) ProtoMessage() {}
-
-func (x *Server_RedisServer) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[24]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_RedisServer.ProtoReflect.Descriptor instead.
-func (*Server_RedisServer) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 23}
-}
-
-func (x *Server_RedisServer) GetAddr() string {
-	if x != nil {
-		return x.Addr
-	}
-	return ""
-}
-
-func (x *Server_RedisServer) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// NATS 消息队列 Server。
-type Server_Nats struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Broker 地址列表。
-	Addrs []string `protobuf:"bytes,1,rep,name=addrs,proto3" json:"addrs,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,2,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Nats) Reset() {
-	*x = Server_Nats{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[25]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Nats) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Nats) ProtoMessage() {}
-
-func (x *Server_Nats) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[25]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Nats.ProtoReflect.Descriptor instead.
-func (*Server_Nats) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 24}
-}
-
-func (x *Server_Nats) GetAddrs() []string {
-	if x != nil {
-		return x.Addrs
-	}
-	return nil
-}
-
-func (x *Server_Nats) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// MQTT 消息队列 Server。
-type Server_Mqtt struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Broker 地址列表。
-	Addrs []string `protobuf:"bytes,1,rep,name=addrs,proto3" json:"addrs,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,2,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Mqtt) Reset() {
-	*x = Server_Mqtt{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[26]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Mqtt) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Mqtt) ProtoMessage() {}
-
-func (x *Server_Mqtt) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[26]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Mqtt.ProtoReflect.Descriptor instead.
-func (*Server_Mqtt) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 25}
-}
-
-func (x *Server_Mqtt) GetAddrs() []string {
-	if x != nil {
-		return x.Addrs
-	}
-	return nil
-}
-
-func (x *Server_Mqtt) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// Pulsar 消息队列 Server。
-type Server_Pulsar struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Broker 地址列表。
-	Addrs []string `protobuf:"bytes,1,rep,name=addrs,proto3" json:"addrs,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,2,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Pulsar) Reset() {
-	*x = Server_Pulsar{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[27]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Pulsar) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Pulsar) ProtoMessage() {}
-
-func (x *Server_Pulsar) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[27]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Pulsar.ProtoReflect.Descriptor instead.
-func (*Server_Pulsar) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 26}
-}
-
-func (x *Server_Pulsar) GetAddrs() []string {
-	if x != nil {
-		return x.Addrs
-	}
-	return nil
-}
-
-func (x *Server_Pulsar) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// ActiveMQ 消息队列 Server。
-type Server_Activemq struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Broker 地址列表。
-	Addrs []string `protobuf:"bytes,1,rep,name=addrs,proto3" json:"addrs,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,2,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Activemq) Reset() {
-	*x = Server_Activemq{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[28]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Activemq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Activemq) ProtoMessage() {}
-
-func (x *Server_Activemq) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[28]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Activemq.ProtoReflect.Descriptor instead.
-func (*Server_Activemq) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 27}
-}
-
-func (x *Server_Activemq) GetAddrs() []string {
-	if x != nil {
-		return x.Addrs
-	}
-	return nil
-}
-
-func (x *Server_Activemq) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// Azure Service Bus 消息队列 Server。
-type Server_Azuresb struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// 连接字符串。
-	ConnectionString string `protobuf:"bytes,1,opt,name=connection_string,json=connectionString,proto3" json:"connection_string,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,2,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Azuresb) Reset() {
-	*x = Server_Azuresb{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[29]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Azuresb) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Azuresb) ProtoMessage() {}
-
-func (x *Server_Azuresb) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[29]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Azuresb.ProtoReflect.Descriptor instead.
-func (*Server_Azuresb) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 28}
-}
-
-func (x *Server_Azuresb) GetConnectionString() string {
-	if x != nil {
-		return x.ConnectionString
-	}
-	return ""
-}
-
-func (x *Server_Azuresb) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// NSQ 消息队列 Server。
-type Server_Nsq struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// NSQd 地址列表。
-	Addrs []string `protobuf:"bytes,1,rep,name=addrs,proto3" json:"addrs,omitempty"`
-	// Lookupd 地址列表。
-	LookupdAddrs []string `protobuf:"bytes,2,rep,name=lookupd_addrs,json=lookupdAddrs,proto3" json:"lookupd_addrs,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,3,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Nsq) Reset() {
-	*x = Server_Nsq{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[30]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Nsq) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Nsq) ProtoMessage() {}
-
-func (x *Server_Nsq) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[30]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Nsq.ProtoReflect.Descriptor instead.
-func (*Server_Nsq) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 29}
-}
-
-func (x *Server_Nsq) GetAddrs() []string {
-	if x != nil {
-		return x.Addrs
-	}
-	return nil
-}
-
-func (x *Server_Nsq) GetLookupdAddrs() []string {
-	if x != nil {
-		return x.LookupdAddrs
-	}
-	return nil
-}
-
-func (x *Server_Nsq) GetCodec() string {
-	if x != nil {
-		return x.Codec
-	}
-	return ""
-}
-
-// SQS 消息队列 Server。
-type Server_Sqs struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// AWS 区域。
-	Region string `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
-	// SQS 端点。
-	Endpoint string `protobuf:"bytes,2,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	// 队列 URL。
-	QueueUrl string `protobuf:"bytes,3,opt,name=queue_url,json=queueUrl,proto3" json:"queue_url,omitempty"`
-	// 编解码器：json / proto。
-	Codec         string `protobuf:"bytes,4,opt,name=codec,proto3" json:"codec,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *Server_Sqs) Reset() {
-	*x = Server_Sqs{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[31]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *Server_Sqs) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*Server_Sqs) ProtoMessage() {}
-
-func (x *Server_Sqs) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[31]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use Server_Sqs.ProtoReflect.Descriptor instead.
-func (*Server_Sqs) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 30}
-}
-
-func (x *Server_Sqs) GetRegion() string {
-	if x != nil {
-		return x.Region
-	}
-	return ""
-}
-
-func (x *Server_Sqs) GetEndpoint() string {
-	if x != nil {
-		return x.Endpoint
-	}
-	return ""
-}
-
-func (x *Server_Sqs) GetQueueUrl() string {
-	if x != nil {
-		return x.QueueUrl
-	}
-	return ""
-}
-
-func (x *Server_Sqs) GetCodec() string {
 	if x != nil {
 		return x.Codec
 	}
@@ -2454,7 +926,7 @@ type Server_Gateway struct {
 
 func (x *Server_Gateway) Reset() {
 	*x = Server_Gateway{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[32]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2466,7 +938,7 @@ func (x *Server_Gateway) String() string {
 func (*Server_Gateway) ProtoMessage() {}
 
 func (x *Server_Gateway) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[32]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2479,7 +951,7 @@ func (x *Server_Gateway) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Gateway.ProtoReflect.Descriptor instead.
 func (*Server_Gateway) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 31}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 10}
 }
 
 func (x *Server_Gateway) GetAddr() string {
@@ -2526,7 +998,7 @@ type Server_UnifiedMiddleware struct {
 
 func (x *Server_UnifiedMiddleware) Reset() {
 	*x = Server_UnifiedMiddleware{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[33]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2538,7 +1010,7 @@ func (x *Server_UnifiedMiddleware) String() string {
 func (*Server_UnifiedMiddleware) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[33]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2551,7 +1023,7 @@ func (x *Server_UnifiedMiddleware) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_UnifiedMiddleware.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11}
 }
 
 func (x *Server_UnifiedMiddleware) GetRules() []*Server_UnifiedMiddleware_Rule {
@@ -2572,7 +1044,7 @@ type Server_TLS_File struct {
 
 func (x *Server_TLS_File) Reset() {
 	*x = Server_TLS_File{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[34]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2584,7 +1056,7 @@ func (x *Server_TLS_File) String() string {
 func (*Server_TLS_File) ProtoMessage() {}
 
 func (x *Server_TLS_File) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[34]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2632,7 +1104,7 @@ type Server_TLS_Config struct {
 
 func (x *Server_TLS_Config) Reset() {
 	*x = Server_TLS_Config{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[35]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2644,7 +1116,7 @@ func (x *Server_TLS_Config) String() string {
 func (*Server_TLS_Config) ProtoMessage() {}
 
 func (x *Server_TLS_Config) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[35]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2698,7 +1170,7 @@ type Server_Http_Middleware struct {
 
 func (x *Server_Http_Middleware) Reset() {
 	*x = Server_Http_Middleware{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[36]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2710,7 +1182,7 @@ func (x *Server_Http_Middleware) String() string {
 func (*Server_Http_Middleware) ProtoMessage() {}
 
 func (x *Server_Http_Middleware) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[36]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2793,7 +1265,7 @@ type Server_Http_Middleware_Recovery struct {
 
 func (x *Server_Http_Middleware_Recovery) Reset() {
 	*x = Server_Http_Middleware_Recovery{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[37]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2805,7 +1277,7 @@ func (x *Server_Http_Middleware_Recovery) String() string {
 func (*Server_Http_Middleware_Recovery) ProtoMessage() {}
 
 func (x *Server_Http_Middleware_Recovery) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[37]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2849,7 +1321,7 @@ type Server_Http_Middleware_Cors struct {
 
 func (x *Server_Http_Middleware_Cors) Reset() {
 	*x = Server_Http_Middleware_Cors{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[38]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2861,7 +1333,7 @@ func (x *Server_Http_Middleware_Cors) String() string {
 func (*Server_Http_Middleware_Cors) ProtoMessage() {}
 
 func (x *Server_Http_Middleware_Cors) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[38]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2930,7 +1402,7 @@ type Server_Http_Middleware_Logging struct {
 
 func (x *Server_Http_Middleware_Logging) Reset() {
 	*x = Server_Http_Middleware_Logging{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[39]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2942,7 +1414,7 @@ func (x *Server_Http_Middleware_Logging) String() string {
 func (*Server_Http_Middleware_Logging) ProtoMessage() {}
 
 func (x *Server_Http_Middleware_Logging) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[39]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2976,7 +1448,7 @@ type Server_Http_Middleware_RequestId struct {
 
 func (x *Server_Http_Middleware_RequestId) Reset() {
 	*x = Server_Http_Middleware_RequestId{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[40]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2988,7 +1460,7 @@ func (x *Server_Http_Middleware_RequestId) String() string {
 func (*Server_Http_Middleware_RequestId) ProtoMessage() {}
 
 func (x *Server_Http_Middleware_RequestId) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[40]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3020,7 +1492,7 @@ type Server_Http_Middleware_Tracing struct {
 
 func (x *Server_Http_Middleware_Tracing) Reset() {
 	*x = Server_Http_Middleware_Tracing{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[41]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3032,7 +1504,7 @@ func (x *Server_Http_Middleware_Tracing) String() string {
 func (*Server_Http_Middleware_Tracing) ProtoMessage() {}
 
 func (x *Server_Http_Middleware_Tracing) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[41]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3063,7 +1535,7 @@ type Server_Http_Middleware_RateLimit struct {
 
 func (x *Server_Http_Middleware_RateLimit) Reset() {
 	*x = Server_Http_Middleware_RateLimit{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[42]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3075,7 +1547,7 @@ func (x *Server_Http_Middleware_RateLimit) String() string {
 func (*Server_Http_Middleware_RateLimit) ProtoMessage() {}
 
 func (x *Server_Http_Middleware_RateLimit) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[42]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3130,7 +1602,7 @@ type Server_Http_Middleware_Timeout struct {
 
 func (x *Server_Http_Middleware_Timeout) Reset() {
 	*x = Server_Http_Middleware_Timeout{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[43]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3142,7 +1614,7 @@ func (x *Server_Http_Middleware_Timeout) String() string {
 func (*Server_Http_Middleware_Timeout) ProtoMessage() {}
 
 func (x *Server_Http_Middleware_Timeout) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[43]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3225,7 +1697,7 @@ type Server_Http_Middleware_CircuitBreaker struct {
 
 func (x *Server_Http_Middleware_CircuitBreaker) Reset() {
 	*x = Server_Http_Middleware_CircuitBreaker{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[44]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3237,7 +1709,7 @@ func (x *Server_Http_Middleware_CircuitBreaker) String() string {
 func (*Server_Http_Middleware_CircuitBreaker) ProtoMessage() {}
 
 func (x *Server_Http_Middleware_CircuitBreaker) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[44]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3304,7 +1776,7 @@ type Server_Grpc_Middleware struct {
 
 func (x *Server_Grpc_Middleware) Reset() {
 	*x = Server_Grpc_Middleware{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[45]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3316,7 +1788,7 @@ func (x *Server_Grpc_Middleware) String() string {
 func (*Server_Grpc_Middleware) ProtoMessage() {}
 
 func (x *Server_Grpc_Middleware) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[45]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3329,7 +1801,7 @@ func (x *Server_Grpc_Middleware) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Grpc_Middleware.ProtoReflect.Descriptor instead.
 func (*Server_Grpc_Middleware) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3, 0}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2, 0}
 }
 
 func (x *Server_Grpc_Middleware) GetRecovery() *Server_Grpc_Middleware_Recovery {
@@ -3390,7 +1862,7 @@ type Server_Grpc_Middleware_Recovery struct {
 
 func (x *Server_Grpc_Middleware_Recovery) Reset() {
 	*x = Server_Grpc_Middleware_Recovery{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[46]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3402,7 +1874,7 @@ func (x *Server_Grpc_Middleware_Recovery) String() string {
 func (*Server_Grpc_Middleware_Recovery) ProtoMessage() {}
 
 func (x *Server_Grpc_Middleware_Recovery) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[46]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3415,7 +1887,7 @@ func (x *Server_Grpc_Middleware_Recovery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Grpc_Middleware_Recovery.ProtoReflect.Descriptor instead.
 func (*Server_Grpc_Middleware_Recovery) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3, 0, 0}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2, 0, 0}
 }
 
 // Logging 请求日志中间件。
@@ -3427,7 +1899,7 @@ type Server_Grpc_Middleware_Logging struct {
 
 func (x *Server_Grpc_Middleware_Logging) Reset() {
 	*x = Server_Grpc_Middleware_Logging{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[47]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3439,7 +1911,7 @@ func (x *Server_Grpc_Middleware_Logging) String() string {
 func (*Server_Grpc_Middleware_Logging) ProtoMessage() {}
 
 func (x *Server_Grpc_Middleware_Logging) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[47]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3452,7 +1924,7 @@ func (x *Server_Grpc_Middleware_Logging) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Grpc_Middleware_Logging.ProtoReflect.Descriptor instead.
 func (*Server_Grpc_Middleware_Logging) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3, 0, 1}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2, 0, 1}
 }
 
 // Tracing OpenTelemetry 链路追踪中间件。
@@ -3464,7 +1936,7 @@ type Server_Grpc_Middleware_Tracing struct {
 
 func (x *Server_Grpc_Middleware_Tracing) Reset() {
 	*x = Server_Grpc_Middleware_Tracing{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[48]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3476,7 +1948,7 @@ func (x *Server_Grpc_Middleware_Tracing) String() string {
 func (*Server_Grpc_Middleware_Tracing) ProtoMessage() {}
 
 func (x *Server_Grpc_Middleware_Tracing) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[48]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3489,7 +1961,7 @@ func (x *Server_Grpc_Middleware_Tracing) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Grpc_Middleware_Tracing.ProtoReflect.Descriptor instead.
 func (*Server_Grpc_Middleware_Tracing) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3, 0, 2}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2, 0, 2}
 }
 
 // Validate 参数校验中间件。
@@ -3501,7 +1973,7 @@ type Server_Grpc_Middleware_Validate struct {
 
 func (x *Server_Grpc_Middleware_Validate) Reset() {
 	*x = Server_Grpc_Middleware_Validate{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[49]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3513,7 +1985,7 @@ func (x *Server_Grpc_Middleware_Validate) String() string {
 func (*Server_Grpc_Middleware_Validate) ProtoMessage() {}
 
 func (x *Server_Grpc_Middleware_Validate) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[49]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3526,7 +1998,7 @@ func (x *Server_Grpc_Middleware_Validate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Grpc_Middleware_Validate.ProtoReflect.Descriptor instead.
 func (*Server_Grpc_Middleware_Validate) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3, 0, 3}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2, 0, 3}
 }
 
 // RateLimit 限流中间件。与 HTTP 侧同字段，但配额是**这一面自己的**：
@@ -3547,7 +2019,7 @@ type Server_Grpc_Middleware_RateLimit struct {
 
 func (x *Server_Grpc_Middleware_RateLimit) Reset() {
 	*x = Server_Grpc_Middleware_RateLimit{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[50]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3559,7 +2031,7 @@ func (x *Server_Grpc_Middleware_RateLimit) String() string {
 func (*Server_Grpc_Middleware_RateLimit) ProtoMessage() {}
 
 func (x *Server_Grpc_Middleware_RateLimit) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[50]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3572,7 +2044,7 @@ func (x *Server_Grpc_Middleware_RateLimit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Grpc_Middleware_RateLimit.ProtoReflect.Descriptor instead.
 func (*Server_Grpc_Middleware_RateLimit) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3, 0, 4}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2, 0, 4}
 }
 
 func (x *Server_Grpc_Middleware_RateLimit) GetRate() float64 {
@@ -3614,7 +2086,7 @@ type Server_Grpc_Middleware_Timeout struct {
 
 func (x *Server_Grpc_Middleware_Timeout) Reset() {
 	*x = Server_Grpc_Middleware_Timeout{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[51]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3626,7 +2098,7 @@ func (x *Server_Grpc_Middleware_Timeout) String() string {
 func (*Server_Grpc_Middleware_Timeout) ProtoMessage() {}
 
 func (x *Server_Grpc_Middleware_Timeout) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[51]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3639,7 +2111,7 @@ func (x *Server_Grpc_Middleware_Timeout) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_Grpc_Middleware_Timeout.ProtoReflect.Descriptor instead.
 func (*Server_Grpc_Middleware_Timeout) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3, 0, 5}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2, 0, 5}
 }
 
 func (x *Server_Grpc_Middleware_Timeout) GetDefaultTimeoutMs() int64 {
@@ -3689,7 +2161,7 @@ type Server_Grpc_Middleware_CircuitBreaker struct {
 
 func (x *Server_Grpc_Middleware_CircuitBreaker) Reset() {
 	*x = Server_Grpc_Middleware_CircuitBreaker{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[52]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3701,7 +2173,7 @@ func (x *Server_Grpc_Middleware_CircuitBreaker) String() string {
 func (*Server_Grpc_Middleware_CircuitBreaker) ProtoMessage() {}
 
 func (x *Server_Grpc_Middleware_CircuitBreaker) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[52]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3714,7 +2186,7 @@ func (x *Server_Grpc_Middleware_CircuitBreaker) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use Server_Grpc_Middleware_CircuitBreaker.ProtoReflect.Descriptor instead.
 func (*Server_Grpc_Middleware_CircuitBreaker) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 3, 0, 6}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 2, 0, 6}
 }
 
 func (x *Server_Grpc_Middleware_CircuitBreaker) GetErrorThreshold() float64 {
@@ -3770,7 +2242,7 @@ type Server_UnifiedMiddleware_Rule struct {
 
 func (x *Server_UnifiedMiddleware_Rule) Reset() {
 	*x = Server_UnifiedMiddleware_Rule{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[53]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3782,7 +2254,7 @@ func (x *Server_UnifiedMiddleware_Rule) String() string {
 func (*Server_UnifiedMiddleware_Rule) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_Rule) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[53]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3795,7 +2267,7 @@ func (x *Server_UnifiedMiddleware_Rule) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_UnifiedMiddleware_Rule.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_Rule) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 0}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 0}
 }
 
 func (x *Server_UnifiedMiddleware_Rule) GetSelector() string {
@@ -3980,7 +2452,7 @@ type Server_UnifiedMiddleware_Recovery struct {
 
 func (x *Server_UnifiedMiddleware_Recovery) Reset() {
 	*x = Server_UnifiedMiddleware_Recovery{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[54]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3992,7 +2464,7 @@ func (x *Server_UnifiedMiddleware_Recovery) String() string {
 func (*Server_UnifiedMiddleware_Recovery) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_Recovery) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[54]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4005,7 +2477,7 @@ func (x *Server_UnifiedMiddleware_Recovery) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use Server_UnifiedMiddleware_Recovery.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_Recovery) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 1}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 1}
 }
 
 // RequestId 策略参数。
@@ -4019,7 +2491,7 @@ type Server_UnifiedMiddleware_RequestId struct {
 
 func (x *Server_UnifiedMiddleware_RequestId) Reset() {
 	*x = Server_UnifiedMiddleware_RequestId{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[55]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4031,7 +2503,7 @@ func (x *Server_UnifiedMiddleware_RequestId) String() string {
 func (*Server_UnifiedMiddleware_RequestId) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_RequestId) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[55]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4044,7 +2516,7 @@ func (x *Server_UnifiedMiddleware_RequestId) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use Server_UnifiedMiddleware_RequestId.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_RequestId) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 2}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 2}
 }
 
 func (x *Server_UnifiedMiddleware_RequestId) GetHeaderName() string {
@@ -4069,7 +2541,7 @@ type Server_UnifiedMiddleware_RateLimit struct {
 
 func (x *Server_UnifiedMiddleware_RateLimit) Reset() {
 	*x = Server_UnifiedMiddleware_RateLimit{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[56]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4081,7 +2553,7 @@ func (x *Server_UnifiedMiddleware_RateLimit) String() string {
 func (*Server_UnifiedMiddleware_RateLimit) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_RateLimit) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[56]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4094,7 +2566,7 @@ func (x *Server_UnifiedMiddleware_RateLimit) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use Server_UnifiedMiddleware_RateLimit.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_RateLimit) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 3}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 3}
 }
 
 func (x *Server_UnifiedMiddleware_RateLimit) GetRate() float64 {
@@ -4129,7 +2601,7 @@ type Server_UnifiedMiddleware_TimeoutCtx struct {
 
 func (x *Server_UnifiedMiddleware_TimeoutCtx) Reset() {
 	*x = Server_UnifiedMiddleware_TimeoutCtx{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[57]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4141,7 +2613,7 @@ func (x *Server_UnifiedMiddleware_TimeoutCtx) String() string {
 func (*Server_UnifiedMiddleware_TimeoutCtx) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_TimeoutCtx) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[57]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4154,7 +2626,7 @@ func (x *Server_UnifiedMiddleware_TimeoutCtx) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use Server_UnifiedMiddleware_TimeoutCtx.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_TimeoutCtx) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 4}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 4}
 }
 
 func (x *Server_UnifiedMiddleware_TimeoutCtx) GetDefaultTimeoutMs() int64 {
@@ -4173,7 +2645,7 @@ type Server_UnifiedMiddleware_Validate struct {
 
 func (x *Server_UnifiedMiddleware_Validate) Reset() {
 	*x = Server_UnifiedMiddleware_Validate{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[58]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4185,7 +2657,7 @@ func (x *Server_UnifiedMiddleware_Validate) String() string {
 func (*Server_UnifiedMiddleware_Validate) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_Validate) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[58]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4198,7 +2670,7 @@ func (x *Server_UnifiedMiddleware_Validate) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use Server_UnifiedMiddleware_Validate.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_Validate) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 5}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 5}
 }
 
 // Authn 策略参数（认证器经 bundle.Authn 注入，占位保扩展）。
@@ -4210,7 +2682,7 @@ type Server_UnifiedMiddleware_Authn struct {
 
 func (x *Server_UnifiedMiddleware_Authn) Reset() {
 	*x = Server_UnifiedMiddleware_Authn{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[59]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4222,7 +2694,7 @@ func (x *Server_UnifiedMiddleware_Authn) String() string {
 func (*Server_UnifiedMiddleware_Authn) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_Authn) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[59]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4235,7 +2707,7 @@ func (x *Server_UnifiedMiddleware_Authn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_UnifiedMiddleware_Authn.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_Authn) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 6}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 6}
 }
 
 // Authz 策略参数（授权器经 bundle.Authz 注入，占位保扩展）。
@@ -4247,7 +2719,7 @@ type Server_UnifiedMiddleware_Authz struct {
 
 func (x *Server_UnifiedMiddleware_Authz) Reset() {
 	*x = Server_UnifiedMiddleware_Authz{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[60]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4259,7 +2731,7 @@ func (x *Server_UnifiedMiddleware_Authz) String() string {
 func (*Server_UnifiedMiddleware_Authz) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_Authz) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[60]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4272,7 +2744,7 @@ func (x *Server_UnifiedMiddleware_Authz) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_UnifiedMiddleware_Authz.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_Authz) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 7}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 7}
 }
 
 // Audit 策略参数（审计后端经 bundle.Audit/Metrics 注入，占位保扩展）。
@@ -4284,7 +2756,7 @@ type Server_UnifiedMiddleware_Audit struct {
 
 func (x *Server_UnifiedMiddleware_Audit) Reset() {
 	*x = Server_UnifiedMiddleware_Audit{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[61]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4296,7 +2768,7 @@ func (x *Server_UnifiedMiddleware_Audit) String() string {
 func (*Server_UnifiedMiddleware_Audit) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_Audit) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[61]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4309,7 +2781,7 @@ func (x *Server_UnifiedMiddleware_Audit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Server_UnifiedMiddleware_Audit.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_Audit) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 8}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 8}
 }
 
 // CircuitBreaker 策略参数（字段与两面 circuit_breaker 段同口径；0 = 底层
@@ -4335,7 +2807,7 @@ type Server_UnifiedMiddleware_CircuitBreaker struct {
 
 func (x *Server_UnifiedMiddleware_CircuitBreaker) Reset() {
 	*x = Server_UnifiedMiddleware_CircuitBreaker{}
-	mi := &file_bootstrap_v1_server_proto_msgTypes[62]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4347,7 +2819,7 @@ func (x *Server_UnifiedMiddleware_CircuitBreaker) String() string {
 func (*Server_UnifiedMiddleware_CircuitBreaker) ProtoMessage() {}
 
 func (x *Server_UnifiedMiddleware_CircuitBreaker) ProtoReflect() protoreflect.Message {
-	mi := &file_bootstrap_v1_server_proto_msgTypes[62]
+	mi := &file_bootstrap_v1_server_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4360,7 +2832,7 @@ func (x *Server_UnifiedMiddleware_CircuitBreaker) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use Server_UnifiedMiddleware_CircuitBreaker.ProtoReflect.Descriptor instead.
 func (*Server_UnifiedMiddleware_CircuitBreaker) Descriptor() ([]byte, []int) {
-	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 32, 9}
+	return file_bootstrap_v1_server_proto_rawDescGZIP(), []int{0, 11, 9}
 }
 
 func (x *Server_UnifiedMiddleware_CircuitBreaker) GetErrorThreshold() float64 {
@@ -4402,42 +2874,20 @@ var File_bootstrap_v1_server_proto protoreflect.FileDescriptor
 
 const file_bootstrap_v1_server_proto_rawDesc = "" +
 	"\n" +
-	"\x19bootstrap/v1/server.proto\x12\fbootstrap.v1\x1a\x1egoogle/protobuf/duration.proto\"\xbbQ\n" +
+	"\x19bootstrap/v1/server.proto\x12\fbootstrap.v1\x1a\x1egoogle/protobuf/duration.proto\"\xc38\n" +
 	"\x06Server\x122\n" +
-	"\x04http\x18\x01 \x01(\v2\x19.bootstrap.v1.Server.HttpH\x00R\x04http\x88\x01\x01\x125\n" +
-	"\x05http3\x18\x02 \x01(\v2\x1a.bootstrap.v1.Server.Http3H\x01R\x05http3\x88\x01\x01\x122\n" +
-	"\x04grpc\x18\x03 \x01(\v2\x19.bootstrap.v1.Server.GrpcH\x02R\x04grpc\x88\x01\x01\x12;\n" +
-	"\agraphql\x18\x04 \x01(\v2\x1c.bootstrap.v1.Server.GraphqlH\x03R\agraphql\x88\x01\x01\x12/\n" +
-	"\x03sse\x18\x05 \x01(\v2\x18.bootstrap.v1.Server.SseH\x04R\x03sse\x88\x01\x01\x12A\n" +
-	"\twebsocket\x18\x06 \x01(\v2\x1e.bootstrap.v1.Server.WebsocketH\x05R\twebsocket\x88\x01\x01\x12/\n" +
-	"\x03tcp\x18\a \x01(\v2\x18.bootstrap.v1.Server.TcpH\x06R\x03tcp\x88\x01\x01\x12/\n" +
-	"\x03udp\x18\b \x01(\v2\x18.bootstrap.v1.Server.UdpH\aR\x03udp\x88\x01\x01\x12/\n" +
-	"\x03kcp\x18\t \x01(\v2\x18.bootstrap.v1.Server.KcpH\bR\x03kcp\x88\x01\x01\x128\n" +
-	"\x06thrift\x18\n" +
-	" \x01(\v2\x1b.bootstrap.v1.Server.ThriftH\tR\x06thrift\x88\x01\x01\x122\n" +
-	"\x04trpc\x18\v \x01(\v2\x19.bootstrap.v1.Server.TrpcH\n" +
-	"R\x04trpc\x88\x01\x01\x12J\n" +
-	"\fwebtransport\x18\f \x01(\v2!.bootstrap.v1.Server.WebtransportH\vR\fwebtransport\x88\x01\x01\x122\n" +
-	"\x04cron\x18\r \x01(\v2\x19.bootstrap.v1.Server.CronH\fR\x04cron\x88\x01\x01\x12;\n" +
-	"\ahptimer\x18\x0e \x01(\v2\x1c.bootstrap.v1.Server.HptimerH\rR\ahptimer\x88\x01\x01\x12/\n" +
-	"\x03mcp\x18\x0f \x01(\v2\x18.bootstrap.v1.Server.McpH\x0eR\x03mcp\x88\x01\x01\x12;\n" +
-	"\asignalr\x18\x10 \x01(\v2\x1c.bootstrap.v1.Server.SignalrH\x0fR\asignalr\x88\x01\x01\x12>\n" +
-	"\bsocketio\x18\x11 \x01(\v2\x1d.bootstrap.v1.Server.SocketioH\x10R\bsocketio\x88\x01\x01\x128\n" +
-	"\x06webrtc\x18\x12 \x01(\v2\x1b.bootstrap.v1.Server.WebrtcH\x11R\x06webrtc\x88\x01\x01\x125\n" +
-	"\x05asynq\x18\x13 \x01(\v2\x1a.bootstrap.v1.Server.AsynqH\x12R\x05asynq\x88\x01\x01\x12A\n" +
-	"\tmachinery\x18\x14 \x01(\v2\x1e.bootstrap.v1.Server.MachineryH\x13R\tmachinery\x88\x01\x01\x125\n" +
-	"\x05kafka\x18\x15 \x01(\v2\x1a.bootstrap.v1.Server.KafkaH\x14R\x05kafka\x88\x01\x01\x12>\n" +
-	"\brabbitmq\x18\x16 \x01(\v2\x1d.bootstrap.v1.Server.RabbitmqH\x15R\brabbitmq\x88\x01\x01\x12H\n" +
-	"\fredis_server\x18\x17 \x01(\v2 .bootstrap.v1.Server.RedisServerH\x16R\vredisServer\x88\x01\x01\x122\n" +
-	"\x04nats\x18\x18 \x01(\v2\x19.bootstrap.v1.Server.NatsH\x17R\x04nats\x88\x01\x01\x122\n" +
-	"\x04mqtt\x18\x19 \x01(\v2\x19.bootstrap.v1.Server.MqttH\x18R\x04mqtt\x88\x01\x01\x128\n" +
-	"\x06pulsar\x18\x1a \x01(\v2\x1b.bootstrap.v1.Server.PulsarH\x19R\x06pulsar\x88\x01\x01\x12>\n" +
-	"\bactivemq\x18\x1b \x01(\v2\x1d.bootstrap.v1.Server.ActivemqH\x1aR\bactivemq\x88\x01\x01\x12;\n" +
-	"\aazuresb\x18\x1c \x01(\v2\x1c.bootstrap.v1.Server.AzuresbH\x1bR\aazuresb\x88\x01\x01\x12/\n" +
-	"\x03nsq\x18\x1d \x01(\v2\x18.bootstrap.v1.Server.NsqH\x1cR\x03nsq\x88\x01\x01\x12/\n" +
-	"\x03sqs\x18\x1f \x01(\v2\x18.bootstrap.v1.Server.SqsH\x1dR\x03sqs\x88\x01\x01\x12;\n" +
-	"\agateway\x18  \x01(\v2\x1c.bootstrap.v1.Server.GatewayH\x1eR\agateway\x88\x01\x01\x12Z\n" +
-	"\x12unified_middleware\x18! \x01(\v2&.bootstrap.v1.Server.UnifiedMiddlewareH\x1fR\x11unifiedMiddleware\x88\x01\x01\x1a\xda\x03\n" +
+	"\x04http\x18\x01 \x01(\v2\x19.bootstrap.v1.Server.HttpH\x00R\x04http\x88\x01\x01\x122\n" +
+	"\x04grpc\x18\x03 \x01(\v2\x19.bootstrap.v1.Server.GrpcH\x01R\x04grpc\x88\x01\x01\x12/\n" +
+	"\x03sse\x18\x05 \x01(\v2\x18.bootstrap.v1.Server.SseH\x02R\x03sse\x88\x01\x01\x12A\n" +
+	"\twebsocket\x18\x06 \x01(\v2\x1e.bootstrap.v1.Server.WebsocketH\x03R\twebsocket\x88\x01\x01\x122\n" +
+	"\x04cron\x18\r \x01(\v2\x19.bootstrap.v1.Server.CronH\x04R\x04cron\x88\x01\x01\x12/\n" +
+	"\x03mcp\x18\x0f \x01(\v2\x18.bootstrap.v1.Server.McpH\x05R\x03mcp\x88\x01\x01\x125\n" +
+	"\x05asynq\x18\x13 \x01(\v2\x1a.bootstrap.v1.Server.AsynqH\x06R\x05asynq\x88\x01\x01\x125\n" +
+	"\x05kafka\x18\x15 \x01(\v2\x1a.bootstrap.v1.Server.KafkaH\aR\x05kafka\x88\x01\x01\x12>\n" +
+	"\brabbitmq\x18\x16 \x01(\v2\x1d.bootstrap.v1.Server.RabbitmqH\bR\brabbitmq\x88\x01\x01\x12;\n" +
+	"\agateway\x18  \x01(\v2\x1c.bootstrap.v1.Server.GatewayH\tR\agateway\x88\x01\x01\x12Z\n" +
+	"\x12unified_middleware\x18! \x01(\v2&.bootstrap.v1.Server.UnifiedMiddlewareH\n" +
+	"R\x11unifiedMiddleware\x88\x01\x01\x1a\xda\x03\n" +
 	"\x03TLS\x126\n" +
 	"\x04file\x18\x01 \x01(\v2\x1d.bootstrap.v1.Server.TLS.FileH\x00R\x04file\x88\x01\x01\x12<\n" +
 	"\x06config\x18\x02 \x01(\v2\x1f.bootstrap.v1.Server.TLS.ConfigH\x01R\x06config\x88\x01\x01\x120\n" +
@@ -4528,10 +2978,7 @@ const file_bootstrap_v1_server_proto_rawDesc = "" +
 	"\v_rate_limitB\n" +
 	"\n" +
 	"\b_timeoutB\x12\n" +
-	"\x10_circuit_breaker\x1aG\n" +
-	"\x05Http3\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12*\n" +
-	"\x03tls\x18\x02 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x1a\xb2\t\n" +
+	"\x10_circuit_breaker\x1a\xb2\t\n" +
 	"\x04Grpc\x12\x12\n" +
 	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x1e\n" +
 	"\n" +
@@ -4577,10 +3024,7 @@ const file_bootstrap_v1_server_proto_rawDesc = "" +
 	"\v_rate_limitB\n" +
 	"\n" +
 	"\b_timeoutB\x12\n" +
-	"\x10_circuit_breaker\x1aI\n" +
-	"\aGraphql\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12*\n" +
-	"\x03tls\x18\x02 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x1a\xc5\x01\n" +
+	"\x10_circuit_breaker\x1a\xc5\x01\n" +
 	"\x03Sse\x12\x12\n" +
 	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12*\n" +
@@ -4594,69 +3038,18 @@ const file_bootstrap_v1_server_proto_rawDesc = "" +
 	"\tWebsocket\x12\x12\n" +
 	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12*\n" +
-	"\x03tls\x18\x03 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x1a\xc6\x01\n" +
-	"\x03Tcp\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12*\n" +
-	"\x03tls\x18\x02 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x12A\n" +
-	"\n" +
-	"byte_order\x18\x03 \x01(\x0e2\".bootstrap.v1.Server.Tcp.ByteOrderR\tbyteOrder\"<\n" +
-	"\tByteOrder\x12\x1a\n" +
-	"\x16BYTE_ORDER_UNSPECIFIED\x10\x00\x12\n" +
-	"\n" +
-	"\x06LITTLE\x10\x01\x12\a\n" +
-	"\x03BIG\x10\x02\x1a\x19\n" +
-	"\x03Udp\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x1a\xbb\x01\n" +
-	"\x03Kcp\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x120\n" +
-	"\x14block_crypt_password\x18\x02 \x01(\tR\x12blockCryptPassword\x12(\n" +
-	"\x10block_crypt_salt\x18\x03 \x01(\tR\x0eblockCryptSalt\x12\x1f\n" +
-	"\vdata_shards\x18\x04 \x01(\x05R\n" +
-	"dataShards\x12#\n" +
-	"\rparity_shards\x18\x05 \x01(\x05R\fparityShards\x1a\xb9\x01\n" +
-	"\x06Thrift\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x1a\n" +
-	"\bprotocol\x18\x02 \x01(\tR\bprotocol\x12\x1a\n" +
-	"\bbuffered\x18\x03 \x01(\bR\bbuffered\x12\x16\n" +
-	"\x06framed\x18\x04 \x01(\bR\x06framed\x12\x1f\n" +
-	"\vbuffer_size\x18\x05 \x01(\x05R\n" +
-	"bufferSize\x12*\n" +
-	"\x03tls\x18\x06 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x1a\x1a\n" +
-	"\x04Trpc\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x1aN\n" +
-	"\fWebtransport\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12*\n" +
-	"\x03tls\x18\x02 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x1a\x9b\x01\n" +
+	"\x03tls\x18\x03 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x1a\x9b\x01\n" +
 	"\x04Cron\x12\x1d\n" +
 	"\aseconds\x18\x01 \x01(\bH\x00R\aseconds\x88\x01\x01\x124\n" +
 	"\x13gracefully_shutdown\x18\x02 \x01(\bH\x01R\x12gracefullyShutdown\x88\x01\x01\x12\x1a\n" +
 	"\blocation\x18\x03 \x01(\tR\blocationB\n" +
 	"\n" +
 	"\b_secondsB\x16\n" +
-	"\x14_gracefully_shutdown\x1a:\n" +
-	"\aHptimer\x12/\n" +
-	"\x13gracefully_shutdown\x18\x01 \x01(\bR\x12gracefullyShutdown\x1aM\n" +
+	"\x14_gracefully_shutdown\x1aM\n" +
 	"\x03Mcp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x18\n" +
-	"\aaddress\x18\x03 \x01(\tR\aaddress\x1ay\n" +
-	"\aSignalr\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x18\n" +
-	"\anetwork\x18\x02 \x01(\tR\anetwork\x12*\n" +
-	"\x03tls\x18\x03 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x12\x14\n" +
-	"\x05codec\x18\x04 \x01(\tR\x05codec\x1a\x8e\x01\n" +
-	"\bSocketio\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x18\n" +
-	"\anetwork\x18\x02 \x01(\tR\anetwork\x12*\n" +
-	"\x03tls\x18\x03 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x12\x14\n" +
-	"\x05codec\x18\x04 \x01(\tR\x05codec\x12\x12\n" +
-	"\x04path\x18\x05 \x01(\tR\x04path\x1a\x8c\x01\n" +
-	"\x06Webrtc\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x18\n" +
-	"\anetwork\x18\x02 \x01(\tR\anetwork\x12*\n" +
-	"\x03tls\x18\x03 \x01(\v2\x18.bootstrap.v1.Server.TLSR\x03tls\x12\x14\n" +
-	"\x05codec\x18\x04 \x01(\tR\x05codec\x12\x12\n" +
-	"\x04path\x18\x05 \x01(\tR\x04path\x1a\xc6\x03\n" +
+	"\aaddress\x18\x03 \x01(\tR\aaddress\x1a\xc6\x03\n" +
 	"\x05Asynq\x12#\n" +
 	"\rredis_address\x18\x01 \x01(\tR\fredisAddress\x12%\n" +
 	"\x0eredis_password\x18\x02 \x01(\tR\rredisPassword\x12\x19\n" +
@@ -4671,46 +3064,13 @@ const file_bootstrap_v1_server_proto_rawDesc = "" +
 	" \x01(\bH\x02R\x10schedulerEnabled\x88\x01\x01B\x12\n" +
 	"\x10_strict_priorityB\x16\n" +
 	"\x14_gracefully_shutdownB\x14\n" +
-	"\x12_scheduler_enabled\x1a\x99\x01\n" +
-	"\tMachinery\x12%\n" +
-	"\x0ebroker_address\x18\x01 \x01(\tR\rbrokerAddress\x124\n" +
-	"\x16result_backend_address\x18\x02 \x01(\tR\x14resultBackendAddress\x12\x1f\n" +
-	"\vbroker_type\x18\x03 \x01(\tR\n" +
-	"brokerType\x12\x0e\n" +
-	"\x02db\x18\x04 \x01(\x05R\x02db\x1a3\n" +
+	"\x12_scheduler_enabled\x1a3\n" +
 	"\x05Kafka\x12\x14\n" +
 	"\x05addrs\x18\x01 \x03(\tR\x05addrs\x12\x14\n" +
 	"\x05codec\x18\x02 \x01(\tR\x05codec\x1a6\n" +
 	"\bRabbitmq\x12\x14\n" +
 	"\x05addrs\x18\x01 \x03(\tR\x05addrs\x12\x14\n" +
-	"\x05codec\x18\x02 \x01(\tR\x05codec\x1a7\n" +
-	"\vRedisServer\x12\x12\n" +
-	"\x04addr\x18\x01 \x01(\tR\x04addr\x12\x14\n" +
-	"\x05codec\x18\x02 \x01(\tR\x05codec\x1a2\n" +
-	"\x04Nats\x12\x14\n" +
-	"\x05addrs\x18\x01 \x03(\tR\x05addrs\x12\x14\n" +
-	"\x05codec\x18\x02 \x01(\tR\x05codec\x1a2\n" +
-	"\x04Mqtt\x12\x14\n" +
-	"\x05addrs\x18\x01 \x03(\tR\x05addrs\x12\x14\n" +
-	"\x05codec\x18\x02 \x01(\tR\x05codec\x1a4\n" +
-	"\x06Pulsar\x12\x14\n" +
-	"\x05addrs\x18\x01 \x03(\tR\x05addrs\x12\x14\n" +
-	"\x05codec\x18\x02 \x01(\tR\x05codec\x1a6\n" +
-	"\bActivemq\x12\x14\n" +
-	"\x05addrs\x18\x01 \x03(\tR\x05addrs\x12\x14\n" +
-	"\x05codec\x18\x02 \x01(\tR\x05codec\x1aL\n" +
-	"\aAzuresb\x12+\n" +
-	"\x11connection_string\x18\x01 \x01(\tR\x10connectionString\x12\x14\n" +
-	"\x05codec\x18\x02 \x01(\tR\x05codec\x1aV\n" +
-	"\x03Nsq\x12\x14\n" +
-	"\x05addrs\x18\x01 \x03(\tR\x05addrs\x12#\n" +
-	"\rlookupd_addrs\x18\x02 \x03(\tR\flookupdAddrs\x12\x14\n" +
-	"\x05codec\x18\x03 \x01(\tR\x05codec\x1al\n" +
-	"\x03Sqs\x12\x16\n" +
-	"\x06region\x18\x01 \x01(\tR\x06region\x12\x1a\n" +
-	"\bendpoint\x18\x02 \x01(\tR\bendpoint\x12\x1b\n" +
-	"\tqueue_url\x18\x03 \x01(\tR\bqueueUrl\x12\x14\n" +
-	"\x05codec\x18\x04 \x01(\tR\x05codec\x1au\n" +
+	"\x05codec\x18\x02 \x01(\tR\x05codec\x1au\n" +
 	"\aGateway\x12\x12\n" +
 	"\x04addr\x18\x01 \x01(\tR\x04addr\x12*\n" +
 	"\x11backend_grpc_addr\x18\x02 \x01(\tR\x0fbackendGrpcAddr\x12*\n" +
@@ -4757,45 +3117,21 @@ const file_bootstrap_v1_server_proto_rawDesc = "" +
 	"\x10open_duration_ms\x18\x03 \x01(\x03R\x0eopenDurationMs\x12\x1b\n" +
 	"\twindow_ms\x18\x04 \x01(\x03R\bwindowMs\x12\x1b\n" +
 	"\topen_code\x18\x05 \x01(\x05R\bopenCodeB\a\n" +
-	"\x05_httpB\b\n" +
-	"\x06_http3B\a\n" +
-	"\x05_grpcB\n" +
-	"\n" +
-	"\b_graphqlB\x06\n" +
+	"\x05_httpB\a\n" +
+	"\x05_grpcB\x06\n" +
 	"\x04_sseB\f\n" +
 	"\n" +
-	"_websocketB\x06\n" +
-	"\x04_tcpB\x06\n" +
-	"\x04_udpB\x06\n" +
-	"\x04_kcpB\t\n" +
-	"\a_thriftB\a\n" +
-	"\x05_trpcB\x0f\n" +
-	"\r_webtransportB\a\n" +
-	"\x05_cronB\n" +
-	"\n" +
-	"\b_hptimerB\x06\n" +
-	"\x04_mcpB\n" +
-	"\n" +
-	"\b_signalrB\v\n" +
-	"\t_socketioB\t\n" +
-	"\a_webrtcB\b\n" +
-	"\x06_asynqB\f\n" +
-	"\n" +
-	"_machineryB\b\n" +
+	"_websocketB\a\n" +
+	"\x05_cronB\x06\n" +
+	"\x04_mcpB\b\n" +
+	"\x06_asynqB\b\n" +
 	"\x06_kafkaB\v\n" +
-	"\t_rabbitmqB\x0f\n" +
-	"\r_redis_serverB\a\n" +
-	"\x05_natsB\a\n" +
-	"\x05_mqttB\t\n" +
-	"\a_pulsarB\v\n" +
-	"\t_activemqB\n" +
-	"\n" +
-	"\b_azuresbB\x06\n" +
-	"\x04_nsqB\x06\n" +
-	"\x04_sqsB\n" +
+	"\t_rabbitmqB\n" +
 	"\n" +
 	"\b_gatewayB\x15\n" +
-	"\x13_unified_middlewareJ\x04\b\x1e\x10\x1fR\brocketmqB\xb2\x01\n" +
+	"\x13_unified_middlewareJ\x04\b\x02\x10\x03J\x04\b\x04\x10\x05J\x04\b\a\x10\bJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
+	"J\x04\b\n" +
+	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0fJ\x04\b\x10\x10\x11J\x04\b\x11\x10\x12J\x04\b\x12\x10\x13J\x04\b\x14\x10\x15J\x04\b\x17\x10\x18J\x04\b\x18\x10\x19J\x04\b\x19\x10\x1aJ\x04\b\x1a\x10\x1bJ\x04\b\x1b\x10\x1cJ\x04\b\x1c\x10\x1dJ\x04\b\x1d\x10\x1eJ\x04\b\x1e\x10\x1fJ\x04\b\x1f\x10 R\x05http3R\agraphqlR\x03tcpR\x03udpR\x03kcpR\x06thriftR\x04trpcR\fwebtransportR\ahptimerR\asignalrR\bsocketioR\x06webrtcR\tmachineryR\fredis_serverR\x04natsR\x04mqttR\x06pulsarR\bactivemqR\aazuresbR\x03nsqR\x03sqsR\brocketmqB\xb2\x01\n" +
 	"\x10com.bootstrap.v1B\vServerProtoP\x01Z@github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1;bootstrapv1\xa2\x02\x03BXX\xaa\x02\fBootstrap.V1\xca\x02\fBootstrap\\V1\xe2\x02\x18Bootstrap\\V1\\GPBMetadata\xea\x02\rBootstrap::V1b\x06proto3"
 
 var (
@@ -4810,158 +3146,105 @@ func file_bootstrap_v1_server_proto_rawDescGZIP() []byte {
 	return file_bootstrap_v1_server_proto_rawDescData
 }
 
-var file_bootstrap_v1_server_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_bootstrap_v1_server_proto_msgTypes = make([]protoimpl.MessageInfo, 63)
+var file_bootstrap_v1_server_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
 var file_bootstrap_v1_server_proto_goTypes = []any{
-	(Server_Tcp_ByteOrder)(0),                       // 0: bootstrap.v1.Server.Tcp.ByteOrder
-	(*Server)(nil),                                  // 1: bootstrap.v1.Server
-	(*Server_TLS)(nil),                              // 2: bootstrap.v1.Server.TLS
-	(*Server_Http)(nil),                             // 3: bootstrap.v1.Server.Http
-	(*Server_Http3)(nil),                            // 4: bootstrap.v1.Server.Http3
-	(*Server_Grpc)(nil),                             // 5: bootstrap.v1.Server.Grpc
-	(*Server_Graphql)(nil),                          // 6: bootstrap.v1.Server.Graphql
-	(*Server_Sse)(nil),                              // 7: bootstrap.v1.Server.Sse
-	(*Server_Websocket)(nil),                        // 8: bootstrap.v1.Server.Websocket
-	(*Server_Tcp)(nil),                              // 9: bootstrap.v1.Server.Tcp
-	(*Server_Udp)(nil),                              // 10: bootstrap.v1.Server.Udp
-	(*Server_Kcp)(nil),                              // 11: bootstrap.v1.Server.Kcp
-	(*Server_Thrift)(nil),                           // 12: bootstrap.v1.Server.Thrift
-	(*Server_Trpc)(nil),                             // 13: bootstrap.v1.Server.Trpc
-	(*Server_Webtransport)(nil),                     // 14: bootstrap.v1.Server.Webtransport
-	(*Server_Cron)(nil),                             // 15: bootstrap.v1.Server.Cron
-	(*Server_Hptimer)(nil),                          // 16: bootstrap.v1.Server.Hptimer
-	(*Server_Mcp)(nil),                              // 17: bootstrap.v1.Server.Mcp
-	(*Server_Signalr)(nil),                          // 18: bootstrap.v1.Server.Signalr
-	(*Server_Socketio)(nil),                         // 19: bootstrap.v1.Server.Socketio
-	(*Server_Webrtc)(nil),                           // 20: bootstrap.v1.Server.Webrtc
-	(*Server_Asynq)(nil),                            // 21: bootstrap.v1.Server.Asynq
-	(*Server_Machinery)(nil),                        // 22: bootstrap.v1.Server.Machinery
-	(*Server_Kafka)(nil),                            // 23: bootstrap.v1.Server.Kafka
-	(*Server_Rabbitmq)(nil),                         // 24: bootstrap.v1.Server.Rabbitmq
-	(*Server_RedisServer)(nil),                      // 25: bootstrap.v1.Server.RedisServer
-	(*Server_Nats)(nil),                             // 26: bootstrap.v1.Server.Nats
-	(*Server_Mqtt)(nil),                             // 27: bootstrap.v1.Server.Mqtt
-	(*Server_Pulsar)(nil),                           // 28: bootstrap.v1.Server.Pulsar
-	(*Server_Activemq)(nil),                         // 29: bootstrap.v1.Server.Activemq
-	(*Server_Azuresb)(nil),                          // 30: bootstrap.v1.Server.Azuresb
-	(*Server_Nsq)(nil),                              // 31: bootstrap.v1.Server.Nsq
-	(*Server_Sqs)(nil),                              // 32: bootstrap.v1.Server.Sqs
-	(*Server_Gateway)(nil),                          // 33: bootstrap.v1.Server.Gateway
-	(*Server_UnifiedMiddleware)(nil),                // 34: bootstrap.v1.Server.UnifiedMiddleware
-	(*Server_TLS_File)(nil),                         // 35: bootstrap.v1.Server.TLS.File
-	(*Server_TLS_Config)(nil),                       // 36: bootstrap.v1.Server.TLS.Config
-	(*Server_Http_Middleware)(nil),                  // 37: bootstrap.v1.Server.Http.Middleware
-	(*Server_Http_Middleware_Recovery)(nil),         // 38: bootstrap.v1.Server.Http.Middleware.Recovery
-	(*Server_Http_Middleware_Cors)(nil),             // 39: bootstrap.v1.Server.Http.Middleware.Cors
-	(*Server_Http_Middleware_Logging)(nil),          // 40: bootstrap.v1.Server.Http.Middleware.Logging
-	(*Server_Http_Middleware_RequestId)(nil),        // 41: bootstrap.v1.Server.Http.Middleware.RequestId
-	(*Server_Http_Middleware_Tracing)(nil),          // 42: bootstrap.v1.Server.Http.Middleware.Tracing
-	(*Server_Http_Middleware_RateLimit)(nil),        // 43: bootstrap.v1.Server.Http.Middleware.RateLimit
-	(*Server_Http_Middleware_Timeout)(nil),          // 44: bootstrap.v1.Server.Http.Middleware.Timeout
-	(*Server_Http_Middleware_CircuitBreaker)(nil),   // 45: bootstrap.v1.Server.Http.Middleware.CircuitBreaker
-	(*Server_Grpc_Middleware)(nil),                  // 46: bootstrap.v1.Server.Grpc.Middleware
-	(*Server_Grpc_Middleware_Recovery)(nil),         // 47: bootstrap.v1.Server.Grpc.Middleware.Recovery
-	(*Server_Grpc_Middleware_Logging)(nil),          // 48: bootstrap.v1.Server.Grpc.Middleware.Logging
-	(*Server_Grpc_Middleware_Tracing)(nil),          // 49: bootstrap.v1.Server.Grpc.Middleware.Tracing
-	(*Server_Grpc_Middleware_Validate)(nil),         // 50: bootstrap.v1.Server.Grpc.Middleware.Validate
-	(*Server_Grpc_Middleware_RateLimit)(nil),        // 51: bootstrap.v1.Server.Grpc.Middleware.RateLimit
-	(*Server_Grpc_Middleware_Timeout)(nil),          // 52: bootstrap.v1.Server.Grpc.Middleware.Timeout
-	(*Server_Grpc_Middleware_CircuitBreaker)(nil),   // 53: bootstrap.v1.Server.Grpc.Middleware.CircuitBreaker
-	(*Server_UnifiedMiddleware_Rule)(nil),           // 54: bootstrap.v1.Server.UnifiedMiddleware.Rule
-	(*Server_UnifiedMiddleware_Recovery)(nil),       // 55: bootstrap.v1.Server.UnifiedMiddleware.Recovery
-	(*Server_UnifiedMiddleware_RequestId)(nil),      // 56: bootstrap.v1.Server.UnifiedMiddleware.RequestId
-	(*Server_UnifiedMiddleware_RateLimit)(nil),      // 57: bootstrap.v1.Server.UnifiedMiddleware.RateLimit
-	(*Server_UnifiedMiddleware_TimeoutCtx)(nil),     // 58: bootstrap.v1.Server.UnifiedMiddleware.TimeoutCtx
-	(*Server_UnifiedMiddleware_Validate)(nil),       // 59: bootstrap.v1.Server.UnifiedMiddleware.Validate
-	(*Server_UnifiedMiddleware_Authn)(nil),          // 60: bootstrap.v1.Server.UnifiedMiddleware.Authn
-	(*Server_UnifiedMiddleware_Authz)(nil),          // 61: bootstrap.v1.Server.UnifiedMiddleware.Authz
-	(*Server_UnifiedMiddleware_Audit)(nil),          // 62: bootstrap.v1.Server.UnifiedMiddleware.Audit
-	(*Server_UnifiedMiddleware_CircuitBreaker)(nil), // 63: bootstrap.v1.Server.UnifiedMiddleware.CircuitBreaker
-	(*durationpb.Duration)(nil),                     // 64: google.protobuf.Duration
+	(*Server)(nil),                                  // 0: bootstrap.v1.Server
+	(*Server_TLS)(nil),                              // 1: bootstrap.v1.Server.TLS
+	(*Server_Http)(nil),                             // 2: bootstrap.v1.Server.Http
+	(*Server_Grpc)(nil),                             // 3: bootstrap.v1.Server.Grpc
+	(*Server_Sse)(nil),                              // 4: bootstrap.v1.Server.Sse
+	(*Server_Websocket)(nil),                        // 5: bootstrap.v1.Server.Websocket
+	(*Server_Cron)(nil),                             // 6: bootstrap.v1.Server.Cron
+	(*Server_Mcp)(nil),                              // 7: bootstrap.v1.Server.Mcp
+	(*Server_Asynq)(nil),                            // 8: bootstrap.v1.Server.Asynq
+	(*Server_Kafka)(nil),                            // 9: bootstrap.v1.Server.Kafka
+	(*Server_Rabbitmq)(nil),                         // 10: bootstrap.v1.Server.Rabbitmq
+	(*Server_Gateway)(nil),                          // 11: bootstrap.v1.Server.Gateway
+	(*Server_UnifiedMiddleware)(nil),                // 12: bootstrap.v1.Server.UnifiedMiddleware
+	(*Server_TLS_File)(nil),                         // 13: bootstrap.v1.Server.TLS.File
+	(*Server_TLS_Config)(nil),                       // 14: bootstrap.v1.Server.TLS.Config
+	(*Server_Http_Middleware)(nil),                  // 15: bootstrap.v1.Server.Http.Middleware
+	(*Server_Http_Middleware_Recovery)(nil),         // 16: bootstrap.v1.Server.Http.Middleware.Recovery
+	(*Server_Http_Middleware_Cors)(nil),             // 17: bootstrap.v1.Server.Http.Middleware.Cors
+	(*Server_Http_Middleware_Logging)(nil),          // 18: bootstrap.v1.Server.Http.Middleware.Logging
+	(*Server_Http_Middleware_RequestId)(nil),        // 19: bootstrap.v1.Server.Http.Middleware.RequestId
+	(*Server_Http_Middleware_Tracing)(nil),          // 20: bootstrap.v1.Server.Http.Middleware.Tracing
+	(*Server_Http_Middleware_RateLimit)(nil),        // 21: bootstrap.v1.Server.Http.Middleware.RateLimit
+	(*Server_Http_Middleware_Timeout)(nil),          // 22: bootstrap.v1.Server.Http.Middleware.Timeout
+	(*Server_Http_Middleware_CircuitBreaker)(nil),   // 23: bootstrap.v1.Server.Http.Middleware.CircuitBreaker
+	(*Server_Grpc_Middleware)(nil),                  // 24: bootstrap.v1.Server.Grpc.Middleware
+	(*Server_Grpc_Middleware_Recovery)(nil),         // 25: bootstrap.v1.Server.Grpc.Middleware.Recovery
+	(*Server_Grpc_Middleware_Logging)(nil),          // 26: bootstrap.v1.Server.Grpc.Middleware.Logging
+	(*Server_Grpc_Middleware_Tracing)(nil),          // 27: bootstrap.v1.Server.Grpc.Middleware.Tracing
+	(*Server_Grpc_Middleware_Validate)(nil),         // 28: bootstrap.v1.Server.Grpc.Middleware.Validate
+	(*Server_Grpc_Middleware_RateLimit)(nil),        // 29: bootstrap.v1.Server.Grpc.Middleware.RateLimit
+	(*Server_Grpc_Middleware_Timeout)(nil),          // 30: bootstrap.v1.Server.Grpc.Middleware.Timeout
+	(*Server_Grpc_Middleware_CircuitBreaker)(nil),   // 31: bootstrap.v1.Server.Grpc.Middleware.CircuitBreaker
+	(*Server_UnifiedMiddleware_Rule)(nil),           // 32: bootstrap.v1.Server.UnifiedMiddleware.Rule
+	(*Server_UnifiedMiddleware_Recovery)(nil),       // 33: bootstrap.v1.Server.UnifiedMiddleware.Recovery
+	(*Server_UnifiedMiddleware_RequestId)(nil),      // 34: bootstrap.v1.Server.UnifiedMiddleware.RequestId
+	(*Server_UnifiedMiddleware_RateLimit)(nil),      // 35: bootstrap.v1.Server.UnifiedMiddleware.RateLimit
+	(*Server_UnifiedMiddleware_TimeoutCtx)(nil),     // 36: bootstrap.v1.Server.UnifiedMiddleware.TimeoutCtx
+	(*Server_UnifiedMiddleware_Validate)(nil),       // 37: bootstrap.v1.Server.UnifiedMiddleware.Validate
+	(*Server_UnifiedMiddleware_Authn)(nil),          // 38: bootstrap.v1.Server.UnifiedMiddleware.Authn
+	(*Server_UnifiedMiddleware_Authz)(nil),          // 39: bootstrap.v1.Server.UnifiedMiddleware.Authz
+	(*Server_UnifiedMiddleware_Audit)(nil),          // 40: bootstrap.v1.Server.UnifiedMiddleware.Audit
+	(*Server_UnifiedMiddleware_CircuitBreaker)(nil), // 41: bootstrap.v1.Server.UnifiedMiddleware.CircuitBreaker
+	(*durationpb.Duration)(nil),                     // 42: google.protobuf.Duration
 }
 var file_bootstrap_v1_server_proto_depIdxs = []int32{
-	3,  // 0: bootstrap.v1.Server.http:type_name -> bootstrap.v1.Server.Http
-	4,  // 1: bootstrap.v1.Server.http3:type_name -> bootstrap.v1.Server.Http3
-	5,  // 2: bootstrap.v1.Server.grpc:type_name -> bootstrap.v1.Server.Grpc
-	6,  // 3: bootstrap.v1.Server.graphql:type_name -> bootstrap.v1.Server.Graphql
-	7,  // 4: bootstrap.v1.Server.sse:type_name -> bootstrap.v1.Server.Sse
-	8,  // 5: bootstrap.v1.Server.websocket:type_name -> bootstrap.v1.Server.Websocket
-	9,  // 6: bootstrap.v1.Server.tcp:type_name -> bootstrap.v1.Server.Tcp
-	10, // 7: bootstrap.v1.Server.udp:type_name -> bootstrap.v1.Server.Udp
-	11, // 8: bootstrap.v1.Server.kcp:type_name -> bootstrap.v1.Server.Kcp
-	12, // 9: bootstrap.v1.Server.thrift:type_name -> bootstrap.v1.Server.Thrift
-	13, // 10: bootstrap.v1.Server.trpc:type_name -> bootstrap.v1.Server.Trpc
-	14, // 11: bootstrap.v1.Server.webtransport:type_name -> bootstrap.v1.Server.Webtransport
-	15, // 12: bootstrap.v1.Server.cron:type_name -> bootstrap.v1.Server.Cron
-	16, // 13: bootstrap.v1.Server.hptimer:type_name -> bootstrap.v1.Server.Hptimer
-	17, // 14: bootstrap.v1.Server.mcp:type_name -> bootstrap.v1.Server.Mcp
-	18, // 15: bootstrap.v1.Server.signalr:type_name -> bootstrap.v1.Server.Signalr
-	19, // 16: bootstrap.v1.Server.socketio:type_name -> bootstrap.v1.Server.Socketio
-	20, // 17: bootstrap.v1.Server.webrtc:type_name -> bootstrap.v1.Server.Webrtc
-	21, // 18: bootstrap.v1.Server.asynq:type_name -> bootstrap.v1.Server.Asynq
-	22, // 19: bootstrap.v1.Server.machinery:type_name -> bootstrap.v1.Server.Machinery
-	23, // 20: bootstrap.v1.Server.kafka:type_name -> bootstrap.v1.Server.Kafka
-	24, // 21: bootstrap.v1.Server.rabbitmq:type_name -> bootstrap.v1.Server.Rabbitmq
-	25, // 22: bootstrap.v1.Server.redis_server:type_name -> bootstrap.v1.Server.RedisServer
-	26, // 23: bootstrap.v1.Server.nats:type_name -> bootstrap.v1.Server.Nats
-	27, // 24: bootstrap.v1.Server.mqtt:type_name -> bootstrap.v1.Server.Mqtt
-	28, // 25: bootstrap.v1.Server.pulsar:type_name -> bootstrap.v1.Server.Pulsar
-	29, // 26: bootstrap.v1.Server.activemq:type_name -> bootstrap.v1.Server.Activemq
-	30, // 27: bootstrap.v1.Server.azuresb:type_name -> bootstrap.v1.Server.Azuresb
-	31, // 28: bootstrap.v1.Server.nsq:type_name -> bootstrap.v1.Server.Nsq
-	32, // 29: bootstrap.v1.Server.sqs:type_name -> bootstrap.v1.Server.Sqs
-	33, // 30: bootstrap.v1.Server.gateway:type_name -> bootstrap.v1.Server.Gateway
-	34, // 31: bootstrap.v1.Server.unified_middleware:type_name -> bootstrap.v1.Server.UnifiedMiddleware
-	35, // 32: bootstrap.v1.Server.TLS.file:type_name -> bootstrap.v1.Server.TLS.File
-	36, // 33: bootstrap.v1.Server.TLS.config:type_name -> bootstrap.v1.Server.TLS.Config
-	2,  // 34: bootstrap.v1.Server.Http.tls:type_name -> bootstrap.v1.Server.TLS
-	37, // 35: bootstrap.v1.Server.Http.middleware:type_name -> bootstrap.v1.Server.Http.Middleware
-	64, // 36: bootstrap.v1.Server.Http.read_header_timeout:type_name -> google.protobuf.Duration
-	64, // 37: bootstrap.v1.Server.Http.idle_timeout:type_name -> google.protobuf.Duration
-	2,  // 38: bootstrap.v1.Server.Http3.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 39: bootstrap.v1.Server.Grpc.tls:type_name -> bootstrap.v1.Server.TLS
-	46, // 40: bootstrap.v1.Server.Grpc.middleware:type_name -> bootstrap.v1.Server.Grpc.Middleware
-	2,  // 41: bootstrap.v1.Server.Graphql.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 42: bootstrap.v1.Server.Sse.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 43: bootstrap.v1.Server.Websocket.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 44: bootstrap.v1.Server.Tcp.tls:type_name -> bootstrap.v1.Server.TLS
-	0,  // 45: bootstrap.v1.Server.Tcp.byte_order:type_name -> bootstrap.v1.Server.Tcp.ByteOrder
-	2,  // 46: bootstrap.v1.Server.Thrift.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 47: bootstrap.v1.Server.Webtransport.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 48: bootstrap.v1.Server.Signalr.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 49: bootstrap.v1.Server.Socketio.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 50: bootstrap.v1.Server.Webrtc.tls:type_name -> bootstrap.v1.Server.TLS
-	2,  // 51: bootstrap.v1.Server.Gateway.tls:type_name -> bootstrap.v1.Server.TLS
-	54, // 52: bootstrap.v1.Server.UnifiedMiddleware.rules:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Rule
-	38, // 53: bootstrap.v1.Server.Http.Middleware.recovery:type_name -> bootstrap.v1.Server.Http.Middleware.Recovery
-	39, // 54: bootstrap.v1.Server.Http.Middleware.cors:type_name -> bootstrap.v1.Server.Http.Middleware.Cors
-	40, // 55: bootstrap.v1.Server.Http.Middleware.logging:type_name -> bootstrap.v1.Server.Http.Middleware.Logging
-	41, // 56: bootstrap.v1.Server.Http.Middleware.request_id:type_name -> bootstrap.v1.Server.Http.Middleware.RequestId
-	42, // 57: bootstrap.v1.Server.Http.Middleware.tracing:type_name -> bootstrap.v1.Server.Http.Middleware.Tracing
-	43, // 58: bootstrap.v1.Server.Http.Middleware.rate_limit:type_name -> bootstrap.v1.Server.Http.Middleware.RateLimit
-	44, // 59: bootstrap.v1.Server.Http.Middleware.timeout:type_name -> bootstrap.v1.Server.Http.Middleware.Timeout
-	45, // 60: bootstrap.v1.Server.Http.Middleware.circuit_breaker:type_name -> bootstrap.v1.Server.Http.Middleware.CircuitBreaker
-	47, // 61: bootstrap.v1.Server.Grpc.Middleware.recovery:type_name -> bootstrap.v1.Server.Grpc.Middleware.Recovery
-	48, // 62: bootstrap.v1.Server.Grpc.Middleware.logging:type_name -> bootstrap.v1.Server.Grpc.Middleware.Logging
-	49, // 63: bootstrap.v1.Server.Grpc.Middleware.tracing:type_name -> bootstrap.v1.Server.Grpc.Middleware.Tracing
-	50, // 64: bootstrap.v1.Server.Grpc.Middleware.validate:type_name -> bootstrap.v1.Server.Grpc.Middleware.Validate
-	51, // 65: bootstrap.v1.Server.Grpc.Middleware.rate_limit:type_name -> bootstrap.v1.Server.Grpc.Middleware.RateLimit
-	52, // 66: bootstrap.v1.Server.Grpc.Middleware.timeout:type_name -> bootstrap.v1.Server.Grpc.Middleware.Timeout
-	53, // 67: bootstrap.v1.Server.Grpc.Middleware.circuit_breaker:type_name -> bootstrap.v1.Server.Grpc.Middleware.CircuitBreaker
-	55, // 68: bootstrap.v1.Server.UnifiedMiddleware.Rule.recovery:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Recovery
-	56, // 69: bootstrap.v1.Server.UnifiedMiddleware.Rule.request_id:type_name -> bootstrap.v1.Server.UnifiedMiddleware.RequestId
-	57, // 70: bootstrap.v1.Server.UnifiedMiddleware.Rule.rate_limit:type_name -> bootstrap.v1.Server.UnifiedMiddleware.RateLimit
-	58, // 71: bootstrap.v1.Server.UnifiedMiddleware.Rule.timeout:type_name -> bootstrap.v1.Server.UnifiedMiddleware.TimeoutCtx
-	59, // 72: bootstrap.v1.Server.UnifiedMiddleware.Rule.validate:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Validate
-	60, // 73: bootstrap.v1.Server.UnifiedMiddleware.Rule.authn:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Authn
-	61, // 74: bootstrap.v1.Server.UnifiedMiddleware.Rule.authz:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Authz
-	62, // 75: bootstrap.v1.Server.UnifiedMiddleware.Rule.audit:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Audit
-	63, // 76: bootstrap.v1.Server.UnifiedMiddleware.Rule.circuit_breaker:type_name -> bootstrap.v1.Server.UnifiedMiddleware.CircuitBreaker
-	77, // [77:77] is the sub-list for method output_type
-	77, // [77:77] is the sub-list for method input_type
-	77, // [77:77] is the sub-list for extension type_name
-	77, // [77:77] is the sub-list for extension extendee
-	0,  // [0:77] is the sub-list for field type_name
+	2,  // 0: bootstrap.v1.Server.http:type_name -> bootstrap.v1.Server.Http
+	3,  // 1: bootstrap.v1.Server.grpc:type_name -> bootstrap.v1.Server.Grpc
+	4,  // 2: bootstrap.v1.Server.sse:type_name -> bootstrap.v1.Server.Sse
+	5,  // 3: bootstrap.v1.Server.websocket:type_name -> bootstrap.v1.Server.Websocket
+	6,  // 4: bootstrap.v1.Server.cron:type_name -> bootstrap.v1.Server.Cron
+	7,  // 5: bootstrap.v1.Server.mcp:type_name -> bootstrap.v1.Server.Mcp
+	8,  // 6: bootstrap.v1.Server.asynq:type_name -> bootstrap.v1.Server.Asynq
+	9,  // 7: bootstrap.v1.Server.kafka:type_name -> bootstrap.v1.Server.Kafka
+	10, // 8: bootstrap.v1.Server.rabbitmq:type_name -> bootstrap.v1.Server.Rabbitmq
+	11, // 9: bootstrap.v1.Server.gateway:type_name -> bootstrap.v1.Server.Gateway
+	12, // 10: bootstrap.v1.Server.unified_middleware:type_name -> bootstrap.v1.Server.UnifiedMiddleware
+	13, // 11: bootstrap.v1.Server.TLS.file:type_name -> bootstrap.v1.Server.TLS.File
+	14, // 12: bootstrap.v1.Server.TLS.config:type_name -> bootstrap.v1.Server.TLS.Config
+	1,  // 13: bootstrap.v1.Server.Http.tls:type_name -> bootstrap.v1.Server.TLS
+	15, // 14: bootstrap.v1.Server.Http.middleware:type_name -> bootstrap.v1.Server.Http.Middleware
+	42, // 15: bootstrap.v1.Server.Http.read_header_timeout:type_name -> google.protobuf.Duration
+	42, // 16: bootstrap.v1.Server.Http.idle_timeout:type_name -> google.protobuf.Duration
+	1,  // 17: bootstrap.v1.Server.Grpc.tls:type_name -> bootstrap.v1.Server.TLS
+	24, // 18: bootstrap.v1.Server.Grpc.middleware:type_name -> bootstrap.v1.Server.Grpc.Middleware
+	1,  // 19: bootstrap.v1.Server.Sse.tls:type_name -> bootstrap.v1.Server.TLS
+	1,  // 20: bootstrap.v1.Server.Websocket.tls:type_name -> bootstrap.v1.Server.TLS
+	1,  // 21: bootstrap.v1.Server.Gateway.tls:type_name -> bootstrap.v1.Server.TLS
+	32, // 22: bootstrap.v1.Server.UnifiedMiddleware.rules:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Rule
+	16, // 23: bootstrap.v1.Server.Http.Middleware.recovery:type_name -> bootstrap.v1.Server.Http.Middleware.Recovery
+	17, // 24: bootstrap.v1.Server.Http.Middleware.cors:type_name -> bootstrap.v1.Server.Http.Middleware.Cors
+	18, // 25: bootstrap.v1.Server.Http.Middleware.logging:type_name -> bootstrap.v1.Server.Http.Middleware.Logging
+	19, // 26: bootstrap.v1.Server.Http.Middleware.request_id:type_name -> bootstrap.v1.Server.Http.Middleware.RequestId
+	20, // 27: bootstrap.v1.Server.Http.Middleware.tracing:type_name -> bootstrap.v1.Server.Http.Middleware.Tracing
+	21, // 28: bootstrap.v1.Server.Http.Middleware.rate_limit:type_name -> bootstrap.v1.Server.Http.Middleware.RateLimit
+	22, // 29: bootstrap.v1.Server.Http.Middleware.timeout:type_name -> bootstrap.v1.Server.Http.Middleware.Timeout
+	23, // 30: bootstrap.v1.Server.Http.Middleware.circuit_breaker:type_name -> bootstrap.v1.Server.Http.Middleware.CircuitBreaker
+	25, // 31: bootstrap.v1.Server.Grpc.Middleware.recovery:type_name -> bootstrap.v1.Server.Grpc.Middleware.Recovery
+	26, // 32: bootstrap.v1.Server.Grpc.Middleware.logging:type_name -> bootstrap.v1.Server.Grpc.Middleware.Logging
+	27, // 33: bootstrap.v1.Server.Grpc.Middleware.tracing:type_name -> bootstrap.v1.Server.Grpc.Middleware.Tracing
+	28, // 34: bootstrap.v1.Server.Grpc.Middleware.validate:type_name -> bootstrap.v1.Server.Grpc.Middleware.Validate
+	29, // 35: bootstrap.v1.Server.Grpc.Middleware.rate_limit:type_name -> bootstrap.v1.Server.Grpc.Middleware.RateLimit
+	30, // 36: bootstrap.v1.Server.Grpc.Middleware.timeout:type_name -> bootstrap.v1.Server.Grpc.Middleware.Timeout
+	31, // 37: bootstrap.v1.Server.Grpc.Middleware.circuit_breaker:type_name -> bootstrap.v1.Server.Grpc.Middleware.CircuitBreaker
+	33, // 38: bootstrap.v1.Server.UnifiedMiddleware.Rule.recovery:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Recovery
+	34, // 39: bootstrap.v1.Server.UnifiedMiddleware.Rule.request_id:type_name -> bootstrap.v1.Server.UnifiedMiddleware.RequestId
+	35, // 40: bootstrap.v1.Server.UnifiedMiddleware.Rule.rate_limit:type_name -> bootstrap.v1.Server.UnifiedMiddleware.RateLimit
+	36, // 41: bootstrap.v1.Server.UnifiedMiddleware.Rule.timeout:type_name -> bootstrap.v1.Server.UnifiedMiddleware.TimeoutCtx
+	37, // 42: bootstrap.v1.Server.UnifiedMiddleware.Rule.validate:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Validate
+	38, // 43: bootstrap.v1.Server.UnifiedMiddleware.Rule.authn:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Authn
+	39, // 44: bootstrap.v1.Server.UnifiedMiddleware.Rule.authz:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Authz
+	40, // 45: bootstrap.v1.Server.UnifiedMiddleware.Rule.audit:type_name -> bootstrap.v1.Server.UnifiedMiddleware.Audit
+	41, // 46: bootstrap.v1.Server.UnifiedMiddleware.Rule.circuit_breaker:type_name -> bootstrap.v1.Server.UnifiedMiddleware.CircuitBreaker
+	47, // [47:47] is the sub-list for method output_type
+	47, // [47:47] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_bootstrap_v1_server_proto_init() }
@@ -4971,16 +3254,16 @@ func file_bootstrap_v1_server_proto_init() {
 	}
 	file_bootstrap_v1_server_proto_msgTypes[0].OneofWrappers = []any{}
 	file_bootstrap_v1_server_proto_msgTypes[1].OneofWrappers = []any{}
+	file_bootstrap_v1_server_proto_msgTypes[4].OneofWrappers = []any{}
 	file_bootstrap_v1_server_proto_msgTypes[6].OneofWrappers = []any{}
+	file_bootstrap_v1_server_proto_msgTypes[8].OneofWrappers = []any{}
+	file_bootstrap_v1_server_proto_msgTypes[13].OneofWrappers = []any{}
 	file_bootstrap_v1_server_proto_msgTypes[14].OneofWrappers = []any{}
-	file_bootstrap_v1_server_proto_msgTypes[20].OneofWrappers = []any{}
-	file_bootstrap_v1_server_proto_msgTypes[34].OneofWrappers = []any{}
-	file_bootstrap_v1_server_proto_msgTypes[35].OneofWrappers = []any{}
-	file_bootstrap_v1_server_proto_msgTypes[36].OneofWrappers = []any{}
-	file_bootstrap_v1_server_proto_msgTypes[37].OneofWrappers = []any{}
-	file_bootstrap_v1_server_proto_msgTypes[40].OneofWrappers = []any{}
-	file_bootstrap_v1_server_proto_msgTypes[45].OneofWrappers = []any{}
-	file_bootstrap_v1_server_proto_msgTypes[53].OneofWrappers = []any{
+	file_bootstrap_v1_server_proto_msgTypes[15].OneofWrappers = []any{}
+	file_bootstrap_v1_server_proto_msgTypes[16].OneofWrappers = []any{}
+	file_bootstrap_v1_server_proto_msgTypes[19].OneofWrappers = []any{}
+	file_bootstrap_v1_server_proto_msgTypes[24].OneofWrappers = []any{}
+	file_bootstrap_v1_server_proto_msgTypes[32].OneofWrappers = []any{
 		(*Server_UnifiedMiddleware_Rule_Recovery)(nil),
 		(*Server_UnifiedMiddleware_Rule_RequestId)(nil),
 		(*Server_UnifiedMiddleware_Rule_RateLimit)(nil),
@@ -4991,20 +3274,19 @@ func file_bootstrap_v1_server_proto_init() {
 		(*Server_UnifiedMiddleware_Rule_Audit)(nil),
 		(*Server_UnifiedMiddleware_Rule_CircuitBreaker)(nil),
 	}
-	file_bootstrap_v1_server_proto_msgTypes[55].OneofWrappers = []any{}
+	file_bootstrap_v1_server_proto_msgTypes[34].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_bootstrap_v1_server_proto_rawDesc), len(file_bootstrap_v1_server_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   63,
+			NumEnums:      0,
+			NumMessages:   42,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_bootstrap_v1_server_proto_goTypes,
 		DependencyIndexes: file_bootstrap_v1_server_proto_depIdxs,
-		EnumInfos:         file_bootstrap_v1_server_proto_enumTypes,
 		MessageInfos:      file_bootstrap_v1_server_proto_msgTypes,
 	}.Build()
 	File_bootstrap_v1_server_proto = out.File

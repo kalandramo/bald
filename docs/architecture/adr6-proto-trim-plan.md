@@ -10,30 +10,14 @@
 > 与 CLI 的 `implementedServerFaces` 白名单双向钉住。所以这三张表不是「大致长这样」，
 > 而是**裁剪作业的唯一清单**。
 
-## 现状：32 个面 = 21 待裁 + 10 已实现 + 1 特判
+## 现状：**已裁剪**（11 个面 = 10 已实现 + 1 特判）
+
+> **执行记录（2026-12-09，随 `v0.69.0`）**：21 个待裁面已删除，字段号与名字一并
+> `reserved`（不复用，bconf-r02）。`server.proto` 现在只剩下面两张表的 11 个面；
+> 旧配置里这些段现在是**未知键**（启动报错），删掉对应配置段即可。
+> 变更细节见 CHANGELOG 的 `v0.69.0` 迁移小节。
 
 ```adr6-trim-faces
-http3|2
-graphql|4
-tcp|7
-udp|8
-kcp|9
-thrift|10
-trpc|11
-webtransport|12
-hptimer|14
-signalr|16
-socketio|17
-webrtc|18
-machinery|20
-redis_server|23
-nats|24
-mqtt|25
-pulsar|26
-activemq|27
-azuresb|28
-nsq|29
-sqs|31
 ```
 
 ```adr6-kept-faces
@@ -56,14 +40,15 @@ unified_middleware|33
 字段号 `30` 已 `reserved`（曾用于 rocketmq，已退役）。裁剪时遵守 **bconf-r02：字段号与字段名
 一并 `reserved`，永不复用**。
 
-## 为什么现在不裁
+## 为什么等到了大版本才做
 
 删 proto 字段的代价是双重的、且都不可逆：生成 symbol（`Server_X` / `GetX()`）消失是**编译期**
 breaking，配置键变未知是**运行期** breaking。仓内没有 `deprecated` 选项、没有 alias 兼容层，
-唯一退役手段就是 `reserved`。在没有大版本窗口时执行，收益只是账面收窄、能力面不变，代价是
-仓外消费者编译或启动破裂——所以它挂在「随下一个大版本第一动作」。
+唯一退役手段就是 `reserved`。
 
-决策过程见 `docs/历史/迁移/architecture-debt-remediation.md` 的「ADR-6 大版本裁剪规格」。
+所以它等到了 v0.69.0——本仓 0.x 语义下 breaking 由 **minor** 承载（`cli/internal/release/apidiff.go`：
+「breaking 由 minor 承载，1.x+ 才是 major」）。决策过程见
+`docs/历史/迁移/architecture-debt-remediation.md` 的「ADR-6 大版本裁剪规格」。
 
 ## 执行清单（按序，不可调换）
 
