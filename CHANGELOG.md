@@ -6,6 +6,19 @@
 
 ## 2026-12-09
 
+### bald v0.69.2
+
+- `ac40c8ac` fix(middleware/gin): 越预算判定改用 handler 结束时刻——修第二条 CI flaky
+- `0c208fbc` chore: 账目——CI flaky 修复与 v0.69.1 发布记录
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.69.2` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.69.1
 
 - `1f4cc2b9` fix(middleware/gin): 非正超时走确定性路径——修 CI flaky（TimeoutNonPositiveIsOmitted 偶发 200）
