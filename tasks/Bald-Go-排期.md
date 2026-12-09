@@ -604,6 +604,25 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 一行（改了公开面/发版后跑）。P0-9 至此两条腿齐全：空目录冒烟（consumer-smoke）+ 存量升级
 > （consumer-verify）。
 
+> **ADR-6 执行 + bald v0.69.0 / bconf v0.35.0（`7cf5de03` 裁剪 / `ab00c2e5` 发布，2026-12-09）**：
+> open-items 的最后一个「只等时间」项关闭。
+>
+> - **裁剪**：`server.proto` 删 21 个「声明有、实现无」的面及嵌套 message，字段号与名字一并
+>   `reserved`（bconf-r02）。Server 现剩 11 面 = 10 已实现 + 1 特判。生成物 `server.pb.go` 重出，
+>   `TestGeneratedMatchesProto` 字节一致。
+> - **判据演进**：`TestADR6TrimPlanMatchesProto` 增加「空待裁表 = 裁剪到位」分支（kept/special
+>   仍必须非空；proto 全部字段仍须落在两表里）——判据不挡合法终态，但也不允许静默漏删。
+> - **文档同步**：current-architecture 的 transport 段清单、Provider 接入 guide 的「退役面」
+>   口径由「声明期被 Gate2 拒」改为「**装载期未知键**」（这正是本次 breaking 的用户可见形态）。
+> - **发布**：0.x 语义下 breaking 由 minor 承载（`cli/internal/release/apidiff.go`「breaking 由
+>   minor 承载，1.x+ 才是 major」），故 v0.68.2 → **v0.69.0**、bconf v0.34.0 → v0.35.0。CHANGELOG
+>   自动生成 breaking 徽标 + 迁移段 + 219 项移除导出清单（21 面 × 每面约 10 个派生符号，附
+>   「怎么读这串清单」说明）。cli 宿主 require 于 tag 落地后归位（v0.69.0/v0.35.0，`16f94d86`）。
+> - **外部验证**：空目录 `go get bald@v0.69.0` / `bconf@v0.35.0` 成功；`go doc ...v1.Server` 只剩
+>   `GetGrpc/GetHttp/GetSse` 等，**无 GetMqtt/GetTcp/GetHttp3**；**真实消费者 bald-admin 在
+>   v0.69.0 上 `task consumer-verify` 全绿**（未引用任何被删面）。
+> - open-items 现值只剩 ADR-PKG（永久挂账）与 CHECK-ARCH-SYNC（卡在仓外脚本）。
+
 内容由AI生成
 
 ---

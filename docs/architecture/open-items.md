@@ -22,7 +22,6 @@
 
 | ID | 项 | 状态 | 来源与关闭判据 |
 |---|---|---|---|
-| ADR-6 | 远期 proto 裁剪（21 面 + reserved） | 挂账 | **执行清单已可机器校验**：[`adr6-proto-trim-plan.md`](adr6-proto-trim-plan.md)（三张表与 `bootstrapv1.Server` 字段逐项对账、与 CLI 白名单双向绑定，`TestADR6*` 三条判据守）；随下一个大版本第一动作，按该文 7 步执行 |
 | ADR-PKG | `pkg/` 改名 | 挂账 | 同上；ADR-16 永久挂账，不重开 |
 | CHECK-ARCH-SYNC | `globMatch` 段边界与仓外 `check-arch.py` 的裸前缀语义差异 | 待同步 | `.arch.json meta.glob_match` + R-8 实施记录；脚本在用户技能目录不在本仓，同步前以 Go 判据为准 |
 

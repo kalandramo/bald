@@ -2257,8 +2257,10 @@ func TestOpenItemsClosedVocabulary(t *testing.T) {
 	for _, err := range bad {
 		t.Error(err)
 	}
-	if len(rows) < 3 {
-		t.Errorf("开放项清单只有 %d 行，空表会让「还剩哪些债」失去入口", len(rows))
+	// 下限只有「非空」：债清到只剩一两条是正常终态，把阈值钉在 3 会逼着往表里
+	// 凑数——那是造假，不是防静默。空表才意味着「入口失效」。
+	if len(rows) < 1 {
+		t.Errorf("开放项清单为空，会让「还剩哪些债」失去入口")
 	}
 }
 
