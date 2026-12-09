@@ -81,8 +81,8 @@ if err := a.MountComponent(ctx, c); err != nil {
 | `ReloadReject` + `Strategy` 闭集 | `api/plan.go`：枚举、String/Marshal/Unmarshal、`Node.Strategy` 字段 |
 | 计划期混轴 fail-fast | `provider.go` `normalizeNode` + `domain.go` 域节点校验：Strategy 仅在 `reload=reconcile` 合法 |
 | `HealthChecker` 可选接口 | `api/vocab.go`：未实现即「Start 成功即健康」，引擎不替组件猜判据 |
-| `Reconciler.Replace` + 五步 | `reconcile.go` `reconReplace`：候选 Start → 健康检查 → 归属表单点换引用 → `unmountComponentHead` 停旧 → 基线由调用方落账 |
-| 停旧按实例 | `mount.go` `unmountComponentHead`（同名实例中最早者）：LIFO 会停掉刚挂的候选，换芯必须精确指向旧实例 |
+| `Reconciler.Replace` + 五步 | `reconcile.go` `reconReplace`：候选 Start → 健康检查 → 归属表单点换引用 → `unmountComponentInstance` 停旧 → 基线由调用方落账 |
+| 停旧按实例 | `mount.go` `unmountComponentInstance`（按实例指针 `==` 定位）：名字在停机序列里可能对应多个实例，LIFO 与「取最早」都能停错别人的在役组件；实例身份没有歧义 |
 | Reject 引擎行为 | `drift.go`：`DriftRejected` 新 Kind + `applyPlanChange` 的 reject 分支（保持旧期望态，留日志/审计） |
 | `--plan` 可读 | `plan_explain.go` 打印 `strategy=replace`（缺省 inPlace 不打印） |
 | 判据测试 | `recon_replace_test.go` 8 条：成功换芯 / 候选构建失败 / 健康检查失败 / 候选 panic / 停旧失败 / 停机互斥 / Reject Drift 行 / Strategy 混轴 |

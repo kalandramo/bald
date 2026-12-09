@@ -91,6 +91,10 @@ func (a *App) MountComponent(ctx context.Context, c api.Component) error {
 // UnmountComponent 运行中卸载组件：从停机序列移除并立即 Dispose（此后 stopAll
 // 不再触碰）。卸载最新挂载的同名条目（LIFO）；未挂载返回错误。
 // Dispose 失败仅记日志——组件已从序列移除，维持卸载结果（旁路语义）。
+//
+// **同名共存时它是二义的**（MountComponent 不拒绝重名）。手里持有具体实例时请
+// 用 unmountComponentInstance（协调器与 Replace 都走那条）；本方法服务「只有名字」
+// 的调用面（如管理面按名摘组件）。
 func (a *App) UnmountComponent(ctx context.Context, name string) error {
 	if !a.running.Load() {
 		return ErrNotRunning
@@ -119,35 +123,43 @@ func (a *App) UnmountComponent(ctx context.Context, name string) error {
 	return nil
 }
 
-// unmountComponentHead 停掉**最早**挂载的同名实例（Replace 停旧专用）。
+// unmountComponentInstance 按**实例身份**卸载一个具体组件（`==` 定位，非按名）。
 //
-// 为什么不用 UnmountComponent：那是 LIFO（停机序逆序语义），Replace 的候选
-// 刚经 MountComponent 追加在尾部，LIFO 会找到候选而不是旧实例。换芯的停旧
-// 必须精确指向旧实例——按「同名实例中最早者」取，与候选天然区分。
-func (a *App) unmountComponentHead(ctx context.Context, name string) error {
+// 为什么需要这条路径：按名字找实例在「同名多实例共存」时是二义的——
+// MountComponent 不拒绝重名（同名共存是被支持的状态），于是 LIFO 会取到最后
+// 挂上的那个、取首会取到最早的那个，都可能不是调用方手里那个实例。
+// 换芯停旧（Replace）与协调器卸载都必须精确指向**自己手里**的实例：前者停错
+// 就等于停掉了另一个条目的在役组件（ADR-0003 的不变量），后者会「表里删了、
+// 实际没停」。
+//
+// 语义与 UnmountComponent 一致：出队 + Dispose（失败仅记账，旁路）+ 审计。
+func (a *App) unmountComponentInstance(ctx context.Context, c api.Component) error {
 	if !a.running.Load() {
 		return ErrNotRunning
 	}
+	if c == nil {
+		return errors.New("appkit: unmount component: nil component")
+	}
+	name := c.Name()
 	a.components.mu.Lock()
 	idx := -1
 	for i := 0; i < len(a.components.started); i++ {
-		if a.components.started[i].Name() == name {
+		if a.components.started[i] == c {
 			idx = i
 			break
 		}
 	}
 	if idx < 0 {
 		a.components.mu.Unlock()
-		return fmt.Errorf("appkit: component %q not mounted", name)
+		return fmt.Errorf("appkit: component %q (instance %p) not mounted", name, c)
 	}
-	c := a.components.started[idx]
 	a.components.started = append(a.components.started[:idx], a.components.started[idx+1:]...)
 	a.components.mu.Unlock()
 
 	if err := a.runHook(ctx, a.components.timeout, "component:"+name+":dispose", c.Dispose); err != nil {
 		log.Error(ctx, "appkit component unmount dispose failed", "component", name, "error", err)
 	}
-	log.Info(ctx, "appkit component unmounted (replaced)", "component", name)
+	log.Info(ctx, "appkit component unmounted", "component", name)
 	a.auditComponent(ctx, "unmount", name)
 	return nil
 }

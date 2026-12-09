@@ -224,6 +224,12 @@ func (a *App) reconMount(ctx context.Context, recon, name string, c api.Componen
 	if c == nil {
 		return fmt.Errorf("appkit: reconcile mount %s: nil component", name)
 	}
+	// 组件名必须与归属条目名一致：归属表与停机序列是**两套键**（前者业务名、
+	// 后者组件名），不一致时 unmount 会「表里删了、序列里找不到」——卸载
+	// 静默无效、协调器以为已停而实例仍在跑。入口拦下，不让这种用法存在。
+	if c.Name() != name {
+		return fmt.Errorf("appkit: reconcile mount %s: component Name() is %q; it must equal the item name (the ownership table and the component registry are keyed differently)", name, c.Name())
+	}
 	// 先挂载（Start + 审计），成功后才记入归属——保证归属表与实际挂载一致。
 	if err := a.MountComponent(ctx, c); err != nil {
 		return fmt.Errorf("appkit: reconcile mount %s: %w", name, err)
@@ -249,11 +255,15 @@ func (a *App) reconUnmount(ctx context.Context, recon, name string) error {
 		a.reconcile.mu.Unlock()
 		return fmt.Errorf("appkit: reconcile unmount %s: not mounted", name)
 	}
+	owned := items[idx].comp
 	a.reconcile.items[recon] = append(items[:idx:idx], items[idx+1:]...)
 	a.reconcile.mu.Unlock()
 
+	// 按**归属表里那个实例**卸载，不是按名字：名字在停机序列里可能对应多个
+	// 实例（MountComponent 不拒绝重名），按名字会停错别人或报 not mounted
+	// 而让本组件悬在序列里跑。
 	// 卸载失败不恢复归属（组件已 Dispose 或未挂载）；下次协调按实际态重新判定。
-	return a.UnmountComponent(ctx, name)
+	return a.unmountComponentInstance(ctx, owned)
 }
 
 // reconReplace 换芯一个组件（ADR-0003 五步，固定为引擎实现，不是业务约定）：
@@ -304,7 +314,9 @@ func (a *App) reconReplace(ctx context.Context, recon, name string, c api.Compon
 		hcCtx, cancel := context.WithTimeout(ctx, timeout)
 		if err := hc.HealthCheck(hcCtx); err != nil {
 			cancel()
-			if derr := a.UnmountComponent(ctx, c.Name()); derr != nil {
+			// 按实例回滚候选（不按名字）：同名共存时按名字可能摘掉别人的在役
+			// 实例。候选是本函数刚挂的，实例指针就在手里。
+			if derr := a.unmountComponentInstance(ctx, c); derr != nil {
 				log.Error(ctx, "appkit: replace candidate dispose failed", "component", name, "error", derr)
 			}
 			return fmt.Errorf("appkit: reconcile replace %s: candidate health check: %w", name, err)
@@ -336,14 +348,14 @@ func (a *App) reconReplace(ctx context.Context, recon, name string, c api.Compon
 	a.reconcile.mu.Unlock()
 	a.components.mu.Unlock()
 
-	// 4) 停旧：按实例（同名实例中最早挂载的那个）停止，不能用名字走 LIFO
-	//    ——那会停掉刚挂上的候选。失败只记账不回滚。
-	if old.Name() != c.Name() {
-		if err := a.UnmountComponent(ctx, old.Name()); err != nil {
-			log.Error(ctx, "appkit: replace old instance unmount failed (reference already switched)",
-				"component", name, "error", err)
-		}
-	} else if err := a.unmountComponentHead(ctx, old.Name()); err != nil {
+	// 4) 停旧：按**实例身份**停（old 是切引用前从归属表取出的旧实例），失败只
+	//    记账不回滚。
+	//
+	//    为什么不用名字：停旧必须精确指向旧实例。名字在停机序列里可能对应多个
+	//    实例（同名共存被 MountComponent 允许），于是「停同名最早者」会停在别人
+	//    家的在役组件，「停同名最新者（LIFO）」会停掉刚挂上的候选——两个方向都
+	//    能翻车。实例身份没有歧义，也不再需要按名分支。
+	if err := a.unmountComponentInstance(ctx, old); err != nil {
 		log.Error(ctx, "appkit: replace old instance unmount failed (reference already switched)",
 			"component", name, "error", err)
 	}
