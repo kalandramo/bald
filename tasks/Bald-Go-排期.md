@@ -673,6 +673,28 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > `consumer-verify` 到 v0.69.2（bald-admin build+vet 通过）；bald-admin 同步升 v0.69.2。
 > 门禁：gin 全量 x3、`TestTimeout` x50、bundle x5、`go test -short ./...` 全绿、-race 绿、lint 0 issues。
 
+> **v0.69 评审收口：做 1–4，其余不做（2026-12-10）**：外部评审 12 条建议，核实后
+> 两处事实错误（§4.3 把根模块 go.sum 1748 行与「最小消费者 >400 模块」当同一口径；
+> §4.4 说 ADR-0005 缺失——文件与表行都在），已驳回；四条按判据采纳落地：
+>
+> 1. **§1.1+§1.2 停旧/卸载按实例身份**（`25d73ae1`）：复核发现比评审更广——不是
+>    「renamed 分支漏了」，而是**两条分支都能停错**（按名字在「同名共存」时二义）。
+>    新增 `unmountComponentInstance` 按指针定位，三条协调路径全换；`unmountComponentHead`
+>    退役；`reconMount` 加 `c.Name()==name` fail-fast。判据 4 条，变异 3/3 红。
+> 2. **§4.3 触发线两套口径**（`b5febf06`）：根模块（维护成本）vs 最小消费者（用户成本）
+>    分表；补「真编译模块 > 20」与根模块「go.sum 行 > 2200」；把这次误读本身写进文档
+>    作为「为什么口径必须写进表」的例证。
+> 3. **§2.2 app 门面补 Override + 段常量 + godoc 适配器清单**（`b8b89435`）：不搬实现，
+>    只加转发；`app.Reconcile` 未做（分层决定，待 archgate 论证）；新增
+>    `TestAdapterCatalogAlsoInAppGodoc` 防 godoc 文字副本腐烂。
+> 4. **§1.3 热更被拒不静默**（`25d73ae1` 之后一笔）：新码 `BALD-E206` + DriftKind
+>    `reload-rejected`（整轮未落地，与单节点 rejected 区分），成功落盘即清空；
+>    `TestHotReload_RejectedIsVisibleInDrift`。
+>
+> 门禁：appkit 全量 + race、docscheck、lint 0 issues、acceptance 33 腿 236 判据、
+> example vet + gen --check 零差异。未做（用户明示不做）：§2.3/pkg 顶层转发、
+> §3.x 英文化与外部面、§4.1 判据总表、§4.2 CHANGELOG 折叠、§2.4 preset 说明。
+
 内容由AI生成
 
 ---
