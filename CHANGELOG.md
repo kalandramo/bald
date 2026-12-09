@@ -6,6 +6,21 @@
 
 ## 2026-12-09
 
+### bald v0.69.1
+
+- `1f4cc2b9` fix(middleware/gin): 非正超时走确定性路径——修 CI flaky（TimeoutNonPositiveIsOmitted 偶发 200）
+- `8f6effda` docs(open-items): 补 ADR-PKG 的「为什么」与三条重开触发线
+- `368d668f` docs(adr): 更正三份 ADR 的发布状态 + 新增状态↔CHANGELOG 判据
+- `aa4983da` chore: ADR-6 关闭——open-items 移除该行、执行记录回填、判据上限降到「非空」
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.69.1` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.69.0
 
 - `7cf5de03` feat(bconf)!: 大版本 proto 裁剪——删除 21 个「声明有、实现无」的面并 reserved（ADR-6） **(breaking)**
