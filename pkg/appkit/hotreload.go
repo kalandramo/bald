@@ -12,6 +12,7 @@ import (
 	"github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
+	"github.com/kalandramo/bald/errcode"
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	"google.golang.org/protobuf/proto"
@@ -108,10 +109,14 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc 
 
 	candidate := bconf.NewBootstrap()
 	if err := baldconfig.Unmarshal(m, candidate); err != nil {
+		err = errcode.Wrap(errcode.CodeHotReloadRejected, fmt.Errorf("unmarshal candidate contract: %w", err))
+		a.recordReloadReject(errcode.CodeHotReloadRejected, err)
 		lg.Error(ctx, msg, "err", err)
 		return
 	}
 	if err := bconf.Validate(candidate); err != nil {
+		err = errcode.Wrap(errcode.CodeHotReloadRejected, fmt.Errorf("validate candidate contract: %w", err))
+		a.recordReloadReject(errcode.CodeHotReloadRejected, err)
 		lg.Error(ctx, msg, "err", err)
 		return
 	}
@@ -123,6 +128,8 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc 
 	// 热更新被拒绝，旧契约与旧计划保持一致（不做半生效）。
 	next, err := compilePlan(ctx, spec, candidate, m, a.variantBase)
 	if err != nil {
+		err = errcode.Wrap(errcode.CodeHotReloadRejected, fmt.Errorf("recompile plan: %w", err))
+		a.recordReloadReject(errcode.CodeHotReloadRejected, err)
 		lg.Error(ctx, msg, "err", err)
 		return
 	}
@@ -139,6 +146,9 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc 
 	if !loggerOK {
 		lg.Error(ctx, msg, "err", errors.New("logger rebuild failed; drift will report stale"))
 	}
+	// 本轮已落地：清掉上一轮的拒绝记录（否则 doctor 会一直报一条过期的
+	// reload-rejected）。
+	a.clearReloadReject()
 	a.applyPlanChange(ctx, next, m)
 	if loggerOK {
 		for _, n := range next.Nodes {

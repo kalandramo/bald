@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/kalandramo/bald/errcode"
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 )
@@ -26,6 +27,31 @@ type planState struct {
 	current         *api.Plan
 	applied         map[api.ResourceKey]string
 	nodeReconcilers map[api.ResourceKey]NodeReconciler
+	// reloadReject 记录最近一次被拒绝的配置热更（nil = 无）。为什么要在状态里
+	// 留一笔：拒绝后旧契约与旧计划保持不变，于是节点级判据全都报「一致」——
+	// 运维看到的是「改了配置、没生效、日志一行 error」，而 doctor 说基线正常。
+	// 这一笔就是「期望态变了但引擎拒绝了」的机读投影。
+	reloadReject *reloadReject
+}
+
+// reloadReject 是一条被拒绝的热更记录。
+type reloadReject struct {
+	code    errcode.Code // 拒绝原因归到哪个错误码
+	message string       // 人读原因（含内层错误摘要）
+}
+
+// recordReloadReject 记下本次热更被拒绝的原因（供 Drift 投影）。
+func (a *App) recordReloadReject(code errcode.Code, err error) {
+	a.plan.mu.Lock()
+	a.plan.reloadReject = &reloadReject{code: code, message: err.Error()}
+	a.plan.mu.Unlock()
+}
+
+// clearReloadReject 在热更成功落盘后清空拒绝记录。
+func (a *App) clearReloadReject() {
+	a.plan.mu.Lock()
+	a.plan.reloadReject = nil
+	a.plan.mu.Unlock()
 }
 
 // NodeReconciler 把一个可协调节点的实际态重建到 next 计划对应的期望态。
@@ -243,6 +269,11 @@ const (
 	DriftUnexpected DriftKind = "unexpected" // 实际有、计划无（协调器挂载的组件不在计划）
 	DriftStale      DriftKind = "stale"      // 实际态摘要落后于期望态
 	DriftRejected   DriftKind = "rejected"   // 声明 reject：配置变更不自动生效（显式拒绝）
+	// DriftReloadRejected 是整次热更被引擎拒绝（装载/校验/计划编译失败）。
+	// 与 DriftRejected 的区别：后者是单个节点声明「不接受热更」，前者是这一轮
+	// 变更根本没有落地——旧契约仍然生效，所以节点级判据全是「一致」，只有这
+	// 一行能回答「我刚改的配置为什么没生效」。
+	DriftReloadRejected DriftKind = "reload-rejected"
 )
 
 // Drift 是一条漂移记录。
@@ -267,6 +298,7 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 	for k, v := range a.plan.applied {
 		applied[k] = v
 	}
+	rejected := a.plan.reloadReject
 	a.plan.mu.RUnlock()
 	if p == nil {
 		return nil, nil
@@ -274,6 +306,15 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 
 	planned := make(map[api.ResourceKey]bool, len(p.Nodes))
 	var out []Drift
+	// 整次热更被拒：旧契约仍生效，下面每个节点都会报「一致」——这一行是唯一
+	// 能说明「配置改了但没生效」的记录。
+	if rejected != nil {
+		out = append(out, Drift{
+			Key:     "config",
+			Kind:    DriftReloadRejected,
+			Message: string(rejected.code) + ": " + rejected.message,
+		})
+	}
 	for _, n := range p.Nodes {
 		planned[n.Key] = true
 		if n.Reload == api.ReloadReject {

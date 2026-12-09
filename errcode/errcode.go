@@ -35,12 +35,13 @@ const (
 	CodeEmptyAssembly  Code = "BALD-E103" // 装配为空（Options 一个都没给，或角色名写错）
 
 	// E2xx 契约与配置。
-	CodeConfigLoad       Code = "BALD-E200" // 契约装载失败（文件缺失/解析错/源不可达）
-	CodeUnknownKey       Code = "BALD-E201" // 未知契约键（StrictContract）
-	CodeUnconsumedSeg    Code = "BALD-E202" // 顶层段声明了但无消费者（L3）
-	CodeDuplicateSegment Code = "BALD-E203" // 同一段被多个 Provider 声明且未授权覆盖
-	CodeBadOverride      Code = "BALD-E204" // OverrideSegment 用法错误（空理由/重复/无人声明）
-	CodeStrategyMixed    Code = "BALD-E205" // 策略混轴（strategy 声明了但 reload 不是 reconcile）
+	CodeConfigLoad        Code = "BALD-E200" // 契约装载失败（文件缺失/解析错/源不可达）
+	CodeUnknownKey        Code = "BALD-E201" // 未知契约键（StrictContract）
+	CodeUnconsumedSeg     Code = "BALD-E202" // 顶层段声明了但无消费者（L3）
+	CodeDuplicateSegment  Code = "BALD-E203" // 同一段被多个 Provider 声明且未授权覆盖
+	CodeBadOverride       Code = "BALD-E204" // OverrideSegment 用法错误（空理由/重复/无人声明）
+	CodeStrategyMixed     Code = "BALD-E205" // 策略混轴（strategy 声明了但 reload 不是 reconcile）
+	CodeHotReloadRejected Code = "BALD-E206" // 配置热更被拒绝（新契约装载/校验/计划编译失败）
 
 	// E3xx 生成与工具。
 	CodeGenSpecInvalid Code = "BALD-E300" // AppSpec 不合法（Gate1）
@@ -68,6 +69,7 @@ var entries = []Entry{
 	{CodeDuplicateSegment, "同段多声明", "docs/架构决策/ADR-0001-重复段默认报错.md", "给接管方加一行 `api.OverrideSegment(\"<段路径>\", \"<理由>\")`，或删掉重复的那个 Provider"},
 	{CodeBadOverride, "覆盖授权用法错误", "docs/架构决策/ADR-0001-重复段默认报错.md", "理由必须非空、每个段路径只能授权一次、且授权后必须真的有 Provider 声明该段"},
 	{CodeStrategyMixed, "策略混轴", "docs/架构决策/ADR-0003-Reconcile五策略与Replace原子切换.md", "strategy 只在 reload=reconcile 的节点上有意义；改成 reload=reconcile 或删掉 strategy 声明"},
+	{CodeHotReloadRejected, "配置热更被拒绝", "docs/guide/zh-CN/Bald 配置系统.md", "`bald doctor` 的 drift 会出现一条 `reload-rejected` 行并带本码；按该行的内层错误修配置，或回滚本次改动（旧配置仍在生效）"},
 	{CodeGenSpecInvalid, "AppSpec 不合法", "docs/guide/zh-CN/用 bald CLI 起步新服务.md", "按 Gate1 报错改 `appspec.json` 对应字段；字段名后括号里是允许的取值"},
 	{CodeGenDrift, "生成物漂移", "docs/guide/zh-CN/用 bald CLI 起步新服务.md", "改的是 owned 生成物：跑 `bald gen app --adopt` 重生成；改的是 seeded/user 文件则该调整声明"},
 	{CodeUnknownRole, "未知角色", "docs/参考/公开门面.md", "角色名取自 AppSpec.meta.roles；用生成物里的 `bootstrap.ParseRole` 或角色常量，不要手写字符串"},

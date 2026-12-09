@@ -8,7 +8,11 @@ package appkit
 
 import (
 	"context"
+	"strings"
 	"testing"
+
+	"github.com/kalandramo/bald/bconf"
+	"github.com/kalandramo/bald/log"
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
 )
@@ -117,4 +121,68 @@ func hasChange(c PlanChange, key api.ResourceKey) bool {
 		}
 	}
 	return false
+}
+
+// TestHotReload_RejectedIsVisibleInDrift 钉住 ADR-0003 的可观测性不变量：
+// 整次热更被拒绝时，旧契约仍生效（所以节点级判据都报「一致」），必须有一条
+// reload-rejected 行回答「我刚改的配置为什么没生效」，且带错误码。
+//
+// 为什么重要：没有这一行，运维看到的是「改了配置、没生效、日志一行 error」，
+// 而 `bald doctor` 说基线一致——这正是「静默失效」在热更路径上的形态。
+func TestHotReload_RejectedIsVisibleInDrift(t *testing.T) {
+	old := log.GetLogger()
+	t.Cleanup(func() { log.SetLogger(old) })
+
+	app := NewHarness()
+	app.installPlan(&api.Plan{})
+	cfg := bconf.NewBootstrap()
+	cf := &countingLogSrc{}
+	var slot loggerSlot
+	lg, cleanup, err := cf.bootstrapLogger(context.Background())
+	if err != nil {
+		t.Fatalf("phase A: %v", err)
+	}
+	slot.install(lg, cleanup)
+
+	// 非法快照：app 段不是对象 → Unmarshal 失败 → 整次热更被拒。
+	hotReload(app, cfg, &api.Decl{}, cf, &slot, map[string]any{"app": "boom"})
+
+	drifts, derr := app.Drift(context.Background())
+	if derr != nil {
+		t.Fatalf("Drift: %v", derr)
+	}
+	var found *Drift
+	for i := range drifts {
+		if drifts[i].Kind == DriftReloadRejected {
+			found = &drifts[i]
+			break
+		}
+	}
+	if found == nil {
+		t.Fatalf("被拒绝的热更必须在 Drift 里显形（Kind=%s），got %+v", DriftReloadRejected, drifts)
+	}
+	if !strings.Contains(found.Message, "BALD-E206") {
+		t.Errorf("拒绝原因必须带错误码 BALD-E206，got %q", found.Message)
+	}
+	if found.Key != "config" {
+		t.Errorf("拒绝行的 Key = %q, want config", found.Key)
+	}
+
+	// 成功一轮 → 记录清空（否则 doctor 会一直报一条过期的拒绝）。
+	hotReload(app, cfg, &api.Decl{}, cf, &slot, map[string]any{
+		"logger": map[string]any{
+			"backends": []any{
+				map[string]any{"type": "slog", "slog": map[string]any{"level": "warn", "format": "json", "output_path": "stdout"}},
+			},
+		},
+	})
+	drifts, derr = app.Drift(context.Background())
+	if derr != nil {
+		t.Fatalf("Drift after success: %v", derr)
+	}
+	for _, d := range drifts {
+		if d.Kind == DriftReloadRejected {
+			t.Errorf("热更成功后必须清空拒绝记录，仍见 %+v", d)
+		}
+	}
 }
