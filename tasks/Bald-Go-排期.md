@@ -586,6 +586,14 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > **P0-9 的空白由此被真实证据填上一角**：此前「仓外消费者」只有冒烟级（空目录跑通），
 > 这次是**存量真实工程**的升级验证，并当场抓到一个仓内测试盲区的缺陷。
 
+> **真实消费者已迁移到 v0.68.2（bald-admin `e0db2b5`，2026-12-09）**：上一轮验证的迁移已完成并推送——
+> 81 文件词汇下沉迁移（`appkit.X → api.X`/`mech.X`）、域钩子收窄到 `api.Runtime`（`appBindingProvider`
+> 保留 `*appkit.App` 并显式类型断言）、ADR-0001 的 audit/logger 显式 `OverrideSegment`、生成树按
+> CLI v0.25 模板重派生（43 个 owned 产物，`--check` 零差异）。版本配套 bald v0.68.2 / bconf v0.34.0 /
+> cli v0.25.0。门禁（CI 等价）：build/vet/两条 gen --check/convention/golangci-lint/`-short` 全量/
+> `-race`（排除 e2e）全绿。**真实消费者验证闭环**：从「声明 v0.60 且代码漂移」到「按发布版可编译
+> 可测试」——期间还抓出并修复了本仓的 `Route` 双类型缺陷（v0.68.2）。
+
 内容由AI生成
 
 ---
