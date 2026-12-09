@@ -623,6 +623,31 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >   v0.69.0 上 `task consumer-verify` 全绿**（未引用任何被删面）。
 > - open-items 现值只剩 ADR-PKG（永久挂账）与 CHECK-ARCH-SYNC（卡在仓外脚本）。
 
+> **CI flaky 修复 + v0.69.1（2026-12-09，`1f4cc2b9` / `5e30f1f3`）**：v0.69.0 的 CI 在
+> `verify-published`（`go test -short ./...` 包级并行）偶发红：
+> `TestGRPCChain_TimeoutNonPositiveIsOmitted` — “gin 侧非正超时按既有语义立即 503，got 200”。
+>
+> **根因是竞态，不是环境特例**：`DefaultTimeoutMs<=0` 时 `timeout=0`，`time.NewTimer(0)` 的
+> 通道与 handler 完成的 `done` 可能在同一 `select` 里同时就绪，Go 随机选 —— 同一请求有时
+> 503、有时 200。本地快机器 timer 几乎总先赢（40 次全绿），CI 调度拥挤才抽到 done 先就绪
+> （变异体实测约 1/1300 次请求命中）。
+>
+> **归属**：该测试自 2026-11-02（`89fbb20f`）起存在，v0.67.0…v0.69.0 每个 tag 都含它 ——
+> 潜伏 flaky，非本轮引入（本轮只是恰好被抽中）。
+>
+> **修法**（不改语义，只把「立即超时」从概率变确定）：抽出 `onTimeout` 闭包；`timeout <= 0`
+> 时直接走它并返回，不进 `select`/timer；正预算路径行为不变（两分支复用同一闭包）。
+> 预算为 0 的语义是「不允许任何耗时」，handler 再快也算超时 —— 这是 `TimeoutConfig` 注释
+> （必须 > 0）之下唯一自洽的读法，也是测试原本记录的行为。
+>
+> **判据**：`TestTimeout_NonPositiveIsDeterministic`（immediate 10000 次 + sleeping 50 次，
+> 必须全 503；路由只建一次，约 0.3s）+ `TestTimeout_PositiveStillPassesThrough`（正预算
+> 瞬时 handler 仍 200，防修坏正常路径）。变异验活：去掉确定性分支后 3/3 红（GOMAXPROCS=16）。
+>
+> **发布**：`v0.69.1`（patch）。发布后实证：本地复跑 CI 同款 `scripts/verify-published.sh`
+> （四个 module 全通过）、`consumer-verify` 到 v0.69.1（bald-admin build+vet 通过）。
+> 门禁：pkg/middleware 全绿、`go test -short ./...` 全绿、-race 绿、lint 0 issues。
+
 内容由AI生成
 
 ---
