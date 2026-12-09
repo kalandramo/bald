@@ -32,6 +32,7 @@ bald convention get <卡id>      # 卡全文；项目自定义卡放 .bald/conve
 | workflow | `task ci-workflow-lint` | 改了 `.github/workflows/*.yml` |
 | 生成物 | `task example-bald-vet` / `task acceptance` | 改了生成器或 AppSpec |
 | 生成树自证 | `bald check`（= `gen verify`，只读：app 树 + 域产物是否与声明一致） | 改完 appspec.json 后、提交前 |
+| 存量消费者 | `task consumer-verify`（bald-admin 作靶子：升版本 → build + vet；缺省目标=最新 tag） | 改了公开面（api/门面/生成物）后、发版后 |
 | 规范卡 | `task convention` | 改了 `cli/internal/convention/` |
 
 ## 设计判据（J1–J9）

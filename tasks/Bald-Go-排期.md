@@ -594,6 +594,16 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > `-race`（排除 e2e）全绿。**真实消费者验证闭环**：从「声明 v0.60 且代码漂移」到「按发布版可编译
 > 可测试」——期间还抓出并修复了本仓的 `Route` 双类型缺陷（v0.68.2）。
 
+> **存量消费者验证常态化（2026-12-09）**：`scripts/consumer-verify.sh` + `task consumer-verify`——
+> 以 bald-admin 为靶子（缺省 `../bald-admin`，`BALD_ADMIN_DIR`/`BALD_ADMIN_REF` 可覆盖），在
+> git worktree（不污染主工作区）里「升版本 → tidy → build → vet」。判据取舍写死在文件头：
+> build/vet 是硬判据（API 兼容性，v0.68.1 的 `Route` 双类型缺陷正是 build 阶段暴露的），
+> `gen --check` 刻意不做（生成树重派生是迁移动作，不是兼容性判据，硬算红会在每次 CLI 模板
+> 变动时误报）。**验活**：`BALD_ADMIN_REF=be590c6`（迁移前）+ v0.68.2 → build 红（
+> `undefined: appkit.Node` 等）；`HEAD=e0db2b5`（已迁移）+ v0.68.2 → 全绿。AGENTS 闸门表补
+> 一行（改了公开面/发版后跑）。P0-9 至此两条腿齐全：空目录冒烟（consumer-smoke）+ 存量升级
+> （consumer-verify）。
+
 内容由AI生成
 
 ---

@@ -529,6 +529,17 @@ tasks:
   # `-run` 命中 0 个测试也返回 0，所以脚本先 `go test -list` 取清单、再逐条断言
   # 顶层 PASS（原因见脚本文件头）。`task acceptance` 与 `ci.yml` 的 acceptance 作业
   # 消费同一个脚本，只有 scope 参数不同（all vs ci）。
+  # 存量真实消费者升级验证（P0-9 的第二条腿，consumer-smoke 的补充）：
+  # 冒烟腿验「空目录从零起项目」，本任务验「用着旧版本的存量工程能升级」——
+  # 2026-12-09 这条腿抓到过一个仓内测试盲区的缺陷（pkg/appkit.Route 与
+  # api.Route 双类型），详见 scripts/consumer-verify.sh 文件头。
+  # 消费者仓缺省 ../bald-admin；BALD_ADMIN_DIR / BALD_ADMIN_REF 可覆盖。
+  # 需要网络可达 Go 代理（或本地已有目标版本缓存）。
+  consumer-verify:
+    desc: 存量消费者升级验证（bald-admin 作靶子：升版本 → build + vet）
+    cmds:
+      - sh scripts/consumer-verify.sh {{.CLI_ARGS}}
+
   acceptance:
     desc: 声明式装配验收（§7.2：计划纯净/顺序无关/停机序与回滚/漂移/计划缓存与变体（含 -tags 两态）/生成确定性/API 守卫/参考工程计划/真实示例的生成树 --check）
     cmds:
