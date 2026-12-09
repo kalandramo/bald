@@ -3,8 +3,10 @@
 # 判据：internal/docscheck 的 TestFacadeAPISnapshot（go test ./internal/docscheck/）
 
 [app]
+const ( SegmentServerHTTP = api.SegmentServerHTTP SegmentServerGRPC = api.SegmentServerGRPC SegmentLogger = api.SegmentLogger SegmentRegistry = api.SegmentRegistry )
 func ConfigFile(path string) Option
 func MustRun(ctx context.Context, opts ...Option)
+func Override(path SegmentPath, reason string) Option
 func Run(ctx context.Context, opts ...Option) error
 func Standard() Option
 func StrictContract(businessSections ...string) Option
@@ -15,6 +17,7 @@ func WithHealth(h *health.Health, opts ...Option) Option
 func WithRole(role string) Option
 type Domain = api.Domain
 type Option = api.Option
+type SegmentPath = api.SegmentPath
 
 [assembly]
 const ( ReloadStatic = api.ReloadStatic ReloadReconcile = api.ReloadReconcile ReloadRestart = api.ReloadRestart )

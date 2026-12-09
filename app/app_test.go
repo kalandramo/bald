@@ -140,3 +140,28 @@ logger:
 	}
 	return p
 }
+
+// TestOverrideForwards 钉住 app.Override 的转发语义（别名与常量必须与 api 同源）。
+func TestOverrideForwards(t *testing.T) {
+	d := &api.Decl{}
+	opt := app.Override(app.SegmentLogger, "替换 std 默认 logger")
+	if opt == nil {
+		t.Fatal("Override returned nil option")
+	}
+	// Option 是 api.Option 接口，Apply 把声明写进 Decl（与 MustServe 同一条路径）。
+	opt.Apply(d)
+	if len(d.SegmentOverrides) != 1 {
+		t.Fatalf("Override 未落进声明：%+v", d.SegmentOverrides)
+	}
+	got := d.SegmentOverrides[0]
+	if got.Path != api.SegmentLogger || got.Reason != "替换 std 默认 logger" {
+		t.Errorf("Override 转发不正确：%+v", got)
+	}
+	// 四个常量必须是同一实体（别名/转发，不是副本）。
+	if app.SegmentServerHTTP != api.SegmentServerHTTP ||
+		app.SegmentServerGRPC != api.SegmentServerGRPC ||
+		app.SegmentLogger != api.SegmentLogger ||
+		app.SegmentRegistry != api.SegmentRegistry {
+		t.Error("app 段常量必须与 api 同值同型")
+	}
+}

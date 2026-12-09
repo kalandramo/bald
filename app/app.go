@@ -14,6 +14,28 @@
 // `app.Domain` 就是 api.Domain。旧路径（pkg/appkit/api、pkg/appkit.MustServe）
 // 继续可用，删除面为 0——门面是入口收敛，不是破坏性搬家。
 //
+// 接一个后端该 import 哪（清单的机器可读版在 docs/参考/公开门面.md，
+// 两边由 docscheck 对账；这里是 godoc 落点，因为 pkg.go.dev 是 Go 用户第一站）：
+//
+//	broker.kafka       broker/kafka/contract.AppProvider()
+//	broker.rabbitmq    broker/rabbitmq/contract.AppProvider()
+//	cache.redis        cache/redis/contract.AppProvider()
+//	server.websocket   transport/websocket/contract.AppProvider()
+//	server.sse         transport/sse/contract.AppProvider()
+//	server.asynq       transport/asynq/contract.AppProvider()
+//	server.cron        transport/cron/contract.AppProvider()
+//	server.mcp         transport/mcp/contract.AppProvider()
+//	server.gateway     transport/gateway/contract.AppProvider()
+//	server.kafka       transport/kafka/contract.AppProvider()
+//	server.rabbitmq    transport/rabbitmq/contract.AppProvider()
+//	registry.etcd      registry/etcd/contract.AppProvider()
+//	registry.nacos     registry/nacos/contract.AppProvider()
+//	storage.s3         oss/s3/contract.AppProvider()
+//	instrumentation.otlp            metrics/otel/contract.AppProvider()
+//	instrumentation.prometheus      metrics/prometheus/contract.AppProvider()
+//	database.sql       contrib/store-gorm.AppProvider()
+//	config             contrib/config-nacos.AppProvider()
+//
 // 刻意不出现的东西：`mech`（高级机制面）与 `backends`（后端选择面）。它们属于
 // 「读懂了框架之后才需要」的层，把它们摆在第一跳会让入门心智重新变重，而本包
 // 存在的全部理由就是让第一跳变轻。需要时去 import 对应子包，那是显式的第二跳。
@@ -77,3 +99,29 @@ func WithHealth(h *health.Health, opts ...Option) Option { return api.WithHealth
 // 这是「零配置也能跑」的来源：显式声明它，而不是由框架偷偷替你装上。第三方
 // 后端用自己的 Provider 接管同一段，接管必须显式（OverrideSegment）。
 func Standard() Option { return std.Standard() }
+
+// --- 覆盖与段路径（业务作者的第一周动作） ---
+
+// SegmentPath 是契约段路径（= api.SegmentPath）。字面量可直接写；string 变量
+// 需显式转换，拼错在编译期显形。
+//
+// 放在 app 的理由：覆盖（Override）是**业务应用作者**的动作——「我要用 nacos
+// 而不是框架默认」，不是适配器作者的动作。让它留在 assembly 会逼应用作者为一行
+// 声明 import 第二个包。
+type SegmentPath = api.SegmentPath
+
+// 框架自有稳定段常量（与 assembly 的同名常量同一实体，都转发 api 的生成常量）。
+const (
+	SegmentServerHTTP = api.SegmentServerHTTP
+	SegmentServerGRPC = api.SegmentServerGRPC
+	SegmentLogger     = api.SegmentLogger
+	SegmentRegistry   = api.SegmentRegistry
+)
+
+// Override 显式接管一条契约段：同一段被多个 Provider 声明时，只有登记过的路径
+// 才允许接管（ADR-0001）。理由必填，进计划诊断。
+//
+//	app.Override(app.SegmentLogger, "接入自研 logger，替换 std 默认后端")
+func Override(path SegmentPath, reason string) Option {
+	return api.OverrideSegment(path, reason)
+}

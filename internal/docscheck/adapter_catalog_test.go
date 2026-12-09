@@ -185,3 +185,34 @@ func TestAdapterCatalogCoversAllProviders(t *testing.T) {
 		t.Errorf("`%s` 导出了 AppProvider，但公开门面的适配器清单里没有它——新增适配器必须同时进表，否则清单变「部分清单」", p)
 	}
 }
+
+// TestAdapterCatalogAlsoInAppGodoc app 包的 godoc 是 Go 用户第一站（pkg.go.dev），
+// 适配器清单必须在那里也可见。
+//
+// 为什么要判据：godoc 里那份清单是**文字副本**，最容易腐烂——md 表更新了、包注释忘
+// 了改，读者在 pkg.go.dev 上看到的是一份过期的入口表。这里把 md 表的 import 列
+// 与 app/app.go 的包注释逐条对账：每个 import 路径必须在包注释里出现。
+//
+// 只查「路径出现」，不查顺序与措辞：godoc 是给人读的入口，不是第二份机器清单。
+func TestAdapterCatalogAlsoInAppGodoc(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, "docs", "参考", "公开门面.md"))
+	if err != nil {
+		t.Fatalf("读 公开门面.md: %v", err)
+	}
+	doc, err := os.ReadFile(filepath.Join(root, "app", "app.go"))
+	if err != nil {
+		t.Fatalf("读 app/app.go: %v", err)
+	}
+	rows := parseAdapterCatalog(t, string(raw))
+	// 防空转：表被改坏时本判据什么都不判。
+	if len(rows) < 10 {
+		t.Fatalf("清单只解析到 %d 行（want ≥ 10）——表格式变了会让本判据静默空转", len(rows))
+	}
+	for _, row := range rows {
+		if !strings.Contains(string(doc), row.Imp) {
+			t.Errorf("app 包 godoc 缺少适配器入口 `%s`（%s）——pkg.go.dev 上读 app 的人看不到它",
+				row.Imp, row.Sym)
+		}
+	}
+}
