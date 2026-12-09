@@ -648,6 +648,31 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > （四个 module 全通过）、`consumer-verify` 到 v0.69.1（bald-admin build+vet 通过）。
 > 门禁：pkg/middleware 全绿、`go test -short ./...` 全绿、-race 绿、lint 0 issues。
 
+> **第二条 CI flaky + v0.69.2（2026-12-09，`ac40c8ac` / `97f686f1`）**：v0.69.1 之后 CI 又红，
+> 换成 `TestTimeout_HandlerCtxCanceledAtDeadline`（status=200, want 503）。
+>
+> **同一根因家族的第二个面**：handler 在 deadline 时刻经 `ctx.Done()` 收口、一字未写，
+> 此时 `done` 与 `timer.C` 几乎同时就绪，`select` 随机选——选 done 就按「正常完成」snapshot，
+> code=0 ⇒ 200；选 timer ⇒ 503。**实现无法区分「预算内完成」与「因预算到期收口」**，是真缺陷。
+>
+> **修法（判定与调度解耦）**：goroutine 在 defer 里记 `finishedAt`（close 之前写，通道关闭
+> 建立 happens-before）；done 分支判 `finishedAt.After(budgetDeadline) && !IsStreaming()` ⇒ 写 503。
+> 引入 `budgetDeadline`（本中间件自己的预算终点），同时用于 ctx deadline 与判定基准；**不用**
+> `timeoutCtx.Deadline()`——父 ctx 带更早 deadline 时 WithDeadline 取更早者，那属于「被取消」
+> 不是「超预算」。timer 改 `time.Until(budgetDeadline)` 与 ctx 严格同刻。
+>
+> **判据**：新增 `TestTimeout_ParentCancelIsNotTimeout`（确定性：父 ctx 带 20ms deadline、预算
+> 5s、handler 只等 ctx ⇒ 不得 503；变异「改用 ctx deadline 当基准」立刻红）。既有那条修复后
+> 稳定 503。
+>
+> **验活的诚实记录**：后一条在本地无法稳定验红（本地 timer 几乎总先就绪，变异态 count=40 仍
+> 全绿）；旧缺陷只在「同刻竞态」显形，CI 两轮失败即其实证。故该判据的绿色来自结构论证
+> （判定不含调度依赖），不靠本地抽签。这也说明一个方法论：**概率型竞态的判据，本地绿不算证据**。
+>
+> **发布**：`v0.69.2`（patch）。实证：本地复跑 `verify-published.sh`（四 module 通过）、
+> `consumer-verify` 到 v0.69.2（bald-admin build+vet 通过）；bald-admin 同步升 v0.69.2。
+> 门禁：gin 全量 x3、`TestTimeout` x50、bundle x5、`go test -short ./...` 全绿、-race 绿、lint 0 issues。
+
 内容由AI生成
 
 ---
