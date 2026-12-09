@@ -31,10 +31,10 @@
 | ADR | 决定 | 状态 |
 |---|---|---|
 | [ADR-0001：重复段默认报错](ADR-0001-重复段默认报错.md) | 同一契约段被两个 Provider 声明时启动报错，唯一覆盖通道是显式 `OverrideSegment` | 已发布（v0.64.0） |
-| [ADR-0002：段路径类型化](ADR-0002-段路径类型化.md) | 框架段常量由 bconf 描述符生成、业务段走 `BizSegment` 构造器，消费侧收紧为类型；序列化边界保持字符串 | 已实现，待发布 |
-| [ADR-0003：Reconcile 五策略与 Replace 原子切换](ADR-0003-Reconcile五策略与Replace原子切换.md) | 五策略按现有三档对齐落位，Replace 作为 ReloadReconcile 的显式子策略；五步固定为引擎实现 | 已实现，待发布 |
+| [ADR-0002：段路径类型化](ADR-0002-段路径类型化.md) | 框架段常量由 bconf 描述符生成、业务段走 `BizSegment` 构造器，消费侧收紧为类型；序列化边界保持字符串 | 已发布（v0.68.0） |
+| [ADR-0003：Reconcile 五策略与 Replace 原子切换](ADR-0003-Reconcile五策略与Replace原子切换.md) | 五策略按现有三档对齐落位，Replace 作为 ReloadReconcile 的显式子策略；五步固定为引擎实现 | 已发布（v0.68.0） |
 | [ADR-0004：App-scoped Runtime](ADR-0004-App-scoped-Runtime.md) | 框架运行时依赖进应用容器，全局表降级为兼容默认，Effect 账本只兑第三方全局状态（J1）；强制分期 | 一期完成、二期落地 |
-| [ADR-0007：冻结 Plan/Build/Cleanup 语义](ADR-0007-冻结Plan-Build-Cleanup语义.md) | 三条不变量成为 Stable 承诺：Plan 纯函数、Build 唯一副作用入口、Cleanup 与 Build 一一对应且只兑现一次 | 已定，待发布 |
+| [ADR-0007：冻结 Plan/Build/Cleanup 语义](ADR-0007-冻结Plan-Build-Cleanup语义.md) | 三条不变量成为 Stable 承诺：Plan 纯函数、Build 唯一副作用入口、Cleanup 与 Build 一一对应且只兑现一次 | 已发布（v0.68.1） |
 | [ADR-0006：Nacos 快照静默的边界](ADR-0006-Nacos快照静默的边界.md) | 保留离线快照能力、把「读到旧快照」显式化到文档与报错；否掉「开 DisableUseSnapShot」与「接管 SDK 全局 logger」两条捷径 | 已裁决 |
 | [ADR-0005：根适配器包不做 Provider 门面](ADR-0005-根适配器包不做Provider门面.md) | 适配器入口维持 `<族>/contract.AppProvider()`；发现性由生成树与公开门面的适配器清单承担 | 已裁决——不做（候补 4 关闭） |
 

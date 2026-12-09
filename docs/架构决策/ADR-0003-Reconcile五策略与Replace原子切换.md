@@ -1,6 +1,6 @@
 # ADR-0003：配置变更的五策略与 `Replace` 原子切换
 
-> 状态：**已实现，待发布**（2026-12-08；随下个 minor tag 对外发布）
+> 状态：**已发布**（v0.68.0，2026-12-08）
 > 日期：2026-12-07
 > 相关：[审查报告 §3.6](../../tasks/Bald-Go.md)、`pkg/appkit/api/plan.go`、`pkg/appkit/reconcile.go`、`pkg/appkit/drift.go`、`pkg/appkit/hotreload.go`、[稳定性分级](../参考/稳定性分级.md)（`mech.Reconcile` 已标 Experimental，理由栏预留本草案）
 > 估算：8–12 人日；Q2 候补里最大的一块——唯一会碰运行时正确性的改动，ADR 先行

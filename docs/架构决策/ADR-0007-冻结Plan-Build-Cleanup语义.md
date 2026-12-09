@@ -1,6 +1,6 @@
 # ADR-0007：冻结 `Plan` / `Build` / `Cleanup` 的三条语义
 
-> 状态：**已定，待发布**（2026-12-08；随下个 minor 生效，见「关闭判据」）
+> 状态：**已发布**（v0.68.1，2026-12-08；随该版进入 Stable 承诺）
 > 日期：2026-12-08
 > 相关：`pkg/appkit/api/provider.go`、`pkg/appkit/api/products.go`、`pkg/appkit/cleanup_slots.go`、`docs/参考/稳定性分级.md`
 > 关系：补上审查报告 §十 第 61–90 天第 1 条「冻结 Build/Cleanup 语义」——这条此前**结构上已经稳定、但没有成文承诺**。
@@ -86,7 +86,8 @@ Build(ctx, ApplyScope, Node) (Products, Cleanup, error)  // 唯一允许副作�
 
 ## 关闭判据
 
-1. 本文进 `docs/架构决策/README.md` 的现存表，状态「已定，待发布」；
+1. 本文进 `docs/架构决策/README.md` 的现存表；实现提交 `bd8b0dfa`（ADR 本体）与
+   `379f9662`（Stable 档落账），随 v0.68.1 发布（2026-12-08）；
 2. `docs/参考/稳定性分级.md` 的 **Stable** 档新增一行：模块装配契约（`Provider.Plan` / `Provider.Build` /
    `api.Cleanup` / `api.Products`），说明见本文；判据 `TestStabilityTiers` 的 Stable 样本表补该项
    （删条目即红）；
