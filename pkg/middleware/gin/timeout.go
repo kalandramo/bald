@@ -114,6 +114,39 @@ func Timeout(cfg TimeoutConfig) gin.HandlerFunc {
 			c.Next()
 		}()
 
+		// onTimeout 是超时分支的完整动作（写超时响应 → 等 handler 收尾 → 归还
+		// writer → 交还 panic）。抽成闭包是因为它有**两个触发点**：timer 到期，
+		// 以及下面「非正超时」的确定性路径。
+		onTimeout := func() {
+			// 超时：流式时状态码已上线，协议上无法改写 503 —— 只断流。
+			// 未流式则在 mu 下写超时响应，与 handler 的流式提交串行。
+			bw.timeoutResponse(status)
+			<-done
+			c.Writer = original
+			// 超时分支里 handler 的 panic 同样交还外层 Recovery：响应已以
+			// 503 结束，Recovery 按 gin 语义跳过重复写响应，只做日志与链终止。
+			if panicked != nil {
+				panic(panicked)
+			}
+		}
+
+		// 非正超时（DefaultTimeoutMs <= 0）必须**确定性**立即超时。
+		//
+		// 为什么不能只依赖 time.NewTimer(0)：它的通道与 done 可能在同一次
+		// select 里同时就绪，Go 在多个就绪 case 间随机选择——于是同一个请求
+		// 有时 503、有时 200。实测（CI，go test -short ./... 包级并行时）
+		// 该测试偶发失败：「gin 侧非正超时按既有语义立即 503，got 200」。
+		// 预算为 0 的语义是「不允许任何耗时」，handler 再快也算超时——这是
+		// TimeoutConfig 注释（DefaultTimeoutMs 必须 > 0）之下唯一自洽的读法，
+		// 也是既有测试记录的行为。
+		//
+		// handler goroutine 仍然照跑并等它收尾：与 timer 分支完全同构（Go 无法
+		// 强杀在途 handler，这一点在文件头「并发模型」里已说明）。
+		if timeout <= 0 {
+			onTimeout()
+			return
+		}
+
 		timer := time.NewTimer(timeout)
 		defer timer.Stop()
 
@@ -144,16 +177,7 @@ func Timeout(cfg TimeoutConfig) gin.HandlerFunc {
 				panic(panicked)
 			}
 		case <-timer.C:
-			// 超时：流式时状态码已上线，协议上无法改写 503 —— 只断流。
-			// 未流式则在 mu 下写超时响应，与 handler 的流式提交串行。
-			bw.timeoutResponse(status)
-			<-done
-			c.Writer = original
-			// 超时分支里 handler 的 panic 同样交还外层 Recovery：响应已以
-			// 503 结束，Recovery 按 gin 语义跳过重复写响应，只做日志与链终止。
-			if panicked != nil {
-				panic(panicked)
-			}
+			onTimeout()
 		}
 	}
 }

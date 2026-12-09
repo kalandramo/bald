@@ -226,3 +226,62 @@ func TestTimeout_ConcurrentWriteFlushTimeoutRace(t *testing.T) {
 		t.Fatalf("并发路径状态码应为 200 或 503，got %d", rec.Code)
 	}
 }
+
+// TestTimeout_NonPositiveIsDeterministic 钉住「DefaultTimeoutMs <= 0 立即超时」
+// 的**确定性**（不是概率）。
+//
+// 为什么样本量要上千：修复前 timer(0) 与 done 会竞速，而 select 在多个就绪
+// case 间随机选。命中「done 先就绪」的窗口很窄——实测（去掉确定性分支的
+// 变异体）约在 1300 次请求量级才出现一次。窗口窄不代表不存在：CI 上就是这么
+// 偶发红的（go test -short ./... 包级并行，调度更拥挤）。所以本判据把
+// rounds 设到 3000：修复后 100% 绿；修复前有极高概率被抽中（变异验活见测试
+// 提交说明）。路由只建一次、循环里只发请求，3000 次开销仍在毫秒级。
+//
+// 两个 handler 都要判：
+//   - immediate：最容易「done 先就绪」，是命中窗口的主力；
+//   - sleeping(1ms)：让 done 明显晚于 timer，确认慢 handler 也照样 503。
+func TestTimeout_NonPositiveIsDeterministic(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	// 样本量按 handler 的耗时分别定：immediate 是竞态主力（每请求微秒级，
+	// 用大样本才抓得住 1/1300 的窗口）；sleeping 每请求 1ms，只用于确认
+	// 「慢 handler 也照样立即超时」，50 次足够且不拖慢测试。
+	cases := []struct {
+		name   string
+		rounds int
+		h      func(*gin.Context)
+	}{
+		{"immediate", 10000, func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"ok": true}) }},
+		{"sleeping", 50, func(c *gin.Context) {
+			time.Sleep(time.Millisecond)
+			c.JSON(http.StatusOK, gin.H{"ok": true})
+		}},
+	}
+	for _, tc := range cases {
+		name, rounds, h := tc.name, tc.rounds, tc.h
+		r := gin.New() // 路由建一次：循环里只发请求，避免路由构造成本盖过竞态窗口
+		r.Use(Timeout(TimeoutConfig{DefaultTimeoutMs: 0}))
+		r.GET("/x", h)
+		for i := 0; i < rounds; i++ {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", nil))
+			if w.Code != DefaultTimeoutStatusCode {
+				t.Fatalf("%s: 第 %d 轮得 %d，want 确定性 %d——非正超时必须立即超时，不能与 done 竞速",
+					name, i+1, w.Code, DefaultTimeoutStatusCode)
+			}
+		}
+	}
+}
+
+// TestTimeout_PositiveStillPassesThrough 修非正超时不能把正常路径带坏：
+// 正预算 + 瞬时 handler 仍必须 200。
+func TestTimeout_PositiveStillPassesThrough(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(Timeout(TimeoutConfig{DefaultTimeoutMs: 50}))
+	r.GET("/x", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"ok": true}) })
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/x", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("正预算下瞬时 handler 得 %d，want 200", w.Code)
+	}
+}
