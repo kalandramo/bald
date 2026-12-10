@@ -6,6 +6,24 @@
 
 ## 2026-12-10
 
+### bald v0.72.0
+
+- `f171c63b` feat(bundle)!: AuthzExternal + 授权姿态检查；修 Logging 后写覆盖失效 **(breaking)**
+- `5cc51995` chore: 账目——真实消费者实跑与 bundle.AuthnExternal（v0.71.0）
+- 新增导出声明：pkg/middleware/bundle.AuthzExternal
+
+#### 迁移
+
+- `f171c63b` 只注入 bundle.Authn() 而不表态授权的工程，升级后 Bundle.Verify() 会返回 AUTHZ_UNDECLARED。显式调用 Verify 并 fail-fast 的装配会在启动期失败（这是意图：缺授权层不该静默通过）；只依赖产出链告警的工程只会多一条 WARN，行为不变。修法二选一：bundle.Authz(<authorizer>) 接授权，或 bundle.AuthzExternal("授权在哪/为何不需要") 显式声明。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.72.0` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.71.0
 
 - `2271d12b` feat(bundle): AuthnExternal——认证在域/路由组时不再误报「服务等同公开」

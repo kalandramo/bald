@@ -72,7 +72,12 @@ func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, 
 	}
 	// 认证姿态与 HTTP 面同理由业务在这一行宣布（契约里没有 authn 段）。
 	chain := bundle.New(append([]bundle.Option{
-		bundle.Public(), // TODO: 接入认证后删除本行，改为 bundle.Authn(<authenticator>)
+		// TODO: 接入认证后删除本行。认证与授权是两个决定，别只改一半：
+		//   bundle.Authn(<authenticator>) + bundle.Authz(<authorizer>)
+		// 若授权不在本链（域路由组自持 / 只认证不鉴权），用
+		//   bundle.AuthnExternal(...) / bundle.AuthzExternal(...) 显式说明位置——
+		// 只接 Authn 不表态授权，Bundle.Verify() 会报 AUTHZ_UNDECLARED。
+		bundle.Public(),
 	}, opts...)...).GRPCChain()
 	// TODO: 业务自有拦截器（Defaulter/Validator…）在这里追加——再给一条
 	// grpc.ChainUnaryInterceptor 即可，它在 bundle 链的内侧靠近 handler。
@@ -161,7 +166,12 @@ func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() err
 		// bundle.normalized=true → 归一化默认开启（bundle.Normalized 已裁撤，无 Option 行）
 {{- end}}
 	router.Use(bundle.New(append([]bundle.Option{
-		bundle.Public(), // TODO: 接入认证后删除本行，改为 bundle.Authn(<authenticator>)
+		// TODO: 接入认证后删除本行。认证与授权是两个决定，别只改一半：
+		//   bundle.Authn(<authenticator>) + bundle.Authz(<authorizer>)
+		// 若授权不在本链（域路由组自持 / 只认证不鉴权），用
+		//   bundle.AuthnExternal(...) / bundle.AuthzExternal(...) 显式说明位置——
+		// 只接 Authn 不表态授权，Bundle.Verify() 会报 AUTHZ_UNDECLARED。
+		bundle.Public(),
 	}, opts...)...).Gin()...)
 	// TODO: 业务全局中间件（Recovery/RequestID/Logging…）与根路由组。
 	return router, closeChain, nil
