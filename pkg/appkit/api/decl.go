@@ -50,6 +50,14 @@ type Decl struct {
 	// 进 Plan.Role / PlanScope.Role 与计划缓存键 (Role, InputHash)；空 =
 	// 单角色应用。
 	Role string
+	// RoleScopedDropped **引擎记录位**（没有公开声明口）：OnRole 被应用时
+	// d.Role 还是空——包在里面的选项已被丢弃（Option 按注册序应用，先
+	// OnRole 后 WithRole 就是这种写法）。compilePlan 据此 fail-fast：静默
+	// 丢弃「某角色下的一块接线」正是最难查的那类装配缺陷（服务起得来、
+	// 那个角色少了面）。
+	//
+	// 元素是被丢弃那次的角色名，只用于报错文案。
+	RoleScopedDropped []string
 	// Env 运行环境（Env Option；契约 app.env）。
 	Env string
 

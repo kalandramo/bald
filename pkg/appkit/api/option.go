@@ -41,6 +41,13 @@ func WithRole(role string) Option { return optionFunc(func(d *Decl) { d.Role = r
 func OnRole(role string, opts ...Option) Option {
 	return optionFunc(func(d *Decl) {
 		if d.Role != role {
+			// 角色还没声明时「不等」与「不是本角色」不可区分，但后果完全不同：
+			// 后者是合法跳过，前者是把接线静默丢了（Option 按注册序应用，
+			// 先 OnRole 后 WithRole 就会走到这里）。记一笔，由 compilePlan
+			// fail-fast 并给出两种修法——不要在这里猜测调用方意图。
+			if d.Role == "" {
+				d.RoleScopedDropped = append(d.RoleScopedDropped, role)
+			}
 			return
 		}
 		for _, o := range opts {

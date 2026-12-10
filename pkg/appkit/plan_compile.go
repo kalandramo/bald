@@ -52,6 +52,15 @@ func compilePlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapCon
 	if cfg == nil {
 		return nil, fmt.Errorf("appkit: compile: bootstrap config is nil")
 	}
+	// 角色作用域的接线若在角色声明之前被应用，包内选项已经丢了（OnRole 按
+	// 注册序求值）。这里 fail-fast 而不是继续：服务能起来、但那个角色少了
+	// 一块面，是最难查的装配缺陷形态。
+	if len(d.RoleScopedDropped) > 0 {
+		return nil, errcode.Wrap(errcode.CodePlanCompile, fmt.Errorf(
+			"appkit: OnRole(%q, ...) was applied before the role was declared, so the options inside it were dropped; "+
+				"declare WithRole(%q) before OnRole, or drop OnRole for single-role apps (declared role is %q)",
+			d.RoleScopedDropped[0], d.RoleScopedDropped[0], d.Role))
+	}
 	// 与 assemble 同源的装配前处理（纯拷贝，不改调用方 Decl）：域 Services 并入
 	// gRPC 注册回调——否则「只有域 Services、没有 WithGRPC」的配置会被 L3 覆盖
 	// 检查误判为 server 段无消费者（真实启动在 compose 之后判定为已消费）。
