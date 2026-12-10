@@ -15,6 +15,18 @@
 //
 // 零破坏：散装手挂路径完整保留，Bundle 只是预组装。
 //
+// 认证姿态（三选一，[Bundle.Verify] 强制决定，未决定则产出链时告警）：
+//
+//	bundle.Authn(a)                认证在本链上（最常见）
+//	bundle.Public()                本服务有意公开（无认证，且这是决定）
+//	bundle.AuthnExternal("认证在域路由组的 AuthedGroup 内")
+//	                               认证存在但不在本链——域/路由组自持
+//
+// 第三种是给「认证挂在域注册的路由组上」的工程准备的（交叉路由级认证很常见）。
+// 没有它时，这类工程的链里确实没有认证层，告警会说「服务等同公开」——字面
+// 正确、语义误导（业务路由实际返回 401）。**它不降低安全性**：链里真没有认证层，
+// 只是把「那层在哪」显式化；空理由与 Authn/Public 同给都会被 Verify 拒绝。
+//
 // 链序契约（由测试固化，见 bundle_test.go）：
 //   - gin（注册序即外→内）：Recovery → RequestID → Logging → CORS → Secure →
 //     Authn → Audit → Authz → RateLimit → CircuitBreaker → Timeout
@@ -52,6 +64,7 @@ package bundle
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -85,6 +98,16 @@ type Bundle struct {
 	// public 显式声明「有意不做认证」（见 Public）。与 authenticator==nil 一起
 	// 决定认证姿态：两者都没给 = 未决定的公开服务，[Bundle.Verify] 报错。
 	public bool
+
+	// authnExternal 显式声明「认证存在，但在本链之外」（见 [AuthnExternal]）。
+	// 典型形态：认证由域的路由组自持（AuthedGroup 里挂 authn），bundle 只产
+	// 装配层的横切链，天然看不到域内部挂了什么。
+	//
+	// 与 public 的区别是安全含义相反：public = 本服务有意公开；authnExternal =
+	// 服务需要认证，只是那层不在本链上。混用会让「姿态」失去信息量，所以
+	// [Bundle.Verify] 对两者同时出现报冲突。
+	authnExternal       bool
+	authnExternalReason string
 
 	// gin 专属（gRPC 无对应语义）。
 	corsCfg *ginmw.CORSConfig
@@ -164,6 +187,28 @@ func Metrics(r metrics.Recorder) Option { return func(b *Bundle) { b.recorder = 
 // 「忘了配」与「有意公开」在链上完全同形，出一个无认证服务器不需要任何
 // 决定。声明 Public 把后者变成显式表态，Verify 也因此能区分两者（见 [Bundle.Verify]）。
 func Public() Option { return func(b *Bundle) { b.public = true } }
+
+// AuthnExternal 声明「认证在本链之外，由路由级/域自持」，reason 说明认证在哪。
+//
+// 为什么需要它（2026-12-10 真实消费者实测得出）：bundle 只产出装配层的横切链，
+// 而「认证挂在域注册的路由组上」（AuthedGroup 里传 authn）是常见形态。此时链里
+// 确实没有认证层，Verify 报 AUTHN_UNDECLARED 并告警「服务等同公开」——**字面
+// 正确、语义误导**：服务并不公开（实测业务路由返回 401），运维看到这句话会当
+// 安全事件处理。
+//
+// 与 [Public] 的边界是这个 Option 存在的全部理由：
+//
+//	bundle.Public()             本服务有意公开（无认证，且这是决定）
+//	bundle.AuthnExternal("...") 本服务需要认证，那层在域/路由组里（不在本链）
+//
+// 理由必填：空理由让 Verify 报错——这条声明是安全姿态，必须能回答「认证在哪」，
+// 不能靠一个空字符串把告警按掉。与 [Authn] / [Public] 同时给同样报冲突。
+func AuthnExternal(reason string) Option {
+	return func(b *Bundle) {
+		b.authnExternal = true
+		b.authnExternalReason = strings.TrimSpace(reason)
+	}
+}
 
 // Raw 关闭归一化，回到原始语义（HTTP object=path、gRPC object=FullMethod），
 // 供依赖该语义的存量部署 opt-out（配套）。
@@ -343,6 +388,18 @@ var errUndeclaredAuthn = errors.New("bundle: AUTHN_UNDECLARED —— 未注入 A
 	"链中无认证层，服务等同公开。要么 bundle.Authn(<authenticator>) 接认证，" +
 	"要么 bundle.Public() 显式声明有意公开")
 
+// errAuthnExternalNoReason 是 AuthnExternal 给了空理由。
+//
+// 单独成错而不是并进 errUndeclaredAuthn：修法完全不同——前者是「补一句认证在
+// 哪」，后者是「决定认证姿态」。混成一句会让人去加 Authn，反而接出第二层认证。
+var errAuthnExternalNoReason = errors.New("bundle: AUTHN_EXTERNAL_NO_REASON —— AuthnExternal 需要一句理由：" +
+	"说明认证挂在哪（如「域路由组的 AuthedGroup 内」），空理由等于没声明")
+
+// errAuthnPostureConflict 是姿态自相矛盾（Authn/Public 与 AuthnExternal 同时给）。
+var errAuthnPostureConflict = errors.New("bundle: AUTHN_POSTURE_CONFLICT —— AuthnExternal 与 Authn/Public 互斥：" +
+	"「认证在本链」（Authn）与「认证在别处」（AuthnExternal）只能选一个；" +
+	"Public 更是相反语义（有意公开），不能与「需要认证」并存")
+
 // Verify 检查认证姿态是否已被决定：注入了 Authn（有认证层）、显式声明了
 // Public（有意公开）、或统一段声明了 authn 规则（路由级认证——依赖注入由
 // unifiedMatcher fail-fast 保证）三者之一。都没给 → 返回错误——此时链里
@@ -351,6 +408,17 @@ var errUndeclaredAuthn = errors.New("bundle: AUTHN_UNDECLARED —— 未注入 A
 // 调用点：业务在 main/装配期调它并 fail-fast（推荐），或交给 Gin/
 // GRPCInterceptors 产出链时告警（见 warnIfUndeclaredAuthn）。
 func (b *Bundle) Verify() error {
+	if b.authnExternal {
+		// 姿态冲突优先报：同时声明「认证在本链」与「认证在别处」不是更安全，
+		// 而是让姿态失去信息量（读代码的人无法判断哪一条是真的）。
+		if b.authenticator != nil || b.public {
+			return errAuthnPostureConflict
+		}
+		if b.authnExternalReason == "" {
+			return errAuthnExternalNoReason
+		}
+		return nil
+	}
 	if b.authenticator != nil || b.public || b.unifiedAuthnDeclared() {
 		return nil
 	}
