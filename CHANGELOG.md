@@ -6,6 +6,26 @@
 
 ## 2026-12-10
 
+### bald v0.73.0
+
+- `34a80512` fix(appkit)!: OnRole 在角色声明前应用改为 fail-fast；体检扩到 api 层 39 个 Option **(breaking)**
+- `1319fdbe` chore: 账目——选项语义体检方法固化（875d5e73）
+- `875d5e73` docs(bundle): 选项语义体检——三个问题 + 23 项结论 + 双向对账判据
+- `71329dd9` chore: 账目——bundle Option 语义体检（v0.72.0 / cli v0.25.1）
+- `9fd61d17` chore(release): 发布 cli v0.25.1（脚手架认证 TODO 提示）
+
+#### 迁移
+
+- `34a80512` 先 OnRole 后 WithRole 的声明现在会在计划期报错（此前静默丢弃包内选项）。修法二选一：把 WithRole 移到 OnRole 之前，或单角色应用删掉 OnRole（它永远不会落地）。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.73.0` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### cli v0.25.1
 
 - `7d3bc42f` fix(cli): 脚手架认证 TODO 补齐「公开端点」提示——并让模板改动可发布
