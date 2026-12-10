@@ -77,6 +77,8 @@ func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, 
 		// 若授权不在本链（域路由组自持 / 只认证不鉴权），用
 		//   bundle.AuthnExternal(...) / bundle.AuthzExternal(...) 显式说明位置——
 		// 只接 Authn 不表态授权，Bundle.Verify() 会报 AUTHZ_UNDECLARED。
+		// 注意：接入认证后仍有端点要公开（登录、验证码、探针）。它们不该靠
+		// bundle.Public() 全站放开（那等于关掉认证），而是在路由注册处单独放行。
 		bundle.Public(),
 	}, opts...)...).GRPCChain()
 	// TODO: 业务自有拦截器（Defaulter/Validator…）在这里追加——再给一条
@@ -171,6 +173,8 @@ func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() err
 		// 若授权不在本链（域路由组自持 / 只认证不鉴权），用
 		//   bundle.AuthnExternal(...) / bundle.AuthzExternal(...) 显式说明位置——
 		// 只接 Authn 不表态授权，Bundle.Verify() 会报 AUTHZ_UNDECLARED。
+		// 注意：接入认证后仍有端点要公开（登录、验证码、探针）。它们不该靠
+		// bundle.Public() 全站放开（那等于关掉认证），而是在路由注册处单独放行。
 		bundle.Public(),
 	}, opts...)...).Gin()...)
 	// TODO: 业务全局中间件（Recovery/RequestID/Logging…）与根路由组。
