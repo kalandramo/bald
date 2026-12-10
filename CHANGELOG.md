@@ -4,6 +4,28 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-10
+
+### bald v0.70.0
+
+- `652ee6c8` chore: 账目回填——§4.1 判据索引（e35ba59d）
+- `e35ba59d` docs(judgments): 判据索引——从判据源码派生，不再手抄第二份清单
+- `f71fed26` chore: 账目回填——v0.69 评审收口（做 1–4，其余不做）
+- `7b3cb1b7` feat(appkit): 热更被拒要可见——BALD-E206 + Drift reload-rejected 行
+- `b8b89435` feat(app): 第一周的两个动作收进 app 门面——Override + 段常量，godoc 列适配器
+- `b5febf06` docs(dep-budget): 触发线写成两套口径——根模块维护成本 vs 最小消费者用户成本
+- `25d73ae1` fix(appkit): 停旧/卸载按实例身份，不再按名字（ADR-0003 不变量）
+- `39b80689` chore: 账目——第二条 CI flaky 修复与 v0.69.2 发布记录
+- 新增导出声明：app.Override, app.SegmentLogger, app.SegmentPath, app.SegmentRegistry, app.SegmentServerGRPC, app.SegmentServerHTTP, errcode.CodeHotReloadRejected, pkg/appkit.DriftReloadRejected
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.70.0` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-09
 
 ### bald v0.69.2
