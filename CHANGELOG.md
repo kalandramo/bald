@@ -8,6 +8,7 @@
 
 ### bald v0.72.0
 
+- `3ca2fa64` chore(release): 发布 bald v0.72.0（bundle.AuthzExternal + 授权姿态检查 + 模板 TODO 配套）
 - `f171c63b` feat(bundle)!: AuthzExternal + 授权姿态检查；修 Logging 后写覆盖失效 **(breaking)**
 - `5cc51995` chore: 账目——真实消费者实跑与 bundle.AuthnExternal（v0.71.0）
 - 新增导出声明：pkg/middleware/bundle.AuthzExternal
