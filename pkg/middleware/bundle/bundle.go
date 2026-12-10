@@ -22,6 +22,13 @@
 //	bundle.AuthnExternal("认证在域路由组的 AuthedGroup 内")
 //	                               认证存在但不在本链——域/路由组自持
 //
+// 授权姿态同理（只接了 Authn 却不表态授权 = 所有已认证主体全开，此前完全安静）：
+//
+//	bundle.Authz(a)                 授权在本链上
+//	bundle.Public()                 公开服务（无认证亦无授权）
+//	bundle.AuthnExternal("…")       认证与授权都在域内
+//	bundle.AuthzExternal("…")       认证在链上，授权在域内 / 本服务只认证不鉴权
+//
 // 第三种是给「认证挂在域注册的路由组上」的工程准备的（交叉路由级认证很常见）。
 // 没有它时，这类工程的链里确实没有认证层，告警会说「服务等同公开」——字面
 // 正确、语义误导（业务路由实际返回 401）。**它不降低安全性**：链里真没有认证层，
@@ -108,6 +115,12 @@ type Bundle struct {
 	// [Bundle.Verify] 对两者同时出现报冲突。
 	authnExternal       bool
 	authnExternalReason string
+
+	// authzExternal 显式声明「授权不在本链」（见 [AuthzExternal]）。
+	// 与 authnExternal 分开是因为两者可独立：认证在装配层而授权在域内（少见但
+	// 合理），或只认证不鉴权（内部服务）。
+	authzExternal       bool
+	authzExternalReason string
 
 	// gin 专属（gRPC 无对应语义）。
 	corsCfg *ginmw.CORSConfig
@@ -203,10 +216,33 @@ func Public() Option { return func(b *Bundle) { b.public = true } }
 //
 // 理由必填：空理由让 Verify 报错——这条声明是安全姿态，必须能回答「认证在哪」，
 // 不能靠一个空字符串把告警按掉。与 [Authn] / [Public] 同时给同样报冲突。
+//
+// 它也覆盖授权：认证既然在域内，授权（AuthedGroup 里的 authz）通常同处，所以
+// 声明它之后不再单独要求 [AuthzExternal]。若授权另在第三处，两者都声明亦可。
 func AuthnExternal(reason string) Option {
 	return func(b *Bundle) {
 		b.authnExternal = true
 		b.authnExternalReason = strings.TrimSpace(reason)
+	}
+}
+
+// AuthzExternal 声明「授权不在本链」，reason 说明授权在哪（或为何不需要）。
+//
+// 与 [AuthnExternal] 对称，但解决的是另一处静默：只注入 [Authn] 而不注入
+// [Authz] 时，链里**没有授权层**且没有任何提示——所有已认证用户可以对任意已挂
+// 路由做任意操作。认证回答「你是谁」，授权回答「你能做什么」；两者只做前一半是
+// 经典越权形态，而它此前完全安静（[Authn] 有姿态检查，[Authz] 没有）。
+//
+// 两种合理用法：
+//
+//	bundle.AuthzExternal("授权由域路由组的 AuthedGroup 自持")
+//	bundle.AuthzExternal("内部服务：所有已认证主体均可访问，不做细粒度鉴权")
+//
+// 理由必填；与 [Authz] / [Public] 同给报冲突（姿态不能自相矛盾）。
+func AuthzExternal(reason string) Option {
+	return func(b *Bundle) {
+		b.authzExternal = true
+		b.authzExternalReason = strings.TrimSpace(reason)
 	}
 }
 
@@ -322,7 +358,13 @@ func RequestID(cfg middleware.RequestIDConfig) Option {
 // 如 "/health/*"）。不设时仅内置跳过表。跳过匹配经 ginmw.Observability 壳
 // （统一件经桥的 Option 翻译层）。
 func Logging(skipPaths []string) Option {
-	return func(b *Bundle) { b.loggingSkip = skipPaths }
+	return func(b *Bundle) {
+		b.loggingSkip = skipPaths
+		// 显式给 Logging 就是「我要请求日志」：不置 true 的话，先 NoLogging()
+		// 再 Logging(...) 会得到 logging=false + 一份永远读不到的 skipPaths——
+		// 后写覆盖前写的直觉失效，且完全静默。
+		b.logging = true
+	}
 }
 
 // Timeout 附加请求超时层（契约 middleware.timeout 段；段本身在 server.http 下，
@@ -396,6 +438,23 @@ var errAuthnExternalNoReason = errors.New("bundle: AUTHN_EXTERNAL_NO_REASON —�
 	"说明认证挂在哪（如「域路由组的 AuthedGroup 内」），空理由等于没声明")
 
 // errAuthnPostureConflict 是姿态自相矛盾（Authn/Public 与 AuthnExternal 同时给）。
+// errAuthzUndeclared 是「认证接了、授权没接」——链里没有授权层。
+//
+// 单列一条而不并进 errUndeclaredAuthn 之外的沉默：认证与授权是两个决定，
+// 前者决定后服务仍可能在「谁能做什么」上全开。修法同理两条路（接 Authz，
+// 或声明授权在哪）。
+var errAuthzUndeclared = errors.New("bundle: AUTHZ_UNDECLARED —— 已注入 Authn 但未注入 Authz：" +
+	"链中没有授权层，所有已认证主体可对任意已挂路由执行任意操作。" +
+	"要么 bundle.Authz(<authorizer>) 接授权，要么 bundle.AuthzExternal(\"授权在哪/为何不需要\") 显式声明")
+
+// errAuthzExternalNoReason 是 AuthzExternal 给了空理由。
+var errAuthzExternalNoReason = errors.New("bundle: AUTHZ_EXTERNAL_NO_REASON —— AuthzExternal 需要一句理由：" +
+	"说明授权挂在哪（如「域路由组的 AuthedGroup 内」）或为何不需要（如「内部服务不做细粒度鉴权」）")
+
+// errAuthzPostureConflict 是授权姿态自相矛盾（Authz/Public 与 AuthzExternal 同时给）。
+var errAuthzPostureConflict = errors.New("bundle: AUTHZ_POSTURE_CONFLICT —— AuthzExternal 与 Authz/Public 互斥：" +
+	"「授权在本链」与「授权在别处」只能选一个；Public 是「无认证无授权」的公开声明，不能与「有授权」并存")
+
 var errAuthnPostureConflict = errors.New("bundle: AUTHN_POSTURE_CONFLICT —— AuthnExternal 与 Authn/Public 互斥：" +
 	"「认证在本链」（Authn）与「认证在别处」（AuthnExternal）只能选一个；" +
 	"Public 更是相反语义（有意公开），不能与「需要认证」并存")
@@ -406,8 +465,16 @@ var errAuthnPostureConflict = errors.New("bundle: AUTHN_POSTURE_CONFLICT —— 
 // 静默地没有认证层，等于一个无认证服务器。
 //
 // 调用点：业务在 main/装配期调它并 fail-fast（推荐），或交给 Gin/
-// GRPCInterceptors 产出链时告警（见 warnIfUndeclaredAuthn）。
+// GRPCInterceptors 产出链时告警（见 warnIfUndeclaredPosture）。
 func (b *Bundle) Verify() error {
+	if err := b.verifyAuthn(); err != nil {
+		return err
+	}
+	return b.verifyAuthz()
+}
+
+// verifyAuthn 判定认证姿态。
+func (b *Bundle) verifyAuthn() error {
 	if b.authnExternal {
 		// 姿态冲突优先报：同时声明「认证在本链」与「认证在别处」不是更安全，
 		// 而是让姿态失去信息量（读代码的人无法判断哪一条是真的）。
@@ -425,6 +492,28 @@ func (b *Bundle) Verify() error {
 	return errUndeclaredAuthn
 }
 
+// verifyAuthz 判定授权姿态。
+//
+// 只在「认证已经在本链」（authenticator != nil）时要求授权也表态：公开服务
+// （public）本就没有授权可言，认证在域内（authnExternal）时授权通常也在那里。
+// 反过来，只注入 Authz 不注入 Authn 是另一种奇怪组合——授权层拿不到 auth
+// claims，让它自己 fail 或在装配期由 Authz 的使用方暴露，不在本判据收口。
+func (b *Bundle) verifyAuthz() error {
+	if b.authzExternal {
+		if b.authorizer != nil || b.public {
+			return errAuthzPostureConflict
+		}
+		if b.authzExternalReason == "" {
+			return errAuthzExternalNoReason
+		}
+		return nil
+	}
+	if b.authenticator == nil || b.authorizer != nil || b.public || b.authnExternal {
+		return nil
+	}
+	return errAuthzUndeclared
+}
+
 // unifiedAuthnDeclared 报告统一段是否声明了 authn 规则（路由级认证姿态）。
 func (b *Bundle) unifiedAuthnDeclared() bool {
 	for _, rule := range b.unifiedCfg.GetRules() {
@@ -435,8 +524,8 @@ func (b *Bundle) unifiedAuthnDeclared() bool {
 	return false
 }
 
-// warnIfUndeclaredAuthn 在产出链时对未决定的认证姿态告警一次。
-func (b *Bundle) warnIfUndeclaredAuthn() {
+// warnIfUndeclaredPosture 在产出链时对未决定的安全姿态（认证 / 授权）告警一次。
+func (b *Bundle) warnIfUndeclaredPosture() {
 	if err := b.Verify(); err != nil {
 		log.Warn(context.Background(), err.Error())
 	}
@@ -454,7 +543,7 @@ func (b *Bundle) warnIfUndeclaredAuthn() {
 // CircuitBreaker/Timeout 是 HTTP 专属语义件留守 ginmw（响应体带栈、span-only、
 // 浏览器面、goroutine 硬切断——统一链刻意不收，见 transport 卡 r05）。
 func (b *Bundle) Gin() []gin.HandlerFunc {
-	b.warnIfUndeclaredAuthn()
+	b.warnIfUndeclaredPosture()
 	// 统一段（方案 S）：双面链头预置统一链（opt-in，段缺省不挂）。规则错误
 	// fail-fast——声明了却静默不生效是最坏结果。
 	matcher, err := b.unifiedMatcher()
@@ -604,7 +693,7 @@ func (b *Bundle) grpcBudget() time.Duration {
 //
 // 与 Gin 一样：认证姿态未决定（既无 Authn 也未 Public）时先告警再出链。
 func (b *Bundle) GRPCInterceptors() []grpc.UnaryServerInterceptor {
-	b.warnIfUndeclaredAuthn()
+	b.warnIfUndeclaredPosture()
 	// 统一段（方案 S）：双面链头预置统一链（opt-in，段缺省不挂）。
 	matcher, err := b.unifiedMatcher()
 	if err != nil {

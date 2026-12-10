@@ -18,26 +18,29 @@ func TestBundleVerifyAuthnPosture(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		opts    []Option
-		wantErr bool
+		wantErr string // 期望错误里出现的串（空 = 期望通过）
 	}{
-		{"注入 Authn", []Option{Authn(&stubAuthn{})}, false},
-		{"声明 Public", []Option{Public()}, false},
-		{"两者都不给", nil, true},
-		{"只给 Authz 不算", []Option{Authz(&stubAuthz{})}, true},
+		{"注入 Authn + Authz", []Option{Authn(&stubAuthn{}), Authz(&stubAuthz{})}, ""},
+		{"注入 Authn + 声明授权在别处", []Option{Authn(&stubAuthn{}), AuthzExternal("路由组内鉴权")}, ""},
+		{"声明 Public", []Option{Public()}, ""},
+		// 认证接了但授权没表态：链里没有授权层，所有已认证主体全开——必须报。
+		{"只注入 Authn", []Option{Authn(&stubAuthn{})}, "AUTHZ_UNDECLARED"},
+		{"两者都不给", nil, "AUTHN_UNDECLARED"},
+		{"只给 Authz 不算", []Option{Authz(&stubAuthz{})}, "AUTHN_UNDECLARED"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := New(tc.opts...).Verify()
-			if tc.wantErr && err == nil {
-				t.Fatal("Verify = nil, want 未决定姿态错误")
-			}
-			if !tc.wantErr && err != nil {
-				t.Fatalf("Verify = %v, want nil", err)
-			}
-			if err != nil {
-				msg := err.Error()
-				if !strings.Contains(msg, "Authn") || !strings.Contains(msg, "Public") {
-					t.Fatalf("错误须指出两条出路，得 %q", msg)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Verify = %v, want nil", err)
 				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("Verify = nil, want %s", tc.wantErr)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("错误应为 %s，得 %q", tc.wantErr, err.Error())
 			}
 		})
 	}
