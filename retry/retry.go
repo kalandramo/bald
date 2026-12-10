@@ -31,6 +31,7 @@ package retry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand"
 	"sync"
 	"time"
@@ -75,13 +76,18 @@ var _ Doer = (*Retrier)(nil)
 type Option func(*Retrier)
 
 // WithMaxAttempts sets the maximum number of attempts (including the first).
-// Default: 3. Must be >= 1.
+// Default: 3. n < 1 is a construction-time programming error and panics.
+//
+// Why panic instead of silently keeping the default: 0 is a value callers
+// actively write to mean "do not retry". Quietly turning that into the default
+// 3 attempts (+ backoff sleeps) gives the opposite of the requested behaviour
+// with no signal at all. Pass 1 for a single attempt; to convert from a
+// "retry count" configuration, n = retries + 1.
 func WithMaxAttempts(n int) Option {
-	return func(r *Retrier) {
-		if n >= 1 {
-			r.maxAttempts = n
-		}
+	if n < 1 {
+		panic(fmt.Sprintf("retry: WithMaxAttempts(%d): max attempts counts the first try and must be >= 1 (pass 1 for no retry)", n))
 	}
+	return func(r *Retrier) { r.maxAttempts = n }
 }
 
 // WithBackoff sets the backoff strategy. A nil strategy is ignored, keeping

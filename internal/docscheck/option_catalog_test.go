@@ -88,7 +88,7 @@ func assertCatalogMatches(t *testing.T, code, inDoc []string, minCount int, dir 
 	}
 	for _, n := range code {
 		if !inDocSet[n] {
-			t.Errorf("%s 导出了 %s(...) Option，但体检清单没有登记——新增 Option 必须回答"+
+			t.Errorf("%s 导出了配置入口 %s(...)，但体检清单没有登记——新增 Option/构造器必须回答"+
 				"「配了会不会不生效 / 缺省会怎样 / 与相近的会不会混」，并把结论写进清单（见该文档「三个问题」）", dir, n)
 		}
 	}
@@ -124,4 +124,55 @@ func TestApiOptionCatalogCoversCode(t *testing.T) {
 	doc := readChecklistDoc(t, root)
 	dir := filepath.Join(root, "pkg", "appkit", "api")
 	assertCatalogMatches(t, optionNamesIn(t, dir), catalogNames(t, doc, "api-option-catalog"), 35, dir)
+}
+
+// retryConfigRe 匹配 retry 族的配置入口：Option / HedgeOption 构造器与三个
+// 带配置语义的构造函数（New / NewHedger / NewBulkhead）。FixedBackoff 之类
+// 是策略构造（返回 Backoff），不改变 Retrier 行为，不入清单。
+var retryConfigRe = regexp.MustCompile(`^func ([A-Z]\w*)\(.*\) (?:Option|HedgeOption) \{`)
+
+// retryCtorRe 匹配带配置语义的构造函数。
+var retryCtorRe = regexp.MustCompile(`^func (New|NewHedger|NewBulkhead)\(`)
+
+// retryConfigNames 收集 retry 族全部配置入口。
+func retryConfigNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("读 %s: %v", dir, err)
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatalf("读 %s: %v", name, err)
+		}
+		for _, line := range strings.Split(string(raw), "\n") {
+			if m := retryConfigRe.FindStringSubmatch(line); m != nil {
+				seen[m[1]] = true
+			}
+			if m := retryCtorRe.FindStringSubmatch(line); m != nil {
+				seen[m[1]] = true
+			}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for n := range seen {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TestRetryCatalogCoversCode retry 层：12 个配置入口（9 Option/HedgeOption +
+// 3 构造器）与清单一致。
+func TestRetryCatalogCoversCode(t *testing.T) {
+	root := repoRoot(t)
+	doc := readChecklistDoc(t, root)
+	dir := filepath.Join(root, "retry")
+	assertCatalogMatches(t, retryConfigNames(t, dir), catalogNames(t, doc, "retry-option-catalog"), 10, dir)
 }

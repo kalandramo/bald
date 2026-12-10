@@ -21,12 +21,17 @@ type hedgeConfig struct {
 	backupErrRate float64
 }
 
-// WithBackupMaxRetries 设置主请求超过 delay 后发出的备份请求数。钳到 [1, 2]；默认 1。
+// WithBackupMaxRetries 设置主请求超过 delay 后发出的备份请求数。默认 1。
+//
+// 下界 n < 1 panic：0 是调用方会主动写的值（表达「不发备份」），而静默钳到 1
+// 会给出一份与意图相反的配置。要「不对冲」就不要构造 Hedger。
+// 上界 n > 2 钳到 2：语义方向不变（仍是对冲），只是限幅——多备份在下游健康时
+// 纯属放大负载，钳制有明确理由。
 func WithBackupMaxRetries(n int) HedgeOption {
+	if n < 1 {
+		panic(fmt.Sprintf("retry: WithBackupMaxRetries(%d): a hedger needs at least one backup request; drop the Hedger instead of passing 0", n))
+	}
 	return func(c *hedgeConfig) {
-		if n < 1 {
-			n = 1
-		}
 		if n > 2 {
 			n = 2
 		}
@@ -62,7 +67,14 @@ type Hedger struct {
 }
 
 // NewHedger 构造对冲器：delay 是主请求的超时阈值，超时后开始发备份请求。
+//
+// delay <= 0 panic：time.NewTimer(0) 会立即触发，**每次调用都立刻发一份备份**
+// 请求——下游负载被静默放大，而调用方看到的只是「延迟变低了」。未配置
+// delay 的正确做法是不构造 Hedger，而不是传 0。
 func NewHedger(delay time.Duration, opts ...HedgeOption) *Hedger {
+	if delay <= 0 {
+		panic(fmt.Sprintf("retry: NewHedger(%v): hedge delay must be > 0; a zero delay fires a backup on every call and silently multiplies downstream load", delay))
+	}
 	cfg := hedgeConfig{delay: delay, maxBackups: 1}
 	for _, o := range opts {
 		o(&cfg)

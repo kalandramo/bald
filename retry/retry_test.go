@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -327,10 +328,27 @@ func TestDo_NilFunction(t *testing.T) {
 }
 
 func TestWithMaxAttempts_LessThanOne(t *testing.T) {
-	r := New(WithMaxAttempts(0))
-	// Should default to 3 (0 is ignored)
-	if r.maxAttempts != 3 {
-		t.Errorf("maxAttempts = %d, want 3 (default)", r.maxAttempts)
+	// 下界是构造期编程错误：静默保留默认会把「不重试」变成「重试三次」。
+	for _, n := range []int{0, -1} {
+		func() {
+			defer func() {
+				r := recover()
+				if r == nil {
+					t.Fatalf("WithMaxAttempts(%d) 应 panic", n)
+				}
+				msg, _ := r.(string)
+				for _, want := range []string{"must be >= 1", "pass 1 for no retry"} {
+					if !strings.Contains(msg, want) {
+						t.Fatalf("panic 文案缺 %q: %v", want, msg)
+					}
+				}
+			}()
+			New(WithMaxAttempts(n))
+		}()
+	}
+	// 合法值不受影响。
+	if r := New(WithMaxAttempts(1)); r.maxAttempts != 1 {
+		t.Errorf("maxAttempts = %d, want 1", r.maxAttempts)
 	}
 }
 
