@@ -347,6 +347,14 @@ tasks:
     cmds:
       - python3 docs/architecture/tools/check_cites.py --strict
 
+  # 判据索引：从判据源码的紧邻注释派生（不手写——手写等于维护第二份事实）。
+  # 新增判据忘了写注释、或改了注释没重生成，`go test ./internal/docscheck/`
+  # 的 TestJudgmentsIndexMatchesCode 会红；本任务只管重生成。
+  judgments:
+    desc: 重生成仓库判据索引（-- --write 写入 docs/devel/zh-CN/判据索引.md）
+    cmds:
+      - python3 scripts/judgments.py {{.CLI_ARGS}}
+
   api-diff:
     desc: 门面 API 快照核对（删符号/改签名/改接口方法即失败；-- --write 重生成）
     cmds:

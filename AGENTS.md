@@ -35,6 +35,9 @@ bald convention get <卡id>      # 卡全文；项目自定义卡放 .bald/conve
 | 存量消费者 | `task consumer-verify`（bald-admin 作靶子：升版本 → build + vet；缺省目标=最新 tag） | 改了公开面（api/门面/生成物）后、发版后 |
 | 规范卡 | `task convention` | 改了 `cli/internal/convention/` |
 
+被判红时查哪里：`go test` 打出 `--- FAIL: TestXxx`，去 [判据索引](docs/devel/zh-CN/判据索引.md)
+查这条盯住什么（该表由判据源码的紧邻注释派生，`task judgments -- --write` 重生成）。
+
 ## 设计判据（J1–J9）
 
 取舍问题的裁决依据在 [docs/devel/zh-CN/设计判据.md](docs/devel/zh-CN/设计判据.md)：

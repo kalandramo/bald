@@ -2078,6 +2078,10 @@ func proseCitesSnapshots(readme string) []string {
 	return out
 }
 
+// TestReadmeHasNoProseCitesSnapshot 钉住「引用核对只有快照一个口径」：架构 README
+// 正文不得再手写 `checked cites: N` 这类散文快照——它与生成物会各自漂移，读者
+// 无从判断哪个是真的。正文要引用就指 `docs/参考/门面 API 快照.txt` 这类受判据
+// 守护的文件。
 func TestReadmeHasNoProseCitesSnapshot(t *testing.T) {
 	if got := proseCitesSnapshots("**引用核对的唯一口径** x"); len(got) != 0 {
 		t.Fatalf("proseCitesSnapshots 空夹具命中 %v，want 0 项——判据失效", got)
@@ -2137,6 +2141,10 @@ func changelogRealDuplication(text string) []string {
 	return errs
 }
 
+// TestChangelogHasNoRealDuplication 区分「有害冗余」与「设计性重复」：同版本节内
+// 重复的 commit 条目、重复的版本标题、重复的日期标题是有害的（工具或手改出错）；
+// 跨模块节共享同一提交是每个模块各一节的设计，不得误报。R-9 前用 `sort | uniq -c`
+// 把两类都算进去，得出 67.9% 的虚高冗余。
 func TestChangelogHasNoRealDuplication(t *testing.T) {
 	// 判据验活：三类有害重复各注入一次，必须全部报红；设计性重复不得误报。
 	fake := "# 变更日志\n## 2026-01-01\n\n### a v1\n\n- `abc` feat: x\n- `abc` feat: x\n" +
@@ -2323,6 +2331,10 @@ func splitMarkdownRow(s string) []string {
 	return out
 }
 
+// TestRiskStatusHasClosedLabel 钉住风险册「严重度概览」表的状态格必须**以粗体标签
+// 开头**（`**已修**` / `**口径已定**` …）。历史状态列有 55 种自由文本，按「只追加
+// 不改写」不能逐条归一化，于是改判结构：标签是闭集，自由文本只能作标签后的备注。
+// 新增条目忘了加标签即判红。
 func TestRiskStatusHasClosedLabel(t *testing.T) {
 	// 判据验活：缺标签必须报红；带标签不误伤；转义竖 \| 不切列也要能报红。
 	header := "| # | 风险 | 严重度 | 置信度 | 状态 |\n|---|---|---|---|---|\n"
