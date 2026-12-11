@@ -4,6 +4,25 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-11
+
+### bald v0.75.0
+
+- `858218af` fix(broker)!: WithCodec 空名不再清空默认 codec（跨族一致性体检） **(breaking)**
+- `7c7b4335` chore: 账目——retry 族选项体检（v0.74.0）
+
+#### 迁移
+
+- `858218af` broker.WithCodec("") 不再清空默认 codec（此前会把 Codec 置 nil，直到首次编解码才失败）。依赖「空名清空」的调用不存在——那是故障而非能力。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.75.0` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-10
 
 ### bald v0.74.0
