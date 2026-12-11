@@ -725,6 +725,30 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 观察口径的坑（已写进脚本头与 testing-and-ci.md）：验证日志级别热更**必须发业务请求**，
 > `/healthz` 在 bundle 的 skip 表里永不写日志——用它观察会误判「热更不生效」，这个误判
 > 花掉过一轮排查。
+> **pkg/ 能力包归位（ADR-0008，v0.76.0，`73ff0d3c` / `ee4cb6e0`，2026-12-11）**
+>
+> 用户问「对用户来说只有一个入口了吧，任何模块」——实测答案是**否**：bald-admin 要 import
+> 63 个不同的 bald 包，官方脚手架 20+ 个；`app` 只被 2 个文件用到。装配入口收敛了，
+> **业务能力（authn/store/authz/contextx/audit/middleware 等 8 个包）没有**。
+>
+> 采纳 B（顶层转发壳）：17 个顶层包 + 真身不动，只有类型别名与函数转发，删除面 0。
+> 归位依据是仓里已有的「顶层契约包 + 子目录实现」体系（cache/ broker/ registry/ oss/ log/ metrics/）。
+>
+> **逐个设计的证据**（不是机械搬运）：18 个候选里 1 个必须拒绝——`pkg/metrics` 与顶层
+> `bald/metrics` 同名不同义（请求级 vs 传输级，顶层 doc.go 自己写着）；`pkg/appkit*` 也不归位
+> （装配引擎，app/assembly 已是它的门面）。唯一例外 `pkg/appkit/segment` → `bald/segment`。
+>
+> 生成器 `internal/facade` + `tools/facadegen`（go/ast + printer，与 API 快照同技术）：200+ 声明
+> 手写必漏。判据两条反向对账，变异三条全红。
+>
+> **archgate 在归层前是红的**（新包不属于任何层）——门禁按设计工作，不是事后补。
+>
+> **外部实证的意外收获**：全新模块 `go mod tidy` 会撞历史模块劫持（`bald/pkg@v0.18.0` 提供同名
+> `bald/pkg/middleware` → ambiguous import），必须显式 require 根模块——但**新增的 17 个顶层包
+> 完全不受影响**（不在 `bald/pkg` 前缀下）。所以新路径在外部消费者里是开箱可用的，这给了
+> 「新代码走顶层」除美观之外的第二个理由。
+>
+> 未做（用户未要求）：bald-admin 迁移到新路径（保留 `pkg/` 可用的证明）、`pkg/` 删除（大版本再议）。
 内容由AI生成
 
 ---

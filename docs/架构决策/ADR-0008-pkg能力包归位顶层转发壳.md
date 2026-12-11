@@ -83,6 +83,33 @@ metrics/    + metrics/otel、metrics/prometheus
 
 判据 `TestFacadeWrappersMatchPackage` 双向对账「磁盘壳 == 真身导出面」：少一个（漏转发）、多一个（壳里有真身没有的东西）、签名漂移（改了参数/返回类型没重生成）都判红。
 
+## 实现记录
+
+| 日期 | 内容 | 证据 |
+|---|---|---|
+| 2026-12-11 | 17 个壳生成（`73ff0d3c`），`internal/facade` 渲染逻辑 + `tools/facadegen` CLI；判据 `TestFacadeWrappersMatchPackage`（逐字节对账）与 `TestPkgPackagesHaveFacade`（反向覆盖） | 变异三条全红：删一条转发 / 手改签名 / 新增 pkg 子包不建壳 |
+| 2026-12-11 | 发布 **v0.76.0**（minor，工具自动识别 **235 个新增导出声明**——全部是转发，非新实现） | `task consumer-verify v0.76.0` 绿；`task consumer-runtime-verify` 六条全过 |
+| 2026-12-11 | 分层归位：17 个壳入 `compose` 层（与 `app` 同类） | **archgate 在归层前是红的**（`TestPackagesFullyLayered` 报「新包不属于任何层」）——门禁工作正常，不是事后补 |
+
+**外部实证**（全新模块 `go get bald@v0.76.0` 后编译运行）：
+
+```
+authn 双向赋值: true          # var a authn.Authenticator = pkgauthn.Authenticator(nil) 且反向
+store[T] 双向赋值: true true   # 泛型类型同样等价
+泛型转发 WithPageSize: true    # store.WithPageSize[int](5)
+```
+
+**一个意外收获（并解释了为什么新路径比旧路径更该用）**：
+
+全新模块直接 `go mod tidy` 会撞**历史模块劫持**——Go 代理上仍留着扁平化前的独立模块
+`github.com/kalandramo/bald/pkg@v0.18.0`，它提供的 `bald/pkg/middleware` 与根模块同名，
+`tidy` 以 ambiguous import 失败（这正是 P0-9 记录过、生成树靠 `defaultLibVersion` 显式
+require 根模块绕开的那条路）。
+
+但**新增的 17 个顶层包完全不受影响**——它们不在 `bald/pkg` 前缀下，旧模块摸不到。
+也就是说：`bald/authn` 这类新路径在外部消费者里是**开箱可用**的，而 `pkg/authn` 需要
+消费者显式 require 根模块才能解析。这条为「新代码走顶层」提供了除美观之外的第二个理由。
+
 ## 备选（已否决）
 
 **A. 物理迁移 `pkg/authn` → `bald/authn`**
