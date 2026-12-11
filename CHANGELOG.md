@@ -6,6 +6,20 @@
 
 ## 2026-12-11
 
+### bald v0.77.0
+
+- `e4cd175c` feat(app): 补 6 个应用作者必需项 + 脚手架产物只 import app
+- `730deb17` docs(adr): ADR-0008 实现记录与外部实证（v0.76.0）
+- 新增导出声明：app.App, app.Bind, app.Compile, app.Doctor, app.NewApp, app.Registrar, app.WithHTTPContract
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.77.0` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.76.0
 
 - `b6bb53d0` docs(adr): ADR-0008 回填实现提交号（73ff0d3c）
