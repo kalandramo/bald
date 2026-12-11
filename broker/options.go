@@ -156,9 +156,17 @@ func WithAddress(addressList ...string) Option {
 //
 // 名称查表失败（未注册）时 Codec 保持 nil，随后 [Marshal]/[Unmarshal] 会
 // fail-fast 并给出注册指引——不再静默回落到 gob。
+//
+// **空名 = 不表态**（保留当前 Codec），与 transport 三族的同名 Option 一致：
+// 此前空名会被无条件查表、把 Codec 清成 nil——同一语义在 broker 族是「清空」、
+// 在 sse/websocket/asynq 是「忽略」，而「清空编解码器」不是有意义的操作（没有
+// codec 就无法编解码），只会把配置层的空值变成运行期故障。
 func WithCodec(name string) Option {
 	return func(o *Options) {
 		if o == nil {
+			return
+		}
+		if name == "" {
 			return
 		}
 		o.Codec = encoding.GetCodec(name)
