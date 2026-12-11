@@ -749,6 +749,36 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 「新代码走顶层」除美观之外的第二个理由。
 >
 > 未做（用户未要求）：bald-admin 迁移到新路径（保留 `pkg/` 可用的证明）、`pkg/` 删除（大版本再议）。
+> **app 门面补全（v0.77.0，`e4cd175c` / `15e5c75a`，2026-12-11）**
+>
+> ADR-0008 解决了「业务能力」入口，但 `app` 自己还差**生成物与业务代码实际会用到**的符号——
+> 等于「一个入口」只对最小场景成立。按真实调用实测缺口后补 6 个转发（`app` 19 → 25 导出）：
+>
+> | 补的 | 谁在用 |
+> >|---|---|
+> | `app.Doctor` | 脚手架 `command.go`（doctor 必须与 serve 同一份 Options） |
+> | `app.App` / `app.NewApp` | 管理面持实例取资源面（bald-admin 15 / 3 处） |
+> | `app.Bind` | 业务参数绑 flag（3 处） |
+> | `app.Compile` | `bald plan` 内核 |
+> | `app.WithHTTPContract` | 契约 `server.http.middleware` 段消费口 |
+> | `app.Registrar` | 覆盖服务发现注册中心 |
+>
+> **刻意仍不收**：`NewReconcileCtx`（mech 面，`app` 包注释明确 mech 是第二跳）、
+> `StandardLoggerProvider`（自定义日志链）、`BuildTags`/`EvaluateBuildConstraint`（变体构建）、
+> `NewHarness`（测试工具）。
+>
+> **生成器模板同步**：`command.go` 的 `appkit.Doctor` → `app.Doctor`，去掉 `pkg/appkit` import。
+> 实测新生成的树：`appkit.*` 从 8 处 → **0**，`app.*` 13 处，bald 包从 20+ → **5 个**
+> （`app` / `pkg/appkit/api` / `pkg/appkit/appcli` / `pkg/middleware/bundle` / `bconf/gen/go` / `health`）。
+>
+> **一条刻意停下的线**：生成物里残留的 `api.Option`/`api.Component`/`api.VariantImpl` 不再收进 `app`。
+> 理由——`domains.gen.go` 是**机器产物**不是用户手写的第一跳，而 `api` 正是「契约词汇」层；
+> 把它们塞进 `app` 会让第一跳变重（变体/组件/计划缓存），与门面存在的理由相反。
+> 「第一跳轻」优先于「生成物 import 数最少」。
+>
+> 门禁：docscheck（围栏 19→25、判据索引重生成）、archgate、lint 0、build、api-diff、
+> acceptance 33/236、example vet + `--check` 零差异、cli 全量、`consumer-verify v0.77.0`、
+> `consumer-runtime-verify` 六条、bald-admin build/vet/test 全绿。
 内容由AI生成
 
 ---
