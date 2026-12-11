@@ -141,3 +141,64 @@ func parseRegistryMap(src string) (map[string]bool, error) {
 	}
 	return out, nil
 }
+
+// TestCheckerRulesAreDeclaredByCards 钉住「registry 里的 checker 必须被某张卡
+// 声明」这条设计约束（checkers.go 头注释原话：runCheck 遍历 cards → 卡的 checks
+// 列表，注册了但没人声明的 checker 是死代码）。
+//
+// 为什么需要它（2026-12-11 判据可信度体检实测）：既有 TestCheckerRuleRegistryMatchesCLI
+// 只对账 check.go ↔ registry ↔ docscheck 镜像**三者内部**，完全不读卡文件。于是
+// 删掉一张带 `checks:` 的卡时，没有一条判据会红——那张卡声明的 checker 就此成为
+// 死代码，约定里说的「卡闸门会暴露漂移」并不存在。TestConventionCards 也守不住：
+// 它的防空转下限写的是「至少 6 张」，而实际有 26 张，删十几张照样绿。
+//
+// 反向在这里：每个 checker 的 key 必须能在某张卡的 checks 列表里找到。少一张卡，
+// 它声明的那条 checker 立刻无处安放 → 红。
+func TestCheckerRulesAreDeclaredByCards(t *testing.T) {
+	root := repoRoot(t)
+	raw, err := os.ReadFile(filepath.Join(root, cliCheckerRulePath))
+	if err != nil {
+		t.Fatalf("read %s: %v", cliCheckerRulePath, err)
+	}
+	rules, err := parseCheckerRuleMap(string(raw))
+	if err != nil {
+		t.Fatalf("parse checkerRule: %v", err)
+	}
+	// 防空转：解析逻辑坏掉时这里是 0，不能让它变成「全部通过」。
+	if len(rules) < 17 {
+		t.Fatalf("checkerRule 只解析到 %d 条（want ≥ 17）——解析失效，本判据会空转", len(rules))
+	}
+
+	dir := filepath.Join(root, "cli", "internal", "convention", "cards")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read cards dir: %v", err)
+	}
+	declared := map[string]string{} // checker 名 → 声明它的卡
+	cards := 0
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, ".md") {
+			continue
+		}
+		cards++
+		cardRaw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatalf("read card %s: %v", name, err)
+		}
+		_, checks := parseCardFrontMatter(t, string(cardRaw))
+		for _, c := range checks {
+			declared[c] = name
+		}
+	}
+	if cards < 20 {
+		t.Fatalf("只读到 %d 张卡（want ≥ 20）——卡目录被误删或遍历失效", cards)
+	}
+
+	for name := range rules {
+		if _, ok := declared[name]; !ok {
+			t.Errorf("checker %q 已注册（check.go 的 checkerRule）但没有任何卡在 checks: 里声明它——"+
+				"runCheck 遍历卡才会跑到它，无人声明即死代码；补一张卡的 checks 项，或删掉这条注册", name)
+		}
+	}
+}

@@ -179,8 +179,12 @@ func TestConventionCards(t *testing.T) {
 			}
 		}
 	}
-	if found < 6 {
-		t.Fatalf("expected at least 6 convention cards, found %d", found)
+	// 下限贴紧实测值（26，2026-12-11 核对）：这个数字的作用是**防空转 + 防批量
+	// 删除**，不是「够多了」。写在 6 的那种宽松值只挡得住「整目录清空」——实测
+	// 删 20 张卡照样绿，而少了 20 张卡的卡库对 `bald convention check` 已经是
+	// 功能退化。加减卡时同步修改本行，让数量变化进 diff 进评审。
+	if found < 26 {
+		t.Fatalf("convention cards = %d, want 26（增减卡请同步本行：数量变化要进 diff）", found)
 	}
 }
 
