@@ -33,6 +33,7 @@ bald convention get <卡id>      # 卡全文；项目自定义卡放 .bald/conve
 | 生成物 | `task example-bald-vet` / `task acceptance` | 改了生成器或 AppSpec |
 | 生成树自证 | `bald check`（= `gen verify`，只读：app 树 + 域产物是否与声明一致） | 改完 appspec.json 后、提交前 |
 | 存量消费者 | `task consumer-verify`（bald-admin 作靶子：升版本 → build + vet；缺省目标=最新 tag） | 改了公开面（api/门面/生成物）后、发版后 |
+| 消费者运行期 | `task consumer-runtime-verify`（真起 bald-admin：探针/认证/并发零 5xx/热更换芯可逆/热更被拒可见/停机干净） | 改了协调、热更、停机或认证链路后；发版前 |
 | 规范卡 | `task convention` | 改了 `cli/internal/convention/` |
 
 被判红时查哪里：`go test` 打出 `--- FAIL: TestXxx`，去 [判据索引](docs/devel/zh-CN/判据索引.md)

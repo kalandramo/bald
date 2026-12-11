@@ -548,6 +548,15 @@ tasks:
     cmds:
       - sh scripts/consumer-verify.sh {{.CLI_ARGS}}
 
+  # 运行期验证（第三条腿）：前两条都是静态的（生成/编译/vet）。这条真起服务，
+  # 断言探针/认证/并发零 5xx/热更换芯可逆/热更被拒可见/停机干净六件事。
+  # 需要 bald-admin 在 ../bald-admin（或 BALD_CONSUMER_DIR 指定）；用临时目录 +
+  # sqlite + 动态端口，不碰消费者工作区、不依赖外部 DB/Redis。
+  consumer-runtime-verify:
+    desc: 真实消费者运行期验证（起 bald-admin 服务：探针/认证/并发/热更/停机 六条断言）
+    cmds:
+      - sh scripts/consumer-runtime-verify.sh
+
   acceptance:
     desc: 声明式装配验收（§7.2：计划纯净/顺序无关/停机序与回滚/漂移/计划缓存与变体（含 -tags 两态）/生成确定性/API 守卫/参考工程计划/真实示例的生成树 --check）
     cmds:
