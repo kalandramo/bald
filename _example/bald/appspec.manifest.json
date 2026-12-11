@@ -31,7 +31,7 @@
     {
       "path": "cmd/bald-demo-api/app/command.go",
       "ownership": "owned",
-      "hash": "5fb12c9779ab3466e5ff725cb2acf857de84fa8cf42661600aefe4bb374043b2"
+      "hash": "5a5d086f55513d77e1f5716ebb18a7b992dab5c505d810c012e95fb522847d1e"
     },
     {
       "path": "cmd/bald-demo-api/app/custom.go",
@@ -46,7 +46,7 @@
     {
       "path": "cmd/bald-demo-worker/app/command.go",
       "ownership": "owned",
-      "hash": "4c408b41015389732465c3b2c468bc1039d7a8a450f8e20077a08702604bf4a4"
+      "hash": "45c732ec222215b80b39503abb1f6314f43c9523c77509cd0a430a6e60e727bf"
     },
     {
       "path": "cmd/bald-demo-worker/app/custom.go",

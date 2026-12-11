@@ -4,17 +4,24 @@
 
 [app]
 const ( SegmentServerHTTP = api.SegmentServerHTTP SegmentServerGRPC = api.SegmentServerGRPC SegmentLogger = api.SegmentLogger SegmentRegistry = api.SegmentRegistry )
+func Bind(prefix string, opt any) Option
+func Compile(ctx context.Context, opts ...Option) (*api.Plan, error)
 func ConfigFile(path string) Option
+func Doctor(ctx context.Context, opts ...Option) error
 func MustRun(ctx context.Context, opts ...Option)
+func NewApp(opts ...Option) *App
 func Override(path SegmentPath, reason string) Option
+func Registrar(r registry.Registrar) Option
 func Run(ctx context.Context, opts ...Option) error
 func Standard() Option
 func StrictContract(businessSections ...string) Option
 func WatchConfigFile(on bool) Option
 func WithGRPC(register func(*grpc.Server)) Option
 func WithHTTP(handler http.Handler) Option
+func WithHTTPContract(fn api.HTTPContractFunc) Option
 func WithHealth(h *health.Health, opts ...Option) Option
 func WithRole(role string) Option
+type App = appkit.App
 type Domain = api.Domain
 type Option = api.Option
 type SegmentPath = api.SegmentPath

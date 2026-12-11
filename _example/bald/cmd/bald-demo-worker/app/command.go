@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kalandramo/bald/app"
-	"github.com/kalandramo/bald/pkg/appkit"
 	"github.com/kalandramo/bald/pkg/appkit/appcli"
 
 	"github.com/kalandramo/bald/example/bald/internal/bootstrap"
@@ -30,7 +29,7 @@ func Execute() error {
 		appcli.WithSubcommands(customSubcommands()...),
 		// doctor：与 serve 同一份装配 Options——报告必须与真实启动同源。
 		appcli.WithDoctor(func(ctx context.Context) error {
-			return appkit.Doctor(ctx, bootstrap.Options(bootstrap.RoleWorker)...)
+			return app.Doctor(ctx, bootstrap.Options(bootstrap.RoleWorker)...)
 		}),
 	)
 }

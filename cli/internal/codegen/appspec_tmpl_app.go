@@ -30,7 +30,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kalandramo/bald/app"
-	"github.com/kalandramo/bald/pkg/appkit"
 	"github.com/kalandramo/bald/pkg/appkit/appcli"
 
 	"{{ .Module }}/internal/bootstrap"
@@ -58,9 +57,9 @@ func Execute() error {
 		// doctor：与 serve 同一份装配 Options——报告必须与真实启动同源。
 		appcli.WithDoctor(func(ctx context.Context) error {
 {{- if .MultiRole }}
-			return appkit.Doctor(ctx, bootstrap.Options(bootstrap.{{ .RoleConst }})...)
+			return app.Doctor(ctx, bootstrap.Options(bootstrap.{{ .RoleConst }})...)
 {{- else}}
-			return appkit.Doctor(ctx, bootstrap.Options()...)
+			return app.Doctor(ctx, bootstrap.Options()...)
 {{- end}}
 		}),
 	)

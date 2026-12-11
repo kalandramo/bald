@@ -51,6 +51,7 @@ import (
 	"github.com/kalandramo/bald/pkg/appkit"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/std"
+	"github.com/kalandramo/bald/registry"
 )
 
 // --- 启动 ---
@@ -125,3 +126,38 @@ const (
 func Override(path SegmentPath, reason string) Option {
 	return api.OverrideSegment(path, reason)
 }
+
+// --- 装配实例、诊断与其余声明口（应用作者需要，不再是「第二跳」） ---
+//
+// 这一节补的是**生成物与业务代码实际会用到**的那些：脚手架产物的 command.go 里
+// 有 app.Doctor（doctor 与 serve 必须同一份 Options），管理面要持 App 取资源面，
+// 业务参数要走 Bind。此前它们只在 pkg/appkit，等于「一个入口」只对 Minimum 生效。
+
+// App 是装配后的应用实例（= pkg/appkit.App）。管理面与自定义钩子持它取资源面
+// （Settings/HTTPHandler/LookupResource…），以及运行期挂载组件。
+type App = appkit.App
+
+// NewApp 只装配、不运行——嵌入式与测试场景用；普通路径是 [Run]。
+func NewApp(opts ...Option) *App { return appkit.NewApp(opts...) }
+
+// Compile 只编译装配计划、不启动任何资源（`bald plan` 的内核）。
+// 与 [Run] 用同一份声明，所以打印出来的拓扑就是真启动会走的拓扑。
+func Compile(ctx context.Context, opts ...Option) (*api.Plan, error) {
+	return appkit.Compile(ctx, opts...)
+}
+
+// Doctor 打印装配诊断（`bald doctor` 的内核）。与 [Run] 必须传同一份 Option——
+// 报告与真实启动同源，否则诊断就是在描述另一个进程。
+func Doctor(ctx context.Context, opts ...Option) error { return appkit.Doctor(ctx, opts...) }
+
+// Bind 把一组 flag 绑到业务配置结构（契约之外的业务参数，prefix 为空即无前缀）。
+func Bind(prefix string, opt any) Option { return api.Bind(prefix, opt) }
+
+// WithHTTPContract 声明 HTTP 面，并把 handler 的构造延到契约装载之后——这是
+// 契约 `server.http.middleware` 段的正式消费口。与 [WithHTTP] 二选一：
+// 两条口同时给 = 启动报错（不是末者胜）。
+func WithHTTPContract(fn api.HTTPContractFunc) Option { return api.WithHTTPContract(fn) }
+
+// Registrar 指定服务发现注册中心实例（覆盖默认装配；nacos/etcd 等经
+// `registry/<name>/contract` 的 Provider 接管同一段）。
+func Registrar(r registry.Registrar) Option { return api.Registrar(r) }
