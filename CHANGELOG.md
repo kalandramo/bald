@@ -6,6 +6,45 @@
 
 ## 2026-12-12
 
+### cli v0.26.0
+
+- `98d7ef2c` fix(cli): 生成物 ldflags 路径跟进 appcli——旧 pkg/appkit/appcli 已迁移
+- `e066811f` feat(app): 补 4 个引擎能力转发——迁移后消费者的真实缺口（ADR-0009）
+- `7a3c527f` refactor!: pkg/ 物理迁移 批 5/5——appkit 家族归位，pkg/ 消失（ADR-0009） **(breaking)**
+- `3a886a4e` refactor!: pkg/ 物理迁移 批 4/5——middleware 族真身归位（ADR-0009） **(breaking)**
+- `6a1d6e3c` refactor!: pkg/ 物理迁移 批 3/5——store 族真身归位（ADR-0009） **(breaking)**
+- `8aeadeb1` refactor!: pkg/ 物理迁移 批 2/5——5 个中层包 + pkg/metrics 改名 requestmetrics（ADR-0009） **(breaking)**
+- `daa43e41` refactor!: pkg/ 物理迁移 批 1/5——7 个叶子能力包真身归位（ADR-0009） **(breaking)**
+- `aad2df47` chore(deps): cli 归位 bald v0.78.0
+- `349f3f83` chore(deps): cli 归位 bald v0.77.0
+- `e4cd175c` feat(app): 补 6 个应用作者必需项 + 脚手架产物只 import app
+- `d9249f59` chore(deps): cli 归位 bald v0.76.0
+- `3563e4d4` chore(deps): cli 归位 bald v0.75.0
+- `da2cf94b` chore(deps): cli 归位 bald v0.74.0
+- `fcbd501c` chore(deps): cli 归位 bald v0.73.0
+
+#### 迁移（生成物路径跟 ADR-0009）
+
+`bald gen app` / `gen domain` 生成的装配文件 import 已同步迁移：
+
+- `github.com/kalandramo/bald/pkg/appkit/api` → `github.com/kalandramo/bald/api`
+- `github.com/kalandramo/bald/pkg/appkit/appcli` → `github.com/kalandramo/bald/appcli`
+- `github.com/kalandramo/bald/pkg/appkit/mech` → `github.com/kalandramo/bald/mech`
+- 生成物里的 `-ldflags -X` 路径同样改为 `github.com/kalandramo/bald/appcli.Version`
+
+**存量工程**：重跑一次 `bald gen app --adopt` 即可（生成物归 bald 维护，用户不用手改）；
+但 `appspec.json` 里 `domains[].deps.imports[]` 声明的路径是**用户声明**，需一并改成新
+路径（否则重生成会照搬旧路径——这是本次迁移唯一需要人动的地方）。`--check` 会把这些
+差异报出来。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.26.0` | `bald` → `v0.80.0`, `bconf` → `v0.35.0`, `cobramcp` → `v0.5.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.80.0
 
 - `e066811f` feat(app): 补 4 个引擎能力转发——迁移后消费者的真实缺口（ADR-0009）
