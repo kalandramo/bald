@@ -10,10 +10,13 @@ func ConfigFile(path string) Option
 func Doctor(ctx context.Context, opts ...Option) error
 func MustRun(ctx context.Context, opts ...Option)
 func NewApp(opts ...Option) *App
+func NewHarness() *App
+func NewReconcileCtx(app *App, name string, settings map[string]any) *ReconcileCtx
 func Override(path SegmentPath, reason string) Option
 func Registrar(r registry.Registrar) Option
 func Run(ctx context.Context, opts ...Option) error
 func Standard() Option
+func StandardLoggerProvider(deco ...bslog.Option) api.Provider
 func StrictContract(businessSections ...string) Option
 func WatchConfigFile(on bool) Option
 func WithGRPC(register func(*grpc.Server)) Option
@@ -24,6 +27,7 @@ func WithRole(role string) Option
 type App = appkit.App
 type Domain = api.Domain
 type Option = api.Option
+type ReconcileCtx = appkit.ReconcileCtx
 type SegmentPath = api.SegmentPath
 
 [assembly]

@@ -47,10 +47,11 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/health"
 	"github.com/kalandramo/bald/internal/appkit"
-	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/internal/appkit/std"
+	"github.com/kalandramo/bald/log/bslog"
 	"github.com/kalandramo/bald/registry"
 )
 
@@ -161,3 +162,25 @@ func WithHTTPContract(fn api.HTTPContractFunc) Option { return api.WithHTTPContr
 // Registrar 指定服务发现注册中心实例（覆盖默认装配；nacos/etcd 等经
 // `registry/<name>/contract` 的 Provider 接管同一段）。
 func Registrar(r registry.Registrar) Option { return api.Registrar(r) }
+
+// --- 引擎能力里对使用者有用的几项（ADR-0009 把引擎移进 internal 后补的门面）---
+
+// ReconcileCtx 是一次协调的上下文（= appkit.ReconcileCtx）。协调器作者写
+// `mech.Reconcile` 时，第二个参数就是 `api.Reconciler` 接口；需要**构造**一个
+// 用于测试/手动驱动时，用 [NewReconcileCtx]。
+type ReconcileCtx = appkit.ReconcileCtx
+
+// NewReconcileCtx 构造一次协调上下文（测试与「手动触发协调」用）。
+func NewReconcileCtx(app *App, name string, settings map[string]any) *ReconcileCtx {
+	return appkit.NewReconcileCtx(app, name, settings)
+}
+
+// StandardLoggerProvider 返回框架内置的 logger 段 Provider（= 引擎实现）。
+// 需要**装饰**它（加 filter / 服务标识等）时用：`app.StandardLoggerProvider(deco...)`。
+// 装饰后再经 `app.Override(app.SegmentLogger, "理由")` 接管 logger 段。
+func StandardLoggerProvider(deco ...bslog.Option) api.Provider {
+	return appkit.StandardLoggerProvider(deco...)
+}
+
+// NewHarness 构造一个**不启动服务**的 App 实例（测试用：只装配、不监听）。
+func NewHarness() *App { return appkit.NewHarness() }
