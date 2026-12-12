@@ -16,10 +16,10 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/kalandramo/bald/api"
 	bconf "github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	log "github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/api"
 )
 
 func httpMW(rate float64, burst int32) *bootstrapv1.Server_Http_Middleware {
@@ -482,4 +482,130 @@ func TestContractFace_ResolvedHandlerServes(t *testing.T) {
 			t.Fatalf("handler served %d, want 418 (must see the resolved burst=7 segment)", rec.Code)
 		}
 	})
+}
+
+// TestContractFace_PartialFailureClosesPriorHTTPHook 钉住「批次所有权」：HTTP 钩子
+// 成功并交出 closeFn 之后，后续 gRPC 钩子失败——先取得的资源不能因为下一钩子失败
+// 而失去所有者。要求恰好关闭一次，且调用方仍能用 errors.Is 认出原始错误。
+//
+// 为什么既有两条测试覆盖不到：CloseOnFailedStart 验的是「装配成功、启动失败」，
+// RollbackOnAssembleError 验的是「钩子全部求值完、后续校验失败」——两者都晚于
+// 这里的失效点：**钩子批次本身只完成了一半**。
+func TestContractFace_PartialFailureClosesPriorHTTPHook(t *testing.T) {
+	restoreLogger(t)
+	cfg := bconf.NewBootstrap()
+	dynamicAddr(cfg)
+	sentinel := errors.New("grpc hook exploded")
+	closes := 0
+
+	_, err := assemble(newDecl(
+		stdFaces(),
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+			return http.NotFoundHandler(), func() error { closes++; return nil }, nil
+		}),
+		api.WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+			return nil, nil, sentinel
+		}),
+	), cfg, nil)
+	if err == nil {
+		t.Fatal("want assemble to fail when a later hook errors")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("第二个钩子的原始错误丢失（errors.Is 认不出）：%v", err)
+	}
+	if closes != 1 {
+		t.Fatalf("先成功的 HTTP 资源关闭次数 = %d, want 1（不能因后续钩子失败而失去所有者）", closes)
+	}
+}
+
+// TestContractFace_PartialFailureClosesPriorGRPCHook 对偶：不用 HTTP 面时，两个连续
+// gRPC 钩子中的第一个成功、第二个失败——同样由求值阶段负责释放，不依赖 Run/Stop。
+func TestContractFace_PartialFailureClosesPriorGRPCHook(t *testing.T) {
+	restoreLogger(t)
+	cfg := bconf.NewBootstrap()
+	dynamicAddr(cfg)
+	sentinel := errors.New("second grpc hook exploded")
+	closes := 0
+
+	_, err := assemble(newDecl(
+		stdFaces(),
+		api.WithGRPC(func(*grpc.Server) {}),
+		api.WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+			return []grpc.ServerOption{grpc.EmptyServerOption{}}, func() error { closes++; return nil }, nil
+		}),
+		api.WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+			return nil, nil, sentinel
+		}),
+	), cfg, nil)
+	if err == nil {
+		t.Fatal("want assemble to fail when a later hook errors")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("第二个钩子的原始错误丢失（errors.Is 认不出）：%v", err)
+	}
+	if closes != 1 {
+		t.Fatalf("第一个 gRPC 钩子的资源关闭次数 = %d, want 1", closes)
+	}
+}
+
+// TestContractFace_AllSucceedNoEarlyClose 是上两条的反向护栏：全部钩子成功时，
+// 求值阶段**不得**提前关闭任何资源——所有权应在装配成功后一次性交给停机路径。
+func TestContractFace_AllSucceedNoEarlyClose(t *testing.T) {
+	restoreLogger(t)
+	cfg := bconf.NewBootstrap()
+	dynamicAddr(cfg)
+	closes := 0
+	closeFn := func() error { closes++; return nil }
+
+	a, err := assemble(newDecl(
+		stdFaces(),
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+			return http.NotFoundHandler(), closeFn, nil
+		}),
+	), cfg, nil)
+	if err != nil {
+		t.Fatalf("assemble: %v", err)
+	}
+	if closes != 0 {
+		t.Fatalf("求值阶段就关闭了资源（close=%d）：所有权应在装配成功后交给停机路径", closes)
+	}
+	// 停机后恰好关一次，证明「推迟」没有变成「丢失」。
+	runThenStop(t, a, nil)
+	if closes != 1 {
+		t.Fatalf("停机后关闭次数 = %d, want 1", closes)
+	}
+}
+
+// TestContractFace_CleanupErrorDoesNotShadowOriginal 钉住错误合并方向：清理本身
+// 失败时，原始钩子错误仍必须能被 errors.Is 认出——清理错误只能附带，不能顶替。
+// 否则运维看到的会是「关闭桶失败」，而真正的原因（钩子为什么失败）被盖掉。
+func TestContractFace_CleanupErrorDoesNotShadowOriginal(t *testing.T) {
+	restoreLogger(t)
+	cfg := bconf.NewBootstrap()
+	dynamicAddr(cfg)
+	sentinel := errors.New("second hook exploded")
+	closeErr := errors.New("bucket close failed")
+	closes := 0
+
+	_, err := assemble(newDecl(
+		stdFaces(),
+		api.WithHTTPContract(func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+			return http.NotFoundHandler(), func() error { closes++; return closeErr }, nil
+		}),
+		api.WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+			return nil, nil, sentinel
+		}),
+	), cfg, nil)
+	if err == nil {
+		t.Fatal("want assemble to fail")
+	}
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("清理错误顶替了原始错误（errors.Is 认不出 sentinel）：%v", err)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("清理错误没有随错误一起上报（漏了资源释放失败的信号）：%v", err)
+	}
+	if closes != 1 {
+		t.Fatalf("close count = %d, want 1（恰好一次）", closes)
+	}
 }

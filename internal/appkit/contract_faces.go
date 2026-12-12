@@ -21,13 +21,14 @@
 package appkit
 
 import (
+	"errors"
 	"fmt"
 
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
 
-	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/api"
+	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 )
 
 // hasHTTPFace 判定 HTTP 面是否已声明（两条口任一即算；[api.Decl.HasHTTPFace]
@@ -52,7 +53,14 @@ type contractFaces struct {
 
 // resolveContractFaces 求值全部契约钩子并写回 Decl。未声明钩子时返回零值
 // contractFaces（不调用、不核验），调用方可以无条件使用返回值的字段。
-func resolveContractFaces(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) (contractFaces, error) {
+//
+// 资源所有权（批次语义）：钩子是**一批**，只有整批成功才把已取得的清理函数
+// 一次性交给 faces.close（由停机 Effect / 装配失败的兜底路径兑现）。中途任一
+// 钩子失败时，**已成功返回的资源仍由本函数持有并负责释放**——否则先成功的
+// 资源会因为下一个钩子报错而失去所有者（既没执行、也没随返回值交出去）。
+// 释放期间产生的错误与原始错误用 errors.Join 合并，保证调用方仍能用
+// errors.Is 认出钩子返回的原始错误。
+func resolveContractFaces(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) (out contractFaces, err error) {
 	var faces contractFaces
 	if d.HTTPContract == nil && len(d.GRPCOptionContractFns) == 0 {
 		return faces, nil
@@ -63,6 +71,17 @@ func resolveContractFaces(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) (contra
 	// 生效」，而是「变体改了配置却不改变链」。显式拦下来，别留静默。
 	before := &patchSnapshot{http: proto.Clone(httpMW), grpc: proto.Clone(grpcMW)}
 	var closes []func() error
+	// 批次所有权：整批成功前，已取得的资源归本函数管。失败时释放并交还零值，
+	// 调用方（assemble 的兜底 defer）因此不会拿到一份「部分所有权」的句柄。
+	defer func() {
+		if err == nil {
+			return
+		}
+		out = contractFaces{}
+		if cerr := closeAll(closes); cerr != nil {
+			err = errors.Join(err, fmt.Errorf("appkit: close partially-resolved contract hooks: %w", cerr))
+		}
+	}()
 	faces.close = func() error { return closeAll(closes) }
 	faces.guard = func(cfg *bootstrapv1.BootstrapConfig) error {
 		return before.verify(cfg)
