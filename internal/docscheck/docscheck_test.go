@@ -2164,9 +2164,15 @@ func devTrackedStatusProblems(text string) []string {
 }
 
 // TestOpenItemsClosedVocabulary 钉 R-9 的开放项清单：状态只能取闭集四值，
-// 每行必须有来源与关闭判据，且清单非空（防空表静默绿）。
+// 每行必须有来源与关闭判据；空表则必须在正文显式声明「当前无开放项」。
+//
+// 为什么下限从「非空」再退一步到「空表可但须声明」（2026-12-12）：债真的清空时，
+// 逼着往表里凑数是造假；而静默空表又和「入口失效（表格被删/解析失效）」在文档上
+// 同形。区分两者的唯一办法是要求一句显式声明——空表 + 声明 = 债清空，空表 + 无声明
+// = 判红。这与 ADR-6 待裁表的「空表即到位」是同一条原则。
 func TestOpenItemsClosedVocabulary(t *testing.T) {
 	closed := map[string]bool{"待修": true, "进行中": true, "挂账": true, "待同步": true}
+	// parse 抽出四列表的数据行，同时收集闭集/缺列问题。
 	parse := func(text string) (rows [][4]string, bad []string) {
 		inTable := false
 		for _, line := range strings.Split(text, "\n") {
@@ -2196,26 +2202,45 @@ func TestOpenItemsClosedVocabulary(t *testing.T) {
 		}
 		return rows, bad
 	}
-	// 判据验活：闭集外状态与空判据必须各自报红。
-	if _, bad := parse("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n| X | x | 已修 | 源 |\n"); len(bad) == 0 {
+	// openItemsProblems 是判据本体（夹具可直接验活，不必读真实文件）。
+	emptyMarker := "当前无开放项"
+	openItemsProblems := func(text string) []string {
+		rows, bad := parse(text)
+		if len(rows) > 0 {
+			return bad
+		}
+		if !strings.Contains(text, emptyMarker) {
+			bad = append(bad, "表为空却没有「"+emptyMarker+"」声明——空表可能是被误删，而不是债清空")
+		}
+		return bad
+	}
+
+	// 判据验活：闭集外状态 / 空判据 / 空表无声明，三者必须各自报红。
+	if got := openItemsProblems("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n| X | x | 已修 | 源 |\n"); len(got) == 0 {
 		t.Fatal("闭集外状态未被检出——判据失效")
 	}
-	if _, bad := parse("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n| X | x | 待修 |  |\n"); len(bad) == 0 {
+	if got := openItemsProblems("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n| X | x | 待修 |  |\n"); len(got) == 0 {
 		t.Fatal("空判据未被检出——判据失效")
 	}
+	if got := openItemsProblems("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n"); len(got) == 0 {
+		t.Fatal("空表且无声明未被检出——判据失效（静默空表会与「债清空」混同）")
+	}
+	if got := openItemsProblems("| ID | 项 | 状态 | 来源与关闭判据 |\n|---|---|---|---|\n\n" + emptyMarker + "。\n"); len(got) != 0 {
+		t.Fatalf("空表 + 声明应通过，got %v", got)
+	}
+
 	root := repoRoot(t)
 	b, err := os.ReadFile(filepath.Join(root, "docs", "architecture", "open-items.md"))
 	if err != nil {
 		t.Fatalf("读 open-items.md: %v", err)
 	}
-	rows, bad := parse(string(b))
-	for _, err := range bad {
-		t.Error(err)
+	// 防空转：真文件必须能解析出「表头存在」——表格被改坏时 parse 会静默返回 0 行，
+	// 那条路径由「空表须声明」兜底，此处再确认文件本身没退化成别的东西。
+	if !strings.Contains(string(b), "| ID | 项 | 状态 | 来源与关闭判据 |") {
+		t.Fatalf("open-items.md 的四列表头不见了——本文的机器可读入口已失效")
 	}
-	// 下限只有「非空」：债清到只剩一两条是正常终态，把阈值钉在 3 会逼着往表里
-	// 凑数——那是造假，不是防静默。空表才意味着「入口失效」。
-	if len(rows) < 1 {
-		t.Errorf("开放项清单为空，会让「还剩哪些债」失去入口")
+	for _, err := range openItemsProblems(string(b)) {
+		t.Error(err)
 	}
 }
 

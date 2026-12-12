@@ -22,7 +22,30 @@
 
 | ID | 项 | 状态 | 来源与关闭判据 |
 |---|---|---|---|
-| CHECK-ARCH-SYNC | `globMatch` 段边界与仓外 `check-arch.py` 的裸前缀语义差异 | 待同步 | `.arch.json meta.glob_match` + R-8 实施记录；脚本在用户技能目录不在本仓，同步前以 Go 判据为准 |
+
+**当前无开放项**（2026-12-12，最后一条 `CHECK-ARCH-SYNC` 关闭后）。
+
+> 这张表为空是**正常终态**，不是「入口失效」：判据 `TestOpenItemsClosedVocabulary`
+> 对空表要求本条声明存在，否则报红——静默空表与「债清空」在文档上同形，必须区分。
+
+### CHECK-ARCH-SYNC 关闭留痕（2026-12-12）
+
+**关闭原因：对象不存在，而非差异已消除。**
+
+- 差异本身真实存在过：本仓 `globMatch` 的尾部 `*` 走**段边界**（`contrib*` 只匹配
+  `contrib` 与 `contrib/…`，不匹配 `contribfoo`），而仓外 go-gate 技能的
+  `check-arch.py` 同名函数是裸 `startswith`（`contrib*` 会匹配 `contribfoo`）。
+- 但那个脚本**已不在本机**（`~/.loomy`、`~/.claude`、`~/.qoder`、`~/.config`
+  全域搜索无 `check-arch.py` / `go-gate`），本仓无从同步，也无权限改外部技能目录。
+- 且本仓的判据（`internal/archgate`，随 `go test` 在 CI 执行）本来就是**权威口径**：
+  它读同一份 `.arch.json`，并把语义分歧用 `TestGlobMatchSegmentBoundary` 钉死。
+  外部脚本若将来重现，以本仓语义为准——**规范已写进 `.arch.json meta.glob_match`**，
+  不需要再开一条挂账。
+
+> 教训（与 ADR-PKG 同型）：挂账项的关闭判据若是「两边同步」，而一边**不可达**，
+> 那么它永远不会通过「同步」关闭。正确写法是把不可达的那一边降级为「可选的镜像」，
+> 把语义**发布成规范**（本例：`.arch.json` 的 meta 字段 + 仓内判据），差异就从
+> 「债务」变成「规范与其他实现的兼容性问题」。
 
 ### ADR-PKG 补记（2026-12-09 实测；**已于 2026-12-12 由 ADR-0009 关闭**）
 

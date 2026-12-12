@@ -68,11 +68,13 @@ func inPrefix(p, prefix string) bool {
 	return p == prefix || strings.HasPrefix(p, prefix+"/")
 }
 
-// layerPrefixMatch / layerOf 与 go-gate check-arch.py 同名函数对齐。globMatch
-// 的尾部 `*` 分支在 R-8 加了段边界（inPrefix），而仓外的 check-arch.py 仍是
-// 裸 startswith——这是**已知差异，待同步**，不是「已对齐」；两边对 contribfoo
-// 这类无边界包名会给出不同判定。同步前以本包的 Go 判据为准（它随 go test
-// 在 CI 执行），差异与挂账见 .arch.json meta.glob_match 与排期实施记录。
+// layerPrefixMatch / layerOf / globMatch 是分层匹配语义的**本仓权威实现**。
+//
+// globMatch 的尾部 `*` 走段边界（inPrefix，R-8）：`contrib*` 只匹配 `contrib`
+// 与 `contrib/…`，不匹配 `contribfoo`。这条语义由 TestGlobMatchSegmentBoundary
+// 钉死，并写进 .arch.json meta.glob_match——外部实现（若存在）须对齐它，
+// 而不是反过来。本仓不再为「某个外部脚本的实现细节」挂账（CHECK-ARCH-SYNC
+// 已于 2026-12-12 关闭：那个脚本不在本仓、也不在维护者机器上）。
 func layerPrefixMatch(pkg, prefix string) bool {
 	if !strings.Contains(prefix, "*") {
 		return inPrefix(pkg, prefix)
@@ -108,7 +110,7 @@ func layerOf(pkg string, layers map[string][]string) string {
 // globMatch 的 `*` 结尾分支必须有段边界（R-8）：裸 HasPrefix 会让
 // `contrib*` 命中 `contribfoo`，既误判无辜包，也让复用本函数的「规则不空转」
 // 判据跟着偏松。`/*` 与 `*` 统一走 inPrefix（等于 base 或 base/ 子树）。
-// 注意：语义变更须同步 go-gate 技能的 check-arch.py 同名函数。
+// 注意：这是本仓权威语义（.arch.json meta.glob_match 同步声明）；外部实现须对齐它。
 func globMatch(path, pattern string) bool {
 	if strings.HasSuffix(pattern, "/*") {
 		return inPrefix(path, strings.TrimSuffix(pattern, "/*"))
@@ -385,8 +387,8 @@ func TestMutationKernelToConcreteTransportFails(t *testing.T) {
 	}
 	vs := evaluate(cfg, mutated)
 	wanted := map[string]string{
-		mod + "/transport/http": "显式禁止: kernel",
-		mod + "/transport/grpc": "显式禁止: kernel",
+		mod + "/transport/http":  "显式禁止: kernel",
+		mod + "/transport/grpc":  "显式禁止: kernel",
 		mod + "/internal/appkit": "层依赖越界: kernel 不允许依赖 engine",
 	}
 	got := map[string]string{}

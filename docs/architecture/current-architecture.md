@@ -63,7 +63,7 @@ cobramcp
 
 **分层门禁的覆盖范围**：仓库的九层契约与三条 forbid 以 `.arch.json` 为唯一真相源，由 `internal/archgate` 在 `go test ./internal/archgate/` 中判定。包图只在根模块执行 `go list ./...`，**不含任何子 module**——`bconf`/`cli`/`cobramcp` 与样例 `_example/bald` 已在 `.arch.json` 的 `meta.excluded_modules` 中显式标外（`TestSubmoduleScopeExplicit` 逐项核对磁盘上的 `go.mod` 目录，新增 module 未登记即红）。子模块的边界由各自的发布形态门禁（`task verify-published`）与测试覆盖。
 
-**`tooling` 层豁免**：`internal/*` 与 `tools/*` 归 tooling 层，其 `allow` 放行全部层、`forbid.from` 不含 tooling——这是**显式豁免而非漏洞**：`internal/archgate`、`internal/docscheck` 均为 test-only 包（仅 `_test` 文件，不进入生产构建图），`tools/coverage-merge` 是独立 main；它们必须认识各层才能完成解析与校验。该豁免不允许生产包（kernel/engine/kit/families/leaf）绕过分层——把违规代码移进 `internal/` 不改变其生产归属，仍由 allow 矩阵与三条 forbid 判定。整体豁免钩子 `ignore` 未启用，若填入须逐条登记于本文档并由 `TestIgnoreHookRequiresDocumentation` 校验。`globMatch` 尾部 `*` 走段边界（`contrib*` 不命中 `contribfoo`）；仓外 go-gate 技能的 `check-arch.py` 同名函数仍是裸前缀匹配，与仓内语义有差异——**该差异登记在 `open-items.md` 的 `CHECK-ARCH-SYNC`**，同步前以随 `go test` 在 CI 执行的 Go 判据为准。
+**`tooling` 层豁免**：`internal/*` 与 `tools/*` 归 tooling 层，其 `allow` 放行全部层、`forbid.from` 不含 tooling——这是**显式豁免而非漏洞**：`internal/archgate`、`internal/docscheck` 均为 test-only 包（仅 `_test` 文件，不进入生产构建图），`tools/coverage-merge` 是独立 main；它们必须认识各层才能完成解析与校验。该豁免不允许生产包（kernel/engine/kit/families/leaf）绕过分层——把违规代码移进 `internal/` 不改变其生产归属，仍由 allow 矩阵与三条 forbid 判定。整体豁免钩子 `ignore` 未启用，若填入须逐条登记于本文档并由 `TestIgnoreHookRequiresDocumentation` 校验。`globMatch` 尾部 `*` 走段边界（`contrib*` 命中 `contrib` 与 `contrib/…`，不命中 `contribfoo`）——这是**本仓定义的权威语义**，写在 `.arch.json` 的 `meta.glob_match` 并由 `TestGlobMatchSegmentBoundary` 钉死；任何外部实现须对齐它，反过来的同步不再是本仓的挂账项（`CHECK-ARCH-SYNC` 已于 2026-12-12 关闭，理由见 `open-items.md` 的关闭留痕）。
 
 ## 3. 装配主干（配置 → 计划 → 运行）
 

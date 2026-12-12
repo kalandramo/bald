@@ -11,7 +11,7 @@
     "tooling_exempt": true,
     "tooling_exempt_reason": "tooling 层（internal/*、tools/*）是元层工具：internal/archgate 与 internal/docscheck 都是 test-only 包（仅 _test.go），不进入生产构建图；tools/coverage-merge 是独立 main。它们必须 import 各层才能解析/校验仓库，故 allow.tooling 放行全部层、forbid.from 不含 tooling。绝不能据此在生产包（kernel/engine/kit/families/leaf）内绕过分层——那仍由 allow 矩阵与三条 forbid 判定；把违规代码藏进 internal/ 不等于纳入构建，且不改变其生产归属。",
     "forbid_mutations": "三条 forbid 的触发能力由 internal/archgate/archgate_coverage_test.go 的 TestAllForbidRulesFireOnMutation 逐条注入合成边证明；元验证 TestForbidMutationGuardIsNotVacuous 对每条各篡改一次并核对报错编号，保证判据对规则失效报红。",
-    "glob_match": "TestGlobMatchSegmentBoundary 钉尾部 * 走段边界 inPrefix（等于 base 或 base/ 子树），不是裸 HasPrefix。已知差异待同步：仓外 go-gate 技能的 check-arch.py 同名函数仍是 startswith，两边对 contribfoo 这类包名判定不同；同步前以本包 Go 判据为准（随 go test 在 CI 执行），该差异列入 R-8 挂账。",
+    "glob_match": "glob_match 规范（**本仓定义，权威口径**）：pattern 末尾的 `*` 只做**段边界**展开——`contrib*` 匹配 `contrib` 与 `contrib/…`，**不**匹配 `contribfoo`；非末尾 `*` 按 `/` 分段逐段通配。`TestGlobMatchSegmentBoundary` 钉死该语义（随 go test 在 CI 执行）。外部实现（go-gate 技能的 check-arch.py，若存在）须实现同一语义；该脚本既不在本仓、也不在维护者机器上（2026-12-12 全域搜索无结果），故本仓**不再为它挂账**——差异从「待同步的债务」降级为「其他实现的兼容性问题」，语义以本字段与 `internal/archgate` 为准（CHECK-ARCH-SYNC 已于同日关闭）。",
     "ignore_hook": "整体豁免钩子未启用；若填入条目须逐条登记到 docs/architecture/current-architecture.md，判据 internal/archgate.TestIgnoreHookRequiresDocumentation 会核对。"
   },
   "layers": {
