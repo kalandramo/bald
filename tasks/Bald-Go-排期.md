@@ -885,6 +885,45 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > **未发版**：本轮是内部重构 + 一处行为改进（错误更早），`release-plan` 无发布触发项；
 > 等复评后再决定是否随下一批发。另修一处上轮遗留：cli v0.26.0 的 ldflags 路径修复漏了
 > `_example` 重派生（`1a740f62`）。
+> **装配边界收口（2026-12-12，`5f583e29` / `796bc74d` / `387abf5e`）**：复评确认「预检不构建资源」
+> 已成立，但要求先解决两处再拆 `planning/`。本轮按它给的顺序 1→2→3 收口，**目录仍然不动**。
+>
+> **1 钩子交接点**（`5f583e29`，可独立发布）：HTTP 契约钩子返回 `(nil, closeFn, nil)` 时——资源已建成、
+> 面没接上——旧顺序「查 err → 查 handler==nil → 才登记 closeFn」把 closeFn 随拒绝一起丢了。改成
+> err == nil 后**先接管 closeFn 再校验 handler**；批次所有权、`errors.Join` 附带上报、正常停机序不变。
+> 判据 `TestContractFace_NilHandlerClosesHookResource`（计数恰好 1，不需 Run/Stop）；变异（校验挪回前面）→ 0 而红。
+>
+> **2 配置所有权**（`796bc74d`）：`derivePlan` 复制了声明却把 `in.cfg` 原指针交给反射写补丁的
+> `applyVariantPatches`——调用方快照被改写（`app.env` dev→prod），同一对象推第二次起点已不是 dev，
+> `variant-patch` 诊断凭空消失，补丁后校验失败还留下半应用配置。现在推导先 `proto.Clone` 出**本轮有效
+> 配置**并全程只用它，产物新增 `assemblyPlan.cfg`，`compilePlan` 返回 `compiledPlan{plan, cfg, providers}`
+> ——「计划 B + 配置 A」在类型上无法构造。**活契约仍是调用方那个对象**（flag 绑定与 `ApplyScope.Config`
+> 都持它）：由构建阶段 `adoptEffectiveConfig` 显式装回（内容相同不动手，避免把已绑定的子消息指针摘空），
+> 预检路径不构建因此永不改写快照；`syncBootstrap` / `hotReload` 改为落有效配置（原落 `candidate`）。
+> 三条验收 + 两次变异各自复现红：`TestDerivePlan_InputSnapshotImmutable`、
+> `TestDerivePlan_FailureLeavesSnapshotIntact`、`TestAssembly_BuildConsumesPatchedConfig`。
+>
+> **3 跨过 Run 的双快照**（`387abf5e`，带 `!`）：装配把 `plan := ap.providers` 捕获进执行闭包，而
+> `syncBootstrap` 合并完整快照后 `installPlan(next)` ——段存在性 gate 在 `newProviderPlan`（L2），所以
+> flag 层/契约源层新增一个段就能让 App **报告**一个永远没人构建的节点。裁决取「先补可观察行为」：
+> 在执行受影响节点之前 `BALD-E104` 明确失败，点名新增/消失/形状改变的节点（比 phase/priority/segments/
+> dependsOn/teardownAfter/reload/strategy，**不比 DesiredHash**——只改值必须照常生效），并给出两条出路
+> （预装载可见层，或做成 `reload: reconcile`）。被否路线：把构造整体挪到最终规划之后（配置源本身是
+> Provider 的产物，会造出「先有配置还是先建配置源」的循环）、放宽成告警（「展示了却没构建」是静默）。
+> 判据 `TestRun_ValueOnlyChangeKeepsPlanAndBuild`（逐项核对活动计划节点 == 真实 Build 记录与终值）/
+> `TestRun_TopologyChangeFailsBeforeBuild`（变异删掉检查 → Run 一路阻塞到超时，即旧行为）。
+> 新码同步进 `errcode` 与错误码表；语义收紧在《稳定性分级》累积表登记，指南加 §1.1。
+>
+> **真实消费者 HEAD 级实测**（不是 build/vet 那层）：`bald-admin` 的 git worktree + 临时 `replace` 指向
+> 本仓工作区，跑 `go test ./... -short` 全绿——含 `internal/bootstrap` 的装配路径 e2e
+> （`TestAssemblyPath_ReadyAfterStart`，真 assemble + Run）与 `internal/apiserver/e2e`（54s）。它的 `config`
+> 段源（nacos）供的是业务键，决定拓扑的段都在本地文件层，故 E104 对它惰性；worktree 已删、两仓未污染。
+>
+> **未发版**：`fix(appkit)!` 一条属语义收紧，须随下一批 minor 发布（0.x 的 breaking 由 minor 承载）并带
+> 迁移段；另两条是缺陷修复。门禁全绿：build/vet、`go test ./... -short`、`-race ./internal/appkit`、
+> `task lint` 0 issues、`task api-diff` 无差异、`task acceptance` 33 条腿 236 判据、docscheck。
+> **`planning/` 拆包仍未做**——现在拆的是一条已被判据钉住的边界，而不是靠人记纪律。
+
 内容由AI生成
 
 ---
