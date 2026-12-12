@@ -44,6 +44,12 @@ func TestDocsRetiredSurfacesAreMarked(t *testing.T) {
 
 	// 生成树是本仓文档大量描述的「消费者形态」（internal/bootstrap 等），
 	// 以 _example/bald 作为第二存在性根。
+	//
+	// 注意这个根**部分被 gitignore**（`_example/bald/api/gen` 是 buf 产物）：于是
+	// 「跑过 codegen 的本地」与「干净检出」会对同一条路径给出不同判定。规避方式
+	// 是写法约定而非判据放宽——文档里指生成目录时从仓库根锚定（写
+	// `_example/bald/api/gen`，不写 `api/gen`），首段不是能力目录，判定就不再依赖
+	// 本机是否生成过产物（2026-12-12 CI 红：本地绿、干净检出两条 `api/gen` 判红）。
 	appRoot := filepath.Join(root, "_example", "bald")
 
 	var problems []string

@@ -73,7 +73,7 @@ task proto        # 等价于 cd api && buf generate
 go mod tidy       # 首次会把 grpc-gateway/v2 等写入 go.mod
 ```
 
-产物 `api/gen/`（Go 包名 `baldv1`，导入路径 `github.com/kalandramo/bald/example/bald/api/gen`）：
+产物 `_example/bald/api/gen/`（生成目录，从仓库根锚定；Go 包名 `baldv1`，导入路径 `github.com/kalandramo/bald/example/bald/api/gen`）：
 - `greet.pb.go`：message 与 `GreetServiceServer` 接口
 - `greet_grpc.pb.go`：`RegisterGreetServiceServer` / `ServiceDesc`
 - `greet.pb.gw.go`：`RegisterGreetServiceHandler(ctx, mux, conn)`

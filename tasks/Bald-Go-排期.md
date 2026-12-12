@@ -924,6 +924,23 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > `task lint` 0 issues、`task api-diff` 无差异、`task acceptance` 33 条腿 236 判据、docscheck。
 > **`planning/` 拆包仍未做**——现在拆的是一条已被判据钉住的边界，而不是靠人记纪律。
 
+> **推送后 CI 复评（2026-12-12，`25962d89` 之后）**：main 五块红，成因两类，与本轮三笔无关——
+>
+> **① 文档判据在干净检出里判红（已修，本笔）**：`test` / `race` / `published` 三块同一个根因
+> `TestDocsRetiredSurfacesAreMarked`。该判据以 `_example/bald` 作「第二存在性根」，而它描述的
+> `api/gen` 是 buf 产物、已 gitignore——跑过 codegen 的本地判绿，干净检出判红。两份 devel 文档
+> 改成从仓库根锚定（`_example/bald/api/gen`，与该表既有写法同形，形状上不再落进「能力目录/子段」
+> 的取意规则），并把这条写法约定连同复现证据写进判据注释。**验活是双向的**：干净 worktree 先复现
+> 红（两处 `api/gen`）→ 修后判绿 → 本地（含生成物）同样判绿；docscheck/archgate 全量绿、
+> `task check-cites` blocking 0、判据索引无漂移。
+>
+> **② govulncheck 可达漏洞（未动，等一句口径）**：`vuln` / `example` 两块红，全部命中同一批修复线
+> ——GO-2026-7052/7051/7049/7039/7038/7037 只修在 **go1.27.5** 与 **golang.org/x/net v0.64.0**，
+> 而作业 pin 的是 1.27.4、三个 module（`.` / `./cli` / `./cobramcp`）钉 x/net v0.60.0。1.27.5 已可取
+> （实测下载成功）、v0.64.0 在 proxy 上可见，所以这是「该升版」而不是「无解」。没有顺手做的原因：
+> 工具链 pin 由 `TestWorkflowGoVersionsAgree` 要求全作业一致（十余处一起动），x/net 升版跨三个 module
+> 且要各跑一遍门禁——是一笔独立的依赖升版，且按惯例应与发版窗口同批记账，不宜塞进装配边界的尾巴。
+
 内容由AI生成
 
 ---
