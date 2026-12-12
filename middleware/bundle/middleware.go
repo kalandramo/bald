@@ -7,8 +7,8 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
-	"github.com/kalandramo/bald/pkg/middleware"
-	ginmw "github.com/kalandramo/bald/pkg/middleware/gin"
+	"github.com/kalandramo/bald/middleware"
+	ginmw "github.com/kalandramo/bald/middleware/gin"
 )
 
 // ---------------------------------------------------------------------------

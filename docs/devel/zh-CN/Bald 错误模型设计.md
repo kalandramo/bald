@@ -185,7 +185,7 @@ status 取，`Reason` **留空**——刻意不把可变的 status 文本塞进 
   的 status（不依赖对方用什么错误包），`ToStatus` 的产出也只要求对端识别标准
   `ErrorInfo`——不依赖任何特定框架包。
 
-集成纪律（`pkg/middleware/grpc/error.go`）：`ErrorInterceptor` 必须放在拦截
+集成纪律（`middleware/grpc/error.go`）：`ErrorInterceptor` 必须放在拦截
 器链**最外层**，内层（校验、认证）的错误才能全部被收口；否则 gRPC 框架的
 `status.Convert` 会把 `*berrors.Error` 当普通 error，只剩 `Error()` 文本进
 `Unknown`，Code/Reason/Details 全丢。
@@ -284,8 +284,8 @@ module 回归零第三方 require——下游几乎必有 grpc，收益有限而
 
 **采用面（计数谓词：非测试 `.go` 文件，排除 `berrors/` 自身与 `_example/`）：**
 框架内 import `berrors`（含子包）的文件 **12 个**——`transport/web` 4（响应体契约，
-决策⑧）、`pkg/middleware/grpc` 6（`ErrorInterceptor` 收口 + authn/authz/audit/recovery
-/限流的错误构造）、`pkg/middleware/gin` 2（authn/authz 取 401/403）。桥接子包更窄：
+决策⑧）、`middleware/grpc` 6（`ErrorInterceptor` 收口 + authn/authz/audit/recovery
+/限流的错误构造）、`middleware/gin` 2（authn/authz 取 401/403）。桥接子包更窄：
 `grpcerr` 1 个文件、`httperr` 3 个。全部是投影收口点。
 
 对照面：bald-admin 38 个 `.go` 文件 import 根包、`grpcerr`/`httperr` **0 处**。

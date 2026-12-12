@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	ginmw "github.com/kalandramo/bald/pkg/middleware/gin"
+	ginmw "github.com/kalandramo/bald/middleware/gin"
 )
 
 // TestGRPCChain_RateLimitEnforced 契约段 → bundle.RateLimit → gRPC 链：突发容量

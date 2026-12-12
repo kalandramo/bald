@@ -18,7 +18,7 @@ import (
 	baldv1 "github.com/kalandramo/bald/example/bald/api/gen"
 	ginhandler "github.com/kalandramo/bald/example/bald/internal/apiserver/handler/gin"
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	mid "github.com/kalandramo/bald/pkg/middleware/gin"
+	mid "github.com/kalandramo/bald/middleware/gin"
 	"github.com/kalandramo/bald/validation"
 )
 

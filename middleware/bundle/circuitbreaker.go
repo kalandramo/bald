@@ -3,7 +3,7 @@ package bundle
 import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
-	ginmw "github.com/kalandramo/bald/pkg/middleware/gin"
+	ginmw "github.com/kalandramo/bald/middleware/gin"
 )
 
 // CircuitBreakerFromMiddleware 从契约 `server.http.middleware` 段构造应用级熔断器。

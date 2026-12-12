@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kalandramo/bald/contextx"
-	"github.com/kalandramo/bald/pkg/middleware"
+	"github.com/kalandramo/bald/middleware"
 )
 
 // Tracing 返回只做链路追踪、不写请求日志的 gin 中间件。

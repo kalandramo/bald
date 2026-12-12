@@ -20,7 +20,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/middleware"
+	"github.com/kalandramo/bald/middleware"
 )
 
 // tracer 是 bald HTTP 层使用的 OpenTelemetry tracer。

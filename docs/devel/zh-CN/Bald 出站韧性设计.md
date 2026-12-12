@@ -2,7 +2,7 @@
 
 > Author(s): bald 团队
 >
-> Discussion at: 源码 `transport/client/resiliency/{resiliency.go,matching.go,http.go}`；绑定钩子 `transport/client/contract/provider.go`（`WithEntryGRPCDialOptions` / `WithEntryHTTPOptions`）；对照 `retry/retry.go`、`circuitbreaker/circuitbreaker.go`（契约）、`pkg/middleware/grpc/circuitbreaker.go`（入站失败口径）、`selector/circuitbreaker`（节点级硬排除的既有桥接先例）
+> Discussion at: 源码 `transport/client/resiliency/{resiliency.go,matching.go,http.go}`；绑定钩子 `transport/client/contract/provider.go`（`WithEntryGRPCDialOptions` / `WithEntryHTTPOptions`）；对照 `retry/retry.go`、`circuitbreaker/circuitbreaker.go`（契约）、`middleware/grpc/circuitbreaker.go`（入站失败口径）、`selector/circuitbreaker`（节点级硬排除的既有桥接先例）
 >
 > Status: Accepted（桥接件已落地；retry / circuitbreaker 契约零改动，client.proto v1 边界不动）
 
@@ -29,7 +29,7 @@ onexmesh 的 resiliency 是 Dapr 风格的声明式子系统：一份 YAML 描�
 
 ### 三库此前没有出站形态
 
-`retry` 有 `Doer` 端口但零出站消费者；`circuitbreaker` 的入站中间件（`pkg/middleware/grpc`）已就位，出站面空缺。本包补齐出站面，让「出站默认超时（[J3](./设计判据.md)）+ 重试 + 熔断」成为一条可显式装配的链。
+`retry` 有 `Doer` 端口但零出站消费者；`circuitbreaker` 的入站中间件（`middleware/grpc`）已就位，出站面空缺。本包补齐出站面，让「出站默认超时（[J3](./设计判据.md)）+ 重试 + 熔断」成为一条可显式装配的链。
 
 ## 设计
 

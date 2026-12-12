@@ -84,9 +84,9 @@ import (
 	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/authz"
 	"github.com/kalandramo/bald/requestmetrics"
-	"github.com/kalandramo/bald/pkg/middleware"
-	ginmw "github.com/kalandramo/bald/pkg/middleware/gin"
-	grpcmw "github.com/kalandramo/bald/pkg/middleware/grpc"
+	"github.com/kalandramo/bald/middleware"
+	ginmw "github.com/kalandramo/bald/middleware/gin"
+	grpcmw "github.com/kalandramo/bald/middleware/grpc"
 	"github.com/kalandramo/bald/ratelimit"
 )
 

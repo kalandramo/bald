@@ -11,5 +11,4 @@
 #   · pkg/appkit/segment 是例外：它是适配器作者写 segment.New 的入口，
 #     语义属 assembly 那一侧，故归位为 bald/segment。
 #
-pkg/middleware          middleware        横切件契约与实现（Recovery/RequestID/Authn/Audit/Authz/限流/超时…）
 pkg/appkit/segment     segment           段驱动装配的构造器（适配器作者入口）

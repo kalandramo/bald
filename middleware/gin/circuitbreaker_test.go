@@ -8,7 +8,7 @@ import (
 
 	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/circuitbreaker"
-	"github.com/kalandramo/bald/pkg/middleware"
+	"github.com/kalandramo/bald/middleware"
 )
 
 // ---------------------------------------------------------------------------

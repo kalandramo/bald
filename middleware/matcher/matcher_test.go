@@ -8,7 +8,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kalandramo/bald/pkg/middleware"
+	"github.com/kalandramo/bald/middleware"
 )
 
 // executed 记录中间件执行序。顺序断言走执行期而非身份表：闭包共享代码指针，

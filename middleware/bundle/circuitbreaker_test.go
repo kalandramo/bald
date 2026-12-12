@@ -17,7 +17,7 @@ import (
 
 	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/berrors/grpcerr"
-	ginmw "github.com/kalandramo/bald/pkg/middleware/gin"
+	ginmw "github.com/kalandramo/bald/middleware/gin"
 	"github.com/kalandramo/bald/ratelimit"
 	"github.com/kalandramo/bald/ratelimit/tokenbucket"
 )

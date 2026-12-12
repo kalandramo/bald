@@ -3,7 +3,7 @@
 > ⚠️ **部分 deprecated（2026-11-10，方案 S 批次 4）**：本文描述的**面段旧链**
 > （`server.{http,grpc}.middleware` 段 → `bundle.FromMiddleware`/`FromGRPCMiddleware`
 > → `bundle.Gin()`/`GRPCInterceptors()`）已标 deprecated，保留至下一 major 移除；
-> 新装配改用统一中间件契约（`server.unified_middleware` 段 + `pkg/middleware` 根的
+> 新装配改用统一中间件契约（`server.unified_middleware` 段 + `middleware` 根的
 > Handler/Transporter/matcher/三座桥），使用指南见《Bald 统一中间件契约》（guide 层），
 > 统一链的设计与九件内置件见《框架契约总览》§9.3。本文的**链序设计**（Error 最外层、
 > Recovery 第二外层、限流/熔断在授权之后超时之外）、gin/grpc 子包的各件实现与
@@ -11,7 +11,7 @@
 
 > Title: 中间件——横切关注点的双传输装配（gin/gRPC）与链序固化
 >
-> 适用包：`pkg/middleware`（含 `gin` / `grpc` / `bundle` / `shared` 四子包）
+> 适用包：`middleware`（含 `gin` / `grpc` / `bundle` / `shared` 四子包）
 >
 > Author(s): bald 团队
 >
@@ -19,7 +19,7 @@
 
 ## 摘要
 
-`pkg/middleware` 提供 HTTP（gin）与 gRPC 两条传输链的中间件/拦截器，并把**横切关注点的正确链序**从「文档里的纪律」固化成「代码里的构造」——这是 `bundle` 子包存在的理由。
+`middleware` 提供 HTTP（gin）与 gRPC 两条传输链的中间件/拦截器，并把**横切关注点的正确链序**从「文档里的纪律」固化成「代码里的构造」——这是 `bundle` 子包存在的理由。
 
 四个子包分工：
 
@@ -33,13 +33,13 @@
 
 合计 3897 行、**158 个测试**（bundle 62 / grpc 53 / gin 37 / shared 4 / 顶层 2）。契约钩子的装配侧判据不在本包，见「契约段谁来读」一节（`pkg/appkit/contract_faces_test.go` 14 个 + `_example` 的 10 个端到端）。
 
-> 本文是 `pkg/middleware` 的权威设计文档；认证/授权抽象见《认证与授权抽象设计》。
+> 本文是 `middleware` 的权威设计文档；认证/授权抽象见《认证与授权抽象设计》。
 
 ## 背景与动机
 
 ### 隐性知识税：链序只活在纪律里
 
-`pkg/middleware/gin` 的 13 个中间件与 grpc 的对应拦截器此前**全部散装手挂**，正确链序只写在文档与坑清单里——「正确链序只活在文档里」本身就是最大的「隐性知识税」。
+`middleware/gin` 的 13 个中间件与 grpc 的对应拦截器此前**全部散装手挂**，正确链序只写在文档与坑清单里——「正确链序只活在文档里」本身就是最大的「隐性知识税」。
 
 链序为什么重要：**顺序错了不会报错，只会静默失效**。例如审计若注册在认证外侧，就永远读不到认证注入的 subject；错误收口若不在最外层，`*berrors.Error` 会被 `status.Convert` 兜底成空 `Unknown`。
 
@@ -306,7 +306,7 @@ gin 有 CORS/Secure（HTTP 特有），gRPC 有 Error/Defaulter（协议特有�
 > 原《transport-unification-assessment》评估篇已并入本节——方案 S 已全部落地，留决策
 > 不留过程稿。
 
-痛点拆解的结论是：handler 形状与错误转换**当时已经统一**（`pkg/middleware.Handler`
+痛点拆解的结论是：handler 形状与错误转换**当时已经统一**（`middleware.Handler`
 与 `grpc.UnaryHandler` 同形、`grpcerr`/`httperr` 双面互转），真缺口只有三条——
 中间件双链各配各的、路由有手写与声明两条轨、缺路由级中间件粒度。
 
@@ -315,7 +315,7 @@ gin 有 CORS/Secure（HTTP 特有），gRPC 有 Error/Defaulter（协议特有�
 CORS/Secure 与 gRPC 的 Error/Defaulter 是协议特有关注点，强行合并只会造出一层
 谁也表达不了的公共分母。落地形状：
 
-- `pkg/middleware` 出一份 `Middleware` 签名 + 三座桥（gRPC unary/stream、HTTP），
+- `middleware` 出一份 `Middleware` 签名 + 三座桥（gRPC unary/stream、HTTP），
   一份横切关注同时服务双协议；
 - 声明面收进契约 `server.unified_middleware` 段（selector 三层语法 + 五种策略），
   双面链头生效、命中即短路；

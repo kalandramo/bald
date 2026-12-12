@@ -14,7 +14,7 @@ import (
 
 	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/berrors/httperr"
-	"github.com/kalandramo/bald/pkg/middleware/response"
+	"github.com/kalandramo/bald/middleware/response"
 )
 
 // TestStatusOfPlainError 覆盖非 berrors 错误兜底分支：INTERNAL + message=err.Error()，

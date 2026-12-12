@@ -15,7 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/kalandramo/bald/pkg/middleware"
+	"github.com/kalandramo/bald/middleware"
 )
 
 // Matcher 按 operation 选择中间件。Use 登记全局默认；Add 按选择器登记。

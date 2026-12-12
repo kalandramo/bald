@@ -4,9 +4,9 @@
 
 > Author(s): bald 团队
 >
-> Discussion at: 源码 `ratelimit/{go.mod,ratelimit.go,ratelimit_test.go}` 与三个实现 `ratelimit/{tokenbucket,bbr,sentinel}/`；对照 `bconf/proto/bootstrap/v1/server.proto` 的 `Middleware.RateLimit`、`pkg/middleware/bundle/bundle.go`
+> Discussion at: 源码 `ratelimit/{go.mod,ratelimit.go,ratelimit_test.go}` 与三个实现 `ratelimit/{tokenbucket,bbr,sentinel}/`；对照 `bconf/proto/bootstrap/v1/server.proto` 的 `Middleware.RateLimit`、`middleware/bundle/bundle.go`
 >
-> Status: Accepted（契约与三实现已落地，并被 `pkg/middleware/{gin,grpc}` + `pkg/middleware/bundle` 消费；`bbr`/`sentinel` 仍是业务自持实现，框架链只内置 `tokenbucket`。并发型限流器的释放面由 `InflightLimiter` 表达，见「设计」与「契约边界」）
+> Status: Accepted（契约与三实现已落地，并被 `middleware/{gin,grpc}` + `middleware/bundle` 消费；`bbr`/`sentinel` 仍是业务自持实现，框架链只内置 `tokenbucket`。并发型限流器的释放面由 `InflightLimiter` 表达，见「设计」与「契约边界」）
 
 ## 摘要
 
@@ -298,13 +298,13 @@ type InflightLimiter interface {
 
 ### 2. `tokenbucket.Close()` 的唤醒语义（已补齐）
 
-`Close` 的对外承诺来自消费方：`pkg/middleware/gin/ratelimit.go` 写明「停机时调用 `Close` 会唤醒阻塞在 `Wait` 上的调用者」。兑现方式是 `Close` 在锁内 `close(l.notify)`——阻塞在 `select` 的等待者立刻被唤醒，重新入循环后在 `closed` 分支返回 `ErrLimited`。`closed` 标志同时保证幂等：第二次 `Close` 是 no-op，不会 double-close panic。
+`Close` 的对外承诺来自消费方：`middleware/gin/ratelimit.go` 写明「停机时调用 `Close` 会唤醒阻塞在 `Wait` 上的调用者」。兑现方式是 `Close` 在锁内 `close(l.notify)`——阻塞在 `select` 的等待者立刻被唤醒，重新入循环后在 `closed` 分支返回 `ErrLimited`。`closed` 标志同时保证幂等：第二次 `Close` 是 no-op，不会 double-close panic。
 
 判据测试是 `TestClose_WakesBlockedWait`：冻结时钟 + `rate=0.0001` 让算出的 wait 约一万秒，`Close` 后必须在 2 秒内返回。`TestClose_WaitReturnsErrAfterClose` 单独不够——`New(1, 1)` 的 wait 恰好 1 秒，等满 1 秒后重入循环也能通过，它通过不代表唤醒生效。另有 `TestClose_IsIdempotent` 钉住二次 `Close` 不 panic。
 
 ### 3. 调用点：框架链内置 `tokenbucket`，另两个留给业务
 
-`ratelimit`（契约）由 `pkg/middleware/{gin,grpc}` 与 `pkg/middleware/bundle` require；`tokenbucket` 是配置驱动那一层的内置实现（`bundle.newRateLimiter` 直接构造；批次 4 前经 `ginmw.NewRateLimit` 包装）。`bbr`/`sentinel` 仍无框架消费者，属业务自持实现——框架链不替业务选算法。
+`ratelimit`（契约）由 `middleware/{gin,grpc}` 与 `middleware/bundle` require；`tokenbucket` 是配置驱动那一层的内置实现（`bundle.newRateLimiter` 直接构造；批次 4 前经 `ginmw.NewRateLimit` 包装）。`bbr`/`sentinel` 仍无框架消费者，属业务自持实现——框架链不替业务选算法。
 
 `wait` 字段的映射已定，且两侧一致：`wait=false`（默认口径）走 `Allow()`，超限立即以 429 / `RESOURCE_EXHAUSTED` 拒绝；`wait=true` 走 `Wait(ctx)`，排队到令牌可用，ctx 取消同样按限流结束。两条路径都不需要业务改构造。
 
@@ -329,7 +329,7 @@ cd ratelimit/sentinel && go vet ./... && go test -count=1 ./...     # 6
 
 ## 链序与两侧口径
 
-限流层住在 `pkg/middleware/gin/ratelimit.go`（HTTP）与 `pkg/middleware/grpc/ratelimit.go`（gRPC，unary + stream 两个拦截器），由 `bundle` 的同一对 Option 驱动：`bundle.RateLimit(rl)` 一个 limiter 实例喂 gin、gRPC unary、gRPC stream 三面（gRPC 经 `RateLimiter.Limiter()` 取底层实现，没有第二份配置、也没有第二个桶）。契约段到 Option 的翻译是 `bundle.FromMiddleware`，而**调用它的时机**在装配钩子里：`api.WithHTTPContract`/`WithGRPCOptionsContract` 于契约装载后把段交给业务钩子，生成的脚手架在钩子里调桥（手写装配的工程自己显式调）。也就是说「配了不生效」这条路已经封死——`_example/bald/internal/bootstrap/middleware_e2e_test.go` 起真进程断言 `server.http.middleware.rate_limit` 让第二个请求吃 `429`、`server.grpc.middleware.rate_limit` 让第二个调用吃 `RESOURCE_EXHAUSTED`，删任一处接线对应面的断言立刻转红。
+限流层住在 `middleware/gin/ratelimit.go`（HTTP）与 `middleware/grpc/ratelimit.go`（gRPC，unary + stream 两个拦截器），由 `bundle` 的同一对 Option 驱动：`bundle.RateLimit(rl)` 一个 limiter 实例喂 gin、gRPC unary、gRPC stream 三面（gRPC 经 `RateLimiter.Limiter()` 取底层实现，没有第二份配置、也没有第二个桶）。契约段到 Option 的翻译是 `bundle.FromMiddleware`，而**调用它的时机**在装配钩子里：`api.WithHTTPContract`/`WithGRPCOptionsContract` 于契约装载后把段交给业务钩子，生成的脚手架在钩子里调桥（手写装配的工程自己显式调）。也就是说「配了不生效」这条路已经封死——`_example/bald/internal/bootstrap/middleware_e2e_test.go` 起真进程断言 `server.http.middleware.rate_limit` 让第二个请求吃 `429`、`server.grpc.middleware.rate_limit` 让第二个调用吃 `RESOURCE_EXHAUSTED`，删任一处接线对应面的断言立刻转红。
 
 **链序（实测实现，不是提案）**：认证/授权**之后**、超时**之前**，两面同序。
 

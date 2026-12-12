@@ -21,7 +21,7 @@
 | R-7 | 全仓唯一竞态证据是 `-short -race`；race 排除按整包剔除，自愈判据永不触发 | `scripts/race.sh:43-67`、`.github/race-skip.txt:30` | 中 | 已验真（脚本）/ 子代理取证（承诺口径） | 已登记未落地 + 新发现面 |
 | R-8 | `archgate` 只判根模块包图；3 条 forbid 中仅 1 条有变异注入；tooling 全放行 | `internal/archgate/archgate_test.go:179-196,347-378`、`.arch.json:105-111` | 中 | 测试面已验真 | 新发现 |
 | R-9 | 治理资产净值转负：CHANGELOG 67.9% 冗余、README 4 个矛盾快照、校验器跨平台不可复现且不入门禁、无开放项清单 | `CHANGELOG.md`、`docs/architecture/README.md:32-35`、`docs/architecture/tools/check_cites.py:34` | 中 | 已验真 | 部分登记（DX-19 / ADR-13 未落地） |
-| R-10 | 三处守卫/文档漂移：AR-18 分类分支零测试、码值一一对应无断言、幻影符号引用 | `selector/circuitbreaker/circuitbreaker.go:36-45`、`berrors/code.go:3-9`、`pkg/middleware/bundle/bundle.go:530` | 中低 | 子代理取证 | 新发现；关闭前须验真 |
+| R-10 | 三处守卫/文档漂移：AR-18 分类分支零测试、码值一一对应无断言、幻影符号引用 | `selector/circuitbreaker/circuitbreaker.go:36-45`、`berrors/code.go:3-9`、`middleware/bundle/bundle.go:530` | 中低 | 子代理取证 | 新发现；关闭前须验真 |
 
 ## 一、现状快照（实证基线）
 
@@ -122,7 +122,7 @@ Gate2 不拦：`appspec_contract.go:224-234` 的 `checkImplementedFaces` 只遍�
 
 1. AR-18 为 balancer `DoneInfo.Err` 的 `*status.Error` 加了 `isFailureDoneErr` 分支（`selector/circuitbreaker/circuitbreaker.go:36-45`），但 `circuitbreaker_test.go:412-447` 的四个用例全是 `errors.New` / `berrors.New` / `context.Canceled`，删掉 `status.FromError` 分支**无任何测试转红**。
 2. `berrors/code.go:3-9` 声称码值与 `codes.Code`「一一对应、不要改动」，三处 `uint32` 直传（`grpcerr.go:37,77`、`circuitbreaker.go:42`）却没有枚举 17 码的等价断言。
-3. `pkg/middleware/bundle/bundle.go:530`、`circuitbreaker_test.go:171`、`transport/client/resiliency/matching.go:12` 引用全仓不存在的 `grpcmw.IsFailureStatus` / `pkg/middleware/grpc.failureCodes`；真实落点是三份同值集合，`Bald 节点熔断设计.md:65` 还把单一来源写成 `IsFailureError`，按字面取会误判 4xx。
+3. `middleware/bundle/bundle.go:530`、`circuitbreaker_test.go:171`、`transport/client/resiliency/matching.go:12` 引用全仓不存在的 `grpcmw.IsFailureStatus` / `middleware/grpc.failureCodes`；真实落点是三份同值集合，`Bald 节点熔断设计.md:65` 还把单一来源写成 `IsFailureError`，按字面取会误判 4xx。
 
 以上三条均为子代理取证、主会话未回读，标【待复核】；当前代码没有可证实的分类误判，风险在「修复已落地但回归锁没钉住」。
 

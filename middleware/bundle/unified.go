@@ -25,8 +25,8 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	berrorshttperr "github.com/kalandramo/bald/berrors/httperr"
 	"github.com/kalandramo/bald/authz"
-	"github.com/kalandramo/bald/pkg/middleware"
-	mwmatcher "github.com/kalandramo/bald/pkg/middleware/matcher"
+	"github.com/kalandramo/bald/middleware"
+	mwmatcher "github.com/kalandramo/bald/middleware/matcher"
 	"github.com/kalandramo/bald/ratelimit/tokenbucket"
 )
 

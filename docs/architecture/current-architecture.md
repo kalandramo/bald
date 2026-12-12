@@ -34,7 +34,7 @@ bald 是一个 **SPI + 适配器 + 声明式装配** 的 Go 框架：契约层�
 | 装配桥 | `bootstrap` | 分层合并内核 + `logger` 段映射 + 远程配置驱动；契约 `config` 段源工厂住在 `bconfig/<x>/contract`，`server` 段工厂住在各 transport 的 `contract`——内核零实现包依赖 | `bootstrap/config/config.go:1-17`、`bootstrap/log.go`、`bconfig/etcd/contract/etcd.go`、`transport/http/contract/contract.go:55` |
 | 词汇层 | `pkg/appkit/api`（+ `segment`/`mech`） | 声明词汇单一事实源：`Option`/`Decl`/`Provider`（Build 产 `Products`）/`ApplyScope`/`Node`/`Plan` 数据/`Key[T]`/`Domain`——适配器只依赖本层（families→engine 反向边为 0） | `pkg/appkit/api/decl.go:41`、`pkg/appkit/api/provider.go`、`pkg/appkit/api/imports_guard_test.go` |
 | 组合层 | `pkg/appkit`（引擎根包）+ `pkg/appkit/{std,backends,appcli}` | 引擎：`Run`/`stopAll`/计划编译/热更编排；backends：内置 server 面装配（捆绑 transport contract 工厂，引擎不 import）；std：`Standard()` 默认打包；appcli：CLI 宿主 | `pkg/appkit/appkit.go:210-565`、`pkg/appkit/backends/server.go`、`pkg/appkit/std/std.go` |
-| 横切层 | `pkg/middleware`（统一契约 + 三桥 + `{bundle,gin,grpc}`） | 统一 `Handler`/`Middleware` 契约经三桥（GinHandler/Unary/StreamServerInterceptor）服务双协议，内置件一份实现（含 Observability）；gin/grpc 子包委托统一件，`bundle.Gin()`/`GRPCInterceptors()` 为 deprecated 兼容门面（方案 S） | `pkg/middleware/handler.go:13-16`、`pkg/middleware/bundle/bundle.go` |
+| 横切层 | `middleware`（统一契约 + 三桥 + `{bundle,gin,grpc}`） | 统一 `Handler`/`Middleware` 契约经三桥（GinHandler/Unary/StreamServerInterceptor）服务双协议，内置件一份实现（含 Observability）；gin/grpc 子包委托统一件，`bundle.Gin()`/`GRPCInterceptors()` 为 deprecated 兼容门面（方案 S） | `middleware/handler.go:13-16`、`middleware/bundle/bundle.go` |
 | SPI | `transport` `broker` `cache` `metrics` `registry` `ratelimit` `circuitbreaker` `retry` `encoding` `log` `health` `berrors` | 只有接口与少量通用工具 | `transport/server.go:14-22`、`broker/broker.go:9-33`、`cache/cache.go:28-69`、`registry/registry.go:62-75` |
 | 适配器 | `transport/*`(14) `broker/*`(2) `cache/*`(3) `registry/*`(4) `log/*`(5) `metrics/*`(2) `encoding/*`(3) `ratelimit/*`(2) `circuitbreaker/*`(1) `oss/s3`(1) `workflow/argo`(1) | 每个后端一个**包**，全部同属根模块；`cobramcp` 是唯一仍是独立 module 的适配器。存在但仓内无人调用的面见 §6 | `ls transport`、`scripts/list-modules.sh` |
 | 接入子包 | `*/contract`（实测 **37** 个，判据 `find . -type d -name contract`） | 把适配器注册成 v2 Provider（词汇在 `pkg/appkit/api`）——**这是适配器与装配层唯一的接缝** | `pkg/appkit/api/imports_guard_test.go`、`bconfig/etcd/contract/etcd.go` |
@@ -100,7 +100,7 @@ pkg 包树侧（根模块内 import）
   bconf / berrors / bootstrap / health / log / ratelimit(+tokenbucket) /
   registry / transport / transport{/,/grpc,/http,/web}
   pkg/appkit/provider.go          ──▶ bootstrap 契约 + bconf/gen
-  pkg/middleware/bundle           ──▶ transport{,grpc,http,web}（经 std 装配）
+  middleware/bundle           ──▶ transport{,grpc,http,web}（经 std 装配）
 
 适配器侧（单向指回 pkg，pkg 不认识它们；全部同属根模块）
   transport/gateway/contract/provider.go  import github.com/kalandramo/bald/pkg/appkit
@@ -145,7 +145,7 @@ find . -name '*.go' ! -name '*_test.go' -not -path './.git/*' -not -path './<pkg
 
 - `workflow/argo`、`oss/s3` —— 有 `*/contract` Provider，仓内零消费者、零示例。
 - 三个 broker 型 transport 后端（`transport/{kafka,rabbitmq}`）**仍是「仓内零消费者」**：装配面（服务器面的 `contract` 工厂）齐全，业务侧「一行 `AppProvider` + 一段 YAML」就能起这台服务器，剩下的只是本仓没有这样的业务进程。`transport/{mcp,websocket}` 同在此列。（`graphql`/`tcp`/`http3`/`webrtc`/`redis` 这五个面已随 2026-11 精简整体下线，契约段字段在 v0.69.0 一并从 proto 删除。）**生成接线也已通**：`server.kafka`/`server.rabbitmq`/`server.sse`/`server.websocket` 四面在 AppSpec 各有开关（`bconf/proto/bald/appspec/v1/appspec.proto:248`），`bald gen app` 直接发射对应 `AppProvider()` 并按角色投影该段（kafka/rabbitmq 因需要真 broker 不起在离线示例里，接线由 codegen fixture 判据覆盖）。
-- 中间件依赖未注入即整层省略：`bundle.New()` 不给 `Authn` 时链中静默无认证层（风险 §6.1）。现已要求显式表态——`bundle.Public()` 声明有意公开，否则 `Bundle.Verify()` 报错、出链时告警（`pkg/middleware/bundle/bundle.go` 的 `Verify`）；生成脚手架默认写出 `bundle.Public()` 并留 TODO。
+- 中间件依赖未注入即整层省略：`bundle.New()` 不给 `Authn` 时链中静默无认证层（风险 §6.1）。现已要求显式表态——`bundle.Public()` 声明有意公开，否则 `Bundle.Verify()` 报错、出链时告警（`middleware/bundle/bundle.go` 的 `Verify`）；生成脚手架默认写出 `bundle.Public()` 并留 TODO。
 - 中间件链上仍未接线的只有 **stream 面的形状**：`GRPCStreamInterceptors()` 出的链是 `Error → RateLimit`——超时按口径不默认挂（unary 的 `default_timeout_ms` 套在流上会静默变成「流的最大存活时长」），认证/授权/审计只有 unary 形态。`server.grpc.middleware` 的 `recovery`/`logging`/`tracing`/`validate` 四段是空 message，`FromGRPCMiddleware` **不翻译**它们（写了不改变任何行为，别当配置面）。契约侧也没有 `authn` 段：认证姿态是业务代码里的一行显式声明（`bundle.Public()` 或 `bundle.Authn(...)`），见 §6.1 与《Bald 中间件设计》。
 
 哪些面已经接线、接在哪儿，见 `flows.md`；某一面是怎么接上去的（迁移过程与验收证据），见[分层前全文快照](../历史/迁移/当前架构-分层前全文快照.md)的「已接线的原未接线项」。

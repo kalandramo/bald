@@ -178,7 +178,7 @@ race 该覆盖的形态）、`broker/kafka`、`contrib/*` 全部缺席，而 `me
 | 能力 | 模块数 | 消费方 | 证据 |
 |---|---|---|---|
 | `retry/` | 1 | **部分已接**：`broker/kafka` 与 `registry/etcd` 用它的退避原语 | 判据：`find . -name '*.go' ! -name '*_test.go' -not -path './retry/*' \| xargs grep -l 'kalandramo/bald/retry'` → `broker/kafka/subscriber.go`、`registry/etcd/registry.go`，外加 `ratelimit/bbr/bbr.go` 一条**注释**命中（该模块没有 require 它）。`Retrier.Do` 仍无仓内调用方——三处手写退避里剩下的一处（`bconfig/apollo`）刻意不接，见「retry 半」 |
-| `circuitbreaker/` | 1 + 4 后端 | **部分已接**：接口 + `hystrix` 由入口链消费 | 非测试 importer 为 `pkg/middleware/{gin,grpc}/circuitbreaker.go`（判据：`find . -name '*.go' ! -name '*_test.go' -not -path './circuitbreaker/*' \| xargs grep -l 'kalandramo/bald/circuitbreaker'`）；`vegas`/`sres`/`sentinel` 三个后端仍只被自己的测试驱动 |
+| `circuitbreaker/` | 1 + 4 后端 | **部分已接**：接口 + `hystrix` 由入口链消费 | 非测试 importer 为 `middleware/{gin,grpc}/circuitbreaker.go`（判据：`find . -name '*.go' ! -name '*_test.go' -not -path './circuitbreaker/*' \| xargs grep -l 'kalandramo/bald/circuitbreaker'`）；`vegas`/`sres`/`sentinel` 三个后端仍只被自己的测试驱动 |
 | `registry.Discovery` | 接口 + 4 实现 | **已接**（gateway 出站） | 评审初值「无外部调用者」成立；现非测试的 `GetService` 调用点新增在 `transport/gateway/discovery.go` 的 `discoveryBuilder.Build`（watch-based resolver），消费方是 `transport/gateway` 段驱动装配；etcd 与 nacos 两个后端已真机跑通注册→推送→拨通 |
 | `transport/graphql`、`workflow/argo`、`ai/{openai,eino,langchaingo}`、`oss/{s3,minio}` | 7 | 仓内 0 | 全仓 grep 仅 `transport/mcp/options.go:14` 的注释提到 graphql；其余无命中。有 `*/contract` Provider 但无消费者或示例 |
 
@@ -236,7 +236,7 @@ race 该覆盖的形态）、`broker/kafka`、`contrib/*` 全部缺席，而 `me
   - 变异：清桶步数改成 `steps := 0`（B'）、少清一格（C'）、`sres` 的三处（M1/M2/M3）、摘掉 defer 上报、拒绝码写死、链序外移——每条基线绿、变异后恰好对应判据转红，`cp` 备份 + 精确复原 + `diff -q` 核对。
   - 诚实记录：`sres` 的 `TestSlidingWindow_LapOldSampleIsReplaced` 在**未修实现**下也是绿的（它钉的是另一个错开方向），本轮用 `git show HEAD:circuitbreaker/sres/sres.go` 复现的红灯只有 `SameBucketSamplesAreNotLost` 与 `State_IdleWindowAgesOut` 两条。
 - 刻意没做：① 不给 `vegas`/`sres`/`sentinel` 各配一个契约段——sres 无请求量下限（单次失败就开始概率性拒流，低流量服务不可用）、vegas 按出站 RTT 膨胀判定（入口面没有「下游」可测）、sentinel 要引第三方规则中心；换算法经 `bundle.CircuitBreaker(...)` 代码级注入。契约段要不要提供「实现选择」是开放问题，记在《Bald 熔断设计》。② `Close()` 之后 hystrix 对所有请求回开态，所以 closer 只在停止接收流量之后才有意义——不提供「运行中热关熔断层」。
-- 已发版（2026-11-05 批次）：这批改动随 20 个 tag 落地——`bconf/v0.18.0`（契约段）、`pkg/v0.3.0`（两面桥与中间件）、`circuitbreaker/hystrix/v0.1.1` 与 `circuitbreaker/sres/v0.1.4`（滑窗清桶修复）、`transport/{grpc,http}/v0.2.0`，外加根 `v0.38.0` 与 13 个按版本消费它们的适配器/中间层。外部装载校验：`goproxy.cn` 与 `goproxy.io` 上 20 个 tag 的 `list/.info/.mod/.zip` 四端点全 200，零 `replace`、全新 `GOMODCACHE` 的 scratch module 里 `go get` 到计划版本 20/20 一致并编译通过 21 个包（含 `pkg/middleware/{gin,bundle}` 与 `circuitbreaker/{hystrix,sres}`），根 zip 95 条里 `.qoder/`、`pkg/`、`_example/` 各 0 条。所以**仓外经代理消费的示例侧钉到的已是修好的 `hystrix v0.1.1`**，不再是 `v0.1.0`。
+- 已发版（2026-11-05 批次）：这批改动随 20 个 tag 落地——`bconf/v0.18.0`（契约段）、`pkg/v0.3.0`（两面桥与中间件）、`circuitbreaker/hystrix/v0.1.1` 与 `circuitbreaker/sres/v0.1.4`（滑窗清桶修复）、`transport/{grpc,http}/v0.2.0`，外加根 `v0.38.0` 与 13 个按版本消费它们的适配器/中间层。外部装载校验：`goproxy.cn` 与 `goproxy.io` 上 20 个 tag 的 `list/.info/.mod/.zip` 四端点全 200，零 `replace`、全新 `GOMODCACHE` 的 scratch module 里 `go get` 到计划版本 20/20 一致并编译通过 21 个包（含 `middleware/{gin,bundle}` 与 `circuitbreaker/{hystrix,sres}`），根 zip 95 条里 `.qoder/`、`pkg/`、`_example/` 各 0 条。所以**仓外经代理消费的示例侧钉到的已是修好的 `hystrix v0.1.1`**，不再是 `v0.1.0`。
 
 **retry 半（选项 1 的 retry 分支）已接两处、刻意不接一处**：接的是「让退避只有一份实现」，不是「把重试塞进请求链」——入口链那条口径不变。
 
@@ -264,7 +264,7 @@ race 该覆盖的形态）、`broker/kafka`、`contrib/*` 全部缺席，而 `me
   transport v0.4.0 / transport/gateway v0.4.1 / transport/grpc v0.1.1
   bootstrap/server.go:15-17   import transport/{gateway,grpc,http}
   bootstrap/health.go:13      import transport/grpc
-  pkg/middleware/gin/authn.go:15  import transport/web
+  middleware/gin/authn.go:15  import transport/web
 
 适配器 ──require──▶ 根 module（以下四行是评审当时 `v0.34.0` 的快照，行号已随两轮修改失效，现值见「3.1 收口」）
   transport/gateway/go.mod   require github.com/kalandramo/bald v0.34.0
@@ -425,7 +425,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
   `_example/bald:17` 也**没有**改成按 tag 消费：它在 CI 里测的是工作树代码，钉到 tag 等于把端到端降级成测已发布版本；
   它需要补齐对被顶版兄弟的 `replace`，否则整批发版在 tag 前就绿不了，见《多模块发布与变更日志》的叠加层前置条件。
 - 刻意没做：① 没有只抽 appkit 的最小面（选项曾列 `Provider`/`Node`/`PlanScope`/`ApplyScope`/`Cleanup`/`Option`
-  六个符号）——那要把 `pkg/appkit` 从 `pkg/middleware` 等既有互相依赖里摘出来，改动面比整切更大；
+  六个符号）——那要把 `pkg/appkit` 从 `middleware` 等既有互相依赖里摘出来，改动面比整切更大；
   ② 没动 `bald-admin`；③ 没重跑 `.dsl` 的 C4 机器校验（本机 JDK/Maven 已失踪，`.dsl` 未改）。
 - 已证（发版后复跑，2026-11-03）：「published 形态」这条外部链路装得上——干净 scratch module、零 `replace`、
   `GOPROXY=https://goproxy.cn,direct`，`go get github.com/kalandramo/bald/pkg@v0.1.0` 从代理下载成功，
@@ -562,14 +562,14 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
 - 同期 `transport` + `broker` + `pkg` 三个目录下非测试文件里 `fmt.Errorf` **278** 处、`errors.New` **102** 处。
 - appkit 直接返回裸包装错误，如 `waitForEndpoints` 里的 `fmt.Errorf("appkit: servers not ready within %s …")`。
 
-例外（说明能力是真的）：`transport/web` 统一经 `berrors.FromError` + `httperr.CodeToHTTP` 映射并兜底 INTERNAL（`transport/web/response.go:56-93`）；gRPC 有集中式 `grpcmw.ErrorInterceptor`（链首，`pkg/middleware/bundle/bundle.go:298`）。
+例外（说明能力是真的）：`transport/web` 统一经 `berrors.FromError` + `httperr.CodeToHTTP` 映射并兜底 INTERNAL（`transport/web/response.go:56-93`）；gRPC 有集中式 `grpcmw.ErrorInterceptor`（链首，`middleware/bundle/bundle.go:298`）。
 
 - 影响：**错误语义只在「泛型绑定面」成立**，在 server 构造面（transport/http、broker）不成立。跨语言/跨协议消费者拿到的是无码错误。
 - 消解：二选一并停止摇摆——(a) 在 transport/broker 边界强制 `berrors`；(b) 承认 `berrors` 只服务 `transport/web` + gRPC 拦截器，从 README 的能力叙述里降级。
 
 **收口（选 (b)）**：`berrors` 的定位写定为**边界投影模型**——只在协议投影收口点（HTTP 响应体、gRPC 拦截器）要求错误可用，内部构造面不强求；这不是「待补的采用率」，是设计承诺。理由与实测一并落在《[Bald 错误模型设计](../devel/zh-CN/Bald%20错误模型设计.md)》的「采用边界」节，此处只记结论：
 
-- 复测（本轮，判据：`find` 全仓非测试文件 + 排除 `berrors/`、`_example/`）：berrors 族 importer **12 个**（transport/web 4、pkg/middleware/grpc 6、pkg/middleware/gin 2）；桥接子包 grpcerr 1、httperr 3；`transport`+`broker`+`pkg` 非测试文件 `fmt.Errorf` **279**、`errors.New` **103**。与评审初值同数量级，说明采用面没有自发增长。
+- 复测（本轮，判据：`find` 全仓非测试文件 + 排除 `berrors/`、`_example/`）：berrors 族 importer **12 个**（transport/web 4、middleware/grpc 6、middleware/gin 2）；桥接子包 grpcerr 1、httperr 3；`transport`+`broker`+`pkg` 非测试文件 `fmt.Errorf` **279**、`errors.New` **103**。与评审初值同数量级，说明采用面没有自发增长。
 - 下游 bald-admin：import 根包 **38 个**文件、import 桥接子包 **0 处**——投影被框架收口后业务仓库与桥接天然解耦，这正是 (b) 的兑现面，也是当初「零依赖」承诺的实际形态。
 - **不修的代价写明白**：gRPC 侧非 berrors 错误经 `status.Convert` 保留原状态，裸 error 落 `codes.Unknown`；HTTP 侧非 berrors 错误落 `berrors.Internal`。两侧兜底不一致是**已决定的行为**（Unknown 表示「框架不认识这个错误」，Internal 表示「服务端出问题了」），不是待修的遗漏。
 - 给接手者的两条硬规则：① 新增协议投影收口点必须走 berrors + 对应桥接子包；② 内部构造面继续用 `fmt.Errorf`，不要为了「统一」做全仓改写——那会把 279 处错误文案换成 279 处需要维护的 Reason 键，收益只在边界，成本摊在中间。
@@ -579,33 +579,33 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
 ## 6. 安全
 
 **6.1 鉴权 fail-open（高）** ✅ 已修
-原状：`pkg/middleware/bundle/bundle.go` 的注释把设计说得很清楚——「未注入的依赖对应层直接省略（零开销），如未设 Authn 则链中无认证层」，实现即条件 `append`。后果：**一个没配 authenticator 的 bundle 就是一个无认证服务器，且没有任何启动告警**。零开销是优点，默认开放是风险，两者被同一个 `if` 绑在一起。
-- 消解（已落地，零开销设计不变）：认证姿态必须被决定——`bundle.Authn(...)` 或 `bundle.Public()` 二者之一。`Bundle.Verify()`（`pkg/middleware/bundle/bundle.go:185-212`）在两者都没给时报 `AUTHN_UNDECLARED`，`Gin()`/`GRPCInterceptors()` 出链时对未决定的姿态告警一次；业务想要硬失败就在装配期调 `Verify()`。生成脚手架写出 `bundle.Public()` + TODO，使「本服务无认证层」成为一行显式声明而不是疏漏。
+原状：`middleware/bundle/bundle.go` 的注释把设计说得很清楚——「未注入的依赖对应层直接省略（零开销），如未设 Authn 则链中无认证层」，实现即条件 `append`。后果：**一个没配 authenticator 的 bundle 就是一个无认证服务器，且没有任何启动告警**。零开销是优点，默认开放是风险，两者被同一个 `if` 绑在一起。
+- 消解（已落地，零开销设计不变）：认证姿态必须被决定——`bundle.Authn(...)` 或 `bundle.Public()` 二者之一。`Bundle.Verify()`（`middleware/bundle/bundle.go:185-212`）在两者都没给时报 `AUTHN_UNDECLARED`，`Gin()`/`GRPCInterceptors()` 出链时对未决定的姿态告警一次；业务想要硬失败就在装配期调 `Verify()`。生成脚手架写出 `bundle.Public()` + TODO，使「本服务无认证层」成为一行显式声明而不是疏漏。
 - 为什么不是构造期 panic：链是零开销省略的载体，`New()` 直接失败会让「先起链、再决定」的既有形态无处安放，也会让新 `gen app` 出的最小示例跑不起来（最小路径必须可复制即跑）。
-- 回归：`pkg/middleware/bundle/authn_posture_test.go`（Authn/Public/两者都不给/只给 Authz 四种判定；两个出链点对未决定出声、对已决定不出声）。
+- 回归：`middleware/bundle/authn_posture_test.go`（Authn/Public/两者都不给/只给 Authz 四种判定；两个出链点对未决定出声、对已决定不出声）。
 - 未修：契约侧仍没有 authn 段（`server.http.middleware` 只有 recovery/cors/logging/request_id/tracing/rate_limit/timeout；`server.grpc.middleware` 另有 validate 与 §6.2 这次补的 rate_limit/timeout），认证器实例仍只能代码注入。补一句改口径：`Server.Http.Middleware` 不再是「无框架消费者的参考段」——§6.2③ 之后两面各有一条契约驱动的装配路径（`appkit.WithHTTPContract`/`WithGRPCOptionsContract` 在契约装载后把段交给业务钩子，生成脚手架默认经 `bundle.FromMiddleware`/`FromGRPCMiddleware` 翻译）。段的「业务自取」性质只剩一处：**认证姿态**仍是业务代码里的一行显式声明（`bundle.Public()` 或 `bundle.Authn(...)`），框架不代替业务宣布「本服务公开」，要把它搬进配置得先加 `middleware.auth` 段，属独立一轮。
 
 **6.2 gRPC 链缺限流与超时（中）** ✅ 已修（unary + stream + 契约面 + 两面装配面）
 
-原状：`pkg/middleware/bundle/bundle.go` 的 `GRPCInterceptors()` 到 Authz 即结束，而 `Gin()` 另有 RateLimit + Timeout 两层。gRPC 面上的暴力尝试与慢 handler 没有任何框架级保护——同一对 `bundle.RateLimit`/`bundle.Timeout` Option 在 gRPC 侧被静默吃掉。
+原状：`middleware/bundle/bundle.go` 的 `GRPCInterceptors()` 到 Authz 即结束，而 `Gin()` 另有 RateLimit + Timeout 两层。gRPC 面上的暴力尝试与慢 handler 没有任何框架级保护——同一对 `bundle.RateLimit`/`bundle.Timeout` Option 在 gRPC 侧被静默吃掉。
 
-- 已修（unary 面）：新增 `pkg/middleware/grpc/ratelimit.go`（`RateLimitInterceptor(limiter, wait)`）与 `timeout.go`（`TimeoutInterceptor(d)`），`GRPCInterceptors()` 在与 gin 相同的链位（Authz 之后、最内层之前）按同一对 Option 挂载。**零新增 API、零配置零开销**（`TestEmpty_NoOverhead` 的基线长度 4 未变），复用 gin 侧 `RateLimiter` 已暴露的 `Limiter()`/`Wait()`，因此**默认**两条链共用同一个桶，不会出现「HTTP 与 gRPC 各扣一份配额」；要给 gRPC 单独的桶得显式配 gRPC 契约段（见下「已修（契约面）」）。
+- 已修（unary 面）：新增 `middleware/grpc/ratelimit.go`（`RateLimitInterceptor(limiter, wait)`）与 `timeout.go`（`TimeoutInterceptor(d)`），`GRPCInterceptors()` 在与 gin 相同的链位（Authz 之后、最内层之前）按同一对 Option 挂载。**零新增 API、零配置零开销**（`TestEmpty_NoOverhead` 的基线长度 4 未变），复用 gin 侧 `RateLimiter` 已暴露的 `Limiter()`/`Wait()`，因此**默认**两条链共用同一个桶，不会出现「HTTP 与 gRPC 各扣一份配额」；要给 gRPC 单独的桶得显式配 gRPC 契约段（见下「已修（契约面）」）。
 - 语义差别全部写在注释里而不是抹平：拒绝 = gin `429` vs gRPC `RESOURCE_EXHAUSTED`+`Reason=RATE_LIMITED`；超时 = gin 硬性提前 `503` vs gRPC 只给 handler 一个会到期的 ctx，**且绝不缩短调用方已带的 deadline**（`d<=0` 时 gRPC 省略该层，gin 照旧挂立即 503 的层——这是 gin 的既有行为，动它需要独立决策）。
 - 为什么 gRPC 超时不把 handler 丢进 goroutine 提前返回：那样 panic 会绕过外层 `RecoveryInterceptor`（只覆盖自己调用栈），进程直接崩。代价（响应不保证按时结束）如实写进注释。
-- 回归：`pkg/middleware/grpc/timeout_test.go`(6) + `ratelimit_test.go`(6) 逐条钉住上述语义；`pkg/middleware/bundle/grpc_contract_test.go`(6) 钉住链上真实生效——含「配额耗尽时授权拒绝仍以 `PERMISSION_DENIED` 返回」（限流确在授权之后）与「被限流的调用不穿过超时层」（Timeout 确在最内层）。三处判据均按变异验证会失败：删 deadline 保留分支 / 删非正值守卫 / 删 `defer cancel()` / 删 `err != nil` 拒绝 / 把 bundle 两处 `append` 短路。
+- 回归：`middleware/grpc/timeout_test.go`(6) + `ratelimit_test.go`(6) 逐条钉住上述语义；`middleware/bundle/grpc_contract_test.go`(6) 钉住链上真实生效——含「配额耗尽时授权拒绝仍以 `PERMISSION_DENIED` 返回」（限流确在授权之后）与「被限流的调用不穿过超时层」（Timeout 确在最内层）。三处判据均按变异验证会失败：删 deadline 保留分支 / 删非正值守卫 / 删 `defer cancel()` / 删 `err != nil` 拒绝 / 把 bundle 两处 `append` 短路。
 - 已修（stream 面）：`GRPCChain()` 此前只出 unary 链，流式调用**整条链是空的**——限流、超时没有，连认证也没有。
   - 新增 `grpcmw.RateLimitStreamInterceptor(limiter, wait)`、`grpcmw.TimeoutStreamInterceptor(d)`（+ `ServerStreamWithContext`，替换流 ctx 必须包一层）、`grpcmw.ErrorStreamInterceptor()`；bundle 侧出 `(*Bundle).GRPCStreamInterceptors()`，链为 `Error → RateLimit`。
   - **零配置零开销的口径延续**：`GRPCChain()` 只在 gRPC 面**有**限流器（`RateLimit` 或 `GRPCRateLimit`）时追加 `ChainStreamInterceptor` 这一个 ServerOption；都没有时选项数与之前完全一致。
   - 计费口径：**每条流建立消耗一个令牌**，流内后续消息不扣。挡建流洪水，不挡一条流里狂发。与 unary 取的是同一个 `grpcLimiter()`，所以 gRPC 的两条链不会各扣一份配额。
   - **stream 超时刻意不进 bundle 默认链**：unary 的 `default_timeout_ms` 套在流上会静默变成「流的最大存活时长」，长订阅/watch 到点被砍且没有可区分的错误。要这个语义得业务自己挂 `TimeoutStreamInterceptor`。
   - 保留的既有边界（不是这次引入）：Authn/Authz/Audit 只有 unary 形态，stream 链上仍没有认证层——此前 stream 面整条为空，同样没有认证。
-  - 回归：`pkg/middleware/grpc/{ratelimit,timeout,error}_test.go` 的 stream 用例（每流一令牌、与 unary 共享桶、wait 收到的是流 ctx 且取消即刻拒、`d<=0` 不挂、不缩短调用方 deadline、handler 返回即 cancel、错误原样透传）；`bundle/grpc_stream_contract_test.go`（链位、未配置时选项数、"unary 超时不漏进流"）；`bundle/grpc_stream_server_test.go`（真 `grpc.NewServer(b.GRPCChain()...)` + 真 client 的端到端拒绝）。八处变异逐个落地复核均为红：删 stream Error 层 / 删限流层 / 无条件挂 `ChainStreamInterceptor` / 超时不包装流 ctx / 去 nil 守卫 / 去拒绝分支 / 不发 stream option / e2e 删 Error 层（客户端实测收到 `code = Unknown desc = code: 8, reason: RATE_LIMITED`，正是这条收口必须存在的理由）。
+  - 回归：`middleware/grpc/{ratelimit,timeout,error}_test.go` 的 stream 用例（每流一令牌、与 unary 共享桶、wait 收到的是流 ctx 且取消即刻拒、`d<=0` 不挂、不缩短调用方 deadline、handler 返回即 cancel、错误原样透传）；`bundle/grpc_stream_contract_test.go`（链位、未配置时选项数、"unary 超时不漏进流"）；`bundle/grpc_stream_server_test.go`（真 `grpc.NewServer(b.GRPCChain()...)` + 真 client 的端到端拒绝）。八处变异逐个落地复核均为红：删 stream Error 层 / 删限流层 / 无条件挂 `ChainStreamInterceptor` / 超时不包装流 ctx / 去 nil 守卫 / 去拒绝分支 / 不发 stream option / e2e 删 Error 层（客户端实测收到 `code = Unknown desc = code: 8, reason: RATE_LIMITED`，正是这条收口必须存在的理由）。
 - 已修（契约面）：`Server.Grpc.Middleware` 补 `rate_limit`/`timeout` 两段（`bconf/proto/bootstrap/v1/server.proto`，字段号 5/6，纯新增不动既有号），生成物经 `task proto-contract` 重落、`task proto-contract-check` 绿。
   - 「写 gRPC 配置就能限流/超时」现在成立，路径是新的 `bundle.FromGRPCMiddleware`：`rate_limit` → `bundle.GRPCRateLimit`，`timeout` → `bundle.GRPCTimeout`，非法值启动期 fail-fast。
   - **覆盖口径（这次真正的设计决策）**：`RateLimit`/`Timeout` 仍是「一面给全部」（只配 HTTP 段时 gRPC 照旧共用那个桶/预算，存量行为与零开销不变）；gRPC 段产出的是**只作用于 gRPC** 的 Option，给了就替换 gRPC 面上的那一份。两个段都给 → 两个互不相干的桶，**不存在后写盖前写**。理由：一条长流与一次短请求的容量本就该各设，硬塞一个桶才是「配了不生效」。
   - **gRPC `timeout` 只管 unary**，段注释与 `GRPCTimeout` 注释都写明理由（流上会变成「流的最大存活时长」）；`status_code` 字段不镜像——HTTP 专属，gRPC 用 status code，镜像过来就是一个「写了不生效」的字段。
   - 诚实边界：`recovery`/`logging`/`tracing`/`validate` 四段本桥**不翻译**（空 message，没有可映射字段；bundle 的 gRPC 链本就无条件挂 Recovery/RequestID）。写这四段目前不改变任何行为——`FromGRPCMiddleware` 的注释与本节都这么记，别当成配置面。
-  - 回归：`pkg/middleware/bundle/grpc_middleware_bridge_test.go`(8) 从配置文本出发断桥——段只加在 gRPC 面（gin 链长度=基线、gin 请求全放行）、stream 面同受段管、gRPC 段盖过 HTTP 桶且 HTTP 桶不被吃、只给 HTTP 段时三面仍共桶（存量回落）、超时不外溢到流也不外溢到 gin、非法值 fail-fast、空段零开销，外加一条真 `grpc.NewServer` 的流式端到端。判据按变异验证会红：`grpcLimiter`/`grpcBudget` 的优先级分支各删一次、stream 改用 `b.rateLimiter`、桥的 fail-fast 守卫删掉、桥把 gRPC 段错译成 HTTP 的 `Timeout`（泄漏到 gin 链）。
+  - 回归：`middleware/bundle/grpc_middleware_bridge_test.go`(8) 从配置文本出发断桥——段只加在 gRPC 面（gin 链长度=基线、gin 请求全放行）、stream 面同受段管、gRPC 段盖过 HTTP 桶且 HTTP 桶不被吃、只给 HTTP 段时三面仍共桶（存量回落）、超时不外溢到流也不外溢到 gin、非法值 fail-fast、空段零开销，外加一条真 `grpc.NewServer` 的流式端到端。判据按变异验证会红：`grpcLimiter`/`grpcBudget` 的优先级分支各删一次、stream 改用 `b.rateLimiter`、桥的 fail-fast 守卫删掉、桥把 gRPC 段错译成 HTTP 的 `Timeout`（泄漏到 gin 链）。
   - **发版前置**：`pkg` 的这段新代码引用 `bconf` 生成物里的新类型，`bconf` 必须先出 tag，`pkg` 才能出 tag（`bald release sync` 会把这条依赖排进批次）。`bconf/v*` tag 另会触发 BSR 推送，属 owner 授权动作。**实测的形状是「同批即可」而非「分两轮」**：一次批次里所有 tag 都指向同一个提交，`bconf/v0.18.0` 与 `pkg/v0.3.0` 一起推送后代理两侧都能解析，装载判据是「推送完成后逐 tag 问代理拿得到」，不是 tag 之间的先后。真正必须分轮的是 `cli`——它零 `replace`，只能在下轮归位（见《多模块发布与变更日志》）。
 - 已修（装配面）：缺陷的真实形态不是「gRPC 链没自动装配」这一条，而是**两个 middleware 段都没有框架消费者**——HTTP 面拿 `WithHTTP(handler)` 收一个业务自己建好的 `*gin.Engine`，gRPC 面拿 `WithGRPCOptions(fn)` 收一条业务自己建好的链，两座桥（`FromMiddleware`/`FromGRPCMiddleware`）翻译得对，但没有任何组件在启动时读那两个段。「配置文件里写了限流」与「限流生效」之间缺一次调用，两面同病，所以按 owner 定的**对称做**收口。
   - 新 API：`appkit.WithHTTPContract(fn)` / `appkit.WithGRPCOptionsContract(fn)`，钩子入参就是对应的 middleware 段，返回（handler 或选项链，`close`，error）。求值点在装配期——契约已装载、变体与域接线之前（`pkg/appkit/contract_faces.go`）。HTTP 必须在此定型：域接线（`dom.Routes` 挂到 handler）在 `BeforeStart` 链末尾、迟后阶段（server 构造）之前，那个窗口要求 handler 已存在；gRPC 与它同点求值，为了「两面的链由同一份契约段驱动」只有一个实现点。
@@ -628,17 +628,17 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
     六个删接线变异逐个实测（本轮重跑，非沿用）：① 生成物退回 `WithHTTP(NewRouter(nil))` → 两条 HTTP 用例红成 `200`/`200`（响应头 603ms），启动一切健康——正是「配置写下去没人读」的复现；② `custom.go` 摘掉 `WithGRPCOptionsContract` → 两条 gRPC 用例红，HTTP 绿；③ `apiserver.go` 的桥改成 `FromMiddleware(nil)` → 两条 HTTP 用例红；④ `grpc.go` 的桥改成 `FromGRPCMiddleware(nil)` → 两条 gRPC 用例红；⑤ handler 不看 ctx（`select` 换 `time.Sleep`）→ **只有** `TestE2E_GRPCContractTimeout` 红，HTTP 的 `503` 照旧绿（gin 提前返回不依赖 handler 配合，gRPC 依赖——这条不对称由变异本身钉住）；⑥ 删 `grpcerr.ToStatus` 的 `DeadlineExceeded` 分支 → e2e 收到 `code = Unknown`（52ms 就返回），`berrors/grpcerr` 单测两处同红。
 - 附带修掉一处真缺陷（超时接线的直接后果）：`berrors/grpcerr.ToStatus` 对 `context.DeadlineExceeded`/`context.Canceled` 走到兜底 `status.Convert`，两者都不是 gRPC status → 落 `codes.Unknown`。grpc-go 自己不经这座桥时给的是 `DEADLINE_EXCEEDED`/`CANCELLED`，所以「装了收口拦截器」比「不装」更差：超时看起来不像超时，客户端按码重试/告警的策略全部失效。现在两条 ctx 语义显式映射，`status` 原样透传的分支也补在前面（`status.FromError` 命中即返回，不再兜 Unknown），裸 error 仍落 Unknown。回归 `TestToStatusContextErrors` + 上面变异⑥。
 
-- 附带修掉一处真缺陷：`tokenbucket.Close()` 过去只置 `closed`，从不写 `notify`，而 `pkg/middleware/gin/ratelimit.go` 承诺「`Close` 会唤醒阻塞在 `Wait` 的调用者」——停机时 `wait=true` 的请求会挂到自己那轮 `time.After(wait)` 到期（rate 低时是小时级）。现在 `Close` 在锁内 `close(notify)` 并以 `closed` 保证幂等。判据 `TestClose_WakesBlockedWait`（冻结时钟 + `rate=0.0001`，wait 算出约一万秒，`Close` 后必须 2 秒内返回）；原有 `TestClose_WaitReturnsErrAfterClose` 通过是因为 `New(1,1)` 的 wait 恰好 1 秒，**不是因为唤醒生效**。
+- 附带修掉一处真缺陷：`tokenbucket.Close()` 过去只置 `closed`，从不写 `notify`，而 `middleware/gin/ratelimit.go` 承诺「`Close` 会唤醒阻塞在 `Wait` 的调用者」——停机时 `wait=true` 的请求会挂到自己那轮 `time.After(wait)` 到期（rate 低时是小时级）。现在 `Close` 在锁内 `close(notify)` 并以 `closed` 保证幂等。判据 `TestClose_WakesBlockedWait`（冻结时钟 + `rate=0.0001`，wait 算出约一万秒，`Close` 后必须 2 秒内返回）；原有 `TestClose_WaitReturnsErrAfterClose` 通过是因为 `New(1,1)` 的 wait 恰好 1 秒，**不是因为唤醒生效**。
 
 **6.3 限流在认证之后（中，作者已知）** ✅ 口径已定，未改码
 
-`pkg/middleware/bundle/bundle.go` 明确记录了这个取舍：为了认证后的 subject 可见（为按主体配额留位），代价是认证层自身不受这一层保护，匿名洪水先穿过认证/审计/授权才撞限流。
+`middleware/bundle/bundle.go` 明确记录了这个取舍：为了认证后的 subject 可见（为按主体配额留位），代价是认证层自身不受这一层保护，匿名洪水先穿过认证/审计/授权才撞限流。
 
 - 结论：**保持现位置，不改码**。把默认挪到认证之前会让现有部署静默变形——今天按主体计的配额一旦搬到认证前只能看到全局流量，等于悄悄把「按主体限流」换成「全局限流」，且没有任何报错。要保护认证层的部署显式把 `ginmw.RateLimit`/`grpcmw.RateLimitInterceptor` 挂到自己链首，两者都不要求认证上下文。
 - 本轮补的是**口径落文档**：《Bald 限流设计》新增「链序与两侧口径」一节，给出实测链序图、双向代价、不改默认的理由、以及两面拒绝语义的差异；《Bald 中间件设计》的链序段同步。此前设计文档里写的是「限流在 `Recovery` 之后、`Authn` 之前」，与实现相反——文档在这一点上是错的，已按实现改写。
 - 熔断层接进来时**沿用同一条口径**，所以它也排在认证/授权之后（`Authz → RateLimit → CircuitBreaker → Timeout`）。这意味着匿名洪水同样先穿过认证/审计/授权/限流才撞到熔断——但这里的取舍比限流更清楚：熔断判的是「下游现在值不值得真做」，让匿名流量替所有人开窗更糟（谁都能把失败率打满），所以它**必须**更内于认证。而它必须在限流之内、超时之外：配额先拒（便宜），内层 Timeout 写出的 503 要被记成失败。三条判据各有一条位置测试钉住，见 §2「熔断半」。
 
-**6.4 CORS / Secure 默认关闭（低-中）** ✅ `b.corsCfg != nil` 才挂 CORS、`b.secure` 默认 false（`pkg/middleware/bundle/bundle.go:184-189`；`New()` 只默认 `logging`/`normalized`，`:159`）。
+**6.4 CORS / Secure 默认关闭（低-中）** ✅ `b.corsCfg != nil` 才挂 CORS、`b.secure` 默认 false（`middleware/bundle/bundle.go:184-189`；`New()` 只默认 `logging`/`normalized`，`:159`）。
 
 **6.5 gRPC TLS 契约字段未接线（高）** ✅ 已修
 
@@ -808,7 +808,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
 - 由此确定的姿势（如果将来仍要做，按这条做，别做逐 module 阈值）：**全仓一个数 + 棘轮**——分母固定为「`-coverpkg=./...` 合并、去掉 `coverage: [no statements]` 那三个、把 `gen/go` 这类生成码显式列进排除」，阈值取当次实测再只许上调；`-short` 与真机两种口径各留一条数，不许互相替代。代价是要在 CI 里多存一份 profile 合并产物，且判据的语义是「不许比昨天差」而不是「够不够好」。本轮没做，因为它不新增任何一条真实判据（结构缺口已被 `TestModulesWithLogicHaveTests` 挡住），而它必然带上「生成码算不算分母」这类新的口径裁决——那属于 owner 决策，不是一次收尾。
 - 基线的可复跑性：两条命令就是上面那两条，任何机器上都能原样跑出同量级的数（`-short` 下真机相关的包本就被跳过，所以那 13 个 <20% 的可复现性最高）。本节数字是**本机一次实测**，未进 CI，也没做成闸门。
 
-**7.3 已具备的成熟度**（避免只报负面）：`-timeout 5m/10m`、codegen 树的端到端用例拆成独立步骤单独给 15m 预算（`test` 作业的 `TestTree_*` step）、依赖下载 retry×3、golangci-lint/govulncheck 版本 pin（`install *` 两步）、基准冒烟编译每模块跑（均在 `.github/workflows/ci.yml`，行号随作业增删漂移，故按 step 名指）。核心包（`pkg/appkit`、`bconf`、`bconfig`、`transport/http`、`pkg/middleware`）非测试代码里 **TODO/FIXME/HACK = 0 命中**——干净到更像是「债务存在但没标记」，而非没有债务。
+**7.3 已具备的成熟度**（避免只报负面）：`-timeout 5m/10m`、codegen 树的端到端用例拆成独立步骤单独给 15m 预算（`test` 作业的 `TestTree_*` step）、依赖下载 retry×3、golangci-lint/govulncheck 版本 pin（`install *` 两步）、基准冒烟编译每模块跑（均在 `.github/workflows/ci.yml`，行号随作业增删漂移，故按 step 名指）。核心包（`pkg/appkit`、`bconf`、`bconfig`、`transport/http`、`middleware`）非测试代码里 **TODO/FIXME/HACK = 0 命中**——干净到更像是「债务存在但没标记」，而非没有债务。
 
 **7.4 统计量被当不变量断言（中）** ✅ 发现路径不在评审时，而在推送后：`test` 作业红过一次（run 41388597082：`circuitbreaker/sres` 的 `TestConcurrentExecute` 报 `allowed = 89/100, want >= 90`）。这类问题只有跑够次数才暴露，静态评审看不出来。
 
@@ -1680,7 +1680,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
   | `server.grpc` | `transport/grpc`（选项计数按归属包；面由 appkit 内置声明） | 0 | 0 | 0 | 0 | 4 |
   | **合计** | 15 个归属包（`transport/grpc` 计入但为 0；appkit 不在此表） | **207** | **139**（严格允许表 128） | **63** | **5** | **56** |
 
-  悬殊前三：`asynq` 37 值型 vs 10 字段、`webrtc` 24 vs 5、`sse` 18 vs 5（严格允许表口径下是 30／22／18，同一顺序）。最干净的两面是 `http`/`grpc`：自有值型选项为 0，可配项全在段里那 4 个字段（`addr`/`driver`/`tls`/`middleware`）——这是「契约即全部」的形状，也是其余各面若继续配置化要对齐的形状。另跑了一条更宽的口径备查：同一条选项规则扫全仓所有非生成、非测试包目录得 **86 个目录 / 656 个选项 / 值型 421**（较上版 +2 目录 / +7 选项＝`transport/client` 与其 `contract` 子包：2 值型 + 5 注入型），但那档把 `pkg/middleware`、`cache`、`registry`、`broker/*` 里并非「实例配置」的选项也算进来了，**不作余量口径**——只有逐面表格里那 207 个与契约可比。
+  悬殊前三：`asynq` 37 值型 vs 10 字段、`webrtc` 24 vs 5、`sse` 18 vs 5（严格允许表口径下是 30／22／18，同一顺序）。最干净的两面是 `http`/`grpc`：自有值型选项为 0，可配项全在段里那 4 个字段（`addr`/`driver`/`tls`/`middleware`）——这是「契约即全部」的形状，也是其余各面若继续配置化要对齐的形状。另跑了一条更宽的口径备查：同一条选项规则扫全仓所有非生成、非测试包目录得 **86 个目录 / 656 个选项 / 值型 421**（较上版 +2 目录 / +7 选项＝`transport/client` 与其 `contract` 子包：2 值型 + 5 注入型），但那档把 `middleware`、`cache`、`registry`、`broker/*` 里并非「实例配置」的选项也算进来了，**不作余量口径**——只有逐面表格里那 207 个与契约可比。
 - 五条计数坑：
   - **message 名与包目录名不成规则**：`Server.RedisServer` ↔ `transport/redis`，按目录名推段名会得出「redis 服务器面没进契约」这种假缺口；段名↔归属包改由 `Segments()` 派生、段字段数改由反射的**字段名**派生之后，这条自动消失（映射在代码里，不在本节手里）。
   - **第一版本节的整档数字不可复跑**（本节因此第一次改写）：那版写「22 个代表包 230 个选项＝值型 146＋注入型 84」「服务器面值型 132 vs 段字段 55」。包集合是手点的、message↔dir 是手映射的，按派生判据重跑：合计 `205/128/53`（严格允许表）；差异不是舍入——`132` 那档混进了 `broker/kafka`（48 个选项，属发布侧库，不是契约服务器面），且把部分零参开关计成了值型（现在的口径把零参单列，5 个）。教训对登记册通用：**写「判据可复跑」时，判据必须覆盖到包集合与映射本身，否则只有单行数字可复跑、合计不可复跑。**

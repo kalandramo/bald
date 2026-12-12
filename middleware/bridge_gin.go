@@ -17,7 +17,7 @@ import (
 
 	"github.com/kalandramo/bald/berrors"
 	berrorshttperr "github.com/kalandramo/bald/berrors/httperr"
-	"github.com/kalandramo/bald/pkg/middleware/response"
+	"github.com/kalandramo/bald/middleware/response"
 )
 
 // GinHandler 把统一 Middleware 桥接成 gin handler。它注入 Transporter 并让

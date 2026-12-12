@@ -24,7 +24,7 @@
 2. **算法可插拔且互不感知**。`sres` 不知道 `vegas` 存在，`vegas` 也不 import 任何熔断库；换算法只改构造那一行。
 3. **「放行即欠一次上报」是契约写明的义务**。`Allow()` 成功返回后，调用方**必须**恰好调用一次 `MarkSuccess` 或 `MarkFailure`——这条义务是四个实现共同的正确性前提，也是它们共同的失效点（见「兼容性」）。入口链把它落在中间件的 `defer` 里（含 panic 路径），见「接线」。
 
-`sentinel` 经 `pkg/middleware/gin` 的熔断构造面被服务端入口链消费（见「接线」）：契约四字段映射为 `ErrorRatio` 规则、按实例派生唯一资源名经 `LoadRulesOfResource` 注册进进程级规则表。Taskfile 任务、根 README 登记与设计文档齐备。
+`sentinel` 经 `middleware/gin` 的熔断构造面被服务端入口链消费（见「接线」）：契约四字段映射为 `ErrorRatio` 规则、按实例派生唯一资源名经 `LoadRulesOfResource` 注册进进程级规则表。Taskfile 任务、根 README 登记与设计文档齐备。
 
 ## 背景与动机
 
@@ -252,7 +252,7 @@ bconf 段 server.{http,grpc}.middleware.circuit_breaker
 
 被本层自己拒掉的请求发生在 `Allow` 之前，按契约不欠上报，也就**不能**上报——否则拒绝在喂养自己的失败率（`TestCircuitBreakerMiddleware_RejectedRequestReportsNothing`）。
 
-字段口径：proto3 没有字段存在性，「显式写 0」与「没写」不可区分，所以 0 一律读成「未设置」、取构造面声明的默认（阈值 0.5、样本量 20、开窗 5s、滑窗 10s、状态码 503——`pkg/middleware/gin/circuitbreaker.go` 的 `default*` 常量，唯一来源）；负值与越界值才是错误。`status_code` 是 HTTP 专属，gRPC 段的拒绝码固定 `UNAVAILABLE`。env 覆盖同样能驱动这一段（`TestE2E_EnvOverridesContractCircuitBreaker`）。
+字段口径：proto3 没有字段存在性，「显式写 0」与「没写」不可区分，所以 0 一律读成「未设置」、取构造面声明的默认（阈值 0.5、样本量 20、开窗 5s、滑窗 10s、状态码 503——`middleware/gin/circuitbreaker.go` 的 `default*` 常量，唯一来源）；负值与越界值才是错误。`status_code` 是 HTTP 专属，gRPC 段的拒绝码固定 `UNAVAILABLE`。env 覆盖同样能驱动这一段（`TestE2E_EnvOverridesContractCircuitBreaker`）。
 
 gRPC **stream 面不挂熔断**，且不是漏掉：一条流的「失败」没有一致答案——按建流算则开窗与真实退化无关，按流终态算则一条长流会长期占住半开探针、把其它流全拒。
 
@@ -321,7 +321,7 @@ gRPC **stream 面不挂熔断**，且不是漏掉：一条流的「失败」没�
 
 登记完整：`Taskfile.yml` 的 `circuitbreaker-verify` 逐 module 挂入 `verify`；根 `README.md` 与本文索引均已收录。嵌套 module 不在根 `go build ./...` 范围内，CI 用 `find . -name go.mod` 自动发现全部 module。
 
-接线侧的判据分布在三处：实现层（`circuitbreaker/sentinel/sentinel_test.go` 的契约形状、配对不泄漏、结果汇跳闸）、中间件层（`pkg/middleware/{gin,grpc}/circuitbreaker_test.go` 与 `pkg/middleware/bundle/circuitbreaker_test.go` 的上报配对、失败口径与真 sentinel 开窗）、端到端（`_example/bald/internal/bootstrap/middleware_e2e_test.go` 的四条契约驱动用例，已按条登记进 `.github/workflows/ci.yml` 的示例作业判据清单——Skip 不算通过）。
+接线侧的判据分布在三处：实现层（`circuitbreaker/sentinel/sentinel_test.go` 的契约形状、配对不泄漏、结果汇跳闸）、中间件层（`middleware/{gin,grpc}/circuitbreaker_test.go` 与 `middleware/bundle/circuitbreaker_test.go` 的上报配对、失败口径与真 sentinel 开窗）、端到端（`_example/bald/internal/bootstrap/middleware_e2e_test.go` 的四条契约驱动用例，已按条登记进 `.github/workflows/ci.yml` 的示例作业判据清单——Skip 不算通过）。
 
 **尚未做**：`retry` 尚未接进契约段（服务端重试会重复执行有副作用的 handler，故不进入口链）；它作为**退避原语**已替换掉仓内两处手写退避（`broker/kafka` 的订阅 fetch、`registry/etcd` 的断链重注册），第三处 `bconfig/apollo` 刻意不接，理由见《Bald 重试设计》「接入现状」；熔断后端已收敛为 sentinel 一个并接入契约段；出站按节点熔断（selector/circuitbreaker）已接线——`selector/balancer.UseDecorator` 在 picker 装配点套装饰器、Done 反馈进 Mark* 结果汇形态，生产消费点在 `_example/bald/internal/bootstrap/outbound.go`（client 段出站挂 bald_selector + sentinel 错误计数，端到端实证 `outbound_e2e_test.go`：跳闸 → 服务端健康但客户端快速失败 → 过开窗愈合），State() 语义约束见《Bald 节点熔断设计》。
 

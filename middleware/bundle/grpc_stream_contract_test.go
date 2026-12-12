@@ -13,7 +13,7 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	ginmw "github.com/kalandramo/bald/pkg/middleware/gin"
+	ginmw "github.com/kalandramo/bald/middleware/gin"
 )
 
 // fakeStream 只提供 ctx；断言只看 Context() 与 handler 是否被触达。

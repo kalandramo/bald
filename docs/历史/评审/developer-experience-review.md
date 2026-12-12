@@ -129,7 +129,7 @@ appspec.json。高频操作每次都要带参数（维护者实操撞了两次�
 
 ### DX-9 「改了 X 要跑哪些门禁」无速查【P2】
 
-AGENTS.md 的硬门禁表按**闸门**组织，不按**改动面**组织——改 `pkg/middleware` 与改
+AGENTS.md 的硬门禁表按**闸门**组织，不按**改动面**组织——改 `middleware` 与改
 `docs/` 与改 proto 的最小门禁集不同，贡献者每次要自己对表。
 
 **方向**：AGENTS.md 或 convention 卡加一张「改动面 → 最小门禁集」速查表（约 10 行）。
@@ -298,7 +298,7 @@ guide 读者（业务开发者）没有这些前置。
 ### 实用性
 
 **DX-23 guide 教的是 deprecated 面，统一链零指南【实证】【P0（文档口径）】**
-方案 S 批次 1–4 落地后：`pkg/middleware` 根的 Handler/Transporter/matcher/三座桥、
+方案 S 批次 1–4 落地后：`middleware` 根的 Handler/Transporter/matcher/三座桥、
 `server.unified_middleware` 契约段、bundle 的 `WithUnifiedMiddleware`——**能力地图已补**
 （框架契约总览 §9.3），但 guide 层**零覆盖**：现有《Bald 中间件设计》与 quickstart 教的
 `bundle.FromMiddleware`/`newGRPCChain` 全是 deprecated 旧链。新应用按 guide 写，

@@ -22,7 +22,7 @@ import (
 	"google.golang.org/grpc"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/middleware/bundle"
+	"github.com/kalandramo/bald/middleware/bundle"
 {{- end}}
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
@@ -136,7 +136,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/middleware/bundle"
+	"github.com/kalandramo/bald/middleware/bundle"
 )
 
 // NewRouter 按契约段组织业务 HTTP 路由（gin 引擎 + 横切链）。

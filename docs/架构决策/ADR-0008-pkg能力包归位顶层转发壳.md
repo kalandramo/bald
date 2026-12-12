@@ -44,7 +44,7 @@ metrics/    + metrics/otel、metrics/prometheus
 | `bald/store` | `store` | 30 func（含泛型）/ 14 type | 47 |
 | `bald/audit` | `audit` | 4 func / 7 type / 15 const | 22 |
 | `bald/contextx` | `contextx` | 12 func | 23 |
-| `bald/middleware` | `pkg/middleware` | 44 func / 15 type | 12 |
+| `bald/middleware` | `middleware` | 44 func / 15 type | 12 |
 | `bald/storeerr` | `storeerr` | 1 | 2 |
 | `bald/crudbridge` | `crudbridge` | 9 | — |
 | `bald/fieldmaskutil` | `fieldmaskutil` | 14 | — |
@@ -102,7 +102,7 @@ store[T] 双向赋值: true true   # 泛型类型同样等价
 **一个意外收获（并解释了为什么新路径比旧路径更该用）**：
 
 全新模块直接 `go mod tidy` 会撞**历史模块劫持**——Go 代理上仍留着扁平化前的独立模块
-`github.com/kalandramo/bald/pkg@v0.18.0`，它提供的 `bald/pkg/middleware` 与根模块同名，
+`github.com/kalandramo/bald/pkg@v0.18.0`，它提供的 `bald/middleware` 与根模块同名，
 `tidy` 以 ambiguous import 失败（这正是 P0-9 记录过、生成树靠 `defaultLibVersion` 显式
 require 根模块绕开的那条路）。
 

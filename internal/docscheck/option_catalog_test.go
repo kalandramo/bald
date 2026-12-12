@@ -114,7 +114,7 @@ func readChecklistDoc(t *testing.T, root string) string {
 func TestBundleOptionCatalogCoversCode(t *testing.T) {
 	root := repoRoot(t)
 	doc := readChecklistDoc(t, root)
-	dir := filepath.Join(root, "pkg", "middleware", "bundle")
+	dir := filepath.Join(root, "middleware", "bundle")
 	assertCatalogMatches(t, optionNamesIn(t, dir), catalogNames(t, doc, "bundle-option-catalog"), 20, dir)
 }
 

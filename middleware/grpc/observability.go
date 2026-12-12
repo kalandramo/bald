@@ -19,7 +19,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/middleware"
+	"github.com/kalandramo/bald/middleware"
 )
 
 // tracer 是 bald gRPC 层使用的 OpenTelemetry tracer。

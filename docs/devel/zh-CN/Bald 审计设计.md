@@ -4,7 +4,7 @@
 >
 > Author(s): bald 团队
 >
-> 适用包：`audit`、`pkg/middleware/{gin,grpc}`（审计埋点）、`pkg/middleware/bundle`、`pkg/appkit`（audit 段 Provider/协调器/组件审计）、`contrib/audit-{store,stream}`
+> 适用包：`audit`、`middleware/{gin,grpc}`（审计埋点）、`middleware/bundle`、`pkg/appkit`（audit 段 Provider/协调器/组件审计）、`contrib/audit-{store,stream}`
 >
 > 关联文档：[Bald 指标设计](./Bald%20指标设计.md)（审计三元组同源 emit `bald_audit_events_total`）、[Bald 日志设计](./Bald%20日志设计.md)（零后端耦合同纪律）、[Bald Bootstrap 设计](./Bald%20Bootstrap%20设计.md)（契约装配链）、[认证与授权抽象设计](./认证与授权抽象设计.md)（P9 归一化同源）、[框架契约总览](./框架契约总览.md)（§9 中间件表）
 >
@@ -232,8 +232,8 @@ func (p myAuditProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node
 | `audit/{audit,logger,multi}_test.go` | nop 静默、allow→Info / error→Error 级、广播序、nil 跳过、空构造返 Nop |
 | `audit/compose_test.go` | 空/单/多后端、组装序=声明序、失败逆序回滚、重名定位、cleanup 聚合 |
 | `pkg/appkit/audit_registry_test.go` | `StandardAuditProvider` 的 log 内置与未知后端 fail-fast、产物成为 App auditor、审计 Provider 可见前置资源 |
-| `pkg/middleware/{gin,grpc}` audit/authn 测试 | Result 推导（deny/error）、认证失败恰好一条 `{authn, authenticate, deny}`、panic 隔离 |
-| `pkg/middleware/bundle` 测试 | 链序 `authn→audit→authz→handler`、deny/error 捕获、审计读 authn 注入的 subject/tenant |
+| `middleware/{gin,grpc}` audit/authn 测试 | Result 推导（deny/error）、认证失败恰好一条 `{authn, authenticate, deny}`、panic 隔离 |
+| `middleware/bundle` 测试 | 链序 `authn→audit→authz→handler`、deny/error 捕获、审计读 authn 注入的 subject/tenant |
 | `pkg/appkit/{reconcile,mount}_test.go` | 协调事件 `{reconciler, reconcile}` + meta、组件事件 Subject/匿名、panic 不传播、显式注入优先于契约产物 |
 | `contrib/audit-{store,stream}` 测试 | 落库/降级/映射、缓冲满/发布失败降级、Close drain 不丢、Time 零值兜底 now |
 

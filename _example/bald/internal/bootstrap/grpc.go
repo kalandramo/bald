@@ -4,8 +4,8 @@ import (
 	"google.golang.org/grpc"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/middleware"
-	"github.com/kalandramo/bald/pkg/middleware/bundle"
+	"github.com/kalandramo/bald/middleware"
+	"github.com/kalandramo/bald/middleware/bundle"
 
 	greetv1 "github.com/kalandramo/bald/example/bald/greetv1"
 )

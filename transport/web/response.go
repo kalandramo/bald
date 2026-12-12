@@ -6,7 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kalandramo/bald/pkg/middleware/response"
+	"github.com/kalandramo/bald/middleware/response"
 )
 
 // StatusBody 是统一 JSON 错误响应体（决策⑧）。渲染原语归中间件层的叶子包
