@@ -2,13 +2,14 @@ package appkit
 
 import (
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/api"
+	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 )
 
 // variantProjection 把变体声明规范化为计划字段：Name 必填、重复 Name 报错
@@ -112,7 +113,12 @@ type variantPlan struct {
 	variants   []api.VariantDecl
 	components map[string]string
 	routes     []api.Route
-	warnings   []api.Diagnostic
+	// wraps 是命中变体的 HTTP 包装函数（声明序）。只登记、不在这里套用：
+	// 推导阶段（--plan / doctor）也可能走到这里，而契约钩子形态下 handler 尚未
+	// 求值——套 nil 会把 panic 留给启动后的第一个请求。构建阶段把这份清单按序
+	// 套到最终 handler 上（见 buildFromPlan）。
+	wraps    []func(http.Handler) http.Handler
+	warnings []api.Diagnostic
 }
 
 // variantState 记录「效果已并入 Decl」的第一次应用结果：运行期配置变更重算
@@ -220,11 +226,9 @@ func applyVariantEffects(d *api.Decl, cfg *bootstrapv1.BootstrapConfig, base *va
 			if !hasHTTPFace(d) {
 				return nil, nil, fmt.Errorf("appkit: variant %q declares REST routes but the app has no HTTP face (WithHTTP/WithHTTPContract)", v.Name)
 			}
-			if d.HTTPHandler != nil {
-				d.HTTPHandler = impl.WrapHTTP(d.HTTPHandler)
-			}
-			// handler 仍为 nil 只可能是契约钩子形态在 --plan 路径上（计划期不执行
-			// 用户代码）：路由清单照记，包装留到真实装配那一次求值后落。
+			// 包装只登记，不在这里套用——推导阶段 handler 可能尚未求值（契约钩子
+			// 形态），构建阶段统一按登记序套到最终 handler 上。
+			vp.wraps = append(vp.wraps, impl.WrapHTTP)
 			for _, r := range eff.Routes {
 				vp.routes = append(vp.routes, api.Route{
 					Domain:  "variant:" + v.Name,

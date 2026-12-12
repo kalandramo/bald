@@ -41,10 +41,10 @@ import (
 
 	"github.com/kalandramo/bald/api"
 
+	"github.com/kalandramo/bald/audit"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/errcode"
 	log "github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/audit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/transport"
 )
@@ -84,13 +84,36 @@ func validateCapabilities(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, pp *
 // spec 为业务能力声明（With*/Providers 写入的 Decl，调用方已 Apply 完毕）；
 // cfg 为契约，必须非 nil——Serve 路径由内部契约装载产出（bconf.NewBootstrap +
 // 预装载），包内测试经显式注入 cfg 复用同一构造期语义。返回的 App 已完成全部约定装配，直接 Run 即可。
-func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any) (out *App, err error) {
-	if cfg == nil {
-		return nil, errors.New("appkit: assemble: bootstrap config is nil")
+//
+// 三步切分（见 assembly_plan.go）：本轮装配 = **推导计划**（纯）+ **按计划构建**
+// （有副作用）。构建消费的就是这次推导出的那一份计划——不重推导、不重发现配置。
+func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any) (*App, error) {
+	in := planInputs{decl: spec, cfg: cfg, settings: settings}
+	ap, err := derivePlan(context.Background(), in)
+	if err != nil {
+		return nil, err
 	}
+	return buildFromPlan(context.Background(), in, ap)
+}
+
+// buildFromPlan 按本轮推导出的计划构建运行时资源。
+//
+// 两条纪律（PR2 的边界）：
+//   - **不重新推导计划**：节点增删只发生在 derivePlan；这里只按 ap.providers 执行。
+//   - **不重新发现配置**：配置已进 in.cfg 快照；readiness 阶段的完整装载只重合并
+//     同一来源的快照（flag 层），不改变节点集。
+//
+// 运行期产物（契约钩子的 handler / gRPC 选项链、变体 WrapHTTP）写进**构建视图**
+// ——derivePlan 产出的声明副本；调用方原始声明（in.decl）不被写回。
+func buildFromPlan(ctx context.Context, in planInputs, ap *assemblyPlan) (out *App, err error) {
+	// 构建视图：声明副本 + 本轮钩子产物。
+	runtimeDecl := *ap.decl
+	cfg := in.cfg
+
 	// 契约钩子求值（机制见 contract_faces.go）：两面的 handler / 选项链按契约
-	// middleware 段构造——排在变体之前，故变体的 WrapHTTP 包到真 handler 上。
-	faces, err := resolveContractFaces(spec, cfg)
+	// middleware 段构造。derivePlan 已核验「变体没改过 middleware」，故这里读到的
+	// 段与钩子语义假设一致。
+	faces, err := resolveContractFaces(&runtimeDecl, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -101,42 +124,23 @@ func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[str
 			_ = faces.close()
 		}
 	}()
-	// 构建期变体（Q7）：命中变体的增量并入 Decl/契约——必须在 Provider 计划
-	// 与能力校验之前（补丁可能改 server.http.driver 等段值）。与 Compile 同源。
-	vp, vbase, err := applyVariantEffects(spec, cfg, nil)
-	if err != nil {
-		return nil, err
-	}
-	// 变体不得补丁钩子已经读过的 middleware 段（补丁在求值之后重放，改了不
-	// 改变链——静默失效比报错更坏，见 contract_faces.go 的求值时点说明）。
-	if faces.guard != nil {
-		if err := faces.guard(cfg); err != nil {
-			return nil, err
+
+	// 变体 WrapHTTP：推导期只登记包装函数（那时契约 handler 尚未求值），构建期
+	// 按声明序套到最终 handler 上——「变体加了路由」既进计划、也进真实链。
+	if len(ap.variant.wraps) > 0 && runtimeDecl.HTTPHandler != nil {
+		h := runtimeDecl.HTTPHandler
+		for _, w := range ap.variant.wraps {
+			h = w(h)
 		}
-	}
-	// 段驱动装配计划：路径末者胜 → Provider.Plan → 节点冲突裁决 + 统一排序
-	//（机制见 provider.go）。计划是执行顺序的唯一来源。
-	plan, err := newProviderPlan(context.Background(), spec, cfg, settings)
-	if err != nil {
-		return nil, err
+		runtimeDecl.HTTPHandler = h
 	}
 
-	// 域声明解析（机制见 domain.go）：装配期校验 fail-fast
-	// 先于阶段 A Logger 等一切副作用；Services 并入 gRPC 注册回调（先于下方
-	// 能力声明检查——域提供的注册回调与 WithGRPC 声明同权）。
-	if err := validateDomains(spec, plan, cfg.GetServer().GetGrpc() != nil); err != nil {
-		return nil, err
-	}
-	composeDomainServices(spec)
+	// 计划是执行顺序的唯一来源；不在这里重推。
+	plan := ap.providers
+	spec := &runtimeDecl
 
 	httpCfg := cfg.GetServer().GetHttp()
 	grpcCfg := cfg.GetServer().GetGrpc()
-	// 契约 app 段的健康字段填进业务未表态的位——必须在能力校验与 Provider
-	// Build 之前：校验判的是映射后的路径，两个 HTTP 面消费者读的也是 Decl。
-	applyContractHealth(spec, cfg)
-	if err := validateCapabilities(spec, cfg, plan); err != nil {
-		return nil, err
-	}
 
 	// 日志源：logger 段 Provider（零声明回退内置 StandardLoggerProvider，消费
 	// Decl 的装饰器）。解析结果不落入 Decl（非用户声明），经参数传递。
@@ -174,7 +178,7 @@ func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[str
 	beforeStart := make([]func(context.Context) error, 0, 4+len(spec.BeforeStart))
 	beforeStart = append(beforeStart, func(ctx context.Context) error {
 		// 阶段 B 前置框架步骤：装载配置快照进契约 + 校验 + 按契约重建 Logger。
-		if err := syncBootstrap(a, cfg, spec, logSrc, logSlot, true); err != nil {
+		if err := syncBootstrap(a, cfg, ap.decl, logSrc, logSlot, true); err != nil {
 			return err
 		}
 		// 阶段 B Provider 循环：计划序（阶段内 Kahn 拓扑 + (Priority, Key)）。
@@ -246,17 +250,17 @@ func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[str
 	a.logSlot = logSlot
 	// 变体基线住 App（纯数据声明不再携带运行期状态）：热更重算经
 	// compilePlan(…, a.variantBase) 走「补丁重放、组件只装一次」分支。
-	a.variantBase = vbase
+	a.variantBase = ap.base
 	// 热更启动闸门的补跑闭包注入（接线审计 2026-11-29 F3）：cfg/spec/logSlot
 	// 是本作用域局部量，Run 无法自行构造；a 须已构造。
 	a.hotReload.replay = func(m map[string]any) {
-		hotReload(a, cfg, spec, logSrc, logSlot, m)
+		hotReload(a, cfg, ap.decl, logSrc, logSlot, m)
 	}
 
 	// 计划快照 + 节点协调器（含域协调键）已收拢到 bootstrap_assemble.go：
 	// a 此时已构造完成，按值传入的仍是同一指针；闭包读 domainPlan /
 	// domainReconcileKeys 发生在 Run 期，故末期两个回填仍留在本体。
-	fullPlan, reconcileKeys, err := finalizeAssembly(a, spec, cfg, settings, plan, vp, slots)
+	fullPlan, reconcileKeys, err := finalizeAssembly(a, spec, cfg, ap, slots)
 	if err != nil {
 		return nil, err
 	}

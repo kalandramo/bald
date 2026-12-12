@@ -48,52 +48,22 @@ func compileDecl(ctx context.Context, d *api.Decl) (*api.Plan, error) {
 }
 
 // compilePlan 从已定形的声明 + 契约推导计划。除标注的纯校验外不产生副作用。
+//
+// 与启动路径共用同一个 derivePlan（assembly_plan.go）：**预检与启动不再是两套
+// 推导逻辑**，而是同一段代码的两条调用路径。预检多做一件事——L3 段覆盖检查
+// （让配置笔误在 --plan 阶段就红）；启动把它留在 Provider 构建之后。
 func compilePlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any, base *variantState) (*api.Plan, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("appkit: compile: bootstrap config is nil")
 	}
-	// 角色作用域的接线若在角色声明之前被应用，包内选项已经丢了（OnRole 按
-	// 注册序求值）。这里 fail-fast 而不是继续：服务能起来、但那个角色少了
-	// 一块面，是最难查的装配缺陷形态。
-	if len(d.RoleScopedDropped) > 0 {
-		return nil, errcode.Wrap(errcode.CodePlanCompile, fmt.Errorf(
-			"appkit: OnRole(%q, ...) was applied before the role was declared, so the options inside it were dropped; "+
-				"declare WithRole(%q) before OnRole, or drop OnRole for single-role apps (declared role is %q)",
-			d.RoleScopedDropped[0], d.RoleScopedDropped[0], d.Role))
-	}
-	// 与 assemble 同源的装配前处理（纯拷贝，不改调用方 Decl）：域 Services 并入
-	// gRPC 注册回调——否则「只有域 Services、没有 WithGRPC」的配置会被 L3 覆盖
-	// 检查误判为 server 段无消费者（真实启动在 compose 之后判定为已消费）。
-	compiled := *d
-	composeDomainServices(&compiled)
-	d = &compiled
-
-	// 构建期变体（Q7）：命中变体的声明增量并入 Decl/契约——组件、路由、契约
-	// 补丁都变成普通装配，计划随后如实投影；未命中的声明只进 Variants 段。
-	vp, _, err := applyVariantEffects(d, cfg, base)
+	ap, err := derivePlan(ctx, planInputs{decl: d, cfg: cfg, settings: settings, variantBase: base})
 	if err != nil {
 		return nil, err
 	}
-
-	// 与 assemble 同源的构造期校验：计划预检不得放过真实启动会报的错误。
-	// Plan 在此被调用（纯函数，I1）；节点即执行顺序的唯一来源。
-	pp, err := newProviderPlan(ctx, d, cfg, settings)
-	if err != nil {
+	if err := checkSegmentCoverage(cfg, ap.decl, ap.providers); err != nil {
 		return nil, err
 	}
-	if err := validateDomains(d, pp, cfg.GetServer().GetGrpc() != nil); err != nil {
-		return nil, err
-	}
-	// 与 assemble 同源的健康字段映射（写的是上面那份拷贝，不动调用方 Decl）：
-	// 预检必须判映射后的路径，否则契约里两条探针同路径会在真实启动才红。
-	applyContractHealth(d, cfg)
-	if err := validateCapabilities(d, cfg, pp); err != nil {
-		return nil, err
-	}
-	if err := checkSegmentCoverage(cfg, d, pp); err != nil {
-		return nil, err
-	}
-	return planFrom(ctx, d, cfg, settings, pp, vp)
+	return ap.plan, nil
 }
 
 // planFrom 把已解析的 Provider 计划投影为可检视的 Plan（纯函数）。编译预检与

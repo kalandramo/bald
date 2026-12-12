@@ -10,11 +10,10 @@ import (
 	"net/http"
 	"runtime"
 	"strings"
-	"sync/atomic"
 	"testing"
 
-	"github.com/kalandramo/bald/bconf"
 	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/bconf"
 )
 
 // setTestBuildTags 注入构建期 tag 集：命中判据必须与 go build 同源，测试
@@ -588,7 +587,6 @@ func TestVariantEffects_RejectsImplDrift(t *testing.T) {
 // 重放（契约被重载后仍须生效）。
 func TestVariantEffects_ReapplyIsIdempotent(t *testing.T) {
 	setTestBuildTags(t, "gw")
-	var wraps int32
 	d := newDecl(
 		api.WithHTTP(http.NewServeMux()),
 		api.WithVariantDecls(api.VariantDecl{
@@ -602,24 +600,26 @@ func TestVariantEffects_ReapplyIsIdempotent(t *testing.T) {
 		api.WithVariantImpl(api.VariantImpl{
 			Name:       "gw",
 			Components: []api.Component{planComponent{name: "gw-svc"}},
-			WrapHTTP: func(next http.Handler) http.Handler {
-				atomic.AddInt32(&wraps, 1)
-				return next
-			},
+			// 只登记、不在这里套用：推导阶段 handler 可能尚未求值（契约钩子形态），
+			// 套用动作在构建阶段（buildFromPlan）。
+			WrapHTTP: func(next http.Handler) http.Handler { return next },
 		}),
 	)
 	cfg := bconf.NewBootstrap()
 	var base *variantState
+	var vp *variantPlan
 	for i := 0; i < 2; i++ {
 		// 第二轮起传首轮基线——等价热更重算路径（compilePlan 经 a.variantBase）。
-		_, next, err := applyVariantEffects(d, cfg, base)
+		var next *variantState
+		var err error
+		vp, next, err = applyVariantEffects(d, cfg, base)
 		if err != nil {
 			t.Fatalf("applyVariantEffects (pass %d): %v", i+1, err)
 		}
 		base = next
 	}
-	if n := atomic.LoadInt32(&wraps); n != 1 {
-		t.Errorf("HTTP wrapper applied %d time(s), want 1", n)
+	if len(vp.wraps) != 1 {
+		t.Errorf("HTTP wrapper registered %d time(s), want 1", len(vp.wraps))
 	}
 	if len(d.Components) != 1 {
 		t.Errorf("components applied %d time(s), want 1", len(d.Components))

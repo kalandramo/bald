@@ -12,11 +12,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kalandramo/bald/api"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	baldbootstrap "github.com/kalandramo/bald/bootstrap"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	log "github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/transport"
 )
 
@@ -166,23 +166,23 @@ func buildRuntimeDecl(
 // finalizeAssembly 装配末期：计划快照、节点协调器与域协调键。
 //
 // a 在此刻已由 NewApp 构造完成（非前向捕获），故可安全按值传入；其闭包
-// 捕获的是同一个 *App 指针。planFrom 失败时不回滚全局 Logger——这是既有
-// 行为，重构不得「顺手修」（错误路径的契约钩子释放仍由 assemble 的 defer
-// 承担）。
-func finalizeAssembly(a *App, spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any,
-	plan *providerPlan, vp *variantPlan, slots *cleanupSlots) (fullPlan *api.Plan, reconcileKeys []api.ResourceKey, err error) {
-	fullPlan, err = planFrom(context.Background(), spec, cfg, settings, plan, vp)
-	if err != nil {
-		return nil, nil, err
-	}
+// 捕获的是同一个 *App 指针。**计划就是推导阶段产出的那一份**（ap.plan）——
+// 构建阶段不再调用 planFrom 重推：节点增删只应发生在 derivePlan，否则「预检
+// 展示的就是要执行的」这条承诺又会退化成 coincidence。
+//
+// planFrom 失败时不回滚全局 Logger 这条既有约束已不适用：计划在 derivePlan
+// 阶段就已完成，这里没有「末期推导失败」的错误路径。
+func finalizeAssembly(a *App, runtimeDecl *api.Decl, cfg *bootstrapv1.BootstrapConfig,
+	ap *assemblyPlan, slots *cleanupSlots) (fullPlan *api.Plan, reconcileKeys []api.ResourceKey, err error) {
+	fullPlan = ap.plan
 	a.installPlan(fullPlan)
-	for _, e := range plan.stageB {
+	for _, e := range ap.providers.stageB {
 		if e.node.Reload != api.ReloadReconcile {
 			continue
 		}
 		prov, node := e.prov, e.node
 		a.plan.nodeReconcilers[node.Key] = func(ctx context.Context, _ *api.Plan) error {
-			product, cleanup, err := prov.Build(ctx, api.ApplyScope{Config: cfg, Decl: spec, Role: spec.Role, App: a}, node)
+			product, cleanup, err := prov.Build(ctx, api.ApplyScope{Config: cfg, Decl: runtimeDecl, Role: runtimeDecl.Role, App: a}, node)
 			if err != nil {
 				return fmt.Errorf("appkit: reconcile provider %v: %w", node.Segments, err)
 			}
@@ -191,6 +191,6 @@ func finalizeAssembly(a *App, spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, 
 	}
 	// 声明域的可协调节点：协调钩子归域自持（Domain.Reconcile），与 Provider
 	// 节点共用同一 NodeReconciler 面——配置变更按同一 Key diff 分发。
-	reconcileKeys = registerDomainReconcilers(a, plan, fullPlan)
+	reconcileKeys = registerDomainReconcilers(a, ap.providers, fullPlan)
 	return fullPlan, reconcileKeys, nil
 }

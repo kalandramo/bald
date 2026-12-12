@@ -7,13 +7,21 @@
 // 缺一次调用。本文件把这次调用做成装配的固定环节，同时把认证姿态留在业务代码里
 // （契约没有 authn 段，框架不代替业务宣布「本服务公开」）。
 //
-// 求值时点 = 装配期（契约已装载、变体与域接线之前）：
+// 求值时点 = **构建阶段**（计划推导之后、Provider.Build 之前）：
+//   - 计划推导只认声明（HasHTTPFace），不执行钩子——所以 --plan / doctor 能在
+//     零副作用的前提下看到真实拓扑；
+//   - 钩子产物写进**构建视图**（derivePlan 产出的声明的副本），调用方的原始声明
+//     自始至终不被写回：计划输入与运行期产物是两份东西；
 //   - HTTP handler 必须在此定型——域接线（wireDomains 把 dom.Routes 挂到 handler）
 //     在 BeforeStart 链末尾、迟后阶段（server 构造）之前，那个窗口要求 handler
 //     已经存在；
 //   - gRPC 侧与它同点求值，为了「两面的链都由同一份契约段驱动」只有一个实现点。
 //   - 钩子声明字段（HTTPContract / GRPCOptionContractFns）求值后**不清空**：计划
 //     投影据此认面，清空会让 --plan 与热更重算得到不同计划（I2）。
+//
+// 变体补丁与钩子的先后：补丁在钩子之前重放（derivePlan 内），若补丁改了钩子要读
+// 的 middleware 段，derivePlan 已经报错——所以本轮钩子读到的段与补丁前一致，
+// 「改了配置却不改变链」的静默被挡在计划期。
 //
 // 求值恰一次：热更新重算走 planFrom（不调本文件），middleware 段与 server 段
 // 同为静态面——改了要重启，不假装能热更。
@@ -44,11 +52,13 @@ func hasGRPCChain(d *api.Decl) bool {
 	return len(d.GRPCOptionFuncs) > 0 || len(d.GRPCOptionContractFns) > 0
 }
 
-// contractFaces 是求值产物：close 是钩子构造的资源的释放函数（停机 Effect
-// 用），guard 在变体补丁之后核验「钩子读到的段没被变体改过」。
+// contractFaces 是求值产物：close 是钩子构造的资源的释放函数（停机 Effect 用）。
+//
+// 「钩子读到的段没被变体改过」的核验不在这里：它只依赖契约数据（补丁前后的
+// middleware 克隆），已在 derivePlan 内完成——计划期就把会静默失效的补丁拦下，
+// 而不是等资源建出来再回滚。
 type contractFaces struct {
 	close func() error
-	guard func(cfg *bootstrapv1.BootstrapConfig) error
 }
 
 // resolveContractFaces 求值全部契约钩子并写回 Decl。未声明钩子时返回零值
@@ -67,9 +77,6 @@ func resolveContractFaces(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) (out co
 	}
 	srv := cfg.GetServer()
 	httpMW, grpcMW := srv.GetHttp().GetMiddleware(), srv.GetGrpc().GetMiddleware()
-	// 变体补丁在求值之后重放契约段，钩子看到的是补丁前的值——那不是「变体没
-	// 生效」，而是「变体改了配置却不改变链」。显式拦下来，别留静默。
-	before := &patchSnapshot{http: proto.Clone(httpMW), grpc: proto.Clone(grpcMW)}
 	var closes []func() error
 	// 批次所有权：整批成功前，已取得的资源归本函数管。失败时释放并交还零值，
 	// 调用方（assemble 的兜底 defer）因此不会拿到一份「部分所有权」的句柄。
@@ -83,9 +90,6 @@ func resolveContractFaces(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) (out co
 		}
 	}()
 	faces.close = func() error { return closeAll(closes) }
-	faces.guard = func(cfg *bootstrapv1.BootstrapConfig) error {
-		return before.verify(cfg)
-	}
 
 	if fn := d.HTTPContract; fn != nil {
 		if d.HTTPHandler != nil {

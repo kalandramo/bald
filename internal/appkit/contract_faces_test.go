@@ -133,11 +133,11 @@ func TestContractFace_GRPCSeesLoadedSegment(t *testing.T) {
 	if got != want {
 		t.Fatalf("hook received %+v, want %+v", got, want)
 	}
-	if len(spec.GRPCOptionFuncs) != 1 {
-		t.Fatalf("contract hook did not join the option-factory queue: %d entries", len(spec.GRPCOptionFuncs))
-	}
-	if opts := spec.GRPCOptionFuncs[0](); len(opts) != 1 || opts[0] != marker {
-		t.Fatalf("hook output did not survive into the queue: %+v", opts)
+	// PR2 起钩子产物写进**构建视图**，不写回调用方声明（计划的输入与运行期产物
+	// 是两份东西）——所以队列长度断言改为「原始声明没被写回」，同时用运行期
+	// 是否起得来证明产物真的进了链。
+	if len(spec.GRPCOptionFuncs) != 0 {
+		t.Fatalf("contract hook must not write back into the caller's Decl: %d entries", len(spec.GRPCOptionFuncs))
 	}
 	runThenStop(t, a, nil)
 }
@@ -287,9 +287,10 @@ func TestContractFace_CloseOnFailedStart(t *testing.T) {
 	}
 }
 
-// TestContractFace_RollbackOnAssembleError：能力声明与契约段不一致（声明了 HTTP
-// 面却没有 server.http 段）时报错，此时钩子已经执行并建了资源——错误路径释放它。
-func TestContractFace_RollbackOnAssembleError(t *testing.T) {
+// TestContractFace_AssembleErrorBeforeHooks：能力声明与契约段不一致（声明了 HTTP
+// 面却没有 server.http 段）时，错误发生在**计划推导**阶段——钩子根本没被执行，
+// 因此没有资源需要释放。这比旧实现更早 fail-fast：不先造资源再回滚。
+func TestContractFace_AssembleErrorBeforeHooks(t *testing.T) {
 	restoreLogger(t)
 	cfg := bconf.NewBootstrap()
 	cfg.Server.Http = nil // 声明了 HTTP 面却没有该段：validateCapabilities 报错
@@ -301,8 +302,8 @@ func TestContractFace_RollbackOnAssembleError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "server.http is nil") {
 		t.Fatalf("want nil-segment error, got %v", err)
 	}
-	if closes != 1 {
-		t.Fatalf("close count on assemble error = %d, want 1", closes)
+	if closes != 0 {
+		t.Fatalf("close count on assemble error = %d, want 0（计划期 fail-fast，钩子未执行）", closes)
 	}
 }
 
