@@ -844,6 +844,20 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > **两仓验证**：`consumer-verify v0.80.0` 绿、`consumer-runtime-verify` 六条全过（bald-admin `1d3b680`，
 > 148 文件改动）。门禁：docscheck、archgate、lint 0、check-cites 0 阻塞、acceptance 33 腿 236 判据。
 
+> **CHECK-ARCH-SYNC 关闭（2026-12-12）**：open-items 表**清空**——这是历史上第一次。
+>
+> 关闭方式值得记：差异真实（`globMatch` 尾部 `*` 段边界 vs 仓外脚本的裸 startswith），
+> 但仓外 `check-arch.py` / go-gate 技能**全域搜索无结果**（本仓、`~/.loomy`、`~/.claude`、
+> `~/.qoder`、`~/.config` 均无），本仓无从同步。于是按 ADR-PKG 同一办法：把不可达的一边
+> 降级为「可选镜像」，把语义**发布成规范**（`.arch.json meta.glob_match` 改为本仓权威口径，
+> 由 `TestGlobMatchSegmentBoundary` 钉死）。差异从「债务」降级为「其他实现的兼容性问题」。
+>
+> 判据随之第三次演进：open-items 下限 `3 → 1 → 0`。空表合法，但必须写「当前无开放项」
+> 声明，否则判红——静默空表与被误删同形。四条验活夹具分别覆盖闭集外状态、空判据、
+> 空表无声明、空表+声明通过。
+>
+> 现值：**开放项 0 条**。架构侧「助手可独立推进」的清单见底。
+
 内容由AI生成
 
 ---
