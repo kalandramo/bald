@@ -14,7 +14,7 @@ import (
 
 // Execute 运行根命令（serve 为默认行为）。业务子命令经
 // appcli.WithSubcommands(...) 挂入（与默认 serve 并存）；版本注入走
-// -ldflags -X github.com/kalandramo/bald/pkg/appkit/appcli.Version=<v>。
+// -ldflags -X github.com/kalandramo/bald/appcli.Version=<v>。
 func Execute() error {
 	return appcli.Main("bald-demo-api", "bald 服务框架示例（AppSpec 是声明真相源：api/worker 双角色 + greet 域）", func(*cobra.Command, []string) error {
 		// 唯一装配入口：Options() 是 AppSpec 的装配投影（assemble.gen.go）。
