@@ -817,6 +817,33 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >
 > **刻意不加判据**：跨仓跨语言事实，本仓无视野，写判据只会空转——守住边界本身才是目的。
 > 纯文档，不触发发版（docs 属 nonReleasingTypes）。
+> **pkg/ 物理迁移（ADR-0009，v0.79.0 / v0.80.0 / cli v0.26.0，2026-12-12）**：用户问「pkg 怎么迁移」，
+> 方案 B（词汇公开 + 引擎入内）获采纳，命名定为 `bald/api` + `bald/requestmetrics`。
+>
+> **5 批拓扑迁移**（`daa43e41` / `8aeadeb1` / `6a1d6e3c` / `3a886a4e` / `7a3c527f`）：
+> 30 个包全部离开 `pkg/`；引擎进 `internal/appkit`（**误用编译期显形**，这是 ADR-16 当时看不到的收益）；
+> `pkg/metrics` → `requestmetrics`（与传输级 `metrics` 区分）。
+>
+> **过程中真实踩到的坑（都已修，且写进 ADR 迁移步骤）**：
+> - sed 只扫 `.go` 漏了 `.tmpl` → e2e 的 `go mod tidy` 红
+> - 全仓 sed 扫到 `bconf/gen/**/*.pb.go` 的**注释** → 生成物被改，`TestGeneratedMatchesProto` 红（还原生成物）
+> - `layerOf` 是**最长前缀**：`segment` 同时出现在 api 与 compose（壳条目没删）→ 层违规
+> - `forbid` 规则里的 `bald/pkg*` 失效 → 规则数 3→2（pkg→contrib 那条由层矩阵接管）
+> - acceptance 表 6 行的 `dir=pkg` → `internal`
+> - 分层守卫模板 banned 列表还写 `pkg/appkit` → 生成物守卫失效
+>
+> **消费者的真实缺口**（迁移后才暴露）：`StandardLoggerProvider`（生产码装饰 logger 的唯一入口）、
+> `NewHarness`、`NewReconcileCtx` —— 补了 `app` 门面 4 项转发（v0.80.0，门面 25→29）。
+> 消费者的局部变量 `app` 遮蔽门面包名 → 手写文件 import 用别名 `baldapp`；踩过一次
+> 「`baldapp.Run(ctx)` 误替换实例方法 `app.Run(ctx)`」导致 e2e 死锁 5min。
+>
+> **终态**：`pkg/` 不存在；两条新判据 `TestPkgDirIsGone`（含 `docs/历史/` 豁免以外的全仓）
+> 与 `TestNoPkgImports`（AST 只认 import 声明，生成物注释不误报）钉住回潮；facadegen 与
+> 两条壳判据退役。**ADR-PKG 从 open-items 移除，只剩 CHECK-ARCH-SYNC（卡在仓外脚本）**。
+>
+> **两仓验证**：`consumer-verify v0.80.0` 绿、`consumer-runtime-verify` 六条全过（bald-admin `1d3b680`，
+> 148 文件改动）。门禁：docscheck、archgate、lint 0、check-cites 0 阻塞、acceptance 33 腿 236 判据。
+
 内容由AI生成
 
 ---
