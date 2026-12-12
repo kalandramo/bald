@@ -62,21 +62,40 @@ func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, log
 	}
 	// 以合并后的契约（文件/env/flag/层）重算并安装计划：配置变更 diff 的
 	// 基线必须是真实生效的契约，而非装配前的预装载形态。
-	next, err := compilePlan(context.Background(), spec, cfg, m, a.variantBase)
+	cp, err := compilePlan(context.Background(), spec, cfg, m, a.variantBase)
 	if err != nil {
 		return err
 	}
-	a.installPlan(next)
+	// 完整快照合并会把变体补丁盖掉的那部分重放回来：derivePlan 不再改写交给它的
+	// 快照，补丁效果在 cp.cfg 这份有效配置里。活契约必须与刚装进 App 的计划同源
+	// （Logger 重建、阶段 B 各节点的 ApplyScope 都读它），所以整体落盘。
+	// 无变体补丁时两份内容相同，adoptEffectiveConfig 不动原对象。
+	adoptEffectiveConfig(cfg, cp.cfg)
+	a.installPlan(cp.plan)
 	if err := rebuildLogger(cfg, logSrc, logSlot); err != nil {
 		return err
 	}
-	for _, n := range next.Nodes {
+	for _, n := range cp.plan.Nodes {
 		if n.Kind == "logger" {
 			a.markAppliedByKey(n.Key)
 			break
 		}
 	}
 	return nil
+}
+
+// adoptEffectiveConfig 把推导产出的有效配置整体落回活契约对象。
+//
+// 只在内容真的不同时动手：多数应用没有变体补丁，此时两份内容相等，活契约对象
+// 与其中已有的子消息指针都不受影响（flag 绑定持有 server.http / server.grpc 的
+// 子指针，无谓的 Reset+Merge 会让它们指向已被清空的旧对象）。落盘写法沿用
+// hotReload 的口径：Reset+Merge 是 protobuf 规范的整体替换，按值赋值会复制锁。
+func adoptEffectiveConfig(dst, src *bootstrapv1.BootstrapConfig) {
+	if dst == src || dst == nil || src == nil || proto.Equal(dst, src) {
+		return
+	}
+	dst.Reset()
+	proto.Merge(dst, src)
 }
 
 // composeOnConfigChange 把框架热更新与用户全量回调合到单一 OnConfigChange
@@ -126,19 +145,22 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc 
 	ApplyLogFlagOverrides(candidate, a.cfg.flagSet)
 	// 计划重算在落盘前完成：新契约若无法编译（段覆盖/能力冲突等），整次
 	// 热更新被拒绝，旧契约与旧计划保持一致（不做半生效）。
-	next, err := compilePlan(ctx, spec, candidate, m, a.variantBase)
+	cp, err := compilePlan(ctx, spec, candidate, m, a.variantBase)
 	if err != nil {
 		err = errcode.Wrap(errcode.CodeHotReloadRejected, fmt.Errorf("recompile plan: %w", err))
 		a.recordReloadReject(errcode.CodeHotReloadRejected, err)
 		lg.Error(ctx, msg, "err", err)
 		return
 	}
-	// 原子落盘：整体替换 cfg 内容。禁止 `*cfg = *candidate`——proto 消息
-	// 内嵌 MessageState（含 sync.Mutex），按值赋值会复制锁（vet copylocks）
-	// 且破坏其 lazy 状态。Reset+Merge 是 protobuf 规范的整体替换写法；
-	// candidate 为本函数私有副本（落盘后即弃），深拷贝成本可忽略。
+	// 原子落盘：整体替换 cfg 内容为**本轮计划所依据的那份有效配置**。禁止
+	// `*cfg = *candidate`——proto 消息内嵌 MessageState（含 sync.Mutex），按值赋值
+	// 会复制锁（vet copylocks）且破坏其 lazy 状态。Reset+Merge 是 protobuf 规范的
+	// 整体替换写法；cp.cfg 是推导私有的副本（落盘后即弃），深拷贝成本可忽略。
+	// 落 cp.cfg 而不是 candidate：变体补丁只存在于有效配置里（derivePlan 不改写
+	// 交给它的快照），落 candidate 会让热更之后的活契约丢掉补丁值而计划仍按补丁
+	// 规划——「配置 A + 计划 B」正是这条边界要挡掉的形态。
 	cfg.Reset()
-	proto.Merge(cfg, candidate)
+	proto.Merge(cfg, cp.cfg)
 
 	// logger 走专用两阶段/热更协议：重建成功才落账已应用摘要，失败由 Drift
 	// 如实报 Stale。
@@ -149,9 +171,9 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc 
 	// 本轮已落地：清掉上一轮的拒绝记录（否则 doctor 会一直报一条过期的
 	// reload-rejected）。
 	a.clearReloadReject()
-	a.applyPlanChange(ctx, next, m)
+	a.applyPlanChange(ctx, cp.plan, m)
 	if loggerOK {
-		for _, n := range next.Nodes {
+		for _, n := range cp.plan.Nodes {
 			if n.Kind == "logger" {
 				a.markAppliedByKey(n.Key)
 				break

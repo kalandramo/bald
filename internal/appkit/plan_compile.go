@@ -39,20 +39,21 @@ func compileDecl(ctx context.Context, d *api.Decl) (*api.Plan, error) {
 		return nil, errcode.Wrap(errcode.CodeConfigLoad, err)
 	}
 	d.ConfigNamespace.Set(ns)
-	p, err := compilePlan(ctx, d, cfg, settings, nil)
+	cp, err := compilePlan(ctx, d, cfg, settings, nil)
 	if err != nil {
 		// WrapIf：计划期内部的更精确码（同段多声明 / 覆盖用法）不被这层覆盖。
 		return nil, errcode.WrapIf(errcode.CodePlanCompile, err)
 	}
-	return p, nil
+	return cp.plan, nil
 }
 
-// compilePlan 从已定形的声明 + 契约推导计划。除标注的纯校验外不产生副作用。
+// compilePlan 从已定形的声明 + 契约快照推导计划。除标注的纯校验外不产生副作用：
+// 传入的 cfg 不被改写，补丁效果经返回的 compiledPlan.cfg 交出来。
 //
 // 与启动路径共用同一个 derivePlan（assembly_plan.go）：**预检与启动不再是两套
 // 推导逻辑**，而是同一段代码的两条调用路径。预检多做一件事——L3 段覆盖检查
 // （让配置笔误在 --plan 阶段就红）；启动把它留在 Provider 构建之后。
-func compilePlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any, base *variantState) (*api.Plan, error) {
+func compilePlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[string]any, base *variantState) (*compiledPlan, error) {
 	if cfg == nil {
 		return nil, fmt.Errorf("appkit: compile: bootstrap config is nil")
 	}
@@ -60,10 +61,23 @@ func compilePlan(ctx context.Context, d *api.Decl, cfg *bootstrapv1.BootstrapCon
 	if err != nil {
 		return nil, err
 	}
-	if err := checkSegmentCoverage(cfg, ap.decl, ap.providers); err != nil {
+	// 段覆盖检查判的是**有效配置**：变体补丁改过的段值必须与计划同源，否则
+	// 「补丁把段填出来了但检查看的是补丁前」会给出假红/假绿。
+	if err := checkSegmentCoverage(ap.cfg, ap.decl, ap.providers); err != nil {
 		return nil, err
 	}
-	return ap.plan, nil
+	return &compiledPlan{plan: ap.plan, cfg: ap.cfg, providers: ap.providers}, nil
+}
+
+// compiledPlan 是一次计划推导可被后续阶段消费的产物。
+//
+// 为什么把 cfg 与 plan 捆在一起返回：变体补丁落在推导自己的副本上，调用方的快照
+// 不再携带补丁。谁要按这份计划执行或重建 Logger，就必须用同一份有效配置——分开
+// 取会拼出「计划 B + 配置 A」，正是这条边界要挡掉的形态。
+type compiledPlan struct {
+	plan      *api.Plan
+	cfg       *bootstrapv1.BootstrapConfig
+	providers *providerPlan
 }
 
 // planFrom 把已解析的 Provider 计划投影为可检视的 Plan（纯函数）。编译预检与

@@ -100,14 +100,26 @@ func assemble(spec *api.Decl, cfg *bootstrapv1.BootstrapConfig, settings map[str
 //
 // 两条纪律（PR2 的边界）：
 //   - **不重新推导计划**：节点增删只发生在 derivePlan；这里只按 ap.providers 执行。
-//   - **不重新发现配置**：配置已进 in.cfg 快照；readiness 阶段的完整装载只重合并
-//     同一来源的快照（flag 层），不改变节点集。
+//   - **不重新发现配置**：配置快照已在推导前取得；readiness 阶段的完整装载只是
+//     把同一来源的剩余层（flag / 契约源层）合并进 ap.cfg 这份有效配置。
+//     注意：那一层合并**可以**改变节点集——完整快照与预装载基线的差异落进段存在性
+//     判据时，BeforeStart 会按《启动拓扑定型》拒绝这种变化并说明是哪个节点（见
+//     syncBootstrap / plan_topology.go），不允许「App 报告新计划、执行仍走旧节点表」。
 //
 // 运行期产物（契约钩子的 handler / gRPC 选项链、变体 WrapHTTP）写进**构建视图**
 // ——derivePlan 产出的声明副本；调用方原始声明（in.decl）不被写回。
 func buildFromPlan(ctx context.Context, in planInputs, ap *assemblyPlan) (out *App, err error) {
 	// 构建视图：声明副本 + 本轮钩子产物。
 	runtimeDecl := *ap.decl
+	// 配置视图：构建阶段仍然使用调用方交进来的那个契约对象——它是**活契约**：
+	// flag 绑定、Provider 的 ApplyScope.Config、热更新的落盘目标都持有它，换指针
+	// 会让这些持有者各看一份配置（现状语义，不是疏漏）。
+	//
+	// 变体补丁只落在推导自己的副本 ap.cfg 上（derivePlan 不改写快照），所以这里
+	// 由**构建阶段显式**把有效配置整体装回活契约：此后计划与配置同源，而推导本身
+	// 依旧对快照无损——预检（Compile/--plan）路径根本不调本函数，调用方的对象
+	// 自始至终不被写。装配失败的兜底回滚仍在下面的 defer 里，与本行无关。
+	adoptEffectiveConfig(in.cfg, ap.cfg)
 	cfg := in.cfg
 
 	// 契约钩子求值（机制见 contract_faces.go）：两面的 handler / 选项链按契约

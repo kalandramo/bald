@@ -130,8 +130,12 @@ type variantState struct {
 }
 
 // applyVariantEffects 把变体声明并入装配：校验声明与实现的对账（I12），把
-// 生效变体的组件、路由、契约补丁落到 Decl/cfg，并返回计划视图。纯函数边界
-// 之外：它会改写调用方给的 Decl/cfg（位于 Compile/assemble 的装配前处理段，
+// 生效变体的组件、路由、契约补丁落到 Decl/cfg，并返回计划视图。
+//
+// 它会原地改写传进来的 d/cfg——这是**有意的**：调用方（derivePlan）交出来的两份
+// 都是它自己持有的副本（声明副本 d 与有效配置 eff），不是调用方给 App 的原始
+// 声明与快照。于是本函数的写入不会外溢到 planInputs，「同一份快照可反复推导」
+// 由那个边界保证，而不是靠这里小心行事（位于 Compile/assemble 的装配前处理段，
 // 与 composeDomainServices 同层）。
 func applyVariantEffects(d *api.Decl, cfg *bootstrapv1.BootstrapConfig, base *variantState) (*variantPlan, *variantState, error) {
 	vs, err := variantProjection(d.Variants)
