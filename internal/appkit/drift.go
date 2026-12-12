@@ -370,6 +370,16 @@ func (a *App) Drift(_ context.Context) ([]Drift, error) {
 	return out, nil
 }
 
+// currentPlan 取 App 当前生效的计划快照（installPlan 装进去的那一份）。
+//
+// 判据用途：BeforeStart 的拓扑定型检查要拿「装配期那份」作基线，而不是再推一遍
+// ——比较的两端必须是真实被安装过的对象。
+func (a *App) currentPlan() *api.Plan {
+	a.plan.mu.RLock()
+	defer a.plan.mu.RUnlock()
+	return a.plan.current
+}
+
 // installPlan 记录装配计划快照（启动期）。
 func (a *App) installPlan(p *api.Plan) {
 	a.plan.mu.Lock()

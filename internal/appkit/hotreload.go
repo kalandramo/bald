@@ -66,6 +66,13 @@ func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, log
 	if err != nil {
 		return err
 	}
+	// 启动拓扑定型（见 plan_topology.go）：完整快照若改变了「装配期规划出哪些节点」，
+	// 就在这里失败——构建阶段仍按装配期的 entries 执行，继续走下去会得到一个
+	// 「App 报告计划 B、进程里跑的是计划 A」的服务：B 多出的节点没人建，doctor 也说不清。
+	// 检查在安装新计划之前：拒绝的那一轮不改活契约、不换计划，旧计划与旧配置仍自洽。
+	if problems := startupTopologyDrift(a.currentPlan(), cp.plan); len(problems) > 0 {
+		return topologyDriftError(problems)
+	}
 	// 完整快照合并会把变体补丁盖掉的那部分重放回来：derivePlan 不再改写交给它的
 	// 快照，补丁效果在 cp.cfg 这份有效配置里。活契约必须与刚装进 App 的计划同源
 	// （Logger 重建、阶段 B 各节点的 ApplyScope 都读它），所以整体落盘。

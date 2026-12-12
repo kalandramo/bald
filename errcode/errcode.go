@@ -29,10 +29,11 @@ type Code string
 // 那份表是使用者查的地方，两边由判据对账。
 const (
 	// E1xx 启动与装配。
-	CodeAssemblyFailed Code = "BALD-E100" // 装配失败（配置装载之后的通用失败）
-	CodePlanCompile    Code = "BALD-E101" // 计划编译失败（声明与契约冲突）
-	CodeProviderBuild  Code = "BALD-E102" // Provider 构建失败（依赖/后端不可用）
-	CodeEmptyAssembly  Code = "BALD-E103" // 装配为空（Options 一个都没给，或角色名写错）
+	CodeAssemblyFailed  Code = "BALD-E100" // 装配失败（配置装载之后的通用失败）
+	CodePlanCompile     Code = "BALD-E101" // 计划编译失败（声明与契约冲突）
+	CodeProviderBuild   Code = "BALD-E102" // Provider 构建失败（依赖/后端不可用）
+	CodeEmptyAssembly   Code = "BALD-E103" // 装配为空（Options 一个都没给，或角色名写错）
+	CodeStartupTopology Code = "BALD-E104" // 启动拓扑被完整快照改变（装配计划与终态计划节点形状不一致）
 
 	// E2xx 契约与配置。
 	CodeConfigLoad        Code = "BALD-E200" // 契约装载失败（文件缺失/解析错/源不可达）
@@ -63,6 +64,7 @@ var entries = []Entry{
 	{CodePlanCompile, "计划编译失败", "docs/架构决策/ADR-0001-重复段默认报错.md", "按报错列出的声明者与段路径逐一核对；需要覆盖时加 `api.OverrideSegment`"},
 	{CodeProviderBuild, "Provider 构建失败", "docs/guide/zh-CN/Provider 接入 - contract.AppProvider 与段 Provider.md", "检查该段的契约字段（地址、凭据、驱动）是否齐全；段缺失是合法的，构建失败不是"},
 	{CodeEmptyAssembly, "装配为空", "docs/guide/zh-CN/排错.md", "确认把 `app.Standard()` 与至少一条能力/域声明传给了 MustRun；多角色树再确认传入的角色常量"},
+	{CodeStartupTopology, "启动拓扑被完整快照改变", "docs/guide/zh-CN/Bald 装配计划与 doctor.md", "报错点名的节点在装配阶段没有被规划（或形状变了）：把决定拓扑的配置放进预装载可见的层，或把该节点改成 `reload: reconcile` 交给配置协调路径"},
 	{CodeConfigLoad, "契约装载失败", "docs/guide/zh-CN/Bald 配置系统.md", "按报错里的路径检查文件是否存在、格式是否 yaml/json、远程源是否可达"},
 	{CodeUnknownKey, "未知契约键", "docs/guide/zh-CN/Bald 配置系统.md", "键名拼错了：对照契约字段路径；确属自定义业务段时走 `StrictContract(段名…)` 显式放行"},
 	{CodeUnconsumedSeg, "段无消费者", "docs/guide/zh-CN/Provider 接入 - contract.AppProvider 与段 Provider.md", "引入该段的 Provider，或 `api.WithUnimplementedSegments(\"<段>\")` 显式豁免，或从契约删掉该段"},
