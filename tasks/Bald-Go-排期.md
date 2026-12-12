@@ -858,6 +858,33 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 >
 > 现值：**开放项 0 条**。架构侧「助手可独立推进」的清单见底。
 
+> **装配边界两个 PR（2026-12-12，`007d4c88` / `828b4e73`）**：按外部复评的建议范围，只做两件、
+> 目录不动，其余（`planning/` 拆包、`app.App` 包装、`assembly` 补导出）留待本轮结果再评。
+>
+> **PR1 契约钩子批次所有权**（可独立合并/发布）：`resolveContractFaces` 在整批钩子成功前
+> 持有已取得的清理函数；中途失败时由它释放并交还零值 `contractFaces`（调用方不会拿到
+> 「部分所有权」句柄而二次关闭）。释放期出错用 `errors.Join` **附带**上报，原始钩子错误
+> 仍可 `errors.Is` 认出。回归覆盖三种形态：HTTP 成功后 gRPC 失败、连续两个 gRPC 中第二个
+> 失败、全部成功不提前关闭；变异「defer 永不清理」→ 两条 partial-failure 判据同时红。
+> 既有两条判据（装配成功但启动失败 / 钩子全部求值后校验失败）都晚于这个失效点，覆盖不到。
+>
+> **PR2 启动消费计划**（`internal/appkit/assembly_plan.go`，三步：取得快照 → 推导计划 →
+> 按计划构建）：
+> - `compilePlan` 与 `assemble` 共用 `derivePlan`；`finalizeAssembly` 直接 `installPlan(ap.plan)`，
+>   删掉末期 `planFrom` 重推——「预检展示的就是要执行的」从巧合变成构造。
+> - 钩子产物与变体 WrapHTTP 写进**构建视图**（声明副本），原始声明不被写回；WrapHTTP 改
+>   「推导期只登记、构建期套用」（推导期套 nil 会把 panic 留给第一个请求）。
+> - 边界写进测试：无副作用的是「从快照推导计划」，不是「取得快照」；L3 段覆盖仍在预检
+>   （不把运行期错误提前成装配期错误）。
+> - 三条验收各配变异：预检执行钩子 → 红；构建重推计划（指针不同）→ 红；钩子写 `in.decl`
+>   → 红。既有三条测试按新语义更新（GRPCSeesLoadedSegment 改断言「不回写」、
+>   RollbackOnAssembleError 改名并改期望 0 次（更早 fail-fast）、ReapplyIsIdempotent 改断言
+>   「登记 1 次」）。
+> - 顺带恢复切分时丢掉的 `OnRole` fail-fast（放回 derivePlan 最前，预检与启动同处报错）。
+>
+> **未发版**：本轮是内部重构 + 一处行为改进（错误更早），`release-plan` 无发布触发项；
+> 等复评后再决定是否随下一批发。另修一处上轮遗留：cli v0.26.0 的 ldflags 路径修复漏了
+> `_example` 重派生（`1a740f62`）。
 内容由AI生成
 
 ---
