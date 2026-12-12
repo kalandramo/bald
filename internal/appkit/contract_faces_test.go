@@ -201,6 +201,31 @@ func TestContractFace_HandlerNilFails(t *testing.T) {
 	}
 }
 
+// TestContractFace_NilHandlerClosesHookResource 盯住批次交接点：钩子**成功返回**却
+// 给出非法 handler（`(nil, closeFn, nil)`）时，被拒绝的那次调用留下的资源仍须恰好
+// 释放一次——框架不能因为「接线写错了」就把随成功返回值交还的 closeFn 丢掉。
+//
+// 与 PartialFailure* 两条的区别：那两条的失效点在**下一个钩子**报错；本条只有一个
+// 钩子且它没报错，失效点是返回值自身的形状——资源已建成、面却没接上。
+// 判据不需要 Run/Stop：泄漏发生在装配返回的那一刻。
+func TestContractFace_NilHandlerClosesHookResource(t *testing.T) {
+	restoreLogger(t)
+	cfg := bconf.NewBootstrap()
+	dynamicAddr(cfg)
+	closes := 0
+	_, err := assemble(newDecl(stdFaces(), api.WithHTTPContract(
+		func(*bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
+			return nil, func() error { closes++; return nil }, nil
+		})), cfg, nil)
+	if err == nil || !strings.Contains(err.Error(), "handler is nil") {
+		t.Fatalf("want nil-handler error, got %v", err)
+	}
+	// 恰好一次：0 = closeFn 随拒绝被丢弃（泄漏）；2 = 调用方也拿到了一份（双重释放）。
+	if closes != 1 {
+		t.Fatalf("被拒绝的钩子交还的 closeFn 执行次数 = %d, want 1", closes)
+	}
+}
+
 // TestContractFace_HookErrorFailsFast：钩子的配置错误（桥在显式段非法时报的错）
 // 必须原样终止启动，不能降级成「没有链」。两面各验一次。
 func TestContractFace_HookErrorFailsFast(t *testing.T) {

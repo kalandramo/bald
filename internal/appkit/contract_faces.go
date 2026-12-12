@@ -64,6 +64,9 @@ type contractFaces struct {
 // resolveContractFaces 求值全部契约钩子并写回 Decl。未声明钩子时返回零值
 // contractFaces（不调用、不核验），调用方可以无条件使用返回值的字段。
 //
+// 交接点：钩子**成功返回**（err == nil）时随返回值交还的 closeFn 立刻进入本函数的
+// 批次，之后无论 handler 是否合法、后续钩子是否报错，都由本函数负责释放。
+//
 // 资源所有权（批次语义）：钩子是**一批**，只有整批成功才把已取得的清理函数
 // 一次性交给 faces.close（由停机 Effect / 装配失败的兜底路径兑现）。中途任一
 // 钩子失败时，**已成功返回的资源仍由本函数持有并负责释放**——否则先成功的
@@ -100,13 +103,19 @@ func resolveContractFaces(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) (out co
 		if err != nil {
 			return contractFaces{}, fmt.Errorf("appkit: WithHTTPContract: %w", err)
 		}
+		// **先接管 closeFn，再校验 handler**：钩子成功返回（err == nil）就意味着资源
+		// 已经造出来了，交接点在「成功返回」这一刻，不在「handler 合法」那一刻。
+		// 反过来排会让 `(nil, closeFn, nil)`（资源建好、接线写错）这条路径把 closeFn
+		// 连同拒绝一起丢掉——限流器桶之类就此泄漏，而框架报的是一句「handler is nil」。
+		// 钩子自己返回错误时不在本函数所有权内（见文件头的批次语义），故上面的 err 分支
+		// 不接管；正常停机序也不受本改动影响。
+		if closeFn != nil {
+			closes = append(closes, closeFn)
+		}
 		if handler == nil {
 			return contractFaces{}, fmt.Errorf("appkit: WithHTTPContract: handler is nil (declare the face with WithHTTP instead)")
 		}
 		d.HTTPHandler = handler
-		if closeFn != nil {
-			closes = append(closes, closeFn)
-		}
 	}
 
 	for _, fn := range d.GRPCOptionContractFns {
