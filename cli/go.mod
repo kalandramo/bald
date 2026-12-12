@@ -15,7 +15,7 @@ require (
 	github.com/google/jsonschema-go v0.4.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
-	github.com/kalandramo/bald v0.77.0 // indirect
+	github.com/kalandramo/bald v0.78.0 // indirect
 	github.com/mark3labs/mcp-go v1.1.0 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
