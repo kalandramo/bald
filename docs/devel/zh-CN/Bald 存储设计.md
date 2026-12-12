@@ -179,7 +179,7 @@ type Store[T any] struct {
 
 - **必须显式声明**，绝不基于「`TenantID` 为空」推断——空租户同时表示「匿名/未认证」与「平台视图」两种**相反**语义，推断会 fail-open。
 - 默认 `false`（fail-closed）：不标记即隔离生效，匿名请求不会被误判为平台视图。
-- 它只回答「是否按租户切分数据」，**不是授权判定**——细粒度授权仍归 `pkg/authz`（如 `bald-admin` 的 `platform:admin` 策略）。二者正交。
+- 它只回答「是否按租户切分数据」，**不是授权判定**——细粒度授权仍归 `authz`（如 `bald-admin` 的 `platform:admin` 策略）。二者正交。
 
 **与数据范围的关系**：`shouldIsolate` 只控制**租户隔离**；`mergeDataScope`/`mergeDataScopeExpr` 在其守卫**之外**（无条件执行）。即平台身份**仍受数据范围约束**——数据范围是行级权限，与租户切分正交。
 

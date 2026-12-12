@@ -40,21 +40,21 @@ metrics/    + metrics/otel、metrics/prometheus
 | 顶层新路径 | 真身 | 导出面 | bald-admin 用量 |
 |---|---|---|---:|
 | `bald/authn` | `pkg/authn` | 4 func / 3 type | 59 |
-| `bald/authz` | `pkg/authz` | 15 | 40 |
+| `bald/authz` | `authz` | 15 | 40 |
 | `bald/store` | `pkg/store` | 30 func（含泛型）/ 14 type | 47 |
 | `bald/audit` | `pkg/audit` | 4 func / 7 type / 15 const | 22 |
-| `bald/contextx` | `pkg/contextx` | 12 func | 23 |
+| `bald/contextx` | `contextx` | 12 func | 23 |
 | `bald/middleware` | `pkg/middleware` | 44 func / 15 type | 12 |
 | `bald/storeerr` | `pkg/storeerr` | 1 | 2 |
 | `bald/crudbridge` | `pkg/crudbridge` | 9 | — |
 | `bald/fieldmaskutil` | `pkg/fieldmaskutil` | 14 | — |
 | `bald/grpcdiscovery` | `pkg/grpcdiscovery` | 3 | — |
-| `bald/id` | `pkg/id` | 2 | — |
+| `bald/id` | `id`（已退役，见 ADR-0009） | 2 | — |
 | `bald/metricshttp` | `pkg/metricshttp` | 2 | — |
-| `bald/semconv` | `pkg/semconv` | 6 | — |
-| `bald/stringcase` | `pkg/stringcase` | 7 | — |
-| `bald/testkit` | `pkg/testkit` | 1 | 1 |
-| `bald/validation` | `pkg/validation` | 6 | — |
+| `bald/semconv` | `semconv` | 6 | — |
+| `bald/stringcase` | `stringcase` | 7 | — |
+| `bald/testkit` | `testkit` | 1 | 1 |
+| `bald/validation` | `validation` | 6 | — |
 | `bald/segment` | `pkg/appkit/segment` | 9 | — |
 
 ### 刻意**不**归位的（两类，各有理由）

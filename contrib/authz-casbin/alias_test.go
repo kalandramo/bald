@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kalandramo/bald/pkg/authz"
+	"github.com/kalandramo/bald/authz"
 )
 
 // aliasFixture 构造「策略行走 gRPC 命名空间 + 别名表 greet→greets」的桥

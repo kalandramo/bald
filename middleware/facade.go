@@ -11,11 +11,11 @@ package middleware
 import (
 	"context"
 	"github.com/gin-gonic/gin"
+	"github.com/kalandramo/bald/authz"
 	"github.com/kalandramo/bald/circuitbreaker"
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/audit"
 	"github.com/kalandramo/bald/pkg/authn"
-	"github.com/kalandramo/bald/pkg/authz"
 	"github.com/kalandramo/bald/pkg/metrics"
 	pkg "github.com/kalandramo/bald/pkg/middleware"
 	"github.com/kalandramo/bald/ratelimit"

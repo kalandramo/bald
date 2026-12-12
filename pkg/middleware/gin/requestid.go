@@ -4,7 +4,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 )
 
 // RequestIDConfig 配置请求 ID 中间件，对应契约 request_id 段。

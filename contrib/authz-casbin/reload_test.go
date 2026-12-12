@@ -9,7 +9,7 @@ import (
 
 	fileadapter "github.com/casbin/casbin/v2/persist/file-adapter"
 
-	"github.com/kalandramo/bald/pkg/authz"
+	"github.com/kalandramo/bald/authz"
 )
 
 // ---------------------------------------------------------------------------

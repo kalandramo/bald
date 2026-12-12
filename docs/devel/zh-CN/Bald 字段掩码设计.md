@@ -134,7 +134,7 @@ func NormalizePaths(paths []string) []string             // 返回新切片
 
 ### 为什么路径归一化放在本包而非调用方
 
-`id_`/`_id` 特例修正依赖 `stringcase.ToSnakeCase`（`pkg/stringcase`）——放调用方意味着每个消费方都要重写这层归一。本包吸收后，`Validate`/`Filter` 的输入宽容度由包统一保证。
+`id_`/`_id` 特例修正依赖 `stringcase.ToSnakeCase`（`stringcase`）——放调用方意味着每个消费方都要重写这层归一。本包吸收后，`Validate`/`Filter` 的输入宽容度由包统一保证。
 
 ## 兼容性
 

@@ -16,7 +16,7 @@ import (
 
 	"github.com/kalandramo/bald/pkg/appkit"
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/testkit"
+	"github.com/kalandramo/bald/testkit"
 	"github.com/kalandramo/bald/registry/inmemory"
 
 	baldv1 "github.com/kalandramo/bald/example/bald/api/gen"

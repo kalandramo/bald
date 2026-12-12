@@ -49,8 +49,10 @@ func TestFacadeWrappersMatchPackage(t *testing.T) {
 		t.Fatalf("读清单: %v", err)
 	}
 	// 防空转：清单被改坏（比如整段注释掉）时本判据什么也不判。
-	if len(entries) < 15 {
-		t.Fatalf("清单只解析到 %d 条（want ≥ 15）——清单格式变了会让本判据静默空转", len(entries))
+	// 迁移窗口（ADR-0009）内清单会逐批缩短，下限放到 1；判据主体是逐条对账，
+	// 只要有条目就会真的检查。迁移完成后本判据与 facadegen 一并退役。
+	if len(entries) < 1 {
+		t.Fatalf("清单解析到 0 条——清单格式变了会让本判据静默空转")
 	}
 
 	for _, e := range entries {
@@ -130,7 +132,8 @@ func TestPkgPackagesHaveFacade(t *testing.T) {
 			"确实是内部件的，在 facadeExempt 里登记理由", name, facadeManifestPath)
 	}
 	// 防空转：pkg/ 下一级目录数少了说明遍历坏了。
-	if checked < 15 {
-		t.Fatalf("pkg/ 下只扫到 %d 个一级目录（want ≥ 15）——判据可能已空转", checked)
+	// 同上：pkg/ 会逐批缩短，下限放到 1（主体是逐包检查）。
+	if checked < 1 {
+		t.Fatalf("pkg/ 下扫到 0 个一级目录——判据可能已空转")
 	}
 }

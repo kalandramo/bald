@@ -8,7 +8,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 )
 
 // TestWithFromRoundTrip 逐一验证六组 With*/From* 存取：写入后读回同值。

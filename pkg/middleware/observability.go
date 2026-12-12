@@ -28,8 +28,8 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/contextx"
-	"github.com/kalandramo/bald/pkg/semconv"
+	"github.com/kalandramo/bald/contextx"
+	"github.com/kalandramo/bald/semconv"
 )
 
 // ObservabilityOption 配置统一可观测性中间件。

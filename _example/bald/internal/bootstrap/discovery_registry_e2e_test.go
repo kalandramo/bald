@@ -42,7 +42,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kalandramo/bald/pkg/testkit"
+	"github.com/kalandramo/bald/testkit"
 
 	"google.golang.org/grpc"
 

@@ -11,7 +11,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 )
 
 // AuthClaims 是认证通过的统一身份声明。

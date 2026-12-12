@@ -15,7 +15,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 )
 
 // obsSpanRecorder 拦截 Start 的 SpanKind（纯 otel API，不引入 sdk）。嵌入

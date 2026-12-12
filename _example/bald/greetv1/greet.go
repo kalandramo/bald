@@ -19,7 +19,7 @@ import (
 	ginhandler "github.com/kalandramo/bald/example/bald/internal/apiserver/handler/gin"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	mid "github.com/kalandramo/bald/pkg/middleware/gin"
-	"github.com/kalandramo/bald/pkg/validation"
+	"github.com/kalandramo/bald/validation"
 )
 
 // greeter 是 greet 域的核心能力：问候前缀来自 biz.greet.greeting。

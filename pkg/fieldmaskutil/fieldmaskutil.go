@@ -11,7 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
-	"github.com/kalandramo/bald/pkg/stringcase"
+	"github.com/kalandramo/bald/stringcase"
 )
 
 // Filter keeps the msg fields that are listed in the paths and clears all the rest.

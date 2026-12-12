@@ -31,7 +31,7 @@ import (
 	"github.com/casbin/casbin/v2/persist"
 	"github.com/casbin/casbin/v2/persist/string-adapter"
 
-	"github.com/kalandramo/bald/pkg/authz"
+	"github.com/kalandramo/bald/authz"
 )
 
 //go:embed rbac_model.conf

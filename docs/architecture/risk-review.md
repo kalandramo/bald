@@ -377,7 +377,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
     照样编译，CI 的 build/vet/test 全绿，扇入复辟只在发版时显现。
   - `TestPkgModuleIsLeaf`——① 根 module 的包集合必须恰为 `cmd/bald` + `internal/{codegen,docscheck,release}`，
     ② `pkg/` 下任何 `.go` 的**真实 import**（不含注释与模板字符串）不得归到根 module，另带「扫到 <50 个文件即
-    `t.Fatal`」的防空转。变异三次：往 `pkg/id/uuid.go` 塞 `_ "…/internal/release"` → 红在②；临时在根下建一个空的 `scratchleaf` 包
+    `t.Fatal`」的防空转。变异三次：往 `id/uuid.go` 塞 `_ "…/internal/release"` → 红在②；临时在根下建一个空的 `scratchleaf` 包
     → 红在①「预期外的包」；把 `importBlockRe` 从双引号串改成 raw string（`task lint` 的 `S1007` 要求）之后，
     再往 `pkg/appkit/observability.go` 的 `import (...)` 块塞 `github.com/kalandramo/bald/internal/codegen` →
     仍红在②，证明改正没把括号块那条解析路径改坏。
@@ -487,7 +487,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
 - 发版后的外部装载校验（2026-11-03 复跑，收口上面那句「剩下的是回源延迟」）：干净 scratch module、零 `replace`、
   `GOPROXY=https://goproxy.cn`、`GOSUMDB=off`、新 `GOMODCACHE`，`go get` 本轮 31 个 tag（根 `v0.36.0` + `pkg/v0.1.0`
   + 29 个适配器/中间层，不含 `v0.35.0`）退出码 0，逐条比对 `go.mod` 落到的版本与计划版本 31/31 一致，
-  `go mod verify` 通过，import `pkg/stringcase` + `ratelimit/tokenbucket` `go build ./...` 与 `go run` 均退出码 0。
+  `go mod verify` 通过，import `stringcase` + `ratelimit/tokenbucket` `go build ./...` 与 `go run` 均退出码 0。
   根 `v0.36.0` 的 zip 直接取回解包：139 条，`.qoder/**` 0 条、`pkg/**` 0 条——zip 判据缺陷与拆分前的 ambiguous
   import 两条都不在这份发布物里。`v0.35.0` 仍确定性 404 `create zip: malformed`，与「保留不用」一致。
 
@@ -1871,7 +1871,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
   注册中心后端为包、质量门禁「4 个发布单元」）。
 - **一条假「已落地」当场销账（同轮）**：《测试工具设计》兼容性段写「原各处的内联 `freeAddr` 改为转发调用」、
   实现现状表第 2 步写「各 e2e 改 import `testkit.FreeAddr`」，实测**全仓没有一个 Go 文件 import
-  `pkg/testkit`**，而 `_example/bald/internal/bootstrap/e2e_helpers_test.go` 还留着一份同逻辑的
+  `testkit`**，而 `_example/bald/internal/bootstrap/e2e_helpers_test.go` 还留着一份同逻辑的
   `freeAddr`——重复税与假账同处。本轮把第 2 步真正落地：5 个 e2e 文件 8 处调用点改 `testkit.FreeAddr`、
   删本地副本（`_example/bald` 已 require 聚合根 `v0.59.0`，`go.mod` 零改动）；
   `GOWORK=off go test ./internal/bootstrap/ -short -count=1` 10.2s 绿。文档的实现现状从此与代码同形。

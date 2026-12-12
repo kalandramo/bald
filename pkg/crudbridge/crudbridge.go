@@ -20,7 +20,7 @@ import (
 	"strconv"
 
 	"github.com/kalandramo/bald-crud/viewer"
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 )
 
 // SimpleViewer 是 viewer.Context 的直白实现，字段全部显式暴露，

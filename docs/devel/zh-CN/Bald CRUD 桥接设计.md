@@ -26,7 +26,7 @@
 
 ### 为什么会有两套身份体系
 
-bald 框架侧只定**最小身份**：`pkg/contextx` 存五个标准键（user/username/trace_id/request_id/tenant_id），全是 string——因为它们的来源（JWT claims、HTTP header）本就是字符串，框架不预设 ID 的类型语义。
+bald 框架侧只定**最小身份**：`contextx` 存五个标准键（user/username/trace_id/request_id/tenant_id），全是 string——因为它们的来源（JWT claims、HTTP header）本就是字符串，框架不预设 ID 的类型语义。
 
 bald-crud 是**业务数据层**，需要更强的身份：不是「谁」，而是「谁能看哪些行」。它的 `viewer.Context` 因此比 `contextx` 多出权限集、数据范围列表、视图判定三组能力，并被 `EnforceTenant`/`DataScope` 消费。
 
@@ -236,7 +236,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 | 文档 | 关系 |
 |---|---|
-| [认证与授权抽象设计](./认证与授权抽象设计.md) | `pkg/authn`/`pkg/authz` 的抽象（本包消费其产出的 contextx 键） |
+| [认证与授权抽象设计](./认证与授权抽象设计.md) | `pkg/authn`/`authz` 的抽象（本包消费其产出的 contextx 键） |
 | [Bald 存储设计](./Bald%20存储设计.md) | `pkg/store`（本包经 `RegisterDataScopeExpr` 接入其查询链） |
 | [上下文契约设计](./上下文契约设计.md) | `contextx` 五键（本包的身份来源） |
 | [设计判据](./设计判据.md) J4 / J5 | 身份缺失 fail-closed、平台身份显式声明 |

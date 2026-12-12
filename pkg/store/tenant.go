@@ -6,7 +6,7 @@ import (
 	"sync"
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 )
 
 // ErrMissingTenant 已注册租户维度，但当前 context 取不到该维度的值。

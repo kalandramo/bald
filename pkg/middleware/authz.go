@@ -12,7 +12,7 @@ import (
 	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/authn"
-	"github.com/kalandramo/bald/pkg/authz"
+	"github.com/kalandramo/bald/authz"
 )
 
 // AuthzOption 配置统一授权中间件的请求→授权三元组提取方式。把传输层请求

@@ -40,7 +40,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"google.golang.org/grpc/codes"
 
-	"github.com/kalandramo/bald/pkg/semconv"
+	"github.com/kalandramo/bald/semconv"
 )
 
 // Transport 标识请求来源（grpc / http），作为指标维度。

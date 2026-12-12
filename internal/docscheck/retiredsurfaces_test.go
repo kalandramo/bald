@@ -144,7 +144,15 @@ func scopedMarkdownDocs(t *testing.T, root string, segs []string) []string {
 		if relErr != nil {
 			return relErr
 		}
-		scoped = append(scoped, filepath.ToSlash(rel))
+		relSlash := filepath.ToSlash(rel)
+		// 历史层豁免（与 scripts/check_cites.py 的 historical exempt 同口径）：
+		// docs/历史/ 按「只追加不改写」保留当时事实——里面出现的包路径反映的是
+		// 评审当时的布局，改它等于篡改历史。ADR-0009 的 pkg/ 迁移让这类旧路径
+		// 真的消失之后，这条豁免才变得必要。
+		if strings.HasPrefix(relSlash, "docs/历史/") {
+			return nil
+		}
+		scoped = append(scoped, relSlash)
 		return nil
 	})
 	if err != nil {

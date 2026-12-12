@@ -88,7 +88,7 @@ HTTP 侧现行定义（`httpconv/metric.go`）：`http.server.request.duration` 
 
 gRPC 侧现行定义（`rpcconv/metric.go`）：`rpc.server.call.duration` 默认桶 0.005~10s，必选属性 `rpc.system.name`（gRPC 取 `"grpc"`），可选 `rpc.method`、`rpc.response.status_code`、`server.address`、`error.type`。
 
-键名与值域的实现收敛在 `pkg/semconv`：span 面与指标面、gin/gRPC 中间件与 `pkg/metrics` 的属性取词只此一份（observability-r09 的纪律——同名指标的标签键必须恒定）。pkg 模块的 otel v1.44.0 不携带 v1.43.0 生成包（v1.45.0 起才有，引入即连带全仓 otel 升版），故以裸 `attribute.Key` 常量钉住键名，otel 升版时可平移到生成物。
+键名与值域的实现收敛在 `semconv`：span 面与指标面、gin/gRPC 中间件与 `pkg/metrics` 的属性取词只此一份（observability-r09 的纪律——同名指标的标签键必须恒定）。pkg 模块的 otel v1.44.0 不携带 v1.43.0 生成包（v1.45.0 起才有，引入即连带全仓 otel 升版），故以裸 `attribute.Key` 常量钉住键名，otel 升版时可平移到生成物。
 
 #### Recorder 接口与 Event
 
@@ -140,7 +140,7 @@ func NopRecorder() Recorder          // 静默默认
 
 `meterName` 通常为 `"bald/<transport>"`。若调用方未配置全局 `MeterProvider`，otel 的 `MeterProvider()` 返回 no-op，instrument 退化为 no-op，`Record` 不产生副作用——零配置可跑。
 
-otelRecorder 持四 instrument（`httpDuration` / `rpcDuration` / `activeReqs` / `auditEvents`），`Record` 按 transport 分流：HTTP 记 `httpDuration`（method/scheme 必带，route/status 非零补），gRPC 记 `rpcDuration`（system.name="grpc" 必带，method/status 补）；两侧统一再 `auditEvents.Add(1, transport/object/action/result)`。属性构造统一经 `pkg/semconv`（span 面与指标面同一份实现）；gRPC 的 `rpc.response.status_code` 为 wire 拼写 string（`"PERMISSION_DENIED"`；非 OK 时 `error.type` 取同一状态名）。
+otelRecorder 持四 instrument（`httpDuration` / `rpcDuration` / `activeReqs` / `auditEvents`），`Record` 按 transport 分流：HTTP 记 `httpDuration`（method/scheme 必带，route/status 非零补），gRPC 记 `rpcDuration`（system.name="grpc" 必带，method/status 补）；两侧统一再 `auditEvents.Add(1, transport/object/action/result)`。属性构造统一经 `semconv`（span 面与指标面同一份实现）；gRPC 的 `rpc.response.status_code` 为 wire 拼写 string（`"PERMISSION_DENIED"`；非 OK 时 `error.type` 取同一状态名）。
 
 #### 拦截器协议维度提取
 

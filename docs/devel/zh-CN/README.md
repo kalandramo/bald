@@ -29,10 +29,10 @@
 
 - [Bald 传输层设计](./Bald%20传输层设计.md)：一条极窄契约 `transport.Server` + `transport.Extract`；各传输同属主模块（现 14 个目录，其中 10 个 server 面进 Gate2 白名单），监听与非监听服务（broker 家族）的差别。
 - [Bald 中间件设计](./Bald%20中间件设计.md)：gin/gRPC 双传输的横切装配与链序固化——Audit 夹在 Authn 与 Authz 之间的双约束、Error 最外层收口、shared 子包承载传输无关核心、显式注入不吃全局、`server.*.middleware` 段由两面契约钩子在装配期读。
-- [认证与授权抽象设计](./认证与授权抽象设计.md)：`pkg/authn`（Authenticator/AuthClaims）与 `pkg/authz`（Authorizer）的双接口、引擎桥接外置，P9 归一化让 REST/gRPC 共用同一策略空间。
+- [认证与授权抽象设计](./认证与授权抽象设计.md)：`pkg/authn`（Authenticator/AuthClaims）与 `authz`（Authorizer）的双接口、引擎桥接外置，P9 归一化让 REST/gRPC 共用同一策略空间。
 - [Bald 错误模型设计](./Bald%20错误模型设计.md)：`berrors` 传输中立错误（Code/Reason/Message/Details + cause/栈）与 grpc/HTTP 对等桥接；不可变 builder 与按 Reason 匹配。
 - [校验设计](./校验设计.md)：按请求类型名分发的 `Validate` 约定与轻量规则校验，与 proto `buf.validate` 注解互补。
-- [上下文契约设计](./上下文契约设计.md)：`pkg/contextx` 请求级元信息的五个标准键与统一存取。
+- [上下文契约设计](./上下文契约设计.md)：`contextx` 请求级元信息的五个标准键与统一存取。
 - [Bald 字段掩码设计](./Bald%20字段掩码设计.md)：`pkg/fieldmaskutil` 对 proto FieldMask 的过滤/剪除/覆写/校验，两层 API 与四类字段形态。
 - [grpc-gateway 配置与 transcoding](./grpc-gateway%20配置与%20transcoding.md)：一份 proto 同时定义 gRPC 与 REST 映射；`server.http.driver=grpc-gateway` 时网关就是 `server.http` 端口，gin 与网关共用 biz 层。
 
@@ -75,7 +75,7 @@
 - [选项语义体检](./选项语义体检.md)：给 `bundle` 加/改 Option 时怎么判断「不会静默」——三个问题（配了不生效？缺省怎样？与相近的会不会混？）+ 现役 23 个 Option 的体检结论（清单与源码双向对账）。安全层的姿态检查（`AuthnExternal` / `AuthzExternal`）到此查。
 - [判据索引](./判据索引.md)：`docscheck` 与 `cli` 全部机器判据的「盯住什么」速查，由判据源码注释派生（`task judgments -- --write`）。`--- FAIL: TestXxx` 出来时先查这里。
 - [性能基准](./性能基准.md)：装配期与运行期关键路径的基准口径与数字。
-- [测试工具设计](./测试工具设计.md)：`pkg/testkit` 的 e2e 复用工具。
+- [测试工具设计](./测试工具设计.md)：`testkit` 的 e2e 复用工具。
 - 质量门禁：每个发布单元（现 4 个）跑 `golangci-lint`（根 `.golangci.yml`，只拦正确性/死代码）与 `govulncheck`（代码可达漏洞）；本地入口 `task lint` / `task vuln`。
 
 > 文档一致性由 `internal/docscheck` 在 `go test ./...` 中守卫：Markdown 相对链接与 Go 注释里的 `docs/` 路径必须存在；文档代码体里写出的后端路径必须在仓内存在，否则该行须带退役措辞（登记册类文档改在篇首声明口径）。

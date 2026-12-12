@@ -17,7 +17,7 @@ import (
 	"strings"
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 )
 
 // DefaultPageSize 是分页默认每页条数。

@@ -14,7 +14,7 @@ import (
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/audit"
 	"github.com/kalandramo/bald/pkg/authn"
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 	"github.com/kalandramo/bald/pkg/crudbridge"
 )
 

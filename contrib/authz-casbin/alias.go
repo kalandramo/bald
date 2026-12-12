@@ -5,7 +5,7 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/kalandramo/bald/pkg/authz"
+	"github.com/kalandramo/bald/authz"
 )
 
 // AliasAuthorizer 是 object 别名装饰器：内层明确拒绝后，用别名表里的等价名

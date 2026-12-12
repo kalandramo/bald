@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/kalandramo/bald/pkg/authn"
-	"github.com/kalandramo/bald/pkg/contextx"
+	"github.com/kalandramo/bald/contextx"
 )
 
 // TestContextWithAuthClaimsFull 验证完整 Claims（含 Name/TenantID/Platform）注入后
