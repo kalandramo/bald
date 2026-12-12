@@ -6,7 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/kalandramo/bald/pkg/authn"
+	"github.com/kalandramo/bald/authn"
 )
 
 // TestAudienceValidation 复现 AR-23：配置 WithAudience 后——自签 token 带

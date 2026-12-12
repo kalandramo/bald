@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // auditorHolder 以固定类型承载接口值。不用 atomic.Value[audit.Auditor]，

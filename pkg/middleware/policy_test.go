@@ -14,8 +14,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kalandramo/bald/berrors"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/authn"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/authz"
 	"google.golang.org/grpc/metadata"
 

@@ -134,7 +134,7 @@ type RuntimeDeps struct {
 | 门禁 | 改什么 | 为什么在前 |
 |---|---|---|
 | `api-diff` 快照 | 先补 `api.Runtime` 扩面后的声明快照 | 接口扩面先合法化；不补快照一期第二个 PR 即红 |
-| `internal/archgate` | `api` 层新 import 边：`pkg/audit`、`pkg/metrics`（kit 层，allow 矩阵已放行 `kernel/kit/spi/leaf`——**无需改矩阵**，但 `TestAllForbidRulesFireOnMutation` 要验活新边落位） | 层图是新依赖边的执法面，先验活避免「先写码后撞墙」 |
+| `internal/archgate` | `api` 层新 import 边：`audit`、`requestmetrics`（kit 层，allow 矩阵已放行 `kernel/kit/spi/leaf`——**无需改矩阵**，但 `TestAllForbidRulesFireOnMutation` 要验活新边落位） | 层图是新依赖边的执法面，先验活避免「先写码后撞墙」 |
 | `task race` | 一进程多 App 并行场景挂 race 腿 | 容器的并发正确性（注册表实例互斥）是本 ADR 的核心不变式 |
 | `internal/docscheck` | `TestStabilityTiers` 同步新档位；错误码围栏补「容器未配置且默认表查空」的 code（`GetCodec` fail-fast 文案既有，补码即可） | 新公开面不得无档位；新 fail-fast 点必须带码（J4 / P1-5 口径） |
 | 依赖预算（`scripts/dep-budget.sh`） | 一期不动 go.mod；二期若 `log` 全局表清理引出依赖变化，基线快照同批更新 | P0-10 判据：直接依赖增删必红并指向 `dependency-budget.md` |

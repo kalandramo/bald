@@ -15,9 +15,9 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/kalandramo/bald/berrors"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/authn"
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/authn"
+	"github.com/kalandramo/bald/requestmetrics"
 )
 
 // ---- 测试桩（记录调用序 + 捕获三元组/事件） ----
@@ -88,15 +88,15 @@ func (s *stubAuditor) Record(_ context.Context, ev audit.AuditEvent) {
 // stubRecorder 指标桩：记录 "metrics"，捕获事件。
 type stubRecorder struct {
 	log     *callLog
-	records []metrics.Event
+	records []requestmetrics.Event
 }
 
-func (s *stubRecorder) Record(_ context.Context, ev metrics.Event, _ metrics.Transport, _ float64) {
+func (s *stubRecorder) Record(_ context.Context, ev requestmetrics.Event, _ requestmetrics.Transport, _ float64) {
 	s.log.add("metrics")
 	s.records = append(s.records, ev)
 }
 
-func (s *stubRecorder) RecordActive(context.Context, metrics.Event, metrics.Transport, int64) {}
+func (s *stubRecorder) RecordActive(context.Context, requestmetrics.Event, requestmetrics.Transport, int64) {}
 
 // newFullBundle 构造四层全开的 Bundle（含归一化）。
 // 注意：所有桩必须带 log（缺 log 会让桩内 nil deref panic 被 recordSafely

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/authn"
+	"github.com/kalandramo/bald/authn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

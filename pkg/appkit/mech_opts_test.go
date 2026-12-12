@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 func effectOpt(name string, undo func(ctx context.Context) error) api.Option {

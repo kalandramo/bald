@@ -80,10 +80,10 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	berrorshttperr "github.com/kalandramo/bald/berrors/httperr"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/authn"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/authz"
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/requestmetrics"
 	"github.com/kalandramo/bald/pkg/middleware"
 	ginmw "github.com/kalandramo/bald/pkg/middleware/gin"
 	grpcmw "github.com/kalandramo/bald/pkg/middleware/grpc"
@@ -95,7 +95,7 @@ type Bundle struct {
 	authenticator authn.Authenticator
 	authorizer    authz.Authorizer
 	auditor       audit.Auditor
-	recorder      metrics.Recorder
+	recorder      requestmetrics.Recorder
 
 	// normalized 开启传输中立归一化：HTTP 侧接 authz.DefaultHTTPObject/
 	// DefaultHTTPAction，gRPC 侧接 authz.DefaultGRPCObject/DefaultGRPCAction，
@@ -192,7 +192,7 @@ func Audit(a audit.Auditor) Option { return func(b *Bundle) { b.auditor = a } }
 
 // Metrics 注入指标记录器（Recorder）。与 Audit 至少设一项才会挂审计层
 // （审计中间件是指标埋点的载体，两者同源 emit）。
-func Metrics(r metrics.Recorder) Option { return func(b *Bundle) { b.recorder = r } }
+func Metrics(r requestmetrics.Recorder) Option { return func(b *Bundle) { b.recorder = r } }
 
 // Public 声明「本服务有意不做认证」。
 //

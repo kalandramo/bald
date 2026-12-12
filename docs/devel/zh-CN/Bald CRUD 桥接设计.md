@@ -85,9 +85,9 @@ flowchart TB
 | `InjectViewerFromContext(ctx)` | 仅 contextx 已有的三键 | ❌ | 快速接入（无权限信息） |
 | `InjectViewer(ctx, vc)` | 业务自建 viewer | 由业务决定 | **推荐主路径**（最灵活） |
 
-**为什么 `ViewerFromIdentity` 不依赖 `pkg/authn`**：包注释明确「本包不依赖 authn，避免 crudbridge ↔ authn 循环依赖」。`authn` 侧有 `ContextWithAuthClaims`（写 contextx），`crudbridge` 若 import `authn` 取 claims，就会形成循环。因此设计为**平铺字段传参**——调用方（中间件）从 claims 取字段再传入。
+**为什么 `ViewerFromIdentity` 不依赖 `authn`**：包注释明确「本包不依赖 authn，避免 crudbridge ↔ authn 循环依赖」。`authn` 侧有 `ContextWithAuthClaims`（写 contextx），`crudbridge` 若 import `authn` 取 claims，就会形成循环。因此设计为**平铺字段传参**——调用方（中间件）从 claims 取字段再传入。
 
-> **精确边界**：这条约束只作用于**身份桥接路径**（`crudbridge.go` 确实零 authn import）。`data_scope.go` 的 `RegisterDataScope` 回调签名带 `*authn.AuthClaims` 参数（`func(ctx, *authn.AuthClaims) *storev1.FilterExpr`），故 `data_scope.go` **import 了 `pkg/authn`**。依赖方向单向（crudbridge → authn），不构成循环——循环只会在 authn 反过来 import crudbridge 时产生。
+> **精确边界**：这条约束只作用于**身份桥接路径**（`crudbridge.go` 确实零 authn import）。`data_scope.go` 的 `RegisterDataScope` 回调签名带 `*authn.AuthClaims` 参数（`func(ctx, *authn.AuthClaims) *storev1.FilterExpr`），故 `data_scope.go` **import 了 `authn`**。依赖方向单向（crudbridge → authn），不构成循环——循环只会在 authn 反过来 import crudbridge 时产生。
 
 **全部字段为空时返回 noop**（`viewer.NewNoopContext()`）：三视图全 false → `EnforceTenant` fail-closed。这是「匿名请求不应看到任何行」的默认。
 
@@ -153,7 +153,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 见上文——避免 `crudbridge ↔ authn` 循环依赖。代价是 `ViewerFromIdentity` 需要 5 个平铺参数（而非一个 claims 对象），调用略啰嗦；收益是依赖图干净（`crudbridge.go → contextx + viewer`，不碰 authn）。
 
-注意 `data_scope.go` 例外：它 import `pkg/authn`（`RegisterDataScope` 的回调签名需要 `*authn.AuthClaims`）。这是**单向依赖**，不构成循环——循环只在 authn 反向 import crudbridge 时成立。
+注意 `data_scope.go` 例外：它 import `authn`（`RegisterDataScope` 的回调签名需要 `*authn.AuthClaims`）。这是**单向依赖**，不构成循环——循环只在 authn 反向 import crudbridge 时成立。
 
 ### 为什么恒假而非恒真
 
@@ -191,7 +191,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 `crudbridge.go` 零 `authn` import，故 `ViewerFromIdentity` 需 5 个平铺参数而非一个 claims 对象。收益是依赖图干净（`crudbridge → contextx + viewer`），代价是调用略啰嗦。
 
-注意 `data_scope.go` 例外：它 import `pkg/authn`（`RegisterDataScope` 回调签名需 `*authn.AuthClaims`）。这是**单向依赖**，不构成循环——循环只在 authn 反向 import crudbridge 时成立（见「兼容性 §类型边界」）。
+注意 `data_scope.go` 例外：它 import `authn`（`RegisterDataScope` 回调签名需 `*authn.AuthClaims`）。这是**单向依赖**，不构成循环——循环只在 authn 反向 import crudbridge 时成立（见「兼容性 §类型边界」）。
 
 ### 与框架已有原则的关系
 
@@ -212,7 +212,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 ### 类型边界
 
 - **`UserID()` / `OrgUnitID()` 仍为 `uint64`**：桥接层为此保留 `strconv.FormatUint` 转换（`data_scope.go`）。当前 `user_id` 来源（JWT claims）为数字字符串，转换无有损路径；若将来出现非数字形态，须与 `tenant_id` 同样统一为 `string`。
-- **依赖方向单向（crudbridge → authn）**：`crudbridge.go` 零 `authn` import，`ViewerFromIdentity` 因此用平铺参数而非 claims 对象；`data_scope.go` 因 `RegisterDataScope` 回调签名 import `pkg/authn`。反向 import 才构成循环。
+- **依赖方向单向（crudbridge → authn）**：`crudbridge.go` 零 `authn` import，`ViewerFromIdentity` 因此用平铺参数而非 claims 对象；`data_scope.go` 因 `RegisterDataScope` 回调签名 import `authn`。反向 import 才构成循环。
 
 ### TenantID 类型与透传语义
 
@@ -236,7 +236,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 | 文档 | 关系 |
 |---|---|
-| [认证与授权抽象设计](./认证与授权抽象设计.md) | `pkg/authn`/`authz` 的抽象（本包消费其产出的 contextx 键） |
+| [认证与授权抽象设计](./认证与授权抽象设计.md) | `authn`/`authz` 的抽象（本包消费其产出的 contextx 键） |
 | [Bald 存储设计](./Bald%20存储设计.md) | `pkg/store`（本包经 `RegisterDataScopeExpr` 接入其查询链） |
 | [上下文契约设计](./上下文契约设计.md) | `contextx` 五键（本包的身份来源） |
 | [设计判据](./设计判据.md) J4 / J5 | 身份缺失 fail-closed、平台身份显式声明 |

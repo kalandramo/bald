@@ -74,7 +74,7 @@
 |---|---|---|
 | 注册 | **REAL** | `appkit.register`（`pkg/appkit/registry_lifecycle.go:99`）→ `registry.Registrar` 契约（`registry/registry.go:62-67`）→ etcd：Validate → lease Grant → Put `<ns>/<name>/<id>` → 后台 `heartBeat`（`registry/etcd/registry.go:109-161`，goroutine 在 `:158`；断链重注册的等待见 `retreatPolicy.delay`，默认曲线 1s 起翻倍、截到 5min 叠 FullJitter，可被契约段 `registry.etcd.backoff` 改写） |
 | 注销 | **REAL** | `registry/etcd/registry.go:164-187`（删 key、取消心跳、关租约） |
-| 发现 | **REAL（gateway 出站拨号）** | 地址以 `discovery://` 开头时装上 resolver（`GatewayServer.Start` → `grpc.WithResolvers(newDiscoveryBuilder(d))`，`transport/gateway/gateway_server.go:168`）→ `Build` 内 `GetService` 首次快照 + `Watch` 持续订阅（``pkg/grpcdiscovery/discovery.go:72,73``）；解析出的端点先归一化——`grpc://` 剥前缀、`http(s)://` 等其它面丢弃（`grpcAddressOf`，bald 注册的端点本来就带 scheme）。快照为空或快照报错都**只上报错误、不结束订阅**，后端注册后由推送自动接住 |
+| 发现 | **REAL（gateway 出站拨号）** | 地址以 `discovery://` 开头时装上 resolver（`GatewayServer.Start` → `grpc.WithResolvers(newDiscoveryBuilder(d))`，`transport/gateway/gateway_server.go:168`）→ `Build` 内 `GetService` 首次快照 + `Watch` 持续订阅（``grpcdiscovery/discovery.go:72,73``）；解析出的端点先归一化——`grpc://` 剥前缀、`http(s)://` 等其它面丢弃（`grpcAddressOf`，bald 注册的端点本来就带 scheme）。快照为空或快照报错都**只上报错误、不结束订阅**，后端注册后由推送自动接住 |
 | 发现的接线方式 | 配置驱动，消费方零代码 | `server.gateway.backend_grpc_addr` 写成 `discovery:///<服务名>` 即生效：`AppProvider.Build` 按当次 `ApplyScope` 注入惰性来源（`transport/gateway/contract/provider.go:84`），来源从 `App.Registrar()` 断言出 `registry.Discovery`（`discoveryFromScope`）；写 `host:port` 仍走原生 dns。服务名要按后端的真实命名写：内存/etcd 用 `ServiceInstance.Name`，**nacos 用 `<名>.<scheme>`**，故那里得写 `discovery:///<服务名>.grpc`。端到端判据：`discovery_e2e_test.go`（真应用注册 `grpc://` 端点 → 转码面 REST 拿到 gRPC 响应）+ `discovery_registry_e2e_test.go`（**etcd、nacos 各一轮真机**：注册前 503 → 注册后 200 → 注销后仍 200 → 后端下线 503） |
 | 未接线的面 | HTTP 主面、业务自拨 | `gatewaycontract.HTTPProvider` 不自动派生来源（它的上游是本进程 gRPC 面自己的绑定地址，填 `discovery:///` 属配置错误）；`transport/grpc` 客户端侧、`transport/http` 出站仍无 resolver，需要时业务自行 `gateway.WithDiscovery` |
 
@@ -109,7 +109,7 @@
 |---|---|---|
 | span | **中间件层，不是 transport 层**：gin `tracer.Start`（`pkg/middleware/gin/observability.go:154`，`otel.Tracer("bald/gin")` `:28`，SpanKindServer）；gRPC `UnaryObservability`/`StreamObservability`（`pkg/middleware/grpc/observability.go:108,120`） | 无全局 TracerProvider 时 otel 为 no-op（安全默认，`pkg/appkit/api/vocab.go:95`） |
 | metrics | 契约 `metrics.Metrics`（`metrics/metrics.go:15-19`）；**请求路径上的发射点在 Audit 中间件里**（`pkg/middleware/audit.go:128,204` `emitMetricsSafely`，recorder 由 `bundle.Metrics` 注入） | 后端：`metrics/prometheus`（含 `promhttp.Handler()`）、`metrics/otel`（OTLP grpc/http）、`metrics/datadog` 已随 2026-11 精简退役，statsd 面走 otel 的 exporter |
-| 暴露 | 独立端口 `:9091`（`pkg/metricshttp/metricshttp.go:36-53`），由 contrib provider 的 Build 启动（`contrib/observability-otlp/contract/contract.go:73-85,91-111`），以 `api.MetricsExposure` 返回（`pkg/appkit/api/vocab.go:101-117`） | 停机顺序「先停暴露 → 再 flush」由引擎保证（`metricshttp.go:55-56` 注释、`pkg/appkit/api/vocab.go:103-106`） |
+| 暴露 | 独立端口 `:9091`（`metricshttp/metricshttp.go:36-53`），由 contrib provider 的 Build 启动（`contrib/observability-otlp/contract/contract.go:73-85,91-111`），以 `api.MetricsExposure` 返回（`pkg/appkit/api/vocab.go:101-117`） | 停机顺序「先停暴露 → 再 flush」由引擎保证（`metricshttp.go:55-56` 注释、`pkg/appkit/api/vocab.go:103-106`） |
 
 ---
 

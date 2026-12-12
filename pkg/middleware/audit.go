@@ -12,11 +12,11 @@ import (
 
 	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/authn"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/authz"
 	"github.com/kalandramo/bald/contextx"
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/requestmetrics"
 )
 
 // AuditOption 配置统一审计中间件的请求→审计三元组提取方式（与 Authz 对称）。
@@ -28,7 +28,7 @@ type auditOptions struct {
 	actionResolver  authz.ActionResolver
 	subjectResolver func(ctx context.Context, operation string) string
 	auditor         audit.Auditor
-	metricsRecorder metrics.Recorder
+	metricsRecorder requestmetrics.Recorder
 }
 
 // AuditWithObjectResolver 自定义 object 推导（operation 为入参）。
@@ -52,8 +52,8 @@ func AuditWithAuditor(a audit.Auditor) AuditOption {
 }
 
 // AuditWithMetrics 同步 emit 指标（与审计同源，复用 object/action/result 维度）；
-// nil 时使用 metrics.NopRecorder()。旁路副作用，失败不影响业务。
-func AuditWithMetrics(rec metrics.Recorder) AuditOption {
+// nil 时使用 requestmetrics.NopRecorder()。旁路副作用，失败不影响业务。
+func AuditWithMetrics(rec requestmetrics.Recorder) AuditOption {
 	return func(o *auditOptions) { o.metricsRecorder = rec }
 }
 
@@ -78,18 +78,18 @@ func Audit(opts ...AuditOption) Middleware {
 	}
 	rec := cfg.metricsRecorder
 	if rec == nil {
-		rec = metrics.NopRecorder()
+		rec = requestmetrics.NopRecorder()
 	}
 	return func(next Handler) Handler {
 		return func(ctx context.Context, req interface{}) (interface{}, error) {
 			start := time.Now()
 
 			operation := "unknown"
-			transport := metrics.TransportHTTP
+			transport := requestmetrics.TransportHTTP
 			if tr, ok := FromServerContext(ctx); ok {
 				operation = tr.Operation()
 				if tr.Kind() == KindGRPC {
-					transport = metrics.TransportGRPC
+					transport = requestmetrics.TransportGRPC
 				}
 			}
 
@@ -125,12 +125,12 @@ func Audit(opts ...AuditOption) Middleware {
 			// 指标埋点：审计三元组走 bald_audit_events_total（正交拆分，见
 			// docs/devel/zh-CN/Bald 指标设计.md），旁路不阻断。transport 维度由
 			// Transporter.Kind 派生。
-			emitMetricsSafely(rec, ctx, metrics.Event{
+			emitMetricsSafely(rec, ctx, requestmetrics.Event{
 				Object: object,
 				Action: action,
 				Result: string(ev.Result),
 				Error:  ev.Error,
-				Request: metrics.RequestInfo{
+				Request: requestmetrics.RequestInfo{
 					StatusCode: statusHint(err),
 				},
 			}, transport, time.Since(start).Seconds())
@@ -141,9 +141,9 @@ func Audit(opts ...AuditOption) Middleware {
 
 // auditObjectAction 三元组的 object/action 默认：object=operation（gRPC 完整
 // 方法名或 "METHOD /路由模板"），action=HTTP 动词或 gRPC "CALL"。
-func auditObjectAction(cfg *auditOptions, operation string, transport metrics.Transport) (string, string) {
+func auditObjectAction(cfg *auditOptions, operation string, transport requestmetrics.Transport) (string, string) {
 	object, action := operation, "CALL"
-	if transport == metrics.TransportHTTP {
+	if transport == requestmetrics.TransportHTTP {
 		action = "GET"
 		if i := lastSpace(operation); i >= 0 {
 			object = operation[i+1:]
@@ -201,7 +201,7 @@ func statusHint(err error) int {
 }
 
 // emitMetricsSafely 指标旁路记录：Recorder panic 仅降级记日志，绝不影响响应。
-func emitMetricsSafely(rec metrics.Recorder, ctx context.Context, ev metrics.Event, transport metrics.Transport, seconds float64) {
+func emitMetricsSafely(rec requestmetrics.Recorder, ctx context.Context, ev requestmetrics.Event, transport requestmetrics.Transport, seconds float64) {
 	if rec == nil {
 		return
 	}

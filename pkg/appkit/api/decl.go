@@ -28,7 +28,7 @@ import (
 	"github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/health"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/transport"
 )

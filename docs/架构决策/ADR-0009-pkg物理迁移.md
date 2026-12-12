@@ -67,7 +67,7 @@ bald/
 ├── audit/ authn/ authz/ contextx/ crudbridge/ fieldmaskutil/
 ├── grpcdiscovery/ id/ metricshttp/ middleware/ semconv/
 ├── store/ storeerr/ stringcase/ testkit/ validation/
-├── requestmetrics/      ← pkg/metrics：请求级指标（与顶层 metrics 区分）
+├── requestmetrics/      ← requestmetrics：请求级指标（与顶层 metrics 区分）
 ├── metrics/             传输级指标（**不动**）
 ├── internal/appkit/     ← pkg/appkit：引擎（误用编译期显形）
 │   └── {std,backends}   ← pkg/appkit/{std,backends}
@@ -88,9 +88,9 @@ bald/api        两者共用的词汇层（底层）
 
 三个名字读起来就是「业务入口 / 适配器入口 / 共用词汇」。包注释第一句显式声明「业务入口是 app，适配器入口是 assembly」，消掉「泛」的歧义。
 
-**② `pkg/metrics` → `bald/requestmetrics`**
+**② `requestmetrics` → `bald/requestmetrics`**
 
-`bald/metrics`（传输级：Counter/Histogram/Gauge，面向 TCP/MQ 等无请求概念的路径）与 `pkg/metrics`（请求级：`Recorder`/`Event`/`RequestInfo`，与 trace/log 并列）**同名不同义**，`metrics/doc.go` 里已经写过这个坑。物理迁移必须让它们可分。选 `requestmetrics` 而不是 `reqmetrics`：规范优先，路径只出现在 import 行，长度不影响可读性。
+`bald/metrics`（传输级：Counter/Histogram/Gauge，面向 TCP/MQ 等无请求概念的路径）与 `requestmetrics`（请求级：`Recorder`/`Event`/`RequestInfo`，与 trace/log 并列）**同名不同义**，`metrics/doc.go` 里已经写过这个坑。物理迁移必须让它们可分。选 `requestmetrics` 而不是 `reqmetrics`：规范优先，路径只出现在 import 行，长度不影响可读性。
 
 **注意这条**：包名从 `metrics` 变成 `requestmetrics`，代码里 `metrics.Recorder` 也要改。这是 13 处 import + 限定符，比其他包多一步。
 
@@ -107,7 +107,7 @@ bald/api        两者共用的词汇层（底层）
 ```
 批 1  叶子：authz  contextx  stringcase  validation  id  testkit  semconv
 批 2  中层：audit  authn  fieldmaskutil  metricshttp  grpcdiscovery
-         + pkg/metrics → requestmetrics
+         + requestmetrics → requestmetrics
 批 3  store 族：store  storeerr  crudbridge（含 store/inmemory）
 批 4  middleware 族：middleware  middleware/{bundle,gin,grpc,matcher,response}
 批 5  appkit 家族：api→api/  segment/mech/appcli 顶层  引擎与 {std,backends}→internal/appkit
@@ -154,7 +154,7 @@ ADR-0008 的转发壳与生成器在迁移完成后**整体退役**：`tools/fac
 
 只改名不搬引擎。否决理由：放弃唯一的架构收益（引擎编译期封闭），且顶层出现 `appkit/` 与 `internal/appkit` 同名不同命，读者更容易混。
 
-**B. 留反向兼容壳**（`pkg/authn` 转发到 `authn`）
+**B. 留反向兼容壳**（`authn` 转发到 `authn`）
 
 删除面 0，消费者可慢迁。否决理由：`pkg/` 目录永远存在——这次迁移的目的就是让它消失；留壳等于「搬家但拆不掉旧房子」。实测外部消费者为 0，284 处全在本仓可跨目录 sed，一次性切更干净。
 
@@ -193,7 +193,7 @@ ADR-0008 的转发壳与生成器在迁移完成后**整体退役**：`tools/fac
 5. `go build ./...`、`go test -short ./...`、`task lint`、`task api-diff`（快照重生成）、`task acceptance`（33 腿/236 判据）、`task example-bald-vet`、`gen app --check` 全绿；
 6. `task consumer-verify`（v0.79.0）+ `task consumer-runtime-verify` 六条全过；
 7. CHANGELOG 的「迁移」段逐条给出旧路径 → 新路径的对照（含 `metrics` → `requestmetrics` 的包名变更提醒）；
-8. 稳定性分级：`api` / `requestmetrics` 等新路径入档（`api` 沿原 `pkg/appkit/api` 的档位；`requestmetrics` 沿原 `pkg/metrics` 的 Experimental）。
+8. 稳定性分级：`api` / `requestmetrics` 等新路径入档（`api` 沿原 `pkg/appkit/api` 的档位；`requestmetrics` 沿原 `requestmetrics` 的 Experimental）。
 
 ## 回滚
 

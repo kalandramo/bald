@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // AuditRecord 默认审计表模型，字段与 go-bald-admin 既有表对齐（防

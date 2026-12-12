@@ -537,7 +537,7 @@ func TestTree_DomainDepsImportDedup(t *testing.T) {
 		return &appspecv1.DomainDep{
 			Field: field, Id: id, Expr: expr,
 			Imports: []*appspecv1.DomainDepImport{
-				{Path: "github.com/kalandramo/bald/pkg/authn"},
+				{Path: "github.com/kalandramo/bald/authn"},
 				{Path: "github.com/kalandramo/bald/authz"},
 			},
 		}
@@ -547,13 +547,13 @@ func TestTree_DomainDepsImportDedup(t *testing.T) {
 		dep("Authz", "authz", "func() authz.Authorizer { return src.Authz() }"),
 	}
 	rendered := renderSpecForGuard(t, as)
-	for _, path := range []string{"pkg/authn", "authz"} {
+	for _, path := range []string{"authn", "authz"} {
 		if got := strings.Count(rendered, `"github.com/kalandramo/bald/`+path+`"`); got != 1 {
 			t.Fatalf("import %q must appear exactly once in the generated tree, got %d", path, got)
 		}
 	}
-	// 按完整路径字典序：`.../authz` 应排在 `.../pkg/authn` 之前（ADR-0009 迁走 authz 后）
-	if strings.Index(rendered, "authz\"") > strings.Index(rendered, "pkg/authn\"") {
+	// 按完整路径字典序：`.../authn` 应排在 `.../authz` 之前（ADR-0009 迁走两者后）
+	if strings.Index(rendered, "authn\"") > strings.Index(rendered, "authz\"") {
 		t.Fatal("deps imports must be sorted by path (stable --check bytes)")
 	}
 }

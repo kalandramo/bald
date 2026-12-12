@@ -1,10 +1,10 @@
 # Bald 审计设计：旁路审计契约、四类埋点来源与三个后端
 
-> Title: 审计域统一设计——pkg/audit 契约 + contrib/audit-{gorm,stream} 桥接 + 契约/协调器双轨装配
+> Title: 审计域统一设计——audit 契约 + contrib/audit-{gorm,stream} 桥接 + 契约/协调器双轨装配
 >
 > Author(s): bald 团队
 >
-> 适用包：`pkg/audit`、`pkg/middleware/{gin,grpc}`（审计埋点）、`pkg/middleware/bundle`、`pkg/appkit`（audit 段 Provider/协调器/组件审计）、`contrib/audit-{store,stream}`
+> 适用包：`audit`、`pkg/middleware/{gin,grpc}`（审计埋点）、`pkg/middleware/bundle`、`pkg/appkit`（audit 段 Provider/协调器/组件审计）、`contrib/audit-{store,stream}`
 >
 > 关联文档：[Bald 指标设计](./Bald%20指标设计.md)（审计三元组同源 emit `bald_audit_events_total`）、[Bald 日志设计](./Bald%20日志设计.md)（零后端耦合同纪律）、[Bald Bootstrap 设计](./Bald%20Bootstrap%20设计.md)（契约装配链）、[认证与授权抽象设计](./认证与授权抽象设计.md)（P9 归一化同源）、[框架契约总览](./框架契约总览.md)（§9 中间件表）
 >
@@ -12,7 +12,7 @@
 
 ## 摘要
 
-bald 的审计域回答一个问题：**谁在何时对什么资源做了什么、结果如何**。`pkg/audit` 用一个单方法接口（`Auditor.Record`）与一条扁平事件（`AuditEvent` 八字段）定义契约，零第三方依赖；埋点来源四类（请求中间件 / 认证失败 / 协调器 / 组件热插拔）；后端三个（核心内置 `LoggerAuditor`、桥接子模块 `audit-gorm` 落库与 `audit-stream` 异步流）；装配两轨同键（契约面 `audit.backends` **列表多选**启动期一次性装配，多后端组装 MultiAuditor + 协调器按 `audit.backends` 期望态运行期热切——两个执行器读同一份期望，业务选择启用哪个）。
+bald 的审计域回答一个问题：**谁在何时对什么资源做了什么、结果如何**。`audit` 用一个单方法接口（`Auditor.Record`）与一条扁平事件（`AuditEvent` 八字段）定义契约，零第三方依赖；埋点来源四类（请求中间件 / 认证失败 / 协调器 / 组件热插拔）；后端三个（核心内置 `LoggerAuditor`、桥接子模块 `audit-gorm` 落库与 `audit-stream` 异步流）；装配两轨同键（契约面 `audit.backends` **列表多选**启动期一次性装配，多后端组装 MultiAuditor + 协调器按 `audit.backends` 期望态运行期热切——两个执行器读同一份期望，业务选择启用哪个）。
 
 最重要的承诺：**审计是旁路，永远不阻断业务请求**。这个承诺由三层防线兑现——调用方 `recordSafely` recover 兜底、后端内部 recover、落库/发布失败降级 fallback 双写（见「设计 §4」）。
 
@@ -47,7 +47,7 @@ gRPC 侧 `authn.go` 对称实现（bundle 测试锁定：两协议的认证失�
 
 ## 设计
 
-### 1. 核心契约（pkg/audit，四文件，零第三方依赖）
+### 1. 核心契约（audit，四文件，零第三方依赖）
 
 ```go
 type Result string
@@ -141,10 +141,10 @@ bundle 的纪律：**显式注入**。`Audit(auditor)` 或 `Metrics(recorder)` �
 
 装配入口是 **`audit` 段 Provider**（`Segments() = []string{"audit"}`），内置实现 `StandardAuditProvider`（`std.Standard()` 成员）：
 
-- 只认 `log` 项：`pkg/audit.NewLoggerAuditor()` 零依赖开箱即用（`backends: [log]` 纯配置即得）；
+- 只认 `log` 项：`audit.NewLoggerAuditor()` 零依赖开箱即用（`backends: [log]` 纯配置即得）；
 - 含其它项 → fail-fast 教学报错，提示声明用户 audit Provider 接管整个 audit 段。
 
-store/stream 需要业务先持有 gorm/redis 连接（连接实例不进配置），因此由用户 Provider 覆盖内置实现（段路径末者胜）。Provider 的 `Build` 做「`backends` 列表 → 构造器列表」的映射，构造、失败逆序回滚、多后端合并全部交给 `pkg/audit.Compose`：
+store/stream 需要业务先持有 gorm/redis 连接（连接实例不进配置），因此由用户 Provider 覆盖内置实现（段路径末者胜）。Provider 的 `Build` 做「`backends` 列表 → 构造器列表」的映射，构造、失败逆序回滚、多后端合并全部交给 `audit.Compose`：
 
 ```go
 type myAuditProvider struct {
@@ -196,7 +196,7 @@ func (p myAuditProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node
 
 ## 理由与取舍
 
-**决策①：为什么核心零后端耦合？** 与 `log`（根模块日志契约）同纪律：任何纯 HTTP/CLI/测试场景 import `pkg/audit` 都不该背上 gorm/go-redis 依赖。落库/消息总线由 contrib 桥接子模块按需接入，依赖图全程可见（contract 单独成包的原因相同）。
+**决策①：为什么核心零后端耦合？** 与 `log`（根模块日志契约）同纪律：任何纯 HTTP/CLI/测试场景 import `audit` 都不该背上 gorm/go-redis 依赖。落库/消息总线由 contrib 桥接子模块按需接入，依赖图全程可见（contract 单独成包的原因相同）。
 
 **决策②：为什么审计器不走全局句柄？** 全局写入让「谁在写、何时恢复」不可见，热切换与多实例场景还会互相干扰。显式注入（中间件/拦截器/bundle 接收 `Auditor`）让依赖关系留在编译期，缺省 `NopAuditor()` 保证零配置可跑。契约产物落资源面供应用取用，appkit 自身事件有固定解析顺序兜底——不需要进程级单例。
 
@@ -206,7 +206,7 @@ func (p myAuditProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node
 
 **决策⑤：为什么一次性装配 + 协调器双轨，而不是统一热更新？** 审计后端重建侵入小（对比 tracer/metrics 的 exporter 重建），本可热更；但审计的期望态变更本身就是管理面动作，走协调器可复用 mount/unmount 的组件生命周期、审计留痕（变更自身被审计）与收敛语义（失败下次补齐）。一次性装配负责「启动即正确」，协调器负责「运行期演化」——职责清晰优于单轨大而全。
 
-**决策⑥：为什么内置 audit Provider 在 appkit 而不在 bootstrap？** 它要返回 `audit.Auditor` 并调用 `pkg/audit.Compose`，依赖根模块 `pkg/audit`；bootstrap 是装配 + 配置装载的独立 module，反向依赖根模块会成环。按同一条归位规则（纯契约段构造 → bootstrap；需根模块包或运行期编排 → appkit），tracer/metrics 的接缝类型也在 appkit。
+**决策⑥：为什么内置 audit Provider 在 appkit 而不在 bootstrap？** 它要返回 `audit.Auditor` 并调用 `audit.Compose`，依赖根模块 `audit`；bootstrap 是装配 + 配置装载的独立 module，反向依赖根模块会成环。按同一条归位规则（纯契约段构造 → bootstrap；需根模块包或运行期编排 → appkit），tracer/metrics 的接缝类型也在 appkit。
 
 ## 兼容性
 
@@ -229,8 +229,8 @@ func (p myAuditProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node
 
 | 测试 | 锁定 |
 |---|---|
-| `pkg/audit/{audit,logger,multi}_test.go` | nop 静默、allow→Info / error→Error 级、广播序、nil 跳过、空构造返 Nop |
-| `pkg/audit/compose_test.go` | 空/单/多后端、组装序=声明序、失败逆序回滚、重名定位、cleanup 聚合 |
+| `audit/{audit,logger,multi}_test.go` | nop 静默、allow→Info / error→Error 级、广播序、nil 跳过、空构造返 Nop |
+| `audit/compose_test.go` | 空/单/多后端、组装序=声明序、失败逆序回滚、重名定位、cleanup 聚合 |
 | `pkg/appkit/audit_registry_test.go` | `StandardAuditProvider` 的 log 内置与未知后端 fail-fast、产物成为 App auditor、审计 Provider 可见前置资源 |
 | `pkg/middleware/{gin,grpc}` audit/authn 测试 | Result 推导（deny/error）、认证失败恰好一条 `{authn, authenticate, deny}`、panic 隔离 |
 | `pkg/middleware/bundle` 测试 | 链序 `authn→audit→authz→handler`、deny/error 捕获、审计读 authn 注入的 subject/tenant |

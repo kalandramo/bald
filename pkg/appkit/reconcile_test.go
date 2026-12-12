@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // ---- 测试桩：期望态来源与可观测组件 ----

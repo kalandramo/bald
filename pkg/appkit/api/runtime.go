@@ -19,8 +19,8 @@ package api
 import (
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/requestmetrics"
 )
 
 // RuntimeDeps 是一个 App 的运行时依赖容器。
@@ -39,5 +39,5 @@ type RuntimeDeps struct {
 	Auditor audit.Auditor
 	// Metrics 是本 App 的指标记录器（otel 全局 provider 惰性解析，创建顺序
 	// 无关）。
-	Metrics metrics.Recorder
+	Metrics requestmetrics.Recorder
 }

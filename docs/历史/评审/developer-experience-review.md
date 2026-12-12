@@ -345,7 +345,7 @@ README 计数），或对契约总览做「符号存在性」的 docscheck 抽�
 
 **DX-28 过时扫描的实证记录（本次清扫基线）【P2】**
 本轮 grep 实证：`observability/metricshttp` 旧路径在 docs/**零残留**（指标设计文档已是
-`pkg/metricshttp` 新路径 ✓——五次重核的成果）；`FromMiddleware` 在 guide 的用法描述
+`metricshttp` 新路径 ✓——五次重核的成果）；`FromMiddleware` 在 guide 的用法描述
 **与代码现状一致**（旧链未删、描述不算错，但按 DX-23 挂 deprecated）；计数漂移仅
 DX-19 一处实证。「已作废」标记仅 1 处（DX-26）。
 

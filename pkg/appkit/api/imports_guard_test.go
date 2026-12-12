@@ -32,11 +32,11 @@ var apiExactAllowed = map[string]bool{
 	"github.com/kalandramo/bald/transport":        true,
 	"github.com/kalandramo/bald/registry":         true,
 	"github.com/kalandramo/bald/health":           true,
-	"github.com/kalandramo/bald/pkg/audit":        true,
+	"github.com/kalandramo/bald/audit":        true,
 	// ADR-0004 一期：容器要写 Logger / Codecs / Metrics 的类型（契约根 + kit 契约）。
 	"github.com/kalandramo/bald/log":         true,
 	"github.com/kalandramo/bald/encoding":    true,
-	"github.com/kalandramo/bald/pkg/metrics": true,
+	"github.com/kalandramo/bald/requestmetrics": true,
 }
 
 // apiSubtreeAllowed 是仓内允许「连同子包」import 的根（bconf = 契约 proto 家族）。

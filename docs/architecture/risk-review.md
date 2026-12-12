@@ -323,7 +323,7 @@ B、C 是同一套机制的两份实现（命令式能力声明 vs 段驱动 Pro
 `github.com/kalandramo/bald/pkg`。**import 路径一字未改**——`github.com/kalandramo/bald/pkg/appkit`
 本来就是嵌套路径，Go 按最长 module 前缀解析，所以变的只有各模块 `go.mod` 的 require/replace 指向，
 Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯一被适配器 import 的包
-`observability/metricshttp` 随迁为 `pkg/metricshttp`（`git mv` 两个文件，内容不动）——不迁它就仍要
+`observability/metricshttp` 随迁为 `metricshttp`（`git mv` 两个文件，内容不动）——不迁它就仍要
 单独 require 根，消解条件破功。
 
 实测（同一份 Tarjan 脚本读 `go.mod` 的 require 边；改前取 `git archive main` 快照，改后取工作树）：
@@ -339,7 +339,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
 | 大小 >1 的 SCC | 无（已是 DAG） | 无（仍是 DAG） |
 | 全仓本地 `replace` 条数（除 `_example`） | 410 | **423** |
 
-- 改了什么：① `observability/metricshttp` → `pkg/metricshttp`，并改掉 `contrib/observability-otlp/contract`
+- 改了什么：① `observability/metricshttp` → `metricshttp`，并改掉 `contrib/observability-otlp/contract`
   的 import 与 5 处旧路径文字（`pkg/appkit/observability{,_test}.go`、`contrib/observability-otlp/metrics`、
   `Bald 指标设计.md`、`flows.md`）；② `pkg/go.mod` 新建（13 条本地 `replace`，seed 根的兄弟 require）；
   ③ 22 个适配器 + `_example/bald` 的 `go mod edit -droprequire/-dropreplace github.com/kalandramo/bald` 换成
@@ -429,7 +429,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
   ② 没动 `bald-admin`；③ 没重跑 `.dsl` 的 C4 机器校验（本机 JDK/Maven 已失踪，`.dsl` 未改）。
 - 已证（发版后复跑，2026-11-03）：「published 形态」这条外部链路装得上——干净 scratch module、零 `replace`、
   `GOPROXY=https://goproxy.cn,direct`，`go get github.com/kalandramo/bald/pkg@v0.1.0` 从代理下载成功，
-  import `pkg/appkit`、`pkg/audit`、`pkg/metricshttp`（含随迁那个）`go build ./...` 退出码 0。
+  import `pkg/appkit`、`audit`、`metricshttp`（含随迁那个）`go build ./...` 退出码 0。
   原来的未验证面「代理上 `bald/pkg` 至今 404，外部消费者按 tag 装不上」由此收口。
 - 还不能证明：① Windows 周界（`ci-windows` 只跑 3 个 module、按周/手动 dispatch，`pkg` 不在其中，这批 go.mod 没在
   Windows 上执行过）；② goproxy.cn 与 direct 之外的镜像同步时延；③ 发布提交 `8314887` 推上 main 后的远端作业以
@@ -1404,7 +1404,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
 
 **7.27 声明式路线：`instrumentation` 段接通三个埋点后端，判据全离线——风险从「没接线」换成「取用腿不在真实进程里」（中）** ✅ 已收口（2026-11-06；发现路径：`metrics/` 三个后端是全仓唯一「能构造、有埋点、契约装配不到」的能力面——根 `metrics` 模块的 `Metrics` 接口被五个传输消费，但后端实例只能业务侧手工 `New()`）
 
-- 形状为什么是「新顶层段 + 存在即选中」而不是挂到 `metrics` 段下：`metrics` 段的 Provider 按 `type` 字符串分发且对空/未知取值 fail-fast，那个 `type` 轴属于**请求级 Recorder**（`pkg/metrics`，中间件自动 emit、维度固定）。传输级埋点（`metrics.Metrics` 的 Counter/Histogram/Gauge/GaugeAdd，服务 TCP/MQ 这类没有「请求」概念的路径）挂进同一根轴，会让一个取值同时指两套语义。新段 `BootstrapConfig.instrumentation = 16`（`bconf/proto/bootstrap/v1/instrumentation.proto`）按 `prometheus`/`otlp`/`datadog` 三个 optional 子段存在即选中，与 cache/storage/broker 同构，引擎侧零改动。
+- 形状为什么是「新顶层段 + 存在即选中」而不是挂到 `metrics` 段下：`metrics` 段的 Provider 按 `type` 字符串分发且对空/未知取值 fail-fast，那个 `type` 轴属于**请求级 Recorder**（`requestmetrics`，中间件自动 emit、维度固定）。传输级埋点（`metrics.Metrics` 的 Counter/Histogram/Gauge/GaugeAdd，服务 TCP/MQ 这类没有「请求」概念的路径）挂进同一根轴，会让一个取值同时指两套语义。新段 `BootstrapConfig.instrumentation = 16`（`bconf/proto/bootstrap/v1/instrumentation.proto`）按 `prometheus`/`otlp`/`datadog` 三个 optional 子段存在即选中，与 cache/storage/broker 同构，引擎侧零改动。
 - 装配落形：每个后端的 `contract` 子包（`metrics/<后端>/contract`，是子包不是新 module）导出 `AppProvider()` 与类型化句柄 `appkit.NewKey[*<后端>.Provider]("instrumentation.<后端>")`；`Build` 产 `map[string]any{"<后端>": *Concrete}`，经 `storeProductWith` 的默认分支展开成 `instrumentation.<后端>` 资源路径。根包保持零契约依赖（只 import client_golang / OTel SDK / statsd），`bconf` + `appkit` 只进 contract 包——与 `registry/etcd/contract` 同一模式。
 - L3 段覆盖自动纳新：`presentTopLevelSegments` 走 protobuf 反射，无需白名单。实测口径是反面的那半——yaml 写了 `instrumentation.otlp` 而代码没接 Provider，启动期报错点名该段并给出三条出口（引 Provider / `WithUnimplementedSegments` 豁免 / 删段）；接了 Provider 则同一段不再进清单。`bconf.Validate` 本轮一字未动（形状层不认后端），必给与越界判断落在各 `contract.Provider` 的构造期。
 - 判据：三族映射行 21 条腿全离线，观测面各不相同——prometheus 是 `Registry().Gather()` 的族名/标签，otel 是 OTLP 导出请求本体（OTLP/HTTP 走 `httptest` + gzip 首两字节 `0x1f 0x8b` 判压缩，OTLP/gRPC 走进程内真 collector：注册 OTLP 契约里的 metrics 服务，断言到导出请求展开出的指标名与 `service.name`），datadog 是本机 UDP 监听收到的报文行。全部离线成立是这一格与前七族最大的差别：**没有一个后端容器**。
@@ -1427,7 +1427,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
 
 - 第一版的形状是假绿，得记下来：接线侧与抓取侧读同一个闭包变量，于是把接线换成手工 `prom.New()` 实例照样绿。改成两侧各自独立读句柄，再补一条指针同一性断言（两侧拿到的必须是同一个实例），M4 就是专门用来证这个新形状真有分辨力的变异。
 
-- 验活 6/6 判红（单写者串行、备份键用序号、命中数预检 `count==1` 且 `old != new`、复原用 `cmp` 作硬闸门）：M1 摘 `namespace` 映射（丢前缀 ⇒ 样本名对不上）、M2 摘 `transport/tcp/server.go:399` 成功路径的 Counter、M3 摘 `pkg/metricshttp/metricshttp.go:44` 的 `mux.Handle`（端点在但没样本）、M4 接线换成手工构造实例、M5 把消费句柄的段路径写错（`Resource` 取不到）、M6 摘掉消费侧「段缺席即失败」的判定。M6 是六条里唯一判红落在另一条腿的（点名 `MetricsSegmentAbsentFailsServe`，正证腿仍绿），这恰好说明两条腿断的不是同一件事。
+- 验活 6/6 判红（单写者串行、备份键用序号、命中数预检 `count==1` 且 `old != new`、复原用 `cmp` 作硬闸门）：M1 摘 `namespace` 映射（丢前缀 ⇒ 样本名对不上）、M2 摘 `transport/tcp/server.go:399` 成功路径的 Counter、M3 摘 `metricshttp/metricshttp.go:44` 的 `mux.Handle`（端点在但没样本）、M4 接线换成手工构造实例、M5 把消费句柄的段路径写错（`Resource` 取不到）、M6 摘掉消费侧「段缺席即失败」的判定。M6 是六条里唯一判红落在另一条腿的（点名 `MetricsSegmentAbsentFailsServe`，正证腿仍绿），这恰好说明两条腿断的不是同一件事。
 
 - 一条装配层实测结论，比这条腿本身更值得记：**契约构造的服务器没有「资源面 → 构造参数」的声明期通道**——`WithServerOptions` 在声明期求值，看不到阶段 B 的产物；既有通道是 `appkit.Domain.Wire`（入参 `*App`，时点在业务 BeforeStart 之后、迟后阶段 server 构建之前，见 `pkg/appkit/domain.go:21`、`pkg/appkit/domain.go:36`）＋ `WithAfterBuild` 里的非阻塞读。after-build 读到 nil 就 fail-fast，所以这条腿同时钉住了「Wire 早于 server 构建」这个时序窗口，不只是钉数据流。**未做的部分如实写出**：引擎级时序变异（把 server 段构建挪到 Wire 之前，要动 `pkg/appkit` 的装配序）没跑，时序目前是靠那条 fail-fast 间接兜住的。
 
@@ -1637,7 +1637,7 @@ Go 源码零改动（除下面第 ① 条）。根 module 里 `pkg/` 之外唯�
   - 判据只看**读**，不看**读得对不对**：字段被读了不代表映射正确（§7.14/§7.18/§7.19/§7.22–§7.26 那些运行期闸门判的正是「读了但落点错」这一类，本节测不到）。
   - 判据是**源码文本级**的，因此看不见反射式消费（`proto.Range` 按字段描述符遍历的读法）。仓内已核对：装配侧走的是显式 getter/字段访问，反射枚举只用在 `presentTopLevelSegments` 这类段存在性检查上，不消费字段值——但这条边界将来若引入通用「字段搬运器」就会失效，届时本节判据要换成运行期观测面而不是静态扫描。
 - 分母口径的独立复跑（本轮补，为的是让「462／59」不被读成唯一可能的数）：把叶子集合改成从**编译后的描述符**递归导出（`protoregistry` 遍历 `bootstrap.v1` 的文件，message 型字段下钻，按 `msg.FullName()` 去重 ⇒ 同一消息类型只在首次出现的路径计一次），读者判据改成**裸标识符**（非测试、非 `/gen/` 的 `*.go` 里任一词元等于 `GetCamel` 或 `Camel`；本轮 605 个文件、10986 个词元）。结果：叶子 477（含 enum）／472（排 enum），零读者 60。与登记值 462／59 的差全部落在**两条规则上，且方向相反**，一条新缺口都没多出来：
-  - 裸标识符比原来的 `GetCamel()`／`.Camel`／`.field` 文本并集**更松** ⇒ 零读者变少：`Elasticsearch` 8→7、`ClickHouse` 7→6、`OpenSearch` 5→4、`Goworkflows` 1→0。这四处被误判成「有读者」的原因当场可验，且正是本节上面记过的那条坑换了个入口：读者判据落到**名字**而不是**路径**，于是跨域同名把死字段读成活的——`Workflow.Goworkflows.dsn` 被 `log/sentry/contract/contract.go:27` 的 `c.GetDsn()` 顶掉（那是 Sentry 的 DSN），`backend` 被 `pkg/audit/compose.go:32` 的 `ComposeError.Backend` 顶掉（那是审计单元定位字段），两处都与 workflow 域无关。⇒ 原口径更严、这几个是真零读者；**松口径会低估缺陷面**，与「只按 getter 计数会高估」是同一条坑的反方向，所以判据的松紧必须写在数字旁边，不能默认它是客观的。
+  - 裸标识符比原来的 `GetCamel()`／`.Camel`／`.field` 文本并集**更松** ⇒ 零读者变少：`Elasticsearch` 8→7、`ClickHouse` 7→6、`OpenSearch` 5→4、`Goworkflows` 1→0。这四处被误判成「有读者」的原因当场可验，且正是本节上面记过的那条坑换了个入口：读者判据落到**名字**而不是**路径**，于是跨域同名把死字段读成活的——`Workflow.Goworkflows.dsn` 被 `log/sentry/contract/contract.go:27` 的 `c.GetDsn()` 顶掉（那是 Sentry 的 DSN），`backend` 被 `audit/compose.go:32` 的 `ComposeError.Backend` 顶掉（那是审计单元定位字段），两处都与 workflow 域无关。⇒ 原口径更严、这几个是真零读者；**松口径会低估缺陷面**，与「只按 getter 计数会高估」是同一条坑的反方向，所以判据的松紧必须写在数字旁边，不能默认它是客观的。
   - 描述符递归会把 `google.protobuf.Duration` 这类**已知类型展开成 `seconds`/`nanos`**，括号解析根本不产这类叶子 ⇒ 凭空多出一个 `App.stop_timeout`。它不是缺口：真正读者在 `pkg/appkit/bootstrap.go:390` 走 `cfg.GetApp().GetStopTimeout().AsDuration()`，契约读的是整个 WKT 值而不是内层两个整数。⇒ 用反射口径时 WKT 要当**叶子**处理（只测字段名），否则每个 Duration／Timestamp 字段白送两个假缺口。
   - 去重规则同样改写分母：不按 `FullName()` 去重、改成按父路径逐次计数时，`BootstrapConfig` 一条就有 577、全仓 1163（去重后 453／472），差近三倍。⇒ 「叶子字段数」必须**连同去重规则一起报**，裸分母没有可比性。
   - 口径都换过一遍之后结论不变：两种口径下零读者集合的**实质归属一致**——绝大多数仍落在 35 个未实现节点内部，唯一落在已实现后端的仍是 `broker.kafka.group_id`（已按本节收口）。所以 462／59 应读作「本节括号口径的输出」；「缺陷是否全部修复」在这一层的判据是那个**归属**，不是某个位数。

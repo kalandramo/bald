@@ -23,7 +23,7 @@ import (
 	log "github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/log/bslog"
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // StandardAuditProvider 返回框架内置审计 Provider（audit 段 "log" 后端；

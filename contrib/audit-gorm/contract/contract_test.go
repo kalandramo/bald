@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"

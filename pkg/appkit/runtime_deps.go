@@ -19,8 +19,8 @@ import (
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/requestmetrics"
 )
 
 // 编译期断言：App 仍是 api.Runtime 的唯一实现（扩方法时这条先红）。
@@ -55,7 +55,7 @@ func (a *App) Auditor() audit.Auditor { return a.resolveAuditor() }
 
 // Metrics 取本 App 的指标记录器（构造期创建；otel 全局 provider 在其首次
 // Record 时惰性解析，所以与本 App 拿到 provider 的先后无关）。
-func (a *App) Metrics() metrics.Recorder { return a.metricsRec }
+func (a *App) Metrics() requestmetrics.Recorder { return a.metricsRec }
 
 // lifecycleCtx 返回一个**未取消**、但携带本 App 日志来源的 context，供停机等
 // 生命周期阶段使用：`context.Background()` 本身既不可取消也不带来源，会让停机期

@@ -3,7 +3,7 @@ package gateway
 import (
 	"google.golang.org/grpc/resolver"
 
-	"github.com/kalandramo/bald/pkg/grpcdiscovery"
+	"github.com/kalandramo/bald/grpcdiscovery"
 	"github.com/kalandramo/bald/registry"
 )
 

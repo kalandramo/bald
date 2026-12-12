@@ -11,12 +11,7 @@
 #   · pkg/appkit/segment 是例外：它是适配器作者写 segment.New 的入口，
 #     语义属 assembly 那一侧，故归位为 bald/segment。
 #
-pkg/audit              audit             审计事件契约（Auditor / 事件结构 / 类型常量）；后端实现在 contrib/audit-*
-pkg/authn              authn             认证契约（Authenticator / 身份解析）；后端实现在 contrib/authn-*
 pkg/crudbridge         crudbridge        CRUD 桥接：把 biz 层的能力接到 REST 面
-pkg/fieldmaskutil      fieldmaskutil     FieldMask 工具（字段裁剪）
-pkg/grpcdiscovery      grpcdiscovery     gRPC 出站侧的服务发现桥
-pkg/metricshttp        metricshttp       HTTP 面的指标端点
 pkg/middleware          middleware        横切件契约与实现（Recovery/RequestID/Authn/Audit/Authz/限流/超时…）
 pkg/store              store             数据访问契约（Store / Repository / 分页 / 租户过滤）
 pkg/storeerr           storeerr          Store 错误分类

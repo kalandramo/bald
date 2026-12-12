@@ -33,7 +33,7 @@ import (
 
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // auditorSlot 封装 appkit 自身审计事件 sink 及来源标记（显式注入优先于契约产物）。

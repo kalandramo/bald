@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // recordingAuditor 记录型 mock auditor（测试用）。

@@ -7,7 +7,7 @@ import (
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
 
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // ---- App.MountComponent / UnmountComponent ----

@@ -27,7 +27,7 @@ log/        + log/loki、log/aliyun
 metrics/    + metrics/otel、metrics/prometheus
 ```
 
-`pkg/audit`、`pkg/authn`、`pkg/store` 这些**恰恰是唯一没归位的那一类**：它们是对外契约（接口），却住在被自己判定为「名不副实」的 `pkg/` 里。
+`audit`、`authn`、`pkg/store` 这些**恰恰是唯一没归位的那一类**：它们是对外契约（接口），却住在被自己判定为「名不副实」的 `pkg/` 里。
 
 ## 决定
 
@@ -39,18 +39,18 @@ metrics/    + metrics/otel、metrics/prometheus
 
 | 顶层新路径 | 真身 | 导出面 | bald-admin 用量 |
 |---|---|---|---:|
-| `bald/authn` | `pkg/authn` | 4 func / 3 type | 59 |
+| `bald/authn` | `authn` | 4 func / 3 type | 59 |
 | `bald/authz` | `authz` | 15 | 40 |
 | `bald/store` | `pkg/store` | 30 func（含泛型）/ 14 type | 47 |
-| `bald/audit` | `pkg/audit` | 4 func / 7 type / 15 const | 22 |
+| `bald/audit` | `audit` | 4 func / 7 type / 15 const | 22 |
 | `bald/contextx` | `contextx` | 12 func | 23 |
 | `bald/middleware` | `pkg/middleware` | 44 func / 15 type | 12 |
 | `bald/storeerr` | `pkg/storeerr` | 1 | 2 |
 | `bald/crudbridge` | `pkg/crudbridge` | 9 | — |
-| `bald/fieldmaskutil` | `pkg/fieldmaskutil` | 14 | — |
-| `bald/grpcdiscovery` | `pkg/grpcdiscovery` | 3 | — |
+| `bald/fieldmaskutil` | `fieldmaskutil` | 14 | — |
+| `bald/grpcdiscovery` | `grpcdiscovery` | 3 | — |
 | `bald/id` | `id`（已退役，见 ADR-0009） | 2 | — |
-| `bald/metricshttp` | `pkg/metricshttp` | 2 | — |
+| `bald/metricshttp` | `metricshttp` | 2 | — |
 | `bald/semconv` | `semconv` | 6 | — |
 | `bald/stringcase` | `stringcase` | 7 | — |
 | `bald/testkit` | `testkit` | 1 | 1 |
@@ -64,14 +64,14 @@ metrics/    + metrics/otel、metrics/prometheus
 `app` / `assembly` 是它的门面。把引擎本身摆到顶层（`bald/appkit`）等于给「一门面」开第二个总入口，与目标相反。
 唯一例外是 `pkg/appkit/segment`：它是**适配器作者**写 `segment.New` 的入口，语义上属 `assembly` 那一侧，所以归位为 `bald/segment`。
 
-**② `pkg/metrics`——同名不同义，撞车**
+**② `requestmetrics`——同名不同义，撞车**
 
-顶层 `bald/metrics` **已经存在**，且 `metrics/doc.go` 自己写着「与 pkg/metrics 的区别（同名不同义，易混）」：
+顶层 `bald/metrics` **已经存在**，且 `metrics/doc.go` 自己写着「与 requestmetrics 的区别（同名不同义，易混）」：
 
 - `bald/metrics` = **传输级**指标（Counter/Histogram/Gauge，TCP/MQ 路径）
-- `pkg/metrics` = **请求级**指标（`Recorder`，与 trace/log 并列）
+- `requestmetrics` = **请求级**指标（`Recorder`，与 trace/log 并列）
 
-把后者转发到 `bald/metrics` 会让两个语义叠在同一路径上。**保持 `pkg/metrics` 原样**，不造壳。
+把后者转发到 `bald/metrics` 会让两个语义叠在同一路径上。**保持 `requestmetrics` 原样**，不造壳。
 
 > 这一条是「逐个设计而非机械搬运」的直接证据：18 个候选里 1 个必须拒绝，理由藏在既有代码的注释里。
 
@@ -107,12 +107,12 @@ store[T] 双向赋值: true true   # 泛型类型同样等价
 require 根模块绕开的那条路）。
 
 但**新增的 17 个顶层包完全不受影响**——它们不在 `bald/pkg` 前缀下，旧模块摸不到。
-也就是说：`bald/authn` 这类新路径在外部消费者里是**开箱可用**的，而 `pkg/authn` 需要
+也就是说：`bald/authn` 这类新路径在外部消费者里是**开箱可用**的，而 `authn` 需要
 消费者显式 require 根模块才能解析。这条为「新代码走顶层」提供了除美观之外的第二个理由。
 
 ## 备选（已否决）
 
-**A. 物理迁移 `pkg/authn` → `bald/authn`**
+**A. 物理迁移 `authn` → `bald/authn`**
 
 最干净的终态，但：`pkg/` 内部有 7 条依赖边（`middleware → audit、authn、authz、contextx、crudbridge、metrics、semconv`；`store → authn、contextx`；`crudbridge → authn、contextx、store`；`fieldmaskutil → stringcase`；`metrics → semconv`；`storeerr → store`），**必须整体迁**，即全仓 import 地震。ADR-16 已经算过这笔账（"代价 >> 收益"）。转发壳把收益拿全、代价几乎为零。
 
@@ -130,19 +130,19 @@ require 根模块绕开的那条路）。
 
 ```go
 // 之前
-import "github.com/kalandramo/bald/pkg/authn"
+import "github.com/kalandramo/bald/authn"
 // 之后（等价，推荐）
 import "github.com/kalandramo/bald/authn"
 ```
 
-`pkg/authn` 继续可用，删除面 0。**没有强制迁移窗口**——这与 ADR-PKG 的"永久挂账"不冲突：挂账说的是"不迁目录"，本 ADR 说的是"给对外路径造一个正名"，两件事。
+`authn` 继续可用，删除面 0。**没有强制迁移窗口**——这与 ADR-PKG 的"永久挂账"不冲突：挂账说的是"不迁目录"，本 ADR 说的是"给对外路径造一个正名"，两件事。
 
 ## 关闭判据
 
 1. 17 个顶层壳生成完毕，`go build ./...` 通过；
 2. `TestFacadeWrappersMatchPackage` 双向对账全绿（含泛型），变异验活：删一条转发 / 加一条真身没有的符号 / 改签名不重生成，各自判红；
 3. `TestPkgPackagesHaveFacade`：`pkg/` 下每个**能力包**必须有顶层壳，白名单仅 `appkit*` 与 `metrics`（后者附理由）；新增 pkg 子包不建壳即红；
-4. `go doc github.com/kalandramo/bald/authn` 与 `pkg/authn` 的导出面逐条一致；
+4. `go doc github.com/kalandramo/bald/authn` 与 `authn` 的导出面逐条一致；
 5. 稳定性分级新增条目（Experimental，随下个发布窗口观察后再定档）；
 6. `docs/参考/公开门面.md` 新增「能力包入口」一节，且由判据与代码对账；
 7. `task consumer-verify`（bald-admin 不迁移路径也须绿）+ `task consumer-runtime-verify`（真跑六条）；

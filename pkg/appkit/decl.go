@@ -9,7 +9,7 @@ package appkit
 
 import (
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/requestmetrics"
 )
 
 // defaultDecl 返回带缺省值的空声明（NewApp 的构造起点；Serve 路径的运行期
@@ -51,7 +51,7 @@ func newFromDecl(d api.Decl) *App {
 		httpHandler:  d.HTTPHandler,
 		resources:    make(map[string]any),
 		codecs:       d.Codecs,
-		metricsRec:   metrics.New(meterNameFor(d.Name)),
+		metricsRec:   requestmetrics.New(meterNameFor(d.Name)),
 		done:         make(chan struct{}),
 		startedCh:    make(chan struct{}),
 		effects: effectLedger{

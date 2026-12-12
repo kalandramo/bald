@@ -49,7 +49,7 @@ import (
 	"github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // reconcileState 封装 R1-2 期望态协调器的注册表与实际态归属跟踪。

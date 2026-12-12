@@ -6,7 +6,7 @@ import (
 
 	"github.com/kalandramo/bald-crud/viewer"
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/authn"
+	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/pkg/store"
 )
 

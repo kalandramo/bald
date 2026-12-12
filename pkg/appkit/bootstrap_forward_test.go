@@ -8,7 +8,7 @@ import (
 	bconf "github.com/kalandramo/bald/bconf"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 )
 
 // TestAssemble_ForwardsDeclMechanismFields 钉住 kitOpts 重建的逐字段透传：

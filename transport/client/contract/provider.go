@@ -42,7 +42,7 @@ import (
 	"github.com/kalandramo/bald/bconf/tlsconf"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/pkg/appkit/segment"
-	"github.com/kalandramo/bald/pkg/grpcdiscovery"
+	"github.com/kalandramo/bald/grpcdiscovery"
 	"github.com/kalandramo/bald/registry"
 	client "github.com/kalandramo/bald/transport/client"
 )

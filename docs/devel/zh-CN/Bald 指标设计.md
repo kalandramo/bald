@@ -3,11 +3,11 @@
 > **模块口径（2026-11-28 扁平化）**：本文出现的「独立 module / 独立 go.mod」是扁平化前的口径。现值 **4 个发布单元**——聚合根 `github.com/kalandramo/bald`、`bconf`、`cli`、`cobramcp`（判据 `bash scripts/list-modules.sh`）；其余目录都是聚合根内的包。
 
 
-> Title: 指标域统一设计——pkg/metrics Recorder（semconv v1.43.0）+ metrics/ 三原语
+> Title: 指标域统一设计——requestmetrics Recorder（semconv v1.43.0）+ metrics/ 三原语
 >
 > Author(s): bald 团队
 >
-> 适用包：`pkg/metrics`、`pkg/middleware/{gin,grpc}`、`metrics/`、`metrics/{prometheus,otel,datadog}`
+> 适用包：`requestmetrics`、`pkg/middleware/{gin,grpc}`、`metrics/`、`metrics/{prometheus,otel,datadog}`
 >
 > 关联文档：[Bald 审计设计](./Bald%20审计设计.md)（同源纪律与旁路纪律）、[Bald 日志设计](./Bald%20日志设计.md)（可观测性闭环）、[Bald Bootstrap 设计](./Bald%20Bootstrap%20设计.md)（契约装配链）、[框架契约总览](./框架契约总览.md)（§9 中间件表）
 >
@@ -17,7 +17,7 @@
 
 bald 的指标域是**两套并存的体系**，回答两类不同的问题：
 
-- **请求级 Recorder**（`pkg/metrics`）：HTTP/gRPC 中间件自动 emit，协议指标对齐 OTel semconv v1.43.0（`http.server.request.duration` 等），业务维度走正交的 `bald_audit_events_total`（与审计三元组同源）。
+- **请求级 Recorder**（`requestmetrics`）：HTTP/gRPC 中间件自动 emit，协议指标对齐 OTel semconv v1.43.0（`http.server.request.duration` 等），业务维度走正交的 `bald_audit_events_total`（与审计三元组同源）。
 - **传输级三原语**（`metrics/`）：TCP/Kafka/RabbitMQ/Redis/WebRTC 五个消息服务器的手工埋点契约（Counter/Histogram/Gauge），名字与标签由埋点方决定。
 
 一句话判断：**有「请求」的走 Recorder（中间件自动），没有「请求」的走三原语（手工埋点）**。两套体系可共存于一个进程；仅当传输级选择 otel 后端时，才与请求级 Recorder 互斥抢占 otel 全局 `MeterProvider` 单例位（见「兼容性」）。
@@ -42,7 +42,7 @@ TCP 会话与 MQ 消费循环里没有「请求」这个概念，维度天然是
 
 ### 两套体系总览：先读这张表
 
-| | `pkg/metrics`（Recorder） | `metrics/`（Metrics 三原语） |
+| | `requestmetrics`（Recorder） | `metrics/`（Metrics 三原语） |
 |---|---|---|
 | 定位 | 请求级（HTTP/gRPC） | 传输级（TCP/MQ/WebRTC 消息与会话） |
 | 维度 | 协议维度（semconv v1.43.0）+ 审计三元组（正交两序列） | 自由：埋点方传 name + labels |
@@ -55,13 +55,13 @@ TCP 会话与 MQ 消费循环里没有「请求」这个概念，维度天然是
 
 **场景判断规则：**
 
-- **HTTP/gRPC 服务** → 用 `pkg/metrics`：中间件自动 emit，配 bconf `metrics` 段即得双通道。协议指标可套社区 dashboard、被 APM 自动识别；业务维度与审计三元组同源——两个视角正交，基数各自可控。
+- **HTTP/gRPC 服务** → 用 `requestmetrics`：中间件自动 emit，配 bconf `metrics` 段即得双通道。协议指标可套社区 dashboard、被 APM 自动识别；业务维度与审计三元组同源——两个视角正交，基数各自可控。
 - **自起 TCP 会话 / MQ 消费循环** → 用 `metrics/`：这些路径里没有「请求」，维度天然是 `status`、`topic`、`queue` 这类自由标签，Recorder 的固定维度塞不下。
 - **一个进程两者都有**（既起 HTTP 又起 MQ 消费）→ 两套并存可以，但 **otel 侧只能有一个 Provider**（见「兼容性」）。
 
 ## 设计
 
-### 请求级 Recorder（pkg/metrics）
+### 请求级 Recorder（requestmetrics）
 
 #### 指标清单（semconv v1.43.0）
 
@@ -88,7 +88,7 @@ HTTP 侧现行定义（`httpconv/metric.go`）：`http.server.request.duration` 
 
 gRPC 侧现行定义（`rpcconv/metric.go`）：`rpc.server.call.duration` 默认桶 0.005~10s，必选属性 `rpc.system.name`（gRPC 取 `"grpc"`），可选 `rpc.method`、`rpc.response.status_code`、`server.address`、`error.type`。
 
-键名与值域的实现收敛在 `semconv`：span 面与指标面、gin/gRPC 中间件与 `pkg/metrics` 的属性取词只此一份（observability-r09 的纪律——同名指标的标签键必须恒定）。pkg 模块的 otel v1.44.0 不携带 v1.43.0 生成包（v1.45.0 起才有，引入即连带全仓 otel 升版），故以裸 `attribute.Key` 常量钉住键名，otel 升版时可平移到生成物。
+键名与值域的实现收敛在 `semconv`：span 面与指标面、gin/gRPC 中间件与 `requestmetrics` 的属性取词只此一份（observability-r09 的纪律——同名指标的标签键必须恒定）。pkg 模块的 otel v1.44.0 不携带 v1.43.0 生成包（v1.45.0 起才有，引入即连带全仓 otel 升版），故以裸 `attribute.Key` 常量钉住键名，otel 升版时可平移到生成物。
 
 #### Recorder 接口与 Event
 
@@ -175,7 +175,7 @@ func (p metricsProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node
 ```
 
 - `metrics.type` 单选：`prometheus` = 仅本地抓取，`otlp` = 抓取 + 直推双通道；段缺省 → 不装配；段存在而无 Provider → L3 启动期报错。
-- 暴露端归能力包 `pkg/metricshttp`（独立监听，`metrics.prometheus.addr/path`，缺省 `:9091` `/metrics`）。产物是 `api.MetricsExposure`（可关闭句柄），引擎合成停机序：**先 Stop 暴露端、再执行 flush**——尾批指标不因监听面先收而丢失。
+- 暴露端归能力包 `metricshttp`（独立监听，`metrics.prometheus.addr/path`，缺省 `:9091` `/metrics`）。产物是 `api.MetricsExposure`（可关闭句柄），引擎合成停机序：**先 Stop 暴露端、再执行 flush**——尾批指标不因监听面先收而丢失。
 - `metrics` 段不支持热更新（`ReloadStatic`）。
 - serviceName 即时绑定：构造器收 `serviceName string`，构造时求值——resource 的 `service.name` 来自应用而非契约段，故导出构造器而非包级变量。
 
@@ -278,7 +278,7 @@ metrics/                  module github.com/kalandramo/bald/metrics          （
 
 #### 与契约装配链的关系：独立顶层段 `instrumentation`
 
-bconf 的 `metrics` 段（`type ∈ {"prometheus", "otlp"}`）驱动的是 `pkg/metrics` 那条请求级链（metrics 段 Provider → `observability-otlp/contract` → `Setup`），与本接口无关；本体系的三个后端接的是**另一个顶层段 `instrumentation`**，按子段存在即选中分发（`instrumentation.prometheus` / `.otlp` / `.datadog`），与 cache/storage/broker 同构。
+bconf 的 `metrics` 段（`type ∈ {"prometheus", "otlp"}`）驱动的是 `requestmetrics` 那条请求级链（metrics 段 Provider → `observability-otlp/contract` → `Setup`），与本接口无关；本体系的三个后端接的是**另一个顶层段 `instrumentation`**，按子段存在即选中分发（`instrumentation.prometheus` / `.otlp` / `.datadog`），与 cache/storage/broker 同构。
 
 为什么单开一段而不是复用 `metrics` 段的 `type` 轴：那条链的段 Provider 对空/未知 `type` 直接 fail-fast，且 `prometheus` 这个取值在两套体系里指的不是同一个东西（Recorder 的后端 vs 埋点的后端）。把它们挂进同一根分发键，等于让一次 `type` 写错同时污染两条语义无关的装配路径；而「子段存在即选中」把「写错后端名」变成 L4 的段名拼错检查（反射枚举无人覆盖的段即启动期报错），配置驱动的静默洞因此少一类。datadog 也在契约里有了取值位——此前「永远走不了配置驱动」的结论是段缺失，不是接不上。
 
@@ -294,7 +294,7 @@ bconf 的 `metrics` 段（`type ∈ {"prometheus", "otlp"}`）驱动的是 `pkg/
 
 ### 请求级 Recorder 的取舍
 
-**决策①：为什么 `Event` 不直接复用 `audit.AuditEvent`？** 避免 `pkg/metrics` 反向依赖 `pkg/audit`——两个抽象应平行存在（都可独立用于不同拦截器组合）。拦截器负责从审计事件拷贝出精简字段，成本是一次小结构赋值。
+**决策①：为什么 `Event` 不直接复用 `audit.AuditEvent`？** 避免 `requestmetrics` 反向依赖 `audit`——两个抽象应平行存在（都可独立用于不同拦截器组合）。拦截器负责从审计事件拷贝出精简字段，成本是一次小结构赋值。
 
 **决策②：为什么基于 otel metric 而非自研 instrument？** 指标是 Go 生态最成熟的标准（otel 全局 API），bald 只做"语义维度固化"（命名/维度/单位），不做计量引擎。未配置 provider 自动 no-op 使核心保持零耦合可选——与 `log`/`audit` 的"零后端可跑"纪律一致。
 
@@ -342,7 +342,7 @@ bconf 的 `metrics` 段（`type ∈ {"prometheus", "otlp"}`）驱动的是 `pkg/
 
 **两种 Gauge 语义。** `Gauge` 是 Set（value 是新的绝对读数），`GaugeAdd` 是增量（delta）。三后端行为一致：otel 用同步 `Float64Gauge.Record` / `Float64UpDownCounter.Add`，prometheus 用 `Gauge.Set` / `Gauge.Add`，datadog 用 statsd gauge / count。自定义 `Metrics` 实现必须同时实现两个方法——只有 Set 语义会让在途数这类增量用法静默出错。
 
-**全局 MeterProvider 单例位：与 observability-otlp 互斥使用。** `metrics/otel.New` 与 `observability-otlp/metrics.Setup` 都调 `otel.SetMeterProvider`。同时使用时后设者生效、先设者的全部指标静默丢失；`pkg/metrics` 的 Recorder 依赖全局位，被 `metrics/otel` 顶掉后请求级指标也会路由错误。约束：**一个进程里二选一**。要同时要 OTLP 直推和 Prometheus 抓取，用 `Setup` 的多 Reader（它本来就是为此设计的）。
+**全局 MeterProvider 单例位：与 observability-otlp 互斥使用。** `metrics/otel.New` 与 `observability-otlp/metrics.Setup` 都调 `otel.SetMeterProvider`。同时使用时后设者生效、先设者的全部指标静默丢失；`requestmetrics` 的 Recorder 依赖全局位，被 `metrics/otel` 顶掉后请求级指标也会路由错误。约束：**一个进程里二选一**。要同时要 OTLP 直推和 Prometheus 抓取，用 `Setup` 的多 Reader（它本来就是为此设计的）。
 
 **这条约束在声明式装配路径上由框架强制（计划期单选）。** 两个写入方的段路径是 `instrumentation.otlp`（`metrics/otel/contract`）与 `metrics`（`contrib/observability-otlp/contract`）：两者同时出现在契约、且两个 Provider 都注册时，`pkg/appkit` 在 Provider 计划阶段直接判红，不留到运行期靠装配顺序赌运气。判据在计划而非构造期，因此 `--plan` 预检、真实启动与热更新重算三条路共用同一次拒绝（热更新走 `compilePlan`，编译不过整次更新被丢弃、旧契约保留）。`instrumentation.prometheus` 与 `instrumentation.datadog` 不在这张表里——它们不写全局位，与 `metrics` 段同时出现合法。装配层按段路径点名而不是由 Provider 自声明：appkit 与两个适配器分属不同 module，互 require 即成模块环；代价是第三个全局写入方不会自动进表，见风险登记册 §7.31。直接调用两个构造函数（不经契约装配）仍是业务侧自己的纪律，框架看不到。
 
@@ -363,7 +363,7 @@ bconf 的 `metrics` 段（`type ∈ {"prometheus", "otlp"}`）驱动的是 `pkg/
 
 ## 附录：FAQ
 
-**Q：业务代码该用 `pkg/metrics` 还是 `metrics/`？** HTTP/gRPC 服务用前者（中间件自动，配 bconf `metrics` 段即得双通道）；自起消息服务器（TCP/MQ）用后者（`WithMetrics` 注入，标签自定）。两者可以共存于一个进程，但 otel 侧只能有一个 Provider（见「兼容性」）。
+**Q：业务代码该用 `requestmetrics` 还是 `metrics/`？** HTTP/gRPC 服务用前者（中间件自动，配 bconf `metrics` 段即得双通道）；自起消息服务器（TCP/MQ）用后者（`WithMetrics` 注入，标签自定）。两者可以共存于一个进程，但 otel 侧只能有一个 Provider（见「兼容性」）。
 
 **Q：datadog 后端怎么接？** 两条路：手工 `datadog.New(datadog.WithAddress(...))` 后 `WithMetrics` 注入；或写 bconf `instrumentation.datadog` 段并在代码里接 `metrics/datadog/contract` 的 `AppProvider()`，实例落资源面再取用。它不进 `metrics` 段的 `type` 枚举——那根 `type` 轴属于请求级 Recorder 链，把埋点后端挂上去会让一个取值同时指两套语义（见「与契约装配链的关系」）。
 

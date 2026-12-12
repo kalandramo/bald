@@ -17,7 +17,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/kalandramo/bald/pkg/grpcdiscovery"
+	"github.com/kalandramo/bald/grpcdiscovery"
 	"github.com/kalandramo/bald/registry"
 )
 

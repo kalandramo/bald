@@ -25,8 +25,8 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/requestmetrics"
 	"github.com/kalandramo/bald/registry"
 )
 
@@ -103,7 +103,7 @@ type Runtime interface {
 	// Auditor 取本 App 的审计接收后端（解析序同引擎的 resolveAuditor）。
 	Auditor() audit.Auditor
 	// Metrics 取本 App 的指标记录器。
-	Metrics() metrics.Recorder
+	Metrics() requestmetrics.Recorder
 }
 
 // ApplyScope 是 Build 的输入（PlanScope + 资源容器与当前节点）。

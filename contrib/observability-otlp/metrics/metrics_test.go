@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/requestmetrics"
 )
 
 func TestSetup_ExposesBaldMetrics(t *testing.T) {
@@ -24,11 +24,11 @@ func TestSetup_ExposesBaldMetrics(t *testing.T) {
 	// 通过真实 Recorder（接入 prometheus exporter）记一条指标。
 	rec := Recorder("bald/test")
 	rec.Record(context.Background(),
-		metrics.Event{
+		requestmetrics.Event{
 			Object: "secret", Action: "get", Result: "allow",
-			Request: metrics.RequestInfo{Method: "/pkg.v1.Svc/Get", StatusCode: 0},
+			Request: requestmetrics.RequestInfo{Method: "/pkg.v1.Svc/Get", StatusCode: 0},
 		},
-		metrics.TransportGRPC, 0.012)
+		requestmetrics.TransportGRPC, 0.012)
 
 	srv := httptest.NewServer(handler)
 	defer srv.Close()

@@ -10,7 +10,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/audit"
+	"github.com/kalandramo/bald/audit"
 	"github.com/kalandramo/bald/transport"
 )
 

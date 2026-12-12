@@ -35,7 +35,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/requestmetrics"
 	"github.com/kalandramo/bald/pkg/appkit/api"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/transport"
@@ -96,7 +96,7 @@ type App struct {
 	// 回退 encoding.DefaultRegistry）；metricsRec 构造期创建、运行期只读。
 	// Logger / Auditor 不另立字段——分别走 logger 槽与 auditor 槽（见 runtime_deps.go）。
 	codecs     *encoding.Registry
-	metricsRec metrics.Recorder
+	metricsRec requestmetrics.Recorder
 	// variantBase 是变体效果的首次应用基线（从 Decl 搬入 App——纯数据声明
 	// 不携带运行期状态，见 variant.go）；热更重算据此走「补丁重放、组件只装
 	// 一次」分支。装配期写入，运行期只读。

@@ -11,14 +11,14 @@ package middleware
 import (
 	"context"
 	"github.com/gin-gonic/gin"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/authz"
 	"github.com/kalandramo/bald/circuitbreaker"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/authn"
-	"github.com/kalandramo/bald/pkg/metrics"
 	pkg "github.com/kalandramo/bald/pkg/middleware"
 	"github.com/kalandramo/bald/ratelimit"
+	"github.com/kalandramo/bald/requestmetrics"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
@@ -50,8 +50,8 @@ func Audit(opts ...AuditOption) Middleware { return pkg.Audit(opts...) }
 func AuditWithActionResolver(fn authz.ActionResolver) AuditOption {
 	return pkg.AuditWithActionResolver(fn)
 }
-func AuditWithAuditor(a audit.Auditor) AuditOption      { return pkg.AuditWithAuditor(a) }
-func AuditWithMetrics(rec metrics.Recorder) AuditOption { return pkg.AuditWithMetrics(rec) }
+func AuditWithAuditor(a audit.Auditor) AuditOption             { return pkg.AuditWithAuditor(a) }
+func AuditWithMetrics(rec requestmetrics.Recorder) AuditOption { return pkg.AuditWithMetrics(rec) }
 func AuditWithObjectResolver(fn authz.ObjectResolver) AuditOption {
 	return pkg.AuditWithObjectResolver(fn)
 }

@@ -1,10 +1,10 @@
-// Package metrics 是 bald metrics.Recorder 的 OpenTelemetry 真实后端桥接
+// Package metrics 是 bald requestmetrics.Recorder 的 OpenTelemetry 真实后端桥接
 // （见 docs/devel/zh-CN/Bald 指标设计.md）。
 //
 // 采用 OTel 多 Reader 模式：默认挂 Prometheus exporter（供 /metrics 被抓取），
 // 若通过 WithOTLPAddr 提供地址则额外挂 OTLP metric exporter 直推远端 APM（如
 // VictoriaMetrics / Grafana Cloud / OTel Collector）。两种后端共用同一全局
-// MeterProvider，bald 核心 metrics.New(scope) 创建的 Recorder 写入后由各自 Reader 分发。
+// MeterProvider，bald 核心 requestmetrics.New(scope) 创建的 Recorder 写入后由各自 Reader 分发。
 // 这是真实副作用（非 fake/stub）。环境变量读取由调用方负责（范例读 BALD_ADMIN_OTLP_ADDR），
 // 本包只吃显式参数——可观测性接线遵循 bald「核心零后端耦合、由调用方装配」原则。
 package metrics
@@ -23,7 +23,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 
-	"github.com/kalandramo/bald/pkg/metrics"
+	"github.com/kalandramo/bald/requestmetrics"
 )
 
 // 默认值。
@@ -153,6 +153,6 @@ func newOTLPExporter(addr string, insecure *bool, headers map[string]string) (*o
 // http.server.active_requests + 审计指标 bald_audit_events_total）。scope 为
 // meter 名（通常 "bald" 或 "<service>"）。
 // 须在 Setup 之后调用以接入 exporter。
-func Recorder(scope string) metrics.Recorder {
-	return metrics.New(scope)
+func Recorder(scope string) requestmetrics.Recorder {
+	return requestmetrics.New(scope)
 }

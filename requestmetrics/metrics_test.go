@@ -1,4 +1,4 @@
-package metrics
+package requestmetrics
 
 import (
 	"context"

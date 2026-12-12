@@ -24,11 +24,11 @@ import (
 
 	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/audit"
-	"github.com/kalandramo/bald/pkg/authn"
+	"github.com/kalandramo/bald/audit"
+	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/authz"
 	"github.com/kalandramo/bald/contextx"
-	pmetrics "github.com/kalandramo/bald/pkg/metrics"
+	pmetrics "github.com/kalandramo/bald/requestmetrics"
 )
 
 // --- transporter 小访问器 ---

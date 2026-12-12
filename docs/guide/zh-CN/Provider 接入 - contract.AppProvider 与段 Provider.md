@@ -212,7 +212,7 @@ func (p stdLoggerProvider) Build(_ context.Context, s api.ApplyScope, _ api.Node
 
 ### 2.4 组合：多后端组装用 audit.Compose
 
-Provider 的 Build 里要组装多个后端时，用 `audit.Compose`（`pkg/audit/compose.go`）：按声明序构造（顺序即广播序）；任一单元失败（重复名或构造出错）逆序回滚已构造单元的 cleanup，返回 `*ComposeError` 定位失败单元；多后端经 NewMultiAuditor 合并且 cleanup 聚合为逆序回放；单后端直接返回（类型断言友好）；空列表返回 NopAuditor。失败回滚与引擎账本同构（§5）。
+Provider 的 Build 里要组装多个后端时，用 `audit.Compose`（`audit/compose.go`）：按声明序构造（顺序即广播序）；任一单元失败（重复名或构造出错）逆序回滚已构造单元的 cleanup，返回 `*ComposeError` 定位失败单元；多后端经 NewMultiAuditor 合并且 cleanup 聚合为逆序回放；单后端直接返回（类型断言友好）；空列表返回 NopAuditor。失败回滚与引擎账本同构（§5）。
 
 ## 3. 段语义：末者胜、缺段跳过、无消费者报错
 

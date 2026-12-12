@@ -2,7 +2,7 @@
 
 > Title: fieldmaskutil——proto FieldMask 的过滤/剪除/覆写/校验
 >
-> 适用包：`pkg/fieldmaskutil`
+> 适用包：`fieldmaskutil`
 >
 > Author(s): bald 团队
 >
@@ -10,7 +10,7 @@
 
 ## 摘要
 
-`pkg/fieldmaskutil` 提供 proto `FieldMask` 的四个核心操作——**Filter**（只保留掩码内字段）、**Prune**（清除掩码内字段）、**Overwrite**（按掩码从 src 覆写到 dest）、**Validate**（校验路径对消息是否合法），以及配套的**路径归一化**（snake_case + `id_`/`_id` 特例修正）。
+`fieldmaskutil` 提供 proto `FieldMask` 的四个核心操作——**Filter**（只保留掩码内字段）、**Prune**（清除掩码内字段）、**Overwrite**（按掩码从 src 覆写到 dest）、**Validate**（校验路径对消息是否合法），以及配套的**路径归一化**（snake_case + `id_`/`_id` 特例修正）。
 
 它服务于一个具体场景：**PATCH 部分更新**。gRPC/HTTP 的部分更新语义靠 `FieldMask` 表达「这次请求要动哪些字段」——没有这层，要么全量覆盖（丢并发修改）、要么手写反射代码（每个实体重写一遍）。
 
