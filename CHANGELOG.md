@@ -4,6 +4,29 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-12
+
+### bald v0.78.0
+
+- `8e4480fc` refactor(transport)!: 合并两处重复的 testapi 到 internal/testmsg；判据索引纳入 archgate **(breaking)**
+- `b09da298` chore: 账目——app 门面补全与 v0.77.0
+- 移除导出声明 **(breaking)**：transport/kafka/testapi.Hygrothermograph, transport/rabbitmq/testapi.Hygrothermograph
+
+> **迁移**：这两处是**测试辅助**（示例消息结构体，两个适配器里逐字节相同），从未在稳定性分级
+> 登记，实测零仓外引用。若你的工程 import 了它们来写 broker 集成测试：把该结构体复制进你自己的
+> 测试文件即可——它本来就是示例数据形状，不是框架承诺的契约。合并后的
+> `transport/internal/testmsg` 属 internal，**仓外不可用**（这是刻意的：消息体是业务数据形状，
+> 框架不替使用者规定）。同一批还把 `scripts/judgments.py` 的扫描范围补上 `internal/archgate`
+> （索引 72 → 84 条），那部分不影响任何公开面。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.78.0` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-11
 
 ### bald v0.77.0
