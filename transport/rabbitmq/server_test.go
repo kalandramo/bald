@@ -12,7 +12,7 @@ import (
 
 	"github.com/kalandramo/bald/log"
 
-	api "github.com/kalandramo/bald/transport/rabbitmq/testapi"
+	"github.com/kalandramo/bald/transport/internal/testmsg"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,7 +28,7 @@ const (
 	testRouting  = "test_routing_key"
 )
 
-func handleHygrothermograph(_ context.Context, topic string, headers broker.Headers, msg *api.Hygrothermograph) error {
+func handleHygrothermograph(_ context.Context, topic string, headers broker.Headers, msg *testmsg.Hygrothermograph) error {
 	log.Info(nil, fmt.Sprintf("Topic %s, Headers: %+v, Payload: %+v\n", topic, headers, msg))
 	return nil
 }
@@ -87,7 +87,7 @@ func TestClient(t *testing.T) {
 	}
 	defer b.Disconnect()
 
-	var msg api.Hygrothermograph
+	var msg testmsg.Hygrothermograph
 	const count = 10
 	for i := 0; i < count; i++ {
 		startTime := time.Now()

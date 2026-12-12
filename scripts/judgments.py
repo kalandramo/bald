@@ -10,7 +10,8 @@
 `func Test...` 及其紧邻注释生成索引，`TestJudgmentsIndexMatchesCode` 对账
 「文件内容 == 生成结果」——新增判据不写注释、或改了注释没重生成，都会判红。
 
-扫描范围：`internal/docscheck` 与 `cli/cmd/bald`（后者有命令面/MCP 面判据）。
+扫描范围：`internal/docscheck`（文档/契约判据）、`internal/archgate`（分层与架构门禁）、
+`cli/cmd/bald`（命令面/MCP 面判据）。
 cli 的 `internal/codegen` 是功能测试而非「判据」，不在索引内——索引回答的是
 「我被 --- FAIL: TestXxx 拦住了，这是什么」，不是「所有测试列表」。
 """
@@ -22,6 +23,7 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TARGETS = [
     "internal/docscheck",
+    "internal/archgate",
     "cli/cmd/bald",
 ]
 OUT = "docs/devel/zh-CN/判据索引.md"

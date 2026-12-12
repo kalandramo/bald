@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"testing"
 
-	api "github.com/kalandramo/bald/transport/kafka/testapi"
+	"github.com/kalandramo/bald/transport/internal/testmsg"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -25,7 +25,7 @@ const (
 	testGroupId = "fx-group"
 )
 
-func handleHygrothermograph(_ context.Context, topic string, headers broker.Headers, msg *api.Hygrothermograph) error {
+func handleHygrothermograph(_ context.Context, topic string, headers broker.Headers, msg *testmsg.Hygrothermograph) error {
 	log.Info(nil, fmt.Sprintf("[kafka] Topic %s, Headers: %+v, Payload: %+v\n", topic, headers, msg))
 	return nil
 }

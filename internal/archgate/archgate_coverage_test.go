@@ -276,6 +276,9 @@ func ignoreHookErrors(cfg archConfig, doc string) []string {
 	return errs
 }
 
+// TestIgnoreHookRequiresDocumentation 钉住 `.arch.json` 的 ignore 钩子不得静默：
+// 每个被 ignore 掉的路径都必须在 current-architecture.md 里写明为什么豁免——
+// 没有理由的豁免是「门禁悄悄放行一处」，比报错更难发现。
 func TestIgnoreHookRequiresDocumentation(t *testing.T) {
 	// 判据验活：空夹具必须报红，否则后面的实仓断言是空转。
 	probe := archConfig{Ignore: []string{"github.com/kalandramo/bald/probe/escape"}}
