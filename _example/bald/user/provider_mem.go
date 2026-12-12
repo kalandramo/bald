@@ -3,8 +3,8 @@
 package user
 
 import (
-	"github.com/kalandramo/bald/pkg/store"
-	"github.com/kalandramo/bald/pkg/store/inmemory"
+	"github.com/kalandramo/bald/store"
+	"github.com/kalandramo/bald/store/inmemory"
 )
 
 // backendName 返回当前后端名（演示打印用）。

@@ -19,7 +19,7 @@ import (
 	"sync"
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/store"
+	"github.com/kalandramo/bald/store"
 )
 
 // KeyFunc 从实体提取索引键（通常为业务主键）。

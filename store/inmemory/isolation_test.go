@@ -7,8 +7,8 @@ import (
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
 	"github.com/kalandramo/bald/contextx"
-	"github.com/kalandramo/bald/pkg/store"
-	"github.com/kalandramo/bald/pkg/store/inmemory"
+	"github.com/kalandramo/bald/store"
+	"github.com/kalandramo/bald/store/inmemory"
 )
 
 // tenantDoc 是带租户列的测试实体（隔离注入需实体有 tenant_id 字段/列）。

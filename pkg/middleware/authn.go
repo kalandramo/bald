@@ -15,7 +15,7 @@ import (
 	"github.com/kalandramo/bald/audit"
 	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/contextx"
-	"github.com/kalandramo/bald/pkg/crudbridge"
+	"github.com/kalandramo/bald/crudbridge"
 )
 
 // AuthnOption 配置统一认证中间件。

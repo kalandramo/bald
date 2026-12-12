@@ -5,18 +5,18 @@
 
 > Author(s): bald 团队
 >
-> Discussion at: 源码 `pkg/store/{store,where,paging,tenant,scope,errors,mapper,logger}.go` + 内置实现 `pkg/store/inmemory/`；桥接子模块 `contrib/store-gorm/`；契约 `bconf/proto/bald/store/v1/store.proto`（生成至 `bconf/gen/go/bald/store/v1`）；消费方 `pkg/crudbridge/data_scope.go`、`_example/bald/user/`
+> Discussion at: 源码 `store/{store,where,paging,tenant,scope,errors,mapper,logger}.go` + 内置实现 `store/inmemory/`；桥接子模块 `contrib/store-gorm/`；契约 `bconf/proto/bald/store/v1/store.proto`（生成至 `bconf/gen/go/bald/store/v1`）；消费方 `crudbridge/data_scope.go`、`_example/bald/user/`
 >
-> Status: Accepted（核心契约 + inmemory 实现已落地；桥接子模块 GORM / MongoDB 已落地；本文为 `pkg/store` 模块的现状设计文档）
+> Status: Accepted（核心契约 + inmemory 实现已落地；桥接子模块 GORM / MongoDB 已落地；本文为 `store` 模块的现状设计文档）
 >
 > 本文档以**当前代码实现**为唯一基准，API 形状均可在源码中直接核对。设计取舍见文末「设计取舍」；已知边界与安全不变量见「已知边界与约束」。
 
 ## 摘要
 
-`pkg/store` 是 bald 的数据访问层（DAL）抽象。它的设计主线与 `registry` / `config` 一致：**核心只定义最小接口与契约，不绑定任何具体存储引擎**。三层结构——
+`store` 是 bald 的数据访问层（DAL）抽象。它的设计主线与 `registry` / `config` 一致：**核心只定义最小接口与契约，不绑定任何具体存储引擎**。三层结构——
 
-- **核心契约层**（`pkg/store` 根包）：泛型 `Store[T]` 门面 + `Queryable[T]` 后端实现契约 + `DBProvider[T]` 句柄注入点 + 引擎无关的 `Where` 条件表达。零引擎依赖、零序列化耦合。
-- **内置实现层**（`pkg/store/inmemory`）：map + 反射的零外部依赖实现，供 e2e / 单测 / 原型。
+- **核心契约层**（`store` 根包）：泛型 `Store[T]` 门面 + `Queryable[T]` 后端实现契约 + `DBProvider[T]` 句柄注入点 + 引擎无关的 `Where` 条件表达。零引擎依赖、零序列化耦合。
+- **内置实现层**（`store/inmemory`）：map + 反射的零外部依赖实现，供 e2e / 单测 / 原型。
 - **桥接实现层**（`contrib/store-gorm` 等独立 module）：GORM / MongoDB 各自独立 module，经 `DBProvider` 注入，核心 `go.mod` 不引入任何引擎。
 
 本模块承载三条横切关注点，全部**下沉到 DAL 而非散落业务 handler**：多租户隔离（读路径自动注入租户条件、写路径自动回填租户列）、数据权限范围（五级 Viewer 范围的 `FilterExpr` 布尔树翻译）、分页策略（Page / Offset / Token / NoPaging 四策略自动识别）。最重要的承诺：**隔离条件不可被业务条件覆盖或绕过**——租户列一旦注册，任何 `ListWithPaging` 查询都会被强制附加等值条件，即便 `NoPaging` 全量列出也如此。
@@ -27,7 +27,7 @@
 
 ## 名词解释
 
-**DAL（Data Access Layer，数据访问层）**：介于业务逻辑与具体存储引擎之间的抽象层。它对上层以引擎无关的形式暴露数据操作（增删改查、条件过滤、分页、隔离），对下层把统一的条件表达翻译到具体引擎（内存 map / SQL / NoSQL）。在 bald 中，DAL 即 `pkg/store` 模块——核心只定义 `Store[T]` / `Queryable[T]` / `DBProvider[T]` 三层契约与引擎无关的 `Where` 条件表达，具体引擎实现（`inmemory` / `contrib/store-gorm` / `contrib/store-mongo`）留在独立 module 经 `DBProvider` 桥接，核心 `go.mod` 不引入任何引擎。
+**DAL（Data Access Layer，数据访问层）**：介于业务逻辑与具体存储引擎之间的抽象层。它对上层以引擎无关的形式暴露数据操作（增删改查、条件过滤、分页、隔离），对下层把统一的条件表达翻译到具体引擎（内存 map / SQL / NoSQL）。在 bald 中，DAL 即 `store` 模块——核心只定义 `Store[T]` / `Queryable[T]` / `DBProvider[T]` 三层契约与引擎无关的 `Where` 条件表达，具体引擎实现（`inmemory` / `contrib/store-gorm` / `contrib/store-mongo`）留在独立 module 经 `DBProvider` 桥接，核心 `go.mod` 不引入任何引擎。
 
 DAL 的意义在于把横切关注点从业务层收口：没有它时，「漏写租户条件」是安全缺陷、「数据权限推导」散落各 handler 行为漂移、「分页参数三种传法」在每个列表接口重复解析（见「背景与动机」）。隔离与分页下沉到 DAL 后，它们成为框架的默认行为而非开发者的自律项。
 
@@ -70,14 +70,14 @@ bald 是**框架**，不是 DAL 库。把 8 种引擎实现塞进核心，会违
 
 ```mermaid
 flowchart TB
-    subgraph CORE["pkg/store · 核心契约层【零引擎依赖】"]
+    subgraph CORE["store · 核心契约层【零引擎依赖】"]
         S["Store[T] 泛型门面<br/>Create/Update/Delete/Get/List/Count<br/>ListWithPaging"]
         Q["Queryable[T] 后端实现契约<br/>Create/Update/Delete/Get/List/Count/Migrate"]
         P["DBProvider[T] 句柄注入点<br/>DB(ctx) + Close()"]
         W["Where 引擎无关条件<br/>Filters(扁平 AND) + Expr(布尔树)"]
     end
 
-    subgraph BUILTIN["pkg/store/inmemory · 内置实现【零外部依赖】"]
+    subgraph BUILTIN["store/inmemory · 内置实现【零外部依赖】"]
         MEM["Provider[T]: map + RWMutex<br/>反射字段提取 + matchExpr 递归求值"]
     end
 
@@ -306,7 +306,7 @@ type DataScopeFunc func(ctx context.Context, claims *authn.AuthClaims) []*storev
 type DataScopeExprFunc func(ctx context.Context, claims *authn.AuthClaims) *storev1.FilterExpr
 ```
 
-`mergeDataScope`（`scope.go`）把扁平条件并入 `Filters`；`mergeDataScopeExpr`（`scope.go`）把布尔树按 **`Expr = AND(scopeExprs..., 业务 Expr)`** 合并——多范围 OR 组合（如"本人 OR 本部门"）走布尔树版。`pkg/crudbridge/data_scope.go` 是实际消费者：把五级范围翻译成 `FilterExpr` 布尔树，**fail-closed**——身份缺失返回空 OR 节点（恒假，`where.go` 的 `Or(nil)`），宁可查不到也不放行。
+`mergeDataScope`（`scope.go`）把扁平条件并入 `Filters`；`mergeDataScopeExpr`（`scope.go`）把布尔树按 **`Expr = AND(scopeExprs..., 业务 Expr)`** 合并——多范围 OR 组合（如"本人 OR 本部门"）走布尔树版。`crudbridge/data_scope.go` 是实际消费者：把五级范围翻译成 `FilterExpr` 布尔树，**fail-closed**——身份缺失返回空 OR 节点（恒假，`where.go` 的 `Or(nil)`），宁可查不到也不放行。
 
 ### 内置 inmemory 实现
 
@@ -355,11 +355,11 @@ sequenceDiagram
 
 ### 契约字段的消费边界（门面层 vs 后端层）
 
-`storev1.PagingRequest` 的字段**分两层消费**——门面层（`pkg/store`）与后端层（`bald-crud/*`）各取所需，不是「全字段在门面层接线」：
+`storev1.PagingRequest` 的字段**分两层消费**——门面层（`store`）与后端层（`bald-crud/*`）各取所需，不是「全字段在门面层接线」：
 
 | 层 | 入口 | 消费的契约字段 |
 |---|---|---|
-| 门面层 `pkg/store` | `translate`（`store.go`）→ `Where` 树（`where.go`） | `filter_expr` + `sorting` + 分页参数（`page`/`offset`/`token`/`no_paging`） |
+| 门面层 `store` | `translate`（`store.go`）→ `Where` 树（`where.go`） | `filter_expr` + `sorting` + 分页参数（`page`/`offset`/`token`/`no_paging`） |
 | 后端层 `bald-crud/*` | 各后端 `ListWithPaging`（如 `gorm/repository.go`，接收同一 `*storev1.PagingRequest`） | `query` / `filter` / `order_by` / `field_mask` **全部** |
 
 **为什么这样分层**：`Where` 结构（`where.go`）只承接结构化条件（`Expr`/`Sorting`/`Filters`），门面层把请求翻译为引擎无关的 `Where` 树后交给后端；字符串 DSL（`query`/`filter`）与 `field_mask` 是**引擎相关的表达**（各自的 SELECT 列拼接、排序字符串解析），下沉后端层由各引擎自行翻译。这是「核心只定契约，实现由调用方桥接」在字段粒度上的体现。
@@ -393,11 +393,11 @@ sequenceDiagram
 
 **为什么 `ErrNotFound`/`ErrConflict`/`ErrInvalidToken` 用 `errors.New` 哨兵而非 `berrors`？**（明确的设计选择）
 
-依赖**可用**——主模块 `go.mod` 已 `require bald/berrors v0.1.1`，所以这不是"依赖不了"的妥协，而是**分层职责**的取舍。`pkg/store/errors.go` 的三个哨兵是**引擎错误的规范化信号**：三后端各自把驱动原生错误翻译成统一哨兵（GORM 的 `ErrRecordNotFound`、Mongo 的 `ErrNoDocuments`、内存的 map miss → `ErrNotFound`），供 store 家族内部与业务层做 **`errors.Is` 匹配**（补偿/降级分支、幂等判定）。`pkg/store` 全包**零 `berrors` 引用**，保持对上层错误模型的不绑定。
+依赖**可用**——主模块 `go.mod` 已 `require bald/berrors v0.1.1`，所以这不是"依赖不了"的妥协，而是**分层职责**的取舍。`store/errors.go` 的三个哨兵是**引擎错误的规范化信号**：三后端各自把驱动原生错误翻译成统一哨兵（GORM 的 `ErrRecordNotFound`、Mongo 的 `ErrNoDocuments`、内存的 map miss → `ErrNotFound`），供 store 家族内部与业务层做 **`errors.Is` 匹配**（补偿/降级分支、幂等判定）。`store` 全包**零 `berrors` 引用**，保持对上层错误模型的不绑定。
 
 与之相对，**边界投影**由 `berrors` 承担——`transport/web/response.go`、`pkg/middleware/grpc/audit.go` 都用 `berrors.FromError(err)` 提取 `Code` 做 HTTP/gRPC 映射。这与《Bald 错误模型设计》§「产生→匹配→投影」三段模型一致（DAL 层只 import 根包做 `WithCause` 包装，投影段被框架收口）。
 
-**现状与待接链路（诚实标注）**：全仓目前**没有任何地方把 store 哨兵投影成 `berrors`**（grep 零命中），store 家族之外的消费点仅 `_example/bald/user/entity.go` 的演示断言。即"store 哨兵 → 边界投影"这条链路**尚无真实业务兑现**——因为 `pkg/store` 目前没有生产级消费者（仅 example）。业务接入时的预期用法是：biz 层用 `berrors.NotFound("user/not_found").WithCause(err)` 包装（`err` 可能来自 `store.Get` 的 `ErrNotFound`），由边界收口层投影出去。
+**现状与待接链路（诚实标注）**：全仓目前**没有任何地方把 store 哨兵投影成 `berrors`**（grep 零命中），store 家族之外的消费点仅 `_example/bald/user/entity.go` 的演示断言。即"store 哨兵 → 边界投影"这条链路**尚无真实业务兑现**——因为 `store` 目前没有生产级消费者（仅 example）。业务接入时的预期用法是：biz 层用 `berrors.NotFound("user/not_found").WithCause(err)` 包装（`err` 可能来自 `store.Get` 的 `ErrNotFound`），由边界收口层投影出去。
 
 **若改为 `berrors` 投影**：`store.ErrNotFound` 会从 `errors.New` 变为 `*berrors.Error`，属**破坏性变更**（下游 `errors.Is(err, store.ErrNotFound)` 的匹配语义依赖哨兵身份），且让 DAL 内部信号绑上边界错误模型——与"核心零上层耦合"的一贯风格相悖。故**维持现状**。
 
@@ -409,7 +409,7 @@ sequenceDiagram
 
 ### 核心只定契约，实现由调用方桥接
 
-`pkg/store` 根包零引擎依赖：不 import gorm / mongo / redis。GORM、MongoDB 各自是独立 module（`contrib/store-gorm`、`contrib/store-mongo`），经 `DBProvider[T]` 注入。业务 `go get` 按需引入，主模块 `go build ./...` 不拖入任何引擎。
+`store` 根包零引擎依赖：不 import gorm / mongo / redis。GORM、MongoDB 各自是独立 module（`contrib/store-gorm`、`contrib/store-mongo`），经 `DBProvider[T]` 注入。业务 `go get` 按需引入，主模块 `go build ./...` 不拖入任何引擎。
 
 这是 bald 的一贯范式（与 `registry` / `config` / `log` 同构）——**框架不是库**：把 8 种引擎实现塞进核心，会让所有使用者被迫承担全部依赖。
 
@@ -496,7 +496,7 @@ sequenceDiagram
 
 ### 不内建缓存 / 审计 / 数据权限的实现
 
-这三者都是横切关注点，但实现方式因业务而异（缓存策略、审计落点、权限模型）。本模块只提供**接入点**（`RegisterDataScope` / `RegisterDataScopeExpr`），具体策略由业务注入——数据范围的实际消费者是 `pkg/crudbridge`，而非核心。
+这三者都是横切关注点，但实现方式因业务而异（缓存策略、审计落点、权限模型）。本模块只提供**接入点**（`RegisterDataScope` / `RegisterDataScopeExpr`），具体策略由业务注入——数据范围的实际消费者是 `crudbridge`，而非核心。
 
 ### 不采用：`Store[T]` 内建 `Mapper`
 
@@ -549,13 +549,13 @@ sequenceDiagram
 
 | module | tag | 备注 |
 |---|---|---|
-| `github.com/kalandramo/bald`（含 `pkg/store`） | `v0.12.0` | `store` 随主模块发版 |
+| `github.com/kalandramo/bald`（含 `store`） | `v0.12.0` | `store` 随主模块发版 |
 | `contrib/store-gorm` | `v0.1.4` | require `bald` + `bconf` |
 | `contrib/store-mongo` | `v0.1.0` | require `bald` + mongo-driver v2 |
 
 跨 module 使用者注意：引用 GORM 桥接须 require `contrib/store-gorm` 本身（非主模块）；`bconf` 契约类型（`storev1.*`）来自 `github.com/kalandramo/bald/bconf`。
 
-**租户类型变更（跨仓）**：`bald-crud` 的 `viewer.Context.TenantID()` 由 `uint64` 统一为 `string`（`viewer/v0.2.0`）。这是与 `pkg/store` 的 `tenant_id` 维度直接相关的破坏性变更——下游凡自行实现 `viewer.Context` 者须同步改签名。
+**租户类型变更（跨仓）**：`bald-crud` 的 `viewer.Context.TenantID()` 由 `uint64` 统一为 `string`（`viewer/v0.2.0`）。这是与 `store` 的 `tenant_id` 维度直接相关的破坏性变更——下游凡自行实现 `viewer.Context` 者须同步改签名。
 
 `RegisterTenant` 重复注册同一 key 会**覆盖**（`tenant.go`），`UnregisterTenant`（`tenant.go`）是幂等逆操作——e2e 测试用 `t.Cleanup(func() { store.UnregisterTenant("tenant_id") })` 做隔离。
 
@@ -576,11 +576,11 @@ sequenceDiagram
 
 **验证**：
 
-- `go test ./pkg/store/...` → `ok github.com/kalandramo/bald/pkg/store` + `ok .../inmemory`（exit 0）。
-- `go vet ./pkg/store/...` → exit 0。
+- `go test ./store/...` → `ok github.com/kalandramo/bald/store` + `ok .../inmemory`（exit 0）。
+- `go vet ./store/...` → exit 0。
 - `contrib/store-gorm`（独立 module）：`go test ./...` → ok（exit 0），含 `gorm_test.go`（CRUD/过滤/排序/分页/OR 树）、`conn_test.go`（连接配置 12 例）、`delete_idempotent_test.go`、`update_idempotent_test.go`。
 - `contrib/store-mongo`（独立 module 新增）：`go test ./...` → ok（exit 0，连真实 MongoDB 8.3），含 `mongo_test.go`（CRUD/冲突/过滤/排序/分页/OR 树/嵌套 OR/空 OR 恒假/Update·Delete 幂等）。**测试依赖真实 mongod**（MongoDB 无嵌入式等价物）。
-- 消费方 `pkg/crudbridge`：`go test ./...` → ok。
+- 消费方 `crudbridge`：`go test ./...` → ok。
 - 测试覆盖：根包 16 例（paging 7 / where 3 / tenant 4 / mapper 1 / write_tenant 1），inmemory 7 例（CRUD+paging、OR 树、Delete 幂等、Update 幂等、CurrentSize、隔离×2）；契约行为由 `where_test.go`（构造器形状）、`tenant_test.go`（隔离注入/去重/`Where.T` 保留 Expr）、`write_tenant_test.go`（越权覆写）、`paging_test.go`（四策略 + 元数据 + NextToken/CurrentSize 边界）、`{delete,update}_idempotent_test.go`（0 行幂等契约）、`isolation_test.go`（Get/List/Count/Delete 隔离 + 无租户 ctx 无副作用）钉住。
 - 未由测试覆盖的已知约束：token 偏移语义（`paging.go` 注释）、字符串数字字典序（`cmpNum`）、`rows == 0` 的跨后端差异——前两项为静态阅读结论，第三项为跨后端行为推断。
 
@@ -592,8 +592,8 @@ sequenceDiagram
 
 ```go
 import (
-    "github.com/kalandramo/bald/pkg/store"
-    "github.com/kalandramo/bald/pkg/store/inmemory"
+    "github.com/kalandramo/bald/store"
+    "github.com/kalandramo/bald/store/inmemory"
     storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
 )
 
@@ -641,7 +641,7 @@ repo := store.NewStore[Menu](provider, store.WithPlatformLevel())
 ## 附录：关联文档
 
 - [设计判据](./设计判据.md)：J1 零调用与死代码的区分、J2 单一闸门、J4 身份缺失 fail-closed。
-- [Bald CRUD 桥接设计](./Bald%20CRUD%20桥接设计.md)：`pkg/crudbridge` 如何把身份与五级范围翻译成 `storev1.FilterExpr` 注入本模块。
+- [Bald CRUD 桥接设计](./Bald%20CRUD%20桥接设计.md)：`crudbridge` 如何把身份与五级范围翻译成 `storev1.FilterExpr` 注入本模块。
 - [认证与授权抽象设计](./认证与授权抽象设计.md)：`AuthClaims` 的 `TenantID` 如何经 `contextx` 流入本模块的隔离机制。
 - [上下文契约设计](./上下文契约设计.md)：`tenant_id` 等五个标准 context 键的定义。
 - [框架契约总览](./框架契约总览.md)：§11.5 为本模块公开契约速查。

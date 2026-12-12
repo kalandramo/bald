@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/store"
+	"github.com/kalandramo/bald/store"
 )
 
 // TestStore_UpdateIdempotent 锁定 Update 的**幂等契约**（与 Delete 对称）。

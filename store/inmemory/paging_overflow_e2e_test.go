@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/store"
+	"github.com/kalandramo/bald/store"
 )
 
 func u64pOverflow(v uint64) *uint64 { return &v }

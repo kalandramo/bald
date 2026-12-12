@@ -2,17 +2,17 @@
 
 > Title: crudbridge——bald 身份体系到 bald-crud viewer 体系的桥接
 >
-> 适用包：`pkg/crudbridge`
+> 适用包：`crudbridge`
 >
 > Author(s): bald 团队
 >
 > Status: Accepted（已实现）
 >
-> Discussion at: `bald` 的 `pkg/crudbridge` 与 `bald-crud` 的 `viewer`/`pagination` 契约
+> Discussion at: `bald` 的 `crudbridge` 与 `bald-crud` 的 `viewer`/`pagination` 契约
 
 ## 摘要
 
-`pkg/crudbridge` 回答一件事：**bald 的请求身份怎么变成 bald-crud 能用的 viewer**。
+`crudbridge` 回答一件事：**bald 的请求身份怎么变成 bald-crud 能用的 viewer**。
 
 两侧的身份体系不同源——bald 的请求级身份是**框架定义的最小集**（`contextx.UserIDFromContext`/`TenantIDFromContext`/`TraceIDFromContext`，从 JWT claims 来），而 bald-crud 的 `viewer.Context` 承载**业务数据层需要的更强身份**：权限集、角色、数据范围、视图判定。不接通，bald-crud 的 `EnforceTenant`（租户强制）与 `DataScope`（行级范围）在 bald 服务的请求链路里就形同虚设。
 
@@ -56,7 +56,7 @@ flowchart TB
         INJ["InjectViewerFromContext<br/>(注入 ctx)"]
     end
 
-    subgraph 数据层["bald-crud + pkg/store"]
+    subgraph 数据层["bald-crud + store"]
         ENF["EnforceTenant<br/>(租户强制)"]
         DSF["DataScopeFilter<br/>(五级范围 → FilterExpr)"]
         REG["RegisterDataScope<br/>(一行接入)"]
@@ -139,7 +139,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{})              // 默�
 crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 ```
 
-内部从 context 读取已注入的 `viewer.Context`（认证中间件已注入）并翻译，经 `store.RegisterDataScopeExpr` 注册到 `pkg/store` 的查询链。业务**只需一行**即可让某实体启用数据范围管控。
+内部从 context 读取已注入的 `viewer.Context`（认证中间件已注入）并翻译，经 `store.RegisterDataScopeExpr` 注册到 `store` 的查询链。业务**只需一行**即可让某实体启用数据范围管控。
 
 ## 理由与取舍
 
@@ -171,13 +171,13 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 数据范围是**安全边界**而非便利功能。身份缺失时，`DataScopeFilter` 返回 `store.Or(nil)`（空 OR = 恒假），而非放行。恒真会放行一切，恒假只拒绝——安全边界的默认必须是拒绝。
 
-证据：`pkg/crudbridge/data_scope.go` 起（`vc == nil` 与无有效分支均返回空 OR）。
+证据：`crudbridge/data_scope.go` 起（`vc == nil` 与无有效分支均返回空 OR）。
 
 ### 显式优于隐式
 
 `SimpleViewer` 字段全部导出、`System` 标志必须显式设置——因为**隐式推断在安全语境下会出错**。「UserID 为空 ⇒ 系统视图」这类推断会让匿名请求绕过租户隔离。
 
-证据：`pkg/crudbridge/crudbridge.go`（结构体字段全导出）；包注释安全语义①。
+证据：`crudbridge/crudbridge.go`（结构体字段全导出）；包注释安全语义①。
 
 代价是调用方可构造出「不一致」的 viewer（如 `System: true` 且 `TenantID` 非空）——但这是**显式意图**，与隐式推断的风险性质不同。
 
@@ -185,7 +185,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 `scopeBranch` 的 `default` 分支返回 `nil`（不贡献谓词）而非保守放行或报错。未知范围类型意味着**语义不可知**：猜「放行」是越权，猜「拒绝」是误伤。返回 nil 让它在 OR 组合中不贡献分支，若最终无有效分支则整体恒假——**不伪造一个可能错误的语义**。
 
-证据：`pkg/crudbridge/data_scope.go` 的 `scopeBranch` default 分支。
+证据：`crudbridge/data_scope.go` 的 `scopeBranch` default 分支。
 
 ### 依赖方向单向，宁可参数啰嗦
 
@@ -205,7 +205,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 ### 依赖 bald-crud 的 viewer 包
 
-本包 import `github.com/kalandramo/bald-crud/viewer`——**外部 module 依赖**。`viewer.Context` 接口的方法集若变更（如新增方法），`SimpleViewer` 的编译期断言（`pkg/crudbridge/crudbridge.go`）会立刻报错（这是断言的价值）。
+本包 import `github.com/kalandramo/bald-crud/viewer`——**外部 module 依赖**。`viewer.Context` 接口的方法集若变更（如新增方法），`SimpleViewer` 的编译期断言（`crudbridge/crudbridge.go`）会立刻报错（这是断言的价值）。
 
 **已发生的破坏性变更**：`TenantID()` 由 `uint64` 改为 `string`（`viewer/v0.2.0`）。下游凡自行实现 `viewer.Context` 的测试桩或适配器都须同步改签名。
 
@@ -216,7 +216,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 ### TenantID 类型与透传语义
 
-`ViewerFromIdentity`（`pkg/crudbridge/crudbridge.go`）的 `tenantID` 参数为 **`string`**，函数体内**原样透传**（`v.TenantIDValue = tenantID`），无解析路径。
+`ViewerFromIdentity`（`crudbridge/crudbridge.go`）的 `tenantID` 参数为 **`string`**，函数体内**原样透传**（`v.TenantIDValue = tenantID`），无解析路径。
 
 因此非数字租户 ID（如 UUID、`"t-default"`）**可直接使用**，无需自定义 `viewer.Context`。`strconv.ParseUint` 在本包仅剩 1 处，用于解析 **`userID`**，与租户无关。
 
@@ -237,7 +237,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 | 文档 | 关系 |
 |---|---|
 | [认证与授权抽象设计](./认证与授权抽象设计.md) | `authn`/`authz` 的抽象（本包消费其产出的 contextx 键） |
-| [Bald 存储设计](./Bald%20存储设计.md) | `pkg/store`（本包经 `RegisterDataScopeExpr` 接入其查询链） |
+| [Bald 存储设计](./Bald%20存储设计.md) | `store`（本包经 `RegisterDataScopeExpr` 接入其查询链） |
 | [上下文契约设计](./上下文契约设计.md) | `contextx` 五键（本包的身份来源） |
 | [设计判据](./设计判据.md) J4 / J5 | 身份缺失 fail-closed、平台身份显式声明 |
 | [框架契约总览](./框架契约总览.md) | 速查表（含 crudbridge 节） |

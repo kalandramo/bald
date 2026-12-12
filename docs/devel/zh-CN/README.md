@@ -38,7 +38,7 @@
 
 ### 数据与存储
 
-- [Bald 存储设计](./Bald%20存储设计.md)：`pkg/store` 的三层契约（`Store[T]` 门面 / `Queryable[T]` 后端契约 / `DBProvider[T]` 句柄注入）、`Where` 双通道（隔离条件不可被业务 OR 吞掉）、四策略分页、多租户读写对称闭环、写操作幂等语义、数据权限布尔树翻译、inmemory 实现。
+- [Bald 存储设计](./Bald%20存储设计.md)：`store` 的三层契约（`Store[T]` 门面 / `Queryable[T]` 后端契约 / `DBProvider[T]` 句柄注入）、`Where` 双通道（隔离条件不可被业务 OR 吞掉）、四策略分页、多租户读写对称闭环、写操作幂等语义、数据权限布尔树翻译、inmemory 实现。
 - [Bald 缓存设计](./Bald%20缓存设计.md)：契约层守住 `[]byte` 边界、不放泛型；`cache/loadable` 用 singleflight 合并回源并 best-effort 回填；后端进契约装配、组合器由代码构造。
 - [Bald CRUD 桥接设计](./Bald%20CRUD%20桥接设计.md)：bald 身份体系到 bald-crud viewer 体系的桥接、互斥三态视图、五级数据范围到 `storev1.FilterExpr` 的 fail-closed 翻译。
 - [Bald 对象存储设计](./Bald%20对象存储设计.md)：`oss/s3` 的类型化门面 + `SDK()` 双出口（`oss/minio` 已随 2026-11 精简下线）；不抽公共接口的理由与契约映射单独成包。

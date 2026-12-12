@@ -7,7 +7,7 @@ import (
 
 	"github.com/kalandramo/bald-crud/viewer"
 	"github.com/kalandramo/bald/contextx"
-	"github.com/kalandramo/bald/pkg/crudbridge"
+	"github.com/kalandramo/bald/crudbridge"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

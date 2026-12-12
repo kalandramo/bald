@@ -27,7 +27,7 @@ log/        + log/loki、log/aliyun
 metrics/    + metrics/otel、metrics/prometheus
 ```
 
-`audit`、`authn`、`pkg/store` 这些**恰恰是唯一没归位的那一类**：它们是对外契约（接口），却住在被自己判定为「名不副实」的 `pkg/` 里。
+`audit`、`authn`、`store` 这些**恰恰是唯一没归位的那一类**：它们是对外契约（接口），却住在被自己判定为「名不副实」的 `pkg/` 里。
 
 ## 决定
 
@@ -41,12 +41,12 @@ metrics/    + metrics/otel、metrics/prometheus
 |---|---|---|---:|
 | `bald/authn` | `authn` | 4 func / 3 type | 59 |
 | `bald/authz` | `authz` | 15 | 40 |
-| `bald/store` | `pkg/store` | 30 func（含泛型）/ 14 type | 47 |
+| `bald/store` | `store` | 30 func（含泛型）/ 14 type | 47 |
 | `bald/audit` | `audit` | 4 func / 7 type / 15 const | 22 |
 | `bald/contextx` | `contextx` | 12 func | 23 |
 | `bald/middleware` | `pkg/middleware` | 44 func / 15 type | 12 |
-| `bald/storeerr` | `pkg/storeerr` | 1 | 2 |
-| `bald/crudbridge` | `pkg/crudbridge` | 9 | — |
+| `bald/storeerr` | `storeerr` | 1 | 2 |
+| `bald/crudbridge` | `crudbridge` | 9 | — |
 | `bald/fieldmaskutil` | `fieldmaskutil` | 14 | — |
 | `bald/grpcdiscovery` | `grpcdiscovery` | 3 | — |
 | `bald/id` | `id`（已退役，见 ADR-0009） | 2 | — |

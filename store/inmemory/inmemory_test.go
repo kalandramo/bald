@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/store"
-	"github.com/kalandramo/bald/pkg/store/inmemory"
+	"github.com/kalandramo/bald/store"
+	"github.com/kalandramo/bald/store/inmemory"
 )
 
 // user 是测试实体。

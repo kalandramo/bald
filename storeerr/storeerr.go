@@ -12,7 +12,7 @@ import (
 	"errors"
 
 	"github.com/kalandramo/bald/berrors"
-	"github.com/kalandramo/bald/pkg/store"
+	"github.com/kalandramo/bald/store"
 )
 
 // ToBError 把 store 哨兵错误映射为对应类别的 *berrors.Error：

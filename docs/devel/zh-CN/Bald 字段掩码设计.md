@@ -28,7 +28,7 @@ proto 的 `FieldMask` 是标准类型（`google.protobuf.FieldMask`），但它�
 
 ### 为什么从 bald-utils 吸收
 
-包注释记录：自 `bald-utils/fieldmaskutil` 吸收。理由是**proto FieldMask 与 bald 的 proto 契约（`storev1`/`crudbridge`）天然相关**——PATCH 部分更新是 CRUD 标配，放在框架侧才能被 `pkg/store`、`crudbridge` 共同消费，而不是每个业务仓各copy 一份。
+包注释记录：自 `bald-utils/fieldmaskutil` 吸收。理由是**proto FieldMask 与 bald 的 proto 契约（`storev1`/`crudbridge`）天然相关**——PATCH 部分更新是 CRUD 标配，放在框架侧才能被 `store`、`crudbridge` 共同消费，而不是每个业务仓各copy 一份。
 
 ## 设计
 
@@ -179,7 +179,7 @@ func OverwriteByFieldMask(msg *proto.Message, fm *fieldmaskpb.FieldMask) error {
 
 ### 消费方
 
-- **`pkg/store`**：部分更新路径按掩码覆写实体；
+- **`store`**：部分更新路径按掩码覆写实体；
 - **`crudbridge`**：数据范围/租户注入辅助；
 - 业务层 PATCH handler。
 
@@ -188,7 +188,7 @@ func OverwriteByFieldMask(msg *proto.Message, fm *fieldmaskpb.FieldMask) error {
 | 文档 | 关系 |
 |---|---|
 | [框架契约总览](./框架契约总览.md) | 速查表（含 fieldmaskutil 节） |
-| [Bald 存储设计](./Bald%20存储设计.md) | `pkg/store` 的部分更新消费本包 |
+| [Bald 存储设计](./Bald%20存储设计.md) | `store` 的部分更新消费本包 |
 
 ### FAQ
 

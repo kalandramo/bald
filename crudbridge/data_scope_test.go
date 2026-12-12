@@ -6,9 +6,9 @@ import (
 
 	"github.com/kalandramo/bald-crud/viewer"
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/crudbridge"
-	"github.com/kalandramo/bald/pkg/store"
-	"github.com/kalandramo/bald/pkg/store/inmemory"
+	"github.com/kalandramo/bald/crudbridge"
+	"github.com/kalandramo/bald/store"
+	"github.com/kalandramo/bald/store/inmemory"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

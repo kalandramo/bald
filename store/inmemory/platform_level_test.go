@@ -6,8 +6,8 @@ import (
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
 	"github.com/kalandramo/bald/contextx"
-	"github.com/kalandramo/bald/pkg/store"
-	"github.com/kalandramo/bald/pkg/store/inmemory"
+	"github.com/kalandramo/bald/store"
+	"github.com/kalandramo/bald/store/inmemory"
 )
 
 // platformDoc 是**平台级**测试实体——无 tenant_id 字段（对齐 bald-admin 的

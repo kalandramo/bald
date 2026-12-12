@@ -509,7 +509,7 @@ func TestTree_DomainDepsGolden(t *testing.T) {
 		Expr:  "func() *store.Store[greetmodel.Greeting] { return src.Store().Greeting }",
 		Imports: []*appspecv1.DomainDepImport{
 			// 无别名：包名即路径末段。
-			{Path: "github.com/kalandramo/bald/pkg/store"},
+			{Path: "github.com/kalandramo/bald/store"},
 			// 有别名：包名不等于路径末段（greetmodel 包的实际路径是 .../model）。
 			{Path: "example.com/app/internal/apiserver/model", Alias: "greetmodel"},
 		},
@@ -519,7 +519,7 @@ func TestTree_DomainDepsGolden(t *testing.T) {
 		"func setupDeclaredDomainDeps(src DomainDepSources) {",
 		"greetv1.Setup(greetv1.Deps{",
 		"Store: func() *store.Store[greetmodel.Greeting] { return src.Store().Greeting },",
-		`	"github.com/kalandramo/bald/pkg/store"`,
+		`	"github.com/kalandramo/bald/store"`,
 		`	greetmodel "example.com/app/internal/apiserver/model"`,
 	} {
 		if !strings.Contains(rendered, want) {

@@ -37,7 +37,7 @@ flowchart TB
 
     APPSPEC["代码生成器（gen app --spec）<br/>消费 bald/appspec/v1"]
 
-    STOREV1["pkg/store 泛型仓储<br/>消费 bald/store/v1"]
+    STOREV1["store 泛型仓储<br/>消费 bald/store/v1"]
 
     BCONFIG -->|"合并出 map 树"| BCONF
     BOOT -->|"消费 BootstrapConfig + 查表装配"| BCONF
@@ -60,7 +60,7 @@ bald/bconf/                       module github.com/kalandramo/bald/bconf
 │   │   log/tracer/metrics/broker/storage/workflow/cache/script/database/audit/client
 │   └── common.proto    跨域策略段：Backoff（曲线 + 抖动），首个表面 registry.etcd.backoff
 ├── proto/bald/
-│   ├── store/v1/store.proto      分页/过滤/排序契约（pkg/store 消费）
+│   ├── store/v1/store.proto      分页/过滤/排序契约（store 消费）
 │   └── appspec/v1/appspec.proto  应用规格契约（代码生成器消费）
 └── gen/go/                       *.pb.go 生成物（包名 bootstrapv1/storev1/appspecv1）
 ```
@@ -238,7 +238,7 @@ bconf.BindFlags(fs, cfg, "server")   // 递归注册 --server.http.addr 等层�
 
 全部已落地，无过渡安排：
 
-- [x] 契约 21 proto：bootstrap.v1 框架级 19 个（含 `common.proto` 的跨域策略段 `Backoff`）+ 域级 store.v1（分页/过滤/排序，pkg/store 消费）+ appspec.v1（应用规格，`gen app --spec` 消费）。
+- [x] 契约 21 proto：bootstrap.v1 框架级 19 个（含 `common.proto` 的跨域策略段 `Backoff`）+ 域级 store.v1（分页/过滤/排序，store 消费）+ appspec.v1（应用规格，`gen app --spec` 消费）。
 - [x] buf v2 module（`buf.build/kalandramo/bald-bconf`）+ managed mode 生成，生成物入库。
 - [x] `NewBootstrap` 默认值（hostname 作 App.Id）。
 - [x] `UnmarshalMap` 合并桥接：coerce 规范化 + DiscardUnknown + clearPresentLists + proto.Merge；Duration/repeated/presence 三坑内建防御。
@@ -275,7 +275,7 @@ NOP 枚举加了又删是诚实的记录：v0.2.x 为「契约层可声明静默
 
 ### 域级契约为什么住在 bconf
 
-`store.v1`（分页/过滤/排序）与 `appspec.v1`（应用规格）不是配置，但与配置共享同一诉求：**形状单一真相源 + 强类型生成物 + 跨模块消费**。放 bconf module 里复用 buf 工具链与发布通道，不为两个 proto 单开 module；`pkg/store` 与代码生成器只 require bconf 一个轻依赖（直接依赖仅 protobuf 与 pflag）。
+`store.v1`（分页/过滤/排序）与 `appspec.v1`（应用规格）不是配置，但与配置共享同一诉求：**形状单一真相源 + 强类型生成物 + 跨模块消费**。放 bconf module 里复用 buf 工具链与发布通道，不为两个 proto 单开 module；`store` 与代码生成器只 require bconf 一个轻依赖（直接依赖仅 protobuf 与 pflag）。
 
 ### FAQ
 

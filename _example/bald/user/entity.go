@@ -4,7 +4,7 @@ package user
 
 import (
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/store"
+	"github.com/kalandramo/bald/store"
 )
 
 // User 是示例业务实体，同时充当 GORM 模型（含 gorm tag）。

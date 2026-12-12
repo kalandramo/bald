@@ -185,7 +185,7 @@ func (v) ValidateEmail(addr string) bool { return addr != "" }
 			"go.mod": goMod,
 			"s.go": `package s
 
-import "github.com/kalandramo/bald/pkg/store"
+import "github.com/kalandramo/bald/store"
 
 func init() {
 	store.RegisterTenant("tenant_id", store.DefaultTenantFunc)

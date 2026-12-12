@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/kalandramo/bald/berrors"
-	"github.com/kalandramo/bald/pkg/store"
-	"github.com/kalandramo/bald/pkg/storeerr"
+	"github.com/kalandramo/bald/store"
+	"github.com/kalandramo/bald/storeerr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

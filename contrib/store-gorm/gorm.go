@@ -26,7 +26,7 @@ import (
 	"sync"
 
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
-	"github.com/kalandramo/bald/pkg/store"
+	"github.com/kalandramo/bald/store"
 	"gorm.io/gorm"
 )
 

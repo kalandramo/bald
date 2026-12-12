@@ -448,7 +448,7 @@ func validateSignatureOK(t *ast.FuncType) bool {
 // 「显式声明不推断」）。
 //
 // 职责豁免（adv-checkers FP6）：只判 import 了 bald store 的文件——
-// init() 里调自家 SaaS 配置表的 cfg.RegisterTenant(...) 与 pkg/store 无关，
+// init() 里调自家 SaaS 配置表的 cfg.RegisterTenant(...) 与 bald/store 无关，
 // 「方法恰好叫 RegisterTenant」不构成管辖依据。
 func checkStoreTenantInit(dir string) ([]Finding, string, error) {
 	return checkAST(dir, astWalk{}, astRule{
@@ -456,7 +456,7 @@ func checkStoreTenantInit(dir string) ([]Finding, string, error) {
 		suggest: "移到装配层显式调用 store.RegisterTenant(\"tenant_id\", store.DefaultTenantFunc)；注册时机要能被 plan/doctor 看见",
 	}, func(s *goSource, add func(token.Pos, string)) {
 		if _, _, ok := importHit(s.file, func(p string) bool {
-			return isBaldPkg(p, "bald/pkg/store") || isBaldPkg(p, "bald/contrib/store")
+			return isBaldPkg(p, "bald/store") || isBaldPkg(p, "bald/contrib/store")
 		}); !ok {
 			return
 		}

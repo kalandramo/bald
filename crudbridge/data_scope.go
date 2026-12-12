@@ -7,7 +7,7 @@ import (
 	"github.com/kalandramo/bald-crud/viewer"
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
 	"github.com/kalandramo/bald/authn"
-	"github.com/kalandramo/bald/pkg/store"
+	"github.com/kalandramo/bald/store"
 )
 
 // DataScopeFields 配置数据范围谓词映射到实体的字段名。

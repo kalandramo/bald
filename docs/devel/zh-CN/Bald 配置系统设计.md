@@ -186,7 +186,7 @@ bald/bconf/                       module github.com/kalandramo/bald/bconf
 │   ├── config.proto / server.proto / client.proto / registry.proto / database.proto
 │   └── ...（app / cache / log / metrics / instrumentation / tracer / ai / broker / storage / script / workflow / audit）
 ├── proto/bald/                   域级契约
-│   ├── store/v1/store.proto      分页/过滤/排序契约（pkg/store 消费）
+│   ├── store/v1/store.proto      分页/过滤/排序契约（store 消费）
 │   └── appspec/v1/appspec.proto  应用规格契约（代码生成 appspec_gen.go 消费）
 └── gen/go/                       *.pb.go 生成物（包名 bootstrapv1 / storev1 / appspecv1）
 ```
