@@ -779,6 +779,30 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 门禁：docscheck（围栏 19→25、判据索引重生成）、archgate、lint 0、build、api-diff、
 > acceptance 33/236、example vet + `--check` 零差异、cli 全量、`consumer-verify v0.77.0`、
 > `consumer-runtime-verify` 六条、bald-admin build/vet/test 全绿。
+> **包精简结论 + 合并重复 testapi（v0.78.0，`8e4480fc` / `3deed380`，2026-12-12）**
+>
+> 用户问「下一步可以精简包吗」。实测 179 个包，其中 **92 个只有 1 个非测试文件**，
+> 但逐个核对后**绝大多数有架构理由**：
+>
+> | 候选 | 数量 | 为什么不并 |
+> |---|---:|---|
+> | `*/contract` | 37 | 「实现零 bconf 依赖」的边界；单个 contract 的第三方依赖面就 **57 个模块**，合并 = 最小消费者拉入全部 SDK |
+> | `encoding/*`、`selector/*` | 13 | 按需 import 的插件位（不用 proto 就不拉 protobuf） |
+> | `*/testapi` | 2 | **无理由**——已合并 |
+>
+> **结论：包数不该减。** 每个包在换「按需 import」，合并的代价直接违反依赖预算的结论。
+>
+> 唯一该并的：`transport/{kafka,rabbitmq}/testapi` 各有一份**逐字节相同**的
+> `Hygrothermograph`，且**两处包名都叫 `api`**（目录/包名不一致 + 与 `pkg/appkit/api` 撞名）。
+> 合并到 `transport/internal/testmsg`，删两个目录。它从未在稳定性分级登记、实测零外部引用，
+> 所以 breaking 只存在于理论（v0.x 按 minor 发，CHANGELOG 手写迁移段）。
+>
+> 新判据 `TestNoPerAdapterTestMessagePackages`（archgate）双向：禁止 `testapi` 包目录再出现
+> （连名字都禁，因为这轮的问题恰好是名字）+ `internal/testmsg` 必须被 ≥2 个适配器引用
+> （退化成私有件就并回去，别留空壳）。变异两条全红。
+>
+> 顺带修索引盲区：`scripts/judgments.py` 只扫 docscheck 与 cli，**漏了 archgate 的 12 条**
+> （其中一条还缺紧邻注释，已补）。索引 72 → **84 条**。
 内容由AI生成
 
 ---
