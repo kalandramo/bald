@@ -2,7 +2,7 @@
 
 > Author(s): bald 团队
 >
-> Discussion at: 源码 `pkg/appkit/standard.go`、`pkg/appkit/bootstrap.go`（`loggerSource`）
+> Discussion at: 源码 `internal/appkit/standard.go`、`internal/appkit/bootstrap.go`（`loggerSource`）
 >
 > Status: Accepted
 
@@ -108,8 +108,8 @@ provider 逐项只见单个 `Backend`（proto 消息没有 `filter_keys` 字段�
 
 ## 实现与验证
 
-- `pkg/appkit` 测试覆盖：阶段 A 回退、空 backends fail-fast、slog 项直构/多项合并、非 slog 项教学报错、热更新重建与坏配置保留旧 logger。
-- 验证命令：`GOFLAGS=-mod=readonly go test ./pkg/appkit/...`。
+- `internal/appkit` 测试覆盖：阶段 A 回退、空 backends fail-fast、slog 项直构/多项合并、非 slog 项教学报错、热更新重建与坏配置保留旧 logger。
+- 验证命令：`GOFLAGS=-mod=readonly go test ./internal/appkit/...`。
 
 ## 附录：关联文档
 

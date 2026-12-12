@@ -11,7 +11,7 @@ import (
 
 	gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
 
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 
 	baldv1 "github.com/kalandramo/bald/example/bald/api/gen"
 )

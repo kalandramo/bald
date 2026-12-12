@@ -135,7 +135,7 @@ transcoding 只需 `-tags grpcgw`：`variant_grpcgw.gen.go` 编入实现，`regi
 声明在 `std.Standard()` 之后即按段路径末者胜接管 `server.http`，该端口装配为
 网关转码面。
 
-一处已知成本：契约钩子的求值点在变体之前（`pkg/appkit/contract_faces.go`），所以转码形态下 `apiserver.NewRouter` 仍会被调用一次，建出的 gin 链与限流桶随后由 `WithHTTP(nil)` 弃用（该 Option 同时清掉钩子声明，面不会被装回来）。`close` 照常进停机 Effect，不泄漏，只是白建一次；`server.http.middleware` 段在这条路径上不影响转码面——转码面没有 gin 链。
+一处已知成本：契约钩子的求值点在变体之前（`internal/appkit/contract_faces.go`），所以转码形态下 `apiserver.NewRouter` 仍会被调用一次，建出的 gin 链与限流桶随后由 `WithHTTP(nil)` 弃用（该 Option 同时清掉钩子声明，面不会被装回来）。`close` 照常进停机 Effect，不泄漏，只是白建一次；`server.http.middleware` 段在这条路径上不影响转码面——转码面没有 gin 链。
 
 ```bash
 cd _example/bald

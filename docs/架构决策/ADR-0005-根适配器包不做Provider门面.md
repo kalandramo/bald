@@ -53,7 +53,7 @@ package github.com/kalandramo/bald/broker/kafka
 |---|---|---|
 | `broker/kafka` 外部模块数 | **7** | **24**（`contract` 的依赖面搬进来） |
 | 根包是否依赖 `bconf` | 否 | 是（Build 闭包要读 `s.Config.GetBroker()`） |
-| 根包是否依赖 `pkg/appkit/{api,segment}` | 否 | 是（`segment.New` + `api.Provider`） |
+| 根包是否依赖 `internal/appkit/{api,segment}` | 否 | 是（`segment.New` + `api.Provider`） |
 | `.arch.json` 层归属 | `spi`（`allow.spi = ["leaf"]`） | 必须挪层或放宽 `allow.spi` |
 | spi 层「零 bconf 依赖」不变量（实测 15 个包全空） | 成立 | **被打破** |
 

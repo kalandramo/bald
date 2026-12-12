@@ -76,8 +76,8 @@ func TestAppFacadeSurface(t *testing.T) {
 
 	// 第一跳不得出现高级面：mech（机制）与 backends（后端选择）。
 	for _, banned := range []string{
-		"github.com/kalandramo/bald/pkg/appkit/mech",
-		"github.com/kalandramo/bald/pkg/appkit/backends",
+		"github.com/kalandramo/bald/mech",
+		"github.com/kalandramo/bald/internal/appkit/backends",
 	} {
 		if slices.Contains(imports, banned) {
 			t.Errorf("app 门面 import 了 %s——它属于读懂框架之后的第二跳，不该出现在第一跳", banned)
@@ -94,8 +94,9 @@ func TestAssemblyFacadeSurface(t *testing.T) {
 
 	// 适配器门面只允许依赖词汇层：一旦它 import 引擎，门面就成了第二个引擎入口。
 	for _, imp := range imports {
-		if strings.HasPrefix(imp, "github.com/kalandramo/bald/pkg/appkit/") &&
-			!strings.HasPrefix(imp, "github.com/kalandramo/bald/pkg/appkit/api") {
+		// ADR-0009：词汇层在顶层 `api`，引擎在 `internal/appkit`。门面只许碰词汇，
+		// 不许碰引擎——前缀判定因此直接对准引擎路径。
+		if strings.HasPrefix(imp, "github.com/kalandramo/bald/internal/appkit") {
 			t.Errorf("assembly 门面 import 了 %s——适配器作者不该被迫认识引擎内部", imp)
 		}
 	}

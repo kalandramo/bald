@@ -21,8 +21,8 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/encoding"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 )
 
 // BuildFunc 从 broker 契约段构造具体的 broker 产物并返回清理函数。

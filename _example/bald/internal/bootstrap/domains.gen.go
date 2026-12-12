@@ -12,7 +12,7 @@
 package bootstrap
 
 import (
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 
 	greetv1 "github.com/kalandramo/bald/example/bald/greetv1"
 )

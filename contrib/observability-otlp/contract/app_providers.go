@@ -12,8 +12,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 )
 
 // AppProviders 返回绑定 serviceName 的 tracer / metrics 段 Provider 集合。

@@ -30,8 +30,8 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/kalandramo/bald/broker"
-	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/internal/appkit"
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/transport/kafka"
 )
 

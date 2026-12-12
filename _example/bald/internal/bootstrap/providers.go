@@ -4,8 +4,8 @@ import (
 	"log/slog"
 
 	"github.com/kalandramo/bald/log/bslog"
-	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/internal/appkit"
+	"github.com/kalandramo/bald/api"
 )
 
 // newLoggerProvider 覆盖 std 的默认 logger Provider：Attr 层脱敏 + 服务标识。

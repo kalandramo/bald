@@ -30,7 +30,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kalandramo/bald/app"
-	"github.com/kalandramo/bald/pkg/appkit/appcli"
+	"github.com/kalandramo/bald/appcli"
 
 	"{{ .Module }}/internal/bootstrap"
 )
@@ -82,7 +82,7 @@ import (
 	"context"
 {{- end}}
 {{- if or .Spec.Capability .HasComponents}}
-	"github.com/kalandramo/bald/pkg/appkit/mech"
+	"github.com/kalandramo/bald/mech"
 {{- end}}
 {{- if .HasComponents}}
 	baldlog "github.com/kalandramo/bald/log"
@@ -102,7 +102,7 @@ import (
 {{- end}}
 
 	"github.com/kalandramo/bald/app"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 {{- if .HasGateway}}
 	gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
 {{- end}}

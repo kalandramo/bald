@@ -21,12 +21,12 @@
     {
       "path": "internal/apiserver/routes/greet.gen.go",
       "ownership": "owned",
-      "hash": "122cb22db140b4ea4d224484356712ba056059872274ebeb44873e3f6a1147cc"
+      "hash": "c766240ca27b131144cc3cf1cb33e54fe079d166da277a71bb63e25583cdd8c7"
     },
     {
       "path": "internal/bootstrap/domains.gen.go",
       "ownership": "owned",
-      "hash": "13084ea051f4b1bb054cad15f24849973b218f3c642803c289201daf826db8da"
+      "hash": "0026a3c650b408dcec5cfb56ad6356a638547ffb4219b89e3f1769d684823d39"
     }
   ]
 }

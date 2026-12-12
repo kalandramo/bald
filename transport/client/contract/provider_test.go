@@ -21,7 +21,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/registry/inmemory"
 	client "github.com/kalandramo/bald/transport/client"
 )

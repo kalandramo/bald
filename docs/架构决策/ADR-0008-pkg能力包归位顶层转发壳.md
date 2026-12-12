@@ -3,6 +3,8 @@
 > 状态：**已发布**（v0.76.0，2026-12-11；实现提交 `73ff0d3c`）
 > 日期：2026-12-11
 > 相关：[ADR-16 / ADR-PKG](../../docs/architecture/open-items.md)（`pkg/` 改名永久挂账）、`app`/`assembly` 门面、`docs/参考/公开门面.md`、`tools/facadegen`
+> **后续**：本 ADR 的转发壳阶段已由 ADR-0009 结束——`pkg/` 已物理迁移到顶层，
+> `tools/facadegen`、`internal/facade` 与两条壳判据均已退役。本文保留为决策记录。
 > 关系：**让 ADR-PKG 那条挂账永远不必发生**——不迁目录、不改 import，用转发壳把对外路径正过来。
 
 ## 背景
@@ -55,14 +57,14 @@ metrics/    + metrics/otel、metrics/prometheus
 | `bald/stringcase` | `stringcase` | 7 | — |
 | `bald/testkit` | `testkit` | 1 | 1 |
 | `bald/validation` | `validation` | 6 | — |
-| `bald/segment` | `pkg/appkit/segment` | 9 | — |
+| `bald/segment` | `segment` | 9 | — |
 
 ### 刻意**不**归位的（两类，各有理由）
 
-**① `pkg/appkit*`（含 `api`/`segment`/`mech`/`std`/`backends`/`appcli`）——装配引擎**
+**① `internal/appkit*`（含 `api`/`segment`/`mech`/`std`/`backends`/`appcli`）——装配引擎**
 
 `app` / `assembly` 是它的门面。把引擎本身摆到顶层（`bald/appkit`）等于给「一门面」开第二个总入口，与目标相反。
-唯一例外是 `pkg/appkit/segment`：它是**适配器作者**写 `segment.New` 的入口，语义上属 `assembly` 那一侧，所以归位为 `bald/segment`。
+唯一例外是 `segment`：它是**适配器作者**写 `segment.New` 的入口，语义上属 `assembly` 那一侧，所以归位为 `bald/segment`。
 
 **② `requestmetrics`——同名不同义，撞车**
 
@@ -79,7 +81,7 @@ metrics/    + metrics/otel、metrics/prometheus
 
 200+ 个声明手写必漏，而「漏一个」的后果是门面看起来完整、实际少一条——正是 ADR-0007 说的「没有文字边界就没有破坏判断」。
 
-`tools/facadegen`：用 `go/ast` + `go/printer`（与 `TestFacadeAPISnapshot` 同一套技术）解析 `pkg/<name>` 的导出声明，生成 `bald/<name>/facade.go`。泛型（`Option[T]`、`NewCopierMapper[DTO, Entity]`）由 AST 的 `TypeParams` 原样搬运。
+`tools/facadegen`（**已退役**，见 ADR-0009）：用 `go/ast` + `go/printer`（与 `TestFacadeAPISnapshot` 同一套技术）解析 `pkg/<name>` 的导出声明，生成 `bald/<name>/facade.go`。泛型（`Option[T]`、`NewCopierMapper[DTO, Entity]`）由 AST 的 `TypeParams` 原样搬运。
 
 判据 `TestFacadeWrappersMatchPackage` 双向对账「磁盘壳 == 真身导出面」：少一个（漏转发）、多一个（壳里有真身没有的东西）、签名漂移（改了参数/返回类型没重生成）都判红。
 
@@ -87,7 +89,7 @@ metrics/    + metrics/otel、metrics/prometheus
 
 | 日期 | 内容 | 证据 |
 |---|---|---|
-| 2026-12-11 | 17 个壳生成（`73ff0d3c`），`internal/facade` 渲染逻辑 + `tools/facadegen` CLI；判据 `TestFacadeWrappersMatchPackage`（逐字节对账）与 `TestPkgPackagesHaveFacade`（反向覆盖） | 变异三条全红：删一条转发 / 手改签名 / 新增 pkg 子包不建壳 |
+| 2026-12-11 | 17 个壳生成（`73ff0d3c`），`internal/facade` 渲染逻辑 + `tools/facadegen` CLI（两者均已退役）；判据 `TestFacadeWrappersMatchPackage`（逐字节对账）与 `TestPkgPackagesHaveFacade`（反向覆盖） | 变异三条全红：删一条转发 / 手改签名 / 新增 pkg 子包不建壳 |
 | 2026-12-11 | 发布 **v0.76.0**（minor，工具自动识别 **235 个新增导出声明**——全部是转发，非新实现） | `task consumer-verify v0.76.0` 绿；`task consumer-runtime-verify` 六条全过 |
 | 2026-12-11 | 分层归位：17 个壳入 `compose` 层（与 `app` 同类） | **archgate 在归层前是红的**（`TestPackagesFullyLayered` 报「新包不属于任何层」）——门禁工作正常，不是事后补 |
 

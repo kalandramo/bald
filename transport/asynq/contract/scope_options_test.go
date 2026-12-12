@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/kalandramo/bald/encoding"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 type asynqScopeStub struct {

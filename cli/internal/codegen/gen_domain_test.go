@@ -237,7 +237,7 @@ func TestGenDomain_ExistingDomainPackageSkipped(t *testing.T) {
 	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	handWritten := "// Package greetv1 手写域包（既有域包——gen domain 消费不覆盖）。\npackage greetv1\n\nimport \"github.com/kalandramo/bald/pkg/appkit\"\n\n// Domain 是 greet 域的声明值（含业务接线钩子）。\nvar Domain = api.Domain{Name: \"greet\"}\n"
+	handWritten := "// Package greetv1 手写域包（既有域包——gen domain 消费不覆盖）。\npackage greetv1\n\nimport \"github.com/kalandramo/bald/internal/appkit\"\n\n// Domain 是 greet 域的声明值（含业务接线钩子）。\nvar Domain = api.Domain{Name: \"greet\"}\n"
 	if err := os.WriteFile(filepath.Join(pkgDir, "domain.go"), []byte(handWritten), 0o644); err != nil {
 		t.Fatalf("write domain.go: %v", err)
 	}
@@ -480,18 +480,18 @@ func TestLayering_AST_Guard(t *testing.T) {
 	}
 	// 反例：注入装配层 import（appkit）→ 守卫必须红。
 	writeAll(t, map[string]string{
-		"internal/apiserver/biz/v1/bad/bad.go": "package bad\n\nimport \"github.com/kalandramo/bald/pkg/appkit\"\n\n// violation biz 引装配层（AST 守卫必须捕获）。\nvar _ = api.Domain{}\n",
+		"internal/apiserver/biz/v1/bad/bad.go": "package bad\n\nimport \"github.com/kalandramo/bald/internal/appkit\"\n\n// violation biz 引装配层（AST 守卫必须捕获）。\nvar _ = api.Domain{}\n",
 	})
 	out, err := run()
 	if err == nil {
 		t.Fatalf("assembly-layer import must fail the AST guard:\n%s", out)
 	}
-	if !strings.Contains(out, "github.com/kalandramo/bald/pkg/appkit") || !strings.Contains(out, "biz must be business-only") {
+	if !strings.Contains(out, "github.com/kalandramo/bald/internal/appkit") || !strings.Contains(out, "biz must be business-only") {
 		t.Errorf("guard report must name the exact import path:\n%s", out)
 	}
 	// 反例不误伤：注释/字符串字面量里的装配层字样不算 import。
 	writeAll(t, map[string]string{
-		"internal/apiserver/biz/v1/bad/bad.go": "package bad\n\n// 见 pkg/appkit 的文档字样——仅注释，不是 import 声明。\n\nvar note = \"pkg/appkit in a string literal is not an import\"\n",
+		"internal/apiserver/biz/v1/bad/bad.go": "package bad\n\n// 见 internal/appkit 的文档字样——仅注释，不是 import 声明。\n\nvar note = \"internal/appkit in a string literal is not an import\"\n",
 	})
 	if out, err := run(); err != nil {
 		t.Fatalf("comments/string literals must not trip the AST guard: %v\n%s", err, out)
@@ -576,7 +576,7 @@ func TestGenDomain_BindingsDefaultOn(t *testing.T) {
 	tsrc := string(traw)
 	for _, want := range []string{
 		`package routes`,
-		`"github.com/kalandramo/bald/pkg/appkit/api"`,
+		`"github.com/kalandramo/bald/api"`,
 		`var Greet = []api.Route{`,
 		`{Method: "POST", Path: "/v1/greets", RPC: "Greet"},`,
 		`{Method: "GET", Path: "/v1/greets/:name", RPC: "GreetGet"},`,

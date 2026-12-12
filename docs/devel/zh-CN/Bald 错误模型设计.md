@@ -297,7 +297,7 @@ module 回归零第三方 require——下游几乎必有 grpc，收益有限而
 
 | 面 | 现状 | 后果 |
 |---|---|---|
-| `transport/http`、`transport/grpc`、`transport/gateway`、`broker/*`、`pkg/appkit`、`registry/*` | `berrors` **0 引用**，错误一律 `fmt.Errorf`/`errors.New` 包装（`transport`+`broker`+`pkg` 三个目录的非测试文件里 `fmt.Errorf` 279 处、`errors.New` 103 处） | 这些面上的失败没有 Code/Reason，到不了 `Is` 匹配 |
+| `transport/http`、`transport/grpc`、`transport/gateway`、`broker/*`、`internal/appkit`、`registry/*` | `berrors` **0 引用**，错误一律 `fmt.Errorf`/`errors.New` 包装（`transport`+`broker`+`pkg` 三个目录的非测试文件里 `fmt.Errorf` 279 处、`errors.New` 103 处） | 这些面上的失败没有 Code/Reason，到不了 `Is` 匹配 |
 | gRPC 边界兜底 | `ErrorInterceptor` 对**非** `*berrors.Error` 走 `grpcerr.ToStatus` → `status.Convert`：已是 status 的原样保留，原生 error 退化成 **`codes.Unknown`** | 调用方看到 Unknown 而不是 INTERNAL，无法据此判断是服务端故障 |
 | HTTP 边界兜底 | `web.ErrorResponse` 对非 `*berrors.Error` 显式兜底 `berrors.Internal`（`transport/web/response.go:56-93`） | 与 gRPC 面**不对称**：同一处裸 error，HTTP 得 500/INTERNAL，gRPC 得 Unknown |
 | broker 错误哨兵 | `broker/` 没有导出哨兵（只有未导出的 `errNoCodec`，`broker/encoding.go:34`） | 消费方只能匹配字符串 |

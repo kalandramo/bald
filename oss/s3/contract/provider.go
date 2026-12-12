@@ -14,8 +14,8 @@ import (
 	"fmt"
 
 	s3 "github.com/kalandramo/bald/oss/s3"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 )
 
 // S3 是 storage.s3 资源的类型化句柄（消费侧经 S3.Resource(app) 取 *s3.Storage）。

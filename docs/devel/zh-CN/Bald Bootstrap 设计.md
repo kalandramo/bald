@@ -18,7 +18,7 @@
 | 配置装载内核 | `bootstrap/config` 子包的命名层模型（`Layer` / `Load` / `Store`），负责层优先级、热更新与快照隔离 |
 | 契约 → 后端 Option 的薄适配 | 让 `bconfig/*`、`log/bslog` 等后端包保持**零契约依赖** |
 
-**装配编排不在这里**：段的消费顺序、阶段、依赖与停机序由 `pkg/appkit` 的声明式引擎负责（见《[Bald 声明式装配设计](./Bald%20声明式装配设计.md)》与 guide《[Provider 接入](../../guide/zh-CN/Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md)》）。`bootstrap` 不 import `appkit`，也没有全局注册表：业务自己实现的 config 段 Provider 按需组合本包的工厂。
+**装配编排不在这里**：段的消费顺序、阶段、依赖与停机序由 `internal/appkit` 的声明式引擎负责（见《[Bald 声明式装配设计](./Bald%20声明式装配设计.md)》与 guide《[Provider 接入](../../guide/zh-CN/Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md)》）。`bootstrap` 不 import `appkit`，也没有全局注册表：业务自己实现的 config 段 Provider 按需组合本包的工厂。
 
 设计原则与全仓一致：**显式构造，不用 `init()` + blank import**——调用方在代码里选择组件，依赖图全程可见。
 

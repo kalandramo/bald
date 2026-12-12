@@ -472,26 +472,9 @@ func moduleOfImport(importPath string, mods []string) string {
 	return bestDir
 }
 
-// importPathsFromGoSource 取真实 import 声明里的路径（单行与括号块两种形态），
-// 不看注释与字符串字面量——模板字符串里的 import 字面量不是依赖。
-func importPathsFromGoSource(src string) []string {
-	var out []string
-	for _, m := range singleImportRe.FindAllStringSubmatch(src, -1) {
-		out = append(out, m[1])
-	}
-	for _, blk := range importBlockRe.FindAllStringSubmatch(src, -1) {
-		for _, m := range importSpecRe.FindAllStringSubmatch(blk[1], -1) {
-			out = append(out, m[1])
-		}
-	}
-	return out
-}
-
-var (
-	singleImportRe = regexp.MustCompile(`(?m)^import\s+(?:[\w_.]+\s+)?"([^"]+)"`)
-	importBlockRe  = regexp.MustCompile(`(?ms)^import\s*\(\n(.*?)^\)`)
-	importSpecRe   = regexp.MustCompile(`(?m)^\s*(?:[\w_.]+\s+)?"([^"]+)"\s*(?://.*)?$`)
-)
+// importPathsFromGoSource / singleImportRe 等辅助曾服务于已退役的
+// TestPkgDoesNotImportRepoTools（ADR-0009：pkg/ 已物理迁移，该判据由 archgate
+// 的 tooling 层接管）。它们随之删除——保留未使用的辅助函数是 J2 的反面（死代码）。
 
 // moduleOfDir 按最长前缀把仓库内目录（slash 相对根）归到属主 module；没有更长的
 // module 前缀命中时归根 module（"."）。与 moduleOfImport 同源，只是输入是目录。
@@ -605,7 +588,7 @@ func TestModulePackageSets(t *testing.T) {
 	// （transport/http、cache/redis、registry/etcd、transport/cron/contract）、
 	// 源适配（bconfig/nacos）、工具（internal/docscheck、tools/coverage-merge）。
 	for _, p := range []string{
-		"pkg/appkit", "bootstrap", "transport/http", "cache/redis",
+		"internal/appkit", "bootstrap", "transport/http", "cache/redis",
 		"registry/etcd", "transport/cron/contract", "bconfig/nacos",
 		"internal/docscheck", "tools/coverage-merge",
 	} {
@@ -630,50 +613,14 @@ func TestModulePackageSets(t *testing.T) {
 	}
 }
 
-// TestPkgDoesNotImportRepoTools 是 TestPkgModuleIsLeaf 的扁平化对偶：旧的
-// 「pkg module 不 import 聚合根」在 pkg 并入聚合根后失去主语句式，但其真实
-// 语义不变——**契约/内核层（pkg/**）不得依赖本仓工具层**（internal/、tools/
-// 曾是聚合根的全部内容）。工具包仍住在独立的包子树里，方向判据原样保留；
-// kernel 对 adapter 的方向由 .arch.json 分层规则接管（A5 判据，S3 起变异测试
-// 复跑）。同层/向上的业务包（bootstrap、transport 等）历史上就不在本判据
-// 范围内，口径不收紧也不放松。
-func TestPkgDoesNotImportRepoTools(t *testing.T) {
-	root := repoRoot(t)
-	hits := 0
-	pkgDir := filepath.Join(root, "pkg")
-	err := filepath.WalkDir(pkgDir, func(path string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if d.Name() == ".git" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if filepath.Ext(path) != ".go" {
-			return nil
-		}
-		src, err := readText(path)
-		if err != nil {
-			return err
-		}
-		hits++
-		rel, _ := filepath.Rel(root, path)
-		for _, imp := range importPathsFromGoSource(string(src)) {
-			if strings.HasPrefix(imp, rootModulePath+"/internal/") || strings.HasPrefix(imp, rootModulePath+"/tools/") {
-				t.Errorf("%s imports %s：pkg（契约/内核层）反向依赖本仓工具层，扇入复辟", filepath.ToSlash(rel), imp)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("scan pkg imports: %v", err)
-	}
-	if hits < 50 {
-		t.Fatalf("只扫到 %d 个 pkg/ 下的 .go 文件——遍历失效，本闸门已空转", hits)
-	}
-}
+// TestPkgDoesNotImportRepoTools 已退役（ADR-0009）。
+//
+// 原语义：`pkg/`（契约/内核层）不得依赖本仓工具层（`internal/`、`tools/`）。
+// 物理迁移后 `pkg/` 不复存在，而这条语义已被 `.arch.json` 的 tooling 层**完整接管**：
+// tooling 层 allow 全部层，但其余各层（leaf/spi/api/kernel/kit/engine/families/compose）
+// 的 allow **都不含 tooling**——任何非工具包 import `internal/archgate`、
+// `internal/docscheck`、`tools/*` 都会在 `TestNoLayerViolations` 里红。
+// 保留本条只会与 archgate 重复（J2 重复税），故删除；判据索引随重生成自动更新。
 
 // TestModuleOfImport 锚定归属判定本身：嵌套 module 必须按最长前缀胜出，
 // 否则上面的叶子判据会把 `pkg/...` 误判成根依赖（或反过来漏判）。
@@ -683,7 +630,7 @@ func TestModuleOfImport(t *testing.T) {
 	cases := []struct {
 		imp, want string
 	}{
-		{"github.com/kalandramo/bald/pkg/appkit", "pkg"},
+		{"github.com/kalandramo/bald/internal/appkit", "."},
 		{"github.com/kalandramo/bald/transport/grpc", "transport/grpc"},
 		{"github.com/kalandramo/bald/transport", "transport"},
 		{"github.com/kalandramo/bald/log", "log"},
@@ -693,8 +640,8 @@ func TestModuleOfImport(t *testing.T) {
 		{"github.com/you/other", ""},
 	}
 	for _, mods := range [][]string{
-		{".", "cli", "log", "pkg", "transport", "transport/grpc"},
-		{"transport/grpc", ".", "cli", "transport", "pkg", "log"},
+		{".", "cli", "log", "transport", "transport/grpc"},
+		{"transport/grpc", ".", "cli", "transport", "log"},
 	} {
 		for _, c := range cases {
 			if got := moduleOfImport(c.imp, mods); got != c.want {
@@ -1548,12 +1495,12 @@ func TestAcceptanceTableCoversShortSkippedTests(t *testing.T) {
 // otelGlobalImport 是进程全局 MeterProvider 的写入口所在包。
 const otelGlobalImport = "go.opentelemetry.io/otel"
 
-// globalMeterGateKeys 从 pkg/appkit/provider.go 解析 globalMeterSegments 的字面量键。
+// globalMeterGateKeys 从 internal/appkit/provider.go 解析 globalMeterSegments 的字面量键。
 // 读源码而不是 import：appkit 与两个适配器分属不同 module，import 即成模块环，
 // 而这个变量是非导出的——计划期互斥闸门的「表」因此只能按文本派生。
 func globalMeterGateKeys(t *testing.T, root string) map[string]bool {
 	t.Helper()
-	path := filepath.Join(root, "pkg", "appkit", "provider.go")
+	path := filepath.Join(root, "internal", "appkit", "provider.go")
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 	if err != nil {
@@ -1721,7 +1668,7 @@ func TestGlobalMeterWritersAreInGateTable(t *testing.T) {
 	sort.Strings(writerList)
 	sort.Strings(keyList)
 	if len(dirs) != len(keys) {
-		t.Errorf("全局 MeterProvider 写入方有 %d 个 %v，但 pkg/appkit 的互斥闸门表只点名 %d 个段 %v——条数不等意味着新写入方没进表，两侧同时被契约装配点亮时仍然按顺序谁赢，§7.31 的缺陷形状回来了",
+		t.Errorf("全局 MeterProvider 写入方有 %d 个 %v，但 internal/appkit 的互斥闸门表只点名 %d 个段 %v——条数不等意味着新写入方没进表，两侧同时被契约装配点亮时仍然按顺序谁赢，§7.31 的缺陷形状回来了",
 			len(dirs), writerList, len(keys), keyList)
 	}
 	t.Logf("写入方=%d %v，闸门表=%d %v", len(dirs), writerList, len(keys), keyList)

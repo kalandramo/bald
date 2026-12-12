@@ -195,12 +195,12 @@ esac
 # 具体 transport）由 internal/archgate 的变异测试判，本表两腿钉的是搬完之后的行为。
 rows() {
   printf '%s\n' \
-    $'ci\tpkg\t./appkit\tTestPlan_(NoSideEffects|OrderInvariant|SegmentCoverage|Conflict|DomainRoutes|CustomRoutesWarning|GlobalMeterProvider)|TestRouteShapeConflict\t' \
-    $'ci\tpkg\t./appkit\tTestTeardownOrder_|TestProviderPlan_StdTeardownOrder|TestComponent_StartFailureRollback|TestMountComponent_MountFailureRollback\t' \
-    $'ci\tpkg\t./appkit\tTestDrift\t' \
-    $'ci\tpkg\t./appkit\tTestContractHealth_\t' \
-    $'ci\tpkg\t./appkit\tTestPlanCache_|TestVariantProjection_|TestVariantEffects_|TestOption_OnRoleScoping|TestDoctor_\t' \
-    $'ci\tpkg\t./appkit\tTestAPI_\t' \
+    $'ci\tinternal\t./appkit\tTestPlan_(NoSideEffects|OrderInvariant|SegmentCoverage|Conflict|DomainRoutes|CustomRoutesWarning|GlobalMeterProvider)|TestRouteShapeConflict\t' \
+    $'ci\tinternal\t./appkit\tTestTeardownOrder_|TestProviderPlan_StdTeardownOrder|TestComponent_StartFailureRollback|TestMountComponent_MountFailureRollback\t' \
+    $'ci\tinternal\t./appkit\tTestDrift\t' \
+    $'ci\tinternal\t./appkit\tTestContractHealth_\t' \
+    $'ci\tinternal\t./appkit\tTestPlanCache_|TestVariantProjection_|TestVariantEffects_|TestOption_OnRoleScoping|TestDoctor_\t' \
+    $'ci\tinternal\t./appkit\tTestAPI_\t' \
     $'ci\tcli\t./internal/codegen\tTestGen_(Deterministic|CheckClean)|TestGenDomain_(Bind|Proto|NoRoutes|CheckDoesNotRunProtoStage)|TestGenApp_Variants|TestTree_Variants|TestTree_CustomWiring|TestPruneStaleOwned|TestCheckTree_\t' \
     $'ci\tcli\t./internal/release\tTestSyncAndChangelog_\t' \
     $'ci\tregistry/etcd\t.\tTestRetreatDelay_|TestRetreatPolicy_|TestHeartBeatRetreat\t' \

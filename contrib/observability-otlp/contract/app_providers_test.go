@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 func TestAppProviders_DeclaresTracerAndMetrics(t *testing.T) {

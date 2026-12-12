@@ -31,7 +31,7 @@
     {
       "path": "cmd/bald-demo-api/app/command.go",
       "ownership": "owned",
-      "hash": "5a5d086f55513d77e1f5716ebb18a7b992dab5c505d810c012e95fb522847d1e"
+      "hash": "aac1a614efa3aa407880bae34fa2db76cc987e618882b8d80d574ed0f8e7be1b"
     },
     {
       "path": "cmd/bald-demo-api/app/custom.go",
@@ -46,7 +46,7 @@
     {
       "path": "cmd/bald-demo-worker/app/command.go",
       "ownership": "owned",
-      "hash": "45c732ec222215b80b39503abb1f6314f43c9523c77509cd0a430a6e60e727bf"
+      "hash": "17d92d7090b0de0bf4fedc0c0668004afa703cd0f6ce7a23e2ba17e356778f18"
     },
     {
       "path": "cmd/bald-demo-worker/app/custom.go",
@@ -76,12 +76,12 @@
     {
       "path": "internal/apiserver/layering_invariant_test.go",
       "ownership": "owned",
-      "hash": "55d24ecb9409475db64240420969de751755c367d5f084a37281306457ae6a35"
+      "hash": "62b0a1c03580ea369c533e796ad1cb7b48f4674b406aeff34ec133dec555bd0d"
     },
     {
       "path": "internal/bootstrap/assemble.gen.go",
       "ownership": "owned",
-      "hash": "7c0fd22b172ab21e24ec95b8e624f7141e86af263319672e50f9bf3d6a75d8a4"
+      "hash": "80bcceed51adc171c0409af1b9e0ffd8589e2555711c56492413471544662eaf"
     },
     {
       "path": "internal/bootstrap/custom.go",
@@ -91,7 +91,7 @@
     {
       "path": "internal/bootstrap/domains.gen.go",
       "ownership": "owned",
-      "hash": "13084ea051f4b1bb054cad15f24849973b218f3c642803c289201daf826db8da"
+      "hash": "0026a3c650b408dcec5cfb56ad6356a638547ffb4219b89e3f1769d684823d39"
     },
     {
       "path": "internal/bootstrap/roles.gen.go",
@@ -111,17 +111,17 @@
     {
       "path": "internal/bootstrap/variant_grpcgw.gen.go",
       "ownership": "owned",
-      "hash": "ece9771bd4360b733469b8295c885244f7fda169960c615560dfc9061195d04c"
+      "hash": "0ef434c47575425aab2351956ef87a1666bcc3653f79467111ab080a7b6f3beb"
     },
     {
       "path": "internal/bootstrap/variant_nacos.gen.go",
       "ownership": "owned",
-      "hash": "422ad2214dd61233a42889b2df793818060863ec0f87df433f07e9ea8edd2889"
+      "hash": "8820af6bfb30c5fa05262daf5e44ecbe444edf656153c11fd7fa4b263544c127"
     },
     {
       "path": "internal/bootstrap/variants.gen.go",
       "ownership": "owned",
-      "hash": "51abf73349d55bcc2c786c55dc822b4ff589053d1aeee8ae201479384e38cf5e"
+      "hash": "4c064aaba5f17dd1c0be28a5eebec6d9f86f8d2c6927ca531051284953b2e082"
     },
     {
       "path": "taskfile.yml",

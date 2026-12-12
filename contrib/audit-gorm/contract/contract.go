@@ -21,7 +21,7 @@ import (
 	"fmt"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/audit"
 
 	auditgorm "github.com/kalandramo/bald/contrib/audit-gorm"

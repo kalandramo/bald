@@ -8,7 +8,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 
 	routes "github.com/kalandramo/bald/example/bald/internal/apiserver/routes"
 )

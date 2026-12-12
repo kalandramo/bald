@@ -14,8 +14,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/internal/appkit"
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/testkit"
 	"github.com/kalandramo/bald/registry/inmemory"
 

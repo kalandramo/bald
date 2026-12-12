@@ -31,8 +31,8 @@ import (
 	mcptransport "github.com/mark3labs/mcp-go/client/transport"
 	mcpgomcp "github.com/mark3labs/mcp-go/mcp"
 
-	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/internal/appkit"
+	"github.com/kalandramo/bald/api"
 )
 
 // initializeAttempt 一次 initialize 握手（不 Fatal——e2e 的启动是异步的，

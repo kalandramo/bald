@@ -1,6 +1,6 @@
 # CLI 运行时
 
-> 生成树里的 `main` 只有三行委托，剩下的机制都在 `pkg/appkit/appcli`。本页讲那些**你会
+> 生成树里的 `main` 只有三行委托，剩下的机制都在 `appcli`。本页讲那些**你会
 > 直接碰到**的行为：版本、插件转发、`--log.*` 的覆盖链、以及 flag 出错时的表现。
 
 ## 1. 委托了什么
@@ -22,7 +22,7 @@
 构建时注入：
 
 ```bash
-go build -ldflags "-X github.com/kalandramo/bald/pkg/appkit/appcli.Version=v0.1.0" -o demo-svc ./cmd/demo-svc
+go build -ldflags "-X github.com/kalandramo/bald/appcli.Version=v0.1.0" -o demo-svc ./cmd/demo-svc
 ./demo-svc --version    # v0.1.0
 ```
 

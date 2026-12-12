@@ -24,10 +24,10 @@ workspace "bald" "bald Go 多模块框架 — 当前架构" {
             bconf = container "bconf" "bconf 配置契约 — protobuf 生成的强类型契约（bconf/proto → bconf/gen）：bootstrapv1.BootstrapConfig + appspec/v1" "Go module"
             bconfig = container "bconfig" "bconfig 配置源抽象 — Reader（bconfig/bconfig.go:17）/ Watcher（:42）/ Decoder（:79）+ file/env/etcd/consul/nacos/vault/apollo" "根 module 内包"
             bootstrap = container "bootstrap" "bootstrap 装配桥 — 分层合并内核（bootstrap/config/config.go:1-17，优先级自高至低：flag、env、file、contract source、remote bridge）+ 远程配置驱动；服务器工厂已迁 transport/{http,grpc}/contract（S3），九个配置源工厂已迁 bconfig/<x>/contract（SEG9-A1）" "根 module 内包"
-            appkit = container "appkit" "pkg/appkit 组合层 — 词汇下沉 pkg/appkit/api（Provider/Products），引擎只做编排、Run/stopAll 生命周期（pkg/appkit/appkit.go:210,431）、std 标准装配、segment 段族派生（pkg/appkit/segment/segment.go）" "根 module 内包"
-            middleware = container "middleware" "pkg/middleware 横切层 — bundle 链序固化：Gin()（pkg/middleware/bundle/bundle.go:388）/ GRPCInterceptors()（:537）" "根 module 内包"
+            appkit = container "appkit" "internal/appkit 组合层 — 词汇下沉 api（Provider/Products），引擎只做编排、Run/stopAll 生命周期（internal/appkit/appkit.go:210,431）、std 标准装配、segment 段族派生（segment/segment.go）" "根 module 内包"
+            middleware = container "middleware" "middleware 横切层 — bundle 链序固化：Gin()（middleware/bundle/bundle.go:388）/ GRPCInterceptors()（:537）" "根 module 内包"
             adapters = container "adapters" "适配器包组 — transport/*(14) broker/*(2) cache/*(3) registry/*(4) log/*(5) metrics/*(2) encoding/*(3) ratelimit/*(2) circuitbreaker/*(1) oss workflow" "根 module 内包组（cobramcp 除外，独立 module）"
-            contract = container "contract" "*/contract Provider 注册包 — 适配器接入装配词汇层 pkg/appkit/api 的唯一接缝（families→engine 反向边已清零），如 transport/gateway/contract/provider.go、bconfig/etcd/contract/etcd.go（segment.New 段族派生）" "适配器包组内子包 × 37"
+            contract = container "contract" "*/contract Provider 注册包 — 适配器接入装配词汇层 api 的唯一接缝（families→engine 反向边已清零），如 transport/gateway/contract/provider.go、bconfig/etcd/contract/etcd.go（segment.New 段族派生）" "适配器包组内子包 × 37"
             codegen = container "codegen" "cmd/bald + internal/codegen — bald gen app|domain|proto|store：从 appspec.json 产出 owned/seeded 文件树" "cli module（独立 go.mod）"
             contrib = container "contrib" "contrib 扩展 — store-gorm、audit-*、authn-jwt、authz-casbin、config-nacos、observability-otlp、database" "根 module 内包组"
         }
@@ -38,7 +38,7 @@ workspace "bald" "bald Go 多模块框架 — 当前架构" {
 
         user_service -> appkit "Run(ctx, WithHTTP/WithGRPC/Domain...)"
         user_service -> contract "注册后端 Provider"
-        contract -> appkit "只 import 词汇层 pkg/appkit/api（SEG9-A2；对引擎根包零依赖）"
+        contract -> appkit "只 import 词汇层 api（SEG9-A2；对引擎根包零依赖）"
         contract -> adapters "构造后端实例"
         appkit -> bootstrap "Resolve 配置（bootstrap/config 分层合并内核）"
         appkit -> middleware "挂载 gin 链 / gRPC 拦截器链"

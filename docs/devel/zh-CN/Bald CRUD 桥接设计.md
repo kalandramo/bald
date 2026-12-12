@@ -198,7 +198,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 | 本包原则 | 呼应的框架原则 |
 |---|---|
 | 契约/实现分离 | 与 `registry`/`config`/`store` 同构：核心定契约，实现由调用方桥接 |
-| fail-closed | 与 `pkg/appkit` 的能力声明、`store` 的平台级豁免同源 |
+| fail-closed | 与 `internal/appkit` 的能力声明、`store` 的平台级豁免同源 |
 | 显式优于隐式 | P0（模板装配纪律）、P7（双接口显式桥接） |
 
 ## 兼容性

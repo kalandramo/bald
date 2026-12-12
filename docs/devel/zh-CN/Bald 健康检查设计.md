@@ -173,7 +173,7 @@ module 绑上 grpc；gin 专属 handler——省一个适配，绑定框架。
 
 ## 兼容性
 
-（扁平化前是独立 module。）**消费者状态（2026-11-29 复核）**：已不再是「无消费者」——现役消费者是 `pkg/appkit`（`pkg/appkit/health.go`）、
+（扁平化前是独立 module。）**消费者状态（2026-11-29 复核）**：已不再是「无消费者」——现役消费者是 `internal/appkit`（`internal/appkit/health.go`）、
 `transport/grpc/contract` 与 `transport/gateway/contract`（`rg -l 'kalandramo/bald/health"' -g '!*_test.go'`），`_example/bald` 经生成树间接用。
 新增消费者不构成破坏性变更（纯增量），但「无消费者、纯增量」的表述已过时。
 测试 24 例全绿（状态/三态

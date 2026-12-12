@@ -110,7 +110,7 @@ bald gen app --spec appspec.json
 
 ### mech 机制层
 
-**它是什么**：高级机制面——Effect 账本（登记逆操作、逆序回放、启动失败回滚）、Provides/Requires 能力声明与组件生命周期、OnKeyChange key 订阅与 Reconcile 期望态协调、Registry[T] 运行期可逆挂载——全部收在 `pkg/appkit/mech` 子包。它们不是新增的发明，而是原本平铺在装配 API 里的既有原语——下沉只是为了把业务默认可见面让给日常路径。
+**它是什么**：高级机制面——Effect 账本（登记逆操作、逆序回放、启动失败回滚）、Provides/Requires 能力声明与组件生命周期、OnKeyChange key 订阅与 Reconcile 期望态协调、Registry[T] 运行期可逆挂载——全部收在 `mech` 子包。它们不是新增的发明，而是原本平铺在装配 API 里的既有原语——下沉只是为了把业务默认可见面让给日常路径。
 
 **解决什么**：机制层默认不进业务包面。业务默认不需要它，用不到可以整页跳过；需要热插拔、可逆停机回放、key 级热更新时，一行 import 启用。
 

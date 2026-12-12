@@ -11,7 +11,7 @@ package contract
 import (
 	"github.com/kalandramo/bald/broker"
 	"github.com/kalandramo/bald/broker/internal/brokerprovider"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 // AppProvider 返回消费契约 broker.rabbitmq 段的 api.Provider（段路径

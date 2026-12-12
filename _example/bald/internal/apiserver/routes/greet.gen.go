@@ -15,7 +15,7 @@
 // 会得到「同一域重复声明同一路由」的计划期错误——二选一。
 package routes
 
-import "github.com/kalandramo/bald/pkg/appkit/api"
+import "github.com/kalandramo/bald/api"
 
 // Greet 是 greet 域的路由清单：Path 是实际注册的 gin 形态
 // （路径变量写作 :name），Method 已归一化为大写。

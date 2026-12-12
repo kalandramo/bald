@@ -12,10 +12,10 @@ import (
 	apiserver "github.com/kalandramo/bald/example/bald/internal/apiserver"
 	"google.golang.org/grpc"
 
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/app"
 	brokerkafkacontract "github.com/kalandramo/bald/broker/kafka/contract"
 	"github.com/kalandramo/bald/health"
-	"github.com/kalandramo/bald/pkg/appkit/api"
 	asynq "github.com/kalandramo/bald/transport/asynq"
 	asynqcontract "github.com/kalandramo/bald/transport/asynq/contract"
 	cron "github.com/kalandramo/bald/transport/cron"

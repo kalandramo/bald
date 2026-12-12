@@ -48,9 +48,9 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/health"
-	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/std"
+	"github.com/kalandramo/bald/internal/appkit"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/internal/appkit/std"
 	"github.com/kalandramo/bald/registry"
 )
 

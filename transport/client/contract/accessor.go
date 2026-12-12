@@ -3,7 +3,7 @@ package contract
 import (
 	"google.golang.org/grpc"
 
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 	client "github.com/kalandramo/bald/transport/client"
 )
 

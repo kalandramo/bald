@@ -6,7 +6,7 @@
 //   - 同一结构体两处重复：改一处忘另一处，两个适配器的测试就悄悄测了不同的
 //     消息形状，而那正是集成测试唯一想验的东西；
 //   - 目录叫 testapi、包名叫 api：`api.X` 指哪个要看 import 来路，且与
-//     `pkg/appkit/api`（装配词汇层）撞名。
+//     `api`（装配词汇层）撞名。
 //
 // 两处都已并入 `transport/internal/testmsg`。本判据防的是「下一个适配器又抄一份」。
 package archgate

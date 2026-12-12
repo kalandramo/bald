@@ -162,7 +162,7 @@ BALD_DEMO_CACHE_REDIS_ADDR  →  cache.redis.addr
 走**两遍合并**：第一遍只装载文件/远程层并解析 `app.name`（`DeferEnv`，env 层暂缺位），
 第二遍 `Store.MountEnv(app.name)` 按派生前缀挂载 env 层、全量重合并
 （`bootstrap/config/config.go` 的 `MountEnv`；端到端回归锁
-`pkg/appkit/namespace_test.go` 的 `TestServe_NamespaceDerivedFromContractAndEnvWorks`）。
+`internal/appkit/namespace_test.go` 的 `TestServe_NamespaceDerivedFromContractAndEnvWorks`）。
 
 **env 名不变红线**：这套机制只改「前缀从哪来」，不改 `NAME_` 前缀的既有语义——
 现有用户的 `BALD_DEMO_*` 变量照旧覆盖文件值，且延迟挂载后热更新触发的全量重合并
@@ -281,7 +281,7 @@ PEM、给了 `ca` 即强制校验客户端证书）。HTTP 侧同源同语义，
 
 flag 侧框架内化两件事：
 
-- **`--config` 由 Serve 解析**（`pkg/appkit/serve.go` 的 `parseConfigFlag`）：扫描 `os.Args`
+- **`--config` 由 Serve 解析**（`internal/appkit/serve.go` 的 `parseConfigFlag`）：扫描 `os.Args`
   取路径写回 `ConfigFile`，业务侧无需手写 pflag 扫描；未知/写错的 flag 不阻断启动，
   由各自的消费方负责报错。
 - **`server.http` / `server.grpc` / `--log.*` 三组 flag 由 Serve 内化 `Bind`**（前两组由契约描述符派生；`--log.*` 是手写的例外：顶层键 `log` 与契约段 `logger` 不同名、且旋钮在 `repeated` 下没有标量路径，故由框架摘出合并树、在契约校验后覆盖 `logger` 段——§7.39 已修）
@@ -290,7 +290,7 @@ flag 侧框架内化两件事：
 **业务自己的 flag 经 `api.Bind` 声明**（§4.3）：`Bind` 把 proto 消息或 `PlainBinder`
 注册进 App 的 FlagSet，装载时进入 flag 层参与四源合并。只注册进 `cobra` / 全局 flagset 的
 flag 走的是平行解析路径，**不参与**配置合并。
-唯一被框架摘出合并树的是 `--log.*` 那 8 个键（清单由 `pkg/appkit.LogFlagNames()` 从注册器本身派生）；
+唯一被框架摘出合并树的是 `--log.*` 那 8 个键（清单由 `internal/appkit.LogFlagNames()` 从注册器本身派生）；
 业务 flag 一律照常进树，flag > env > 本地文件的优先级链对它们完整生效。
 
 ### 4.2 远程配置与源层：`RemoteConfig` 桥 / `ConfigLayers` 显式叠层
@@ -475,7 +475,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 | `mech.OnKeyChange("http.addr", fn)` | 单键 | `fn(old, new string)`，仅值变化才触发 |
 | `mech.Reconcile("audit.backends", fn)` | 期望态 | K8s controller 式 diff：只增删变动部分 |
 
-`mech.OnKeyChange` 语义（由 `pkg/appkit/keywatch_test.go` 固化）：
+`mech.OnKeyChange` 语义（由 `internal/appkit/keywatch_test.go` 固化）：
 
 - 启动时以**首次加载值为基线**，首次变更前不触发；
 - 仅当新值 ≠ 旧值才触发（同值刷新不触发）；
@@ -517,7 +517,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 | 校验失败（`bconf.Validate`） | 值违反契约级校验规则（地址格式、必填段等） | 按错误信息修正取值 |
 | 键写错但**无报错**、值没生效 | 未开 `StrictContract` 的默认行为（`DiscardUnknown`，为业务自定义段放行） | 开 `api.StrictContract()`（§7.1）；或用 `bconf.Validate` + 契约 getter 核对键名拼写 |
 
-「no consumer」一条值得展开：段覆盖检查（`pkg/appkit/segment_coverage.go`）在启动期用
+「no consumer」一条值得展开：段覆盖检查（`internal/appkit/segment_coverage.go`）在启动期用
 protobuf 反射枚举契约里**实际出现**的顶层段，减去本次装配真实被消费的段与白名单，
 剩余即报错并列出段名——`script` 段曾是这条规则的第一个实例（全仓零消费者，
 用户配置静默失效）。

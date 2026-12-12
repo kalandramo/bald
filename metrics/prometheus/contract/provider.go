@@ -14,8 +14,8 @@ import (
 	"context"
 
 	prom "github.com/kalandramo/bald/metrics/prometheus"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 )
 
 // Prometheus 是 instrumentation.prometheus 资源的类型化句柄。产物是具体类型

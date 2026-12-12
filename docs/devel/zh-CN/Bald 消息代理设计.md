@@ -5,7 +5,7 @@
 
 > Author(s): bald 团队
 >
-> Discussion at: 源码 `broker/`（契约根 module）与 `broker/{kafka,rabbitmq,redis}/`（后端 module，各带 `contract/` 子包）；契约 `bconf/proto/bootstrap/v1/broker.proto`；装配面 `pkg/appkit`（`broker.<backend>` 段 Provider）
+> Discussion at: 源码 `broker/`（契约根 module）与 `broker/{kafka,rabbitmq,redis}/`（后端 module，各带 `contract/` 子包）；契约 `bconf/proto/bootstrap/v1/broker.proto`；装配面 `internal/appkit`（`broker.<backend>` 段 Provider）
 >
 > Status: Accepted
 

@@ -1,7 +1,7 @@
 package contract
 
 import (
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/transport"
 )
 

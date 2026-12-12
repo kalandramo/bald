@@ -7,7 +7,7 @@ package bootstrap
 import (
 	storegorm "github.com/kalandramo/bald/contrib/store-gorm"
 	"github.com/kalandramo/bald/example/bald/mqdemo"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 	clientcontract "github.com/kalandramo/bald/transport/client/contract"
 )
 

@@ -8,8 +8,8 @@ import (
 
 	"github.com/kalandramo/bald/bconfig/nacos"
 	"github.com/kalandramo/bald/bootstrap/config"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 
 	nacoscontract "github.com/kalandramo/bald/registry/nacos/contract"
 )

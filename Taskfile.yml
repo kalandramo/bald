@@ -355,14 +355,6 @@ tasks:
     cmds:
       - python3 scripts/judgments.py {{.CLI_ARGS}}
 
-  # 顶层能力包门面（ADR-0008）：从 pkg/ 能力包的导出面生成转发壳。
-  # 清单改 tools/facadegen/facades.txt；判据是 docscheck 的
-  # TestFacadeWrappersMatchPackage（逐字节对账，不依赖本命令）。
-  facade:
-    desc: 重生成顶层能力包转发壳（-- -check 只比对不写盘）
-    cmds:
-      - go run ./tools/facadegen {{.CLI_ARGS}}
-
   api-diff:
     desc: 门面 API 快照核对（删符号/改签名/改接口方法即失败；-- --write 重生成）
     cmds:

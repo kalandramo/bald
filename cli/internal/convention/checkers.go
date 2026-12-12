@@ -97,7 +97,7 @@ func importHit(f *ast.File, pred func(string) bool) (token.Pos, string, bool) {
 }
 
 // isBaldPkg 报告 import 路径是否落在 <域>/bald/<sub> 或其子包。
-// 例：sub = "pkg/appkit" 命中 ".../bald/pkg/appkit" 与 ".../bald/pkg/appkit/mech"。
+// 例：sub = "internal/appkit" 命中 ".../bald/internal/appkit" 与 ".../bald/internal/appkit/std"。
 func isBaldPkg(p, sub string) bool {
 	return strings.HasSuffix(p, "/"+sub) || strings.Contains(p, "/"+sub+"/")
 }
@@ -284,7 +284,7 @@ func checkAssemblyImportInBusiness(dir string) ([]Finding, string, error) {
 			return
 		}
 		pos, p, ok := importHit(s.file, func(p string) bool {
-			return isBaldPkg(p, "bald/pkg/appkit") || isBaldPkg(p, "bald/bootstrap")
+			return isBaldPkg(p, "bald/internal/appkit") || isBaldPkg(p, "bald/bootstrap")
 		})
 		if !ok {
 			return
@@ -502,7 +502,7 @@ func checkAssemblyPlanImpure(dir string) ([]Finding, string, error) {
 		suggest: "把副作用搬进同一节点的 Build（唯一的副作用入口）；Plan 只算拓扑，返回值必须与运行环境无关",
 	}, func(s *goSource, add func(token.Pos, string)) {
 		if _, _, ok := importHit(s.file, func(p string) bool {
-			return isBaldPkg(p, "bald/pkg/appkit") || isBaldPkg(p, "bald/bootstrap")
+			return isBaldPkg(p, "bald/internal/appkit") || isBaldPkg(p, "bald/bootstrap")
 		}); !ok {
 			return
 		}
@@ -963,7 +963,7 @@ func checkReuseVendoredBald(dir string) ([]Finding, string, error) {
 			File:       filepath.ToSlash(rel),
 			Line:       1,
 			Message:    "项目内出现 bald 库源码副本（module " + nested + "，reuse-r02）",
-			Suggestion: "删掉副本，改以 Go module 依赖引入（go get github.com/kalandramo/bald/pkg@vX.Y.Z）；复制会让升级与安全修复无法传导",
+			Suggestion: "删掉副本，改以 Go module 依赖引入（go get github.com/kalandramo/bald@vX.Y.Z）；复制会让升级与安全修复无法传导",
 		})
 		return nil
 	})

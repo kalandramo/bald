@@ -15,7 +15,7 @@
 
 ## 1. 一句话架构
 
-bald 是一个 **SPI + 适配器 + 声明式装配** 的 Go 框架：契约层只定义接口（`transport.Server`、`broker.Broker`、`cache.Cache`、`registry.Registrar`/`Discovery`…），每种协议/后端各占一个**包**实现契约；`bconf` 用 protobuf 把「服务该怎么装配」固化成强类型配置，`bootstrap` 做分层合并，`pkg/appkit` 的 **v2 Provider** 把声明解析成执行计划（Plan）再逐个构建（Build），最终由 `appkit.Run` 统一启动与停机。
+bald 是一个 **SPI + 适配器 + 声明式装配** 的 Go 框架：契约层只定义接口（`transport.Server`、`broker.Broker`、`cache.Cache`、`registry.Registrar`/`Discovery`…），每种协议/后端各占一个**包**实现契约；`bconf` 用 protobuf 把「服务该怎么装配」固化成强类型配置，`bootstrap` 做分层合并，`internal/appkit` 的 **v2 Provider** 把声明解析成执行计划（Plan）再逐个构建（Build），最终由 `appkit.Run` 统一启动与停机。
 
 仓库有 **5 个 `go.mod`**（`find . -name go.mod`，含 `_example/bald` 样例），派生出 **4 个发布/验证单元**（`scripts/list-modules.sh`，排除 `_example*`）：`.` / `bconf` / `cli` / `cobramcp`。库面全部住在根模块——`go get github.com/kalandramo/bald@vX.Y.Z` 一条 require 即可导入 appkit/store/authn/transport/contrib 全部能力包。
 
@@ -32,12 +32,12 @@ bald 是一个 **SPI + 适配器 + 声明式装配** 的 Go 框架：契约层�
 | 配置契约 | `bconf` | protobuf 生成的强类型配置契约（`bootstrapv1.BootstrapConfig`、`appspec/v1`） | `bconf/proto/`、`bconf/gen/`、Taskfile `proto-contract`（`Taskfile.yml:63-67`） |
 | 配置源 | `bconfig` | 配置「从哪里读」：Reader/Watcher/Decoder + 10 个源包（`bconfig/{file,fs,env,http,etcd,consul,nacos,kubernetes,vault,apollo}`） | `bconfig/bconfig.go:3-16` |
 | 装配桥 | `bootstrap` | 分层合并内核 + `logger` 段映射 + 远程配置驱动；契约 `config` 段源工厂住在 `bconfig/<x>/contract`，`server` 段工厂住在各 transport 的 `contract`——内核零实现包依赖 | `bootstrap/config/config.go:1-17`、`bootstrap/log.go`、`bconfig/etcd/contract/etcd.go`、`transport/http/contract/contract.go:55` |
-| 词汇层 | `pkg/appkit/api`（+ `segment`/`mech`） | 声明词汇单一事实源：`Option`/`Decl`/`Provider`（Build 产 `Products`）/`ApplyScope`/`Node`/`Plan` 数据/`Key[T]`/`Domain`——适配器只依赖本层（families→engine 反向边为 0） | `pkg/appkit/api/decl.go:41`、`pkg/appkit/api/provider.go`、`pkg/appkit/api/imports_guard_test.go` |
-| 组合层 | `pkg/appkit`（引擎根包）+ `pkg/appkit/{std,backends,appcli}` | 引擎：`Run`/`stopAll`/计划编译/热更编排；backends：内置 server 面装配（捆绑 transport contract 工厂，引擎不 import）；std：`Standard()` 默认打包；appcli：CLI 宿主 | `pkg/appkit/appkit.go:210-565`、`pkg/appkit/backends/server.go`、`pkg/appkit/std/std.go` |
+| 词汇层 | `api`（+ `segment`/`mech`） | 声明词汇单一事实源：`Option`/`Decl`/`Provider`（Build 产 `Products`）/`ApplyScope`/`Node`/`Plan` 数据/`Key[T]`/`Domain`——适配器只依赖本层（families→engine 反向边为 0） | `api/decl.go:41`、`api/provider.go`、`api/imports_guard_test.go` |
+| 组合层 | `internal/appkit`（引擎根包）+ `internal/appkit/{std,backends,appcli}` | 引擎：`Run`/`stopAll`/计划编译/热更编排；backends：内置 server 面装配（捆绑 transport contract 工厂，引擎不 import）；std：`Standard()` 默认打包；appcli：CLI 宿主 | `internal/appkit/appkit.go:210-565`、`internal/appkit/backends/server.go`、`internal/appkit/std/std.go` |
 | 横切层 | `middleware`（统一契约 + 三桥 + `{bundle,gin,grpc}`） | 统一 `Handler`/`Middleware` 契约经三桥（GinHandler/Unary/StreamServerInterceptor）服务双协议，内置件一份实现（含 Observability）；gin/grpc 子包委托统一件，`bundle.Gin()`/`GRPCInterceptors()` 为 deprecated 兼容门面（方案 S） | `middleware/handler.go:13-16`、`middleware/bundle/bundle.go` |
 | SPI | `transport` `broker` `cache` `metrics` `registry` `ratelimit` `circuitbreaker` `retry` `encoding` `log` `health` `berrors` | 只有接口与少量通用工具 | `transport/server.go:14-22`、`broker/broker.go:9-33`、`cache/cache.go:28-69`、`registry/registry.go:62-75` |
 | 适配器 | `transport/*`(14) `broker/*`(2) `cache/*`(3) `registry/*`(4) `log/*`(5) `metrics/*`(2) `encoding/*`(3) `ratelimit/*`(2) `circuitbreaker/*`(1) `oss/s3`(1) `workflow/argo`(1) | 每个后端一个**包**，全部同属根模块；`cobramcp` 是唯一仍是独立 module 的适配器。存在但仓内无人调用的面见 §6 | `ls transport`、`scripts/list-modules.sh` |
-| 接入子包 | `*/contract`（实测 **37** 个，判据 `find . -type d -name contract`） | 把适配器注册成 v2 Provider（词汇在 `pkg/appkit/api`）——**这是适配器与装配层唯一的接缝** | `pkg/appkit/api/imports_guard_test.go`、`bconfig/etcd/contract/etcd.go` |
+| 接入子包 | `*/contract`（实测 **37** 个，判据 `find . -type d -name contract`） | 把适配器注册成 v2 Provider（词汇在 `api`）——**这是适配器与装配层唯一的接缝** | `api/imports_guard_test.go`、`bconfig/etcd/contract/etcd.go` |
 | 扩展 | `contrib/*`（9 个包，全属根模块） | store-gorm/mongo、audit-*、authn-jwt、authz-casbin、config-nacos、observability-otlp、validation-protovalidate；`contrib/database` 只是目录（无 `.go` 也无 `go.mod`） | `contrib/store-gorm/conn.go` |
 | 代码生成 + 发布工具 | `github.com/kalandramo/bald/cli`（`cli/cmd/bald` + `cli/internal/{codegen,release}`） | `gen` 的 `app` / `domain` / `proto` / `store` 子命令从 `appspec.json` 产出 owned/seeded 文件树；`release plan/sync/changelog/tag` 驱动 4 单元的 tag 发布。该 module 的 `go.mod` **零 `replace`**、按 tag 消费 `bconf`——这是它区别于仓库根的唯一目的（风险评审 §3.4） | `cli/go.mod`、`cli/internal/codegen/appspec_tmpl_*.go` |
 | 样例 | `_example/bald` | 生成树的真实消费方 | `_example/bald/internal/bootstrap/assemble.gen.go:1-7,42-47` |
@@ -76,7 +76,7 @@ appspec.json / bconf 契约
                                         ▼
               bootstrap/config  分层合并：flag > env > file > contract source > remote bridge
                                         ▼
-              pkg/appkit  v2 Provider
+              internal/appkit  v2 Provider
                    Plan(ctx, PlanScope)   → []Node（Kahn 拓扑序 + 段覆盖闸门）
                    Build(ctx, ApplyScope, Node) → (any, Cleanup, error)
                                         ▼
@@ -87,27 +87,27 @@ appspec.json / bconf 契约
 
 关键接缝：
 - 协议服务器段工厂 `Provider(opts ...Option) func(ctx, *bootstrapv1.Server) (transport.Server, func(), error)`：`transport/http/contract`（`transport/http/contract/contract.go:55`，配 `WithHandler`）与 `transport/grpc/contract`（`transport/grpc/contract/contract.go:91`，配 `WithRegister`/`WithUnaryFunc`/`WithHealth`）。bootstrap 零 transport import 由 `.arch.json` forbid `kernel ↛ transport/{http,grpc}*` 锁死，触发能力由 `internal/archgate` 变异测试判红钉住。
-- `api.Provider` 接口（`pkg/appkit/provider.go:1-24`）：`Option` + `Segments()` + `Plan()` + `Build()`。**只有 v2 一套**，无 v1 兼容面。
+- `api.Provider` 接口（`internal/appkit/provider.go:1-24`）：`Option` + `Segments()` + `Plan()` + `Build()`。**只有 v2 一套**，无 v1 兼容面。
 - 变体（Q7）：`AppSpec.Variant.when` 用 `go/build/constraint` 表达式，命中后 effects 并入真实装配；`variantImpls`/`WithVariantImpl` 与声明在 plan 期对账（I12）。
 - 自定义接线（Q9）：`customOptions(role)` / `customVariantOpts(name)` / `customSubcommands()` 三个 seeded 钩子承载声明表达不了的接线，`assemble.gen.go` 把 `customOptions` 放最后 → last-wins。
 
 ## 4. 拓扑事实：`pkg` 包树是「枢纽」（单向扇入，无环）
 
-**这是本架构最需要理解的一点。** 装配层与能力包住在根模块的 `pkg/` 包树里：`pkg` 不认识任何适配器包，适配器只经各自的 `*/contract` 单向 import `pkg/appkit`——这条**方向**就是「枢纽」的全部内容。
+**这是本架构最需要理解的一点。** 装配层与能力包住在根模块的 `pkg/` 包树里：`pkg` 不认识任何适配器包，适配器只经各自的 `*/contract` 单向 import `internal/appkit`——这条**方向**就是「枢纽」的全部内容。
 
 ```
 pkg 包树侧（根模块内 import）
   bconf / berrors / bootstrap / health / log / ratelimit(+tokenbucket) /
   registry / transport / transport{/,/grpc,/http,/web}
-  pkg/appkit/provider.go          ──▶ bootstrap 契约 + bconf/gen
+  internal/appkit/provider.go          ──▶ bootstrap 契约 + bconf/gen
   middleware/bundle           ──▶ transport{,grpc,http,web}（经 std 装配）
 
 适配器侧（单向指回 pkg，pkg 不认识它们；全部同属根模块）
-  transport/gateway/contract/provider.go  import github.com/kalandramo/bald/pkg/appkit
-  registry/etcd/contract/provider.go      import github.com/kalandramo/bald/pkg/appkit
+  transport/gateway/contract/provider.go  import github.com/kalandramo/bald/internal/appkit
+  registry/etcd/contract/provider.go      import github.com/kalandramo/bald/internal/appkit
 ```
 
-import 装配词汇层 `pkg/appkit/api` 的接缝消费者（可复跑判据：`find . -type d -name contract | wc -l` = **37**）：`transport/*`(11，含 `client/contract` 这个出站面)、`broker/*`(2)、`cache/{local,redis}`(2)、`registry/{etcd,nacos}`(2)、`metrics/{otel,prometheus}`(2)、`log/{aliyun,loki,tencent}`(3)、`oss/s3`、`workflow/argo`、`contrib/*`(4)。families→engine 反向边为 **0**（`go list` 包图判据，`.arch.json` allow 矩阵执法）：contract 包只见 api；引擎消费者只剩同层组合包（`pkg/appkit/{std,backends,appcli}`）与生成物（`_example/bald/internal/bootstrap`、`cli` 模板发射的接线）。
+import 装配词汇层 `api` 的接缝消费者（可复跑判据：`find . -type d -name contract | wc -l` = **37**）：`transport/*`(11，含 `client/contract` 这个出站面)、`broker/*`(2)、`cache/{local,redis}`(2)、`registry/{etcd,nacos}`(2)、`metrics/{otel,prometheus}`(2)、`log/{aliyun,loki,tencent}`(3)、`oss/s3`、`workflow/argo`、`contrib/*`(4)。families→engine 反向边为 **0**（`go list` 包图判据，`.arch.json` allow 矩阵执法）：contract 包只见 api；引擎消费者只剩同层组合包（`internal/appkit/{std,backends,appcli}`）与生成物（`_example/bald/internal/bootstrap`、`cli` 模板发射的接线）。
 
 `transport/{sse,asynq,gateway,cron,websocket,mcp,kafka,rabbitmq,http,grpc}` 十面各有 `contract` 包把 `appkit` 带进来。`transport`（根 SPI 包）与 `transport/{web,subscribe}` 不需要 `pkg`——它们只依赖 `transport`/`encoding`/`broker`/`berrors`/`log` 这些叶子契约包。
 
@@ -130,7 +130,7 @@ import 装配词汇层 `pkg/appkit/api` 的接缝消费者（可复跑判据：`
 | `bconfig.Reader/Watcher/Decoder` | `bconfig/bconfig.go:3-16` | 配置源抽象 | 10 个源包（逐名见 §2 `bconfig` 行） |
 | `metrics.Metrics` | `metrics/metrics.go:15-19` | `Counter`/`Histogram` | otel/prometheus |
 | `encoding.Codec` | `encoding/` + 3 个格式包（json/proto/yaml） | 编解码注册表，`broker.Marshal` 缺 codec 时 fail-fast（`broker/encoding.go:34`） | 3 |
-| `api.Provider` (v2) | `pkg/appkit/provider.go:1-24` | `Option`+`Segments`+`Plan`+`Build` | `std` + 28 个 `*/contract` 包 + 业务自定义 |
+| `api.Provider` (v2) | `internal/appkit/provider.go:1-24` | `Option`+`Segments`+`Plan`+`Build` | `std` + 28 个 `*/contract` 包 + 业务自定义 |
 
 ## 6. 未接线面（reference-only：存在但仓内无人调用）
 
@@ -153,8 +153,8 @@ find . -name '*.go' ! -name '*_test.go' -not -path './.git/*' -not -path './<pkg
 ## 7. 阅读顺序建议
 
 1. 先读 §1 与 §5 建立「契约 vs 适配器」的直觉；
-2. 想加一个新后端 → 读 §2 的 `*/contract` 说明 + `pkg/appkit/provider.go`；
-3. 想改配置语义 → 读 `bconf/proto` → `bootstrap/config/config.go` → `pkg/appkit` 的 Resolve；
+2. 想加一个新后端 → 读 §2 的 `*/contract` 说明 + `internal/appkit/provider.go`；
+3. 想改配置语义 → 读 `bconf/proto` → `bootstrap/config/config.go` → `internal/appkit` 的 Resolve；
 4. 想知道请求怎么流 → `flows.md`；
 5. 想动 `pkg` 包树的对外 API → 先读 §4 与 `risk-review.md` §3.1。
 

@@ -19,7 +19,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
 	"github.com/kalandramo/bald/cache"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 func TestAppProvider_Segments(t *testing.T) {

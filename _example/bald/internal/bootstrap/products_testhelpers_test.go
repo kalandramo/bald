@@ -3,7 +3,7 @@ package bootstrap
 import (
 	"testing"
 
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 func hashPlanT(t *testing.T, p *api.Plan) string {

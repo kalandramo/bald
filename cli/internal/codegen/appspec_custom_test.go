@@ -23,7 +23,7 @@ const customWiringSource = `package bootstrap
 import (
 	"context"
 
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 // customProvider 是第三方 Provider 的最小形态（段驱动 + 计划节点）。
@@ -59,12 +59,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/app"
 )
 
 func TestCustomWiring(t *testing.T) {
 	t.Chdir(filepath.Join("..", ".."))
-	p, err := appkit.Compile(context.Background(), Options()...)
+	p, err := app.Compile(context.Background(), Options()...)
 	if err != nil {
 		t.Fatalf("Compile: %v", err)
 	}

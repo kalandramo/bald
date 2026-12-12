@@ -143,7 +143,7 @@
 
 ### 4.2 Plan IR
 
-新增文件 `pkg/appkit/plan.go`（概念草案）：
+新增文件 `internal/appkit/plan.go`（概念草案）：
 
 ```go
 package appkit
@@ -285,7 +285,7 @@ type Provider interface {
 
 ### 4.5 资源键与类型化访问
 
-新增 `pkg/appkit/key.go`（当年还留着「另起 `bald/resource` module」的备选，见开放问题 Q3）：
+新增 `internal/appkit/key.go`（当年还留着「另起 `bald/resource` module」的备选，见开放问题 Q3）：
 
 ```go
 // Key 是类型化的资源句柄。name 是稳定路径（写入 Plan/日志/序列化边界）。
@@ -607,7 +607,7 @@ bash scripts/acceptance-gate.sh ci    # CI 的 acceptance 作业跑的就是这�
 |---|---|---|
 | Q1 | 是否接受 Provider v2 的破坏？ | 接受；Provider 只有 v2，无过渡适配器 |
 | Q2 | `Plan` 纯度如何强制？ | 首版契约 + canary 测试；不引入沙箱 |
-| Q3 | `Key[T]` 落 `pkg/appkit` 还是另起 module？ | 先 `pkg/appkit`；S2 扁平化后「另起 module」这条备选**已关闭**——仓内不再新增发布单元，包间边界改由 `.arch.json` + `internal/archgate` 守 |
+| Q3 | `Key[T]` 落 `internal/appkit` 还是另起 module？ | 先 `internal/appkit`；S2 扁平化后「另起 module」这条备选**已关闭**——仓内不再新增发布单元，包间边界改由 `.arch.json` + `internal/archgate` 守 |
 | Q4 | 收敛首版覆盖哪些资源？ | logger/audit/组件；DB/cache/storage 仅 `ReloadRestart` |
 | Q5 | 路由是否由生成器接管？ | 是，默认生成；`--no-routes` 保留自定义。**可见性已落**：`Domain.RouteTable` → `Plan.Routes`（`--plan`/`doctor` 可见、置换不变、跨域同路由计划期报错、gin 挂不上去的形态——通配参数名不一致、catch-all 与更长路径并存、未命名/位置非法的通配符——同样计划期报错、手写 `Routes` 无清单给 `custom-routes` 警告）；**绑定生成默认开启**（Q5 D1：`gen domain` 注解 → gin 路由 + 服务接口 + protojson 编解码；同批注解另出 `internal/<apiserver_dir>/routes/<d>.gen.go` 的 `api.Route` 清单，域引用 `RouteTable: routes.<Name>` 即获计划可见性）；**proto 阶段编排已落**（proto Go 类型缺失时按 `--proto-cmd`（默认 `buf generate`）在 `--out` 根执行并复查产物，失败即硬错误；`--check` 零写入不执行外部命令）；**前置校验已落**（缺 `github.com/kalandramo/bald/transport/web` 给 `go get` 修法，不再产出编译不过的树）；**逃逸面**：`--no-bind` 跳过绑定与清单、`--no-routes` 只跳过清单（域保留手写 `RouteTable`），二者连同生成期拒绝都在 `TestGenDomain_*` 两态里钉住；`--rest-bind` 退役为兼容开关。决策记录见 §8.4。可见性口径：清单一域自持 REST 面，非域路由不在其中 |
 | Q6 | `AppSpec` 快捷方式何时移除？ | **已移除**（见 §6）：proto 删除字段 2/5/6 并 `reserved` 号与名；Gate1 投影一致性校验与 `normalizeBootstrap` 归一化随之删除（契约段唯一真相源 = `bootstrap`，未声明时按空配置派生默认键）；`RoleSpec.server` 作为角色级覆盖保留。验收：`TestGate1_RemovedShortcutFieldsRejected`（旧字段 protojson 拒绝）、`TestContractBootstrap`、`bconf` 的 `TestGeneratedMatchesProto` |

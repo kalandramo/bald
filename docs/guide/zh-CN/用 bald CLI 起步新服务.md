@@ -3,6 +3,8 @@
 > 定位：面向 **bald 使用者**（从零起步的开发者）的分步指南：安装 CLI → 写 AppSpec → 生成骨架 → 起服务 → 加域 → 接授权。框架内部设计见 [Bald 声明式装配设计](../../devel/zh-CN/Bald%20声明式装配设计.md)（目标骨架、生成物维度）与 [代码生成工具设计](../../devel/zh-CN/代码生成工具设计.md)；本页只讲「怎么装、怎么写、怎么跑」。
 > 形态基准：仓库示例 [`_example/bald`](https://github.com/kalandramo/bald/blob/main/_example/bald)——本页代码块均与该示例或生成器模板逐语句对账。
 > 状态：已实现。端到端路径已由生成树的 `--check` 与三态授权闭环测试钉住（见文末「验证」）。
+> **外部项目口径**：本页里的 `api/proto`、`api/protos`、`proto` 是**使用方工程**的
+> proto 候选根（`gen domain` 的扫描布局），不是本仓的包路径——本仓的 `api/` 是装配词汇层。
 
 ---
 

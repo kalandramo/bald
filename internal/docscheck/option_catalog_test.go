@@ -122,7 +122,7 @@ func TestBundleOptionCatalogCoversCode(t *testing.T) {
 func TestApiOptionCatalogCoversCode(t *testing.T) {
 	root := repoRoot(t)
 	doc := readChecklistDoc(t, root)
-	dir := filepath.Join(root, "pkg", "appkit", "api")
+	dir := filepath.Join(root, "api")
 	assertCatalogMatches(t, optionNamesIn(t, dir), catalogNames(t, doc, "api-option-catalog"), 35, dir)
 }
 

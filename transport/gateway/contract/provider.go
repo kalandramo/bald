@@ -29,8 +29,8 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/kalandramo/bald/health"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 	gateway "github.com/kalandramo/bald/transport/gateway"
 )
 

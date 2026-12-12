@@ -26,8 +26,8 @@ import (
 	"google.golang.org/grpc"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/internal/appkit"
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/registry/inmemory"
 	gateway "github.com/kalandramo/bald/transport/gateway"

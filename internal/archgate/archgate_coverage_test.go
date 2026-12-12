@@ -33,8 +33,7 @@ func forbidMutationErrors(cfg archConfig, mod string) []string {
 		want string
 	}{
 		{0, mod + "/bootstrap", mod + "/transport/http", "显式禁止: kernel"},
-		{1, mod + "/pkg/appkit", mod + "/contrib/store-gorm", "显式禁止: " + mod + "/pkg"},
-		{2, mod + "/berrors", mod + "/bconf/gen/go/bootstrap/v1", "显式禁止: leaf"},
+		{1, mod + "/berrors", mod + "/bconf/gen/go/bootstrap/v1", "显式禁止: leaf"},
 	}
 	var errs []string
 	for _, c := range cases {
@@ -59,8 +58,8 @@ func forbidMutationErrors(cfg archConfig, mod string) []string {
 // 过去只有「from 有源/to 在真实 import 中出现」的存在性检查。
 func TestAllForbidRulesFireOnMutation(t *testing.T) {
 	cfg, mod := loadContract(t)
-	if len(cfg.Forbid) != 3 {
-		t.Fatalf("forbid 规则数 = %d，want 3（新增规则须同步补变异注入）", len(cfg.Forbid))
+	if len(cfg.Forbid) != 2 {
+		t.Fatalf("forbid 规则数 = %d，want 2（ADR-0009 后 pkg→contrib 那条已由层矩阵接管）", len(cfg.Forbid))
 	}
 	for _, err := range forbidMutationErrors(cfg, mod) {
 		t.Error(err)
@@ -73,8 +72,8 @@ func TestAllForbidRulesFireOnMutation(t *testing.T) {
 // 报错编号。若判据对失效规则仍绿，说明它只是摆设。
 func TestForbidMutationGuardIsNotVacuous(t *testing.T) {
 	cfg, mod := loadContract(t)
-	if len(cfg.Forbid) < 3 {
-		t.Fatalf("forbid 规则数 = %d，元验证需要至少 3 条", len(cfg.Forbid))
+	if len(cfg.Forbid) < 2 {
+		t.Fatalf("forbid 规则数 = %d，元验证需要至少 2 条", len(cfg.Forbid))
 	}
 	for i := range cfg.Forbid {
 		broken := cfg

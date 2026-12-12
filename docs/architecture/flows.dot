@@ -12,18 +12,18 @@ digraph bald_flows {
 
         client [label="客户端请求", shape=ellipse, fillcolor="#fff"];
         listen [label="HTTPServer.Start\nnet.Listen + Serve\n transport/http/http_server.go:62-89"];
-        build [label="stdHTTPProvider.Build\n取 Decl.HTTPHandler（*gin.Engine）\nwithProbes 包装\n pkg/appkit/standard.go:172\n pkg/appkit/health.go:72-80\n → httpcontract.Provider\n transport/http/contract/contract.go:55"];
-        rec [label="Recovery\n pkg/middleware/bundle/bundle.go:177"];
-        rid [label="RequestID\n pkg/middleware/bundle/bundle.go:177"];
-        trc [label="Tracing（仅 b.tracing）\n span = tracer.Start\n pkg/middleware/gin/observability.go:154"];
-        lg [label="Logging（New() 默认开）\n pkg/middleware/bundle/bundle.go:159,181-183"];
-        cors [label="CORS（仅 corsCfg≠nil）\n pkg/middleware/bundle/bundle.go:184-186"];
-        sec [label="Secure（仅 b.secure）\n pkg/middleware/bundle/bundle.go:187-189"];
-        authn [label="Authn（仅 authenticator≠nil）\n pkg/middleware/bundle/bundle.go:190-192\n 未注入 ⇒ 链中无认证层"];
-        audit [label="Audit + metrics 发射\n pkg/middleware/bundle/bundle.go:698（unifiedAudit）\n pkg/middleware/bundle/unified.go"];
-        authz [label="Authz（仅 authorizer≠nil）\n pkg/middleware/bundle/bundle.go:196-198"];
-        rl [label="RateLimit（仅 rateLimiter≠nil）\n r.Handler()\n pkg/middleware/bundle/bundle.go:190（RateLimit Option）\n 位于 Authz 之后"];
-        to [label="Timeout（仅 timeoutCfg≠nil）\n最内层，只计业务耗时\n pkg/middleware/bundle/bundle.go:205-209"];
+        build [label="stdHTTPProvider.Build\n取 Decl.HTTPHandler（*gin.Engine）\nwithProbes 包装\n internal/appkit/standard.go:172\n internal/appkit/health.go:72-80\n → httpcontract.Provider\n transport/http/contract/contract.go:55"];
+        rec [label="Recovery\n middleware/bundle/bundle.go:177"];
+        rid [label="RequestID\n middleware/bundle/bundle.go:177"];
+        trc [label="Tracing（仅 b.tracing）\n span = tracer.Start\n middleware/gin/observability.go:154"];
+        lg [label="Logging（New() 默认开）\n middleware/bundle/bundle.go:159,181-183"];
+        cors [label="CORS（仅 corsCfg≠nil）\n middleware/bundle/bundle.go:184-186"];
+        sec [label="Secure（仅 b.secure）\n middleware/bundle/bundle.go:187-189"];
+        authn [label="Authn（仅 authenticator≠nil）\n middleware/bundle/bundle.go:190-192\n 未注入 ⇒ 链中无认证层"];
+        audit [label="Audit + metrics 发射\n middleware/bundle/bundle.go:698（unifiedAudit）\n middleware/bundle/unified.go"];
+        authz [label="Authz（仅 authorizer≠nil）\n middleware/bundle/bundle.go:196-198"];
+        rl [label="RateLimit（仅 rateLimiter≠nil）\n r.Handler()\n middleware/bundle/bundle.go:190（RateLimit Option）\n 位于 Authz 之后"];
+        to [label="Timeout（仅 timeoutCfg≠nil）\n最内层，只计业务耗时\n middleware/bundle/bundle.go:205-209"];
         hdl [label="transport/web 泛型绑定\nbind → validators → handler(ctx,&req)\n transport/web/handler.go:37-51"];
         resp [label="WriteResponse / ErrorResponse\nberrors → HTTP code 映射\n transport/web/handler.go:50\n transport/web/response.go:56-93"];
 
@@ -63,18 +63,18 @@ digraph bald_flows {
 
     // ================= 子图 3：生命周期 =================
     subgraph cluster_life {
-        label="③ 生命周期（pkg/appkit/appkit.go:352-517 Run）";
+        label="③ 生命周期（internal/appkit/appkit.go:352-517 Run）";
         style=rounded; color="#9aa7b8";
-        l1 [label="loadConfig → Resolve fail-fast\n pkg/appkit/appkit.go:358-393"];
-        l2 [label="beforeStart hooks\n pkg/appkit/appkit.go:399-404"];
-        l3 [label="components 按序启动\n pkg/appkit/appkit.go:412-421"];
-        l4 [label="errgroup 并发 Start 所有 Server\n pkg/appkit/appkit.go:424-430"];
-        l5 [label="waitForEndpoints（:0 解析，5s 上界）\n pkg/appkit/appkit.go:432-441 → pkg/appkit/registry_lifecycle.go:65"];
-        l6 [label="register 到发现服务\n pkg/appkit/appkit.go:445-457 → pkg/appkit/registry_lifecycle.go:99"];
-        l7 [label="afterStart → startedCh\n pkg/appkit/appkit.go:460-482"];
-        l8 [label="signal.Notify(SIGINT,SIGTERM)\n pkg/appkit/appkit.go:486-493"];
-        l9 [label="deregister（_ = 忽略错误）\n pkg/appkit/appkit.go:498-503"];
-        l10 [label="stopAll 五阶段\n pkg/appkit/appkit.go:431-498"];
+        l1 [label="loadConfig → Resolve fail-fast\n internal/appkit/appkit.go:358-393"];
+        l2 [label="beforeStart hooks\n internal/appkit/appkit.go:399-404"];
+        l3 [label="components 按序启动\n internal/appkit/appkit.go:412-421"];
+        l4 [label="errgroup 并发 Start 所有 Server\n internal/appkit/appkit.go:424-430"];
+        l5 [label="waitForEndpoints（:0 解析，5s 上界）\n internal/appkit/appkit.go:432-441 → internal/appkit/registry_lifecycle.go:65"];
+        l6 [label="register 到发现服务\n internal/appkit/appkit.go:445-457 → internal/appkit/registry_lifecycle.go:99"];
+        l7 [label="afterStart → startedCh\n internal/appkit/appkit.go:460-482"];
+        l8 [label="signal.Notify(SIGINT,SIGTERM)\n internal/appkit/appkit.go:486-493"];
+        l9 [label="deregister（_ = 忽略错误）\n internal/appkit/appkit.go:498-503"];
+        l10 [label="stopAll 五阶段\n internal/appkit/appkit.go:431-498"];
         l1 -> l2 -> l3 -> l4 -> l5 -> l6 -> l7 -> l8 -> l9 -> l10;
     }
 

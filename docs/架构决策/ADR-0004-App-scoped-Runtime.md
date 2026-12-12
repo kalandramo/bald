@@ -2,7 +2,7 @@
 
 > 状态：**一期完成、二期落地**（两期均已完成，见「实现记录」；二期经核实范围比原文更窄，收口说明见该节）
 > 日期：2026-12-07
-> 相关：[审查报告 §3.7](../../tasks/Bald-Go.md)、[J1 判据](../../docs/devel/zh-CN/设计判据.md)、`pkg/appkit/api/provider.go`（`Runtime` 接口）、`pkg/appkit/effect.go`、`log/global.go`、`encoding/encoding.go`、`pkg/appkit/mount.go`（`resolveAuditor`）
+> 相关：[审查报告 §3.7](../../tasks/Bald-Go.md)、[J1 判据](../../docs/devel/zh-CN/设计判据.md)、`api/provider.go`（`Runtime` 接口）、`internal/appkit/effect.go`、`log/global.go`、`encoding/encoding.go`、`internal/appkit/mount.go`（`resolveAuditor`）
 > 估算：10–20 人日；Q2 候补最大一块，**强制分期**（一期：容器 + 日志/编码注入；二期：Effect 账本降级）
 
 ## 背景
@@ -114,8 +114,8 @@ type RuntimeDeps struct {
 |---|---|
 | `encoding`（`NewRegistry` 实例化 + 包级兼容壳） | 公开 API 新增 + 包级函数语义改为「写默认表」；`broker`/`websocket`/`sse` 的 `GetCodec` 调用点迁移到容器查表 |
 | `log`（框架内部读侧迁移） | 接口面零变化；`GetLogger` 保留（第三方场景），框架内部调用点清零 |
-| `pkg/appkit/api/provider.go` | `Runtime` 接口扩四方法——`api-diff` 必红，先补快照 |
-| `pkg/appkit`（引擎实现） | `App` 持容器；`closeLogger`/`undoGlobalEffects` 一期不动，二期迁容器生命周期 |
+| `api/provider.go` | `Runtime` 接口扩四方法——`api-diff` 必红，先补快照 |
+| `internal/appkit`（引擎实现） | `App` 持容器；`closeLogger`/`undoGlobalEffects` 一期不动，二期迁容器生命周期 |
 | Provider 实现方（读日志/编码的族包） | 逐个从全局改容器注入；机械迁移，一期先迁 `appkit` 自身与 `std`/`backends` |
 | 一进程多 App 的测试 | 一期即可并行（日志读侧与编码表按作用域隔离）；这也是一期的验收场景 |
 | 仓外消费者 | 零破坏：全局注册函数保留、行为不变（写默认表），容器是纯增量 |

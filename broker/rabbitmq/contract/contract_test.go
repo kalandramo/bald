@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 // 生成物把 AppProvider() 直接 append 进 []api.Option（R-3 模板接线）：

@@ -275,7 +275,7 @@ func evaluate(cfg archConfig, nodes []pkgNode) []violation {
 
 // TestPackagesFullyLayered 镜像 check-arch --verify 的两条 FAIL 判据：
 // 同长度前缀歧义与未归层包（新包绕过分层判定）。段 9 词汇下沉起允许
-// **严格嵌套**（pkg/appkit 引擎 ⊃ pkg/appkit/api 词汇层）：归属与 layerOf
+// **严格嵌套**（internal/appkit 引擎 ⊃ api 词汇层）：归属与 layerOf
 // 一致按最长前缀，只有同长度多命中才算歧义。
 func TestPackagesFullyLayered(t *testing.T) {
 	cfg, _ := loadContract(t)
@@ -367,7 +367,7 @@ func TestContractNotVacuous(t *testing.T) {
 
 // TestMutationKernelToConcreteTransportFails 是 S3 的明文判据（architecture-review
 // N-1）：向内存图注入合成边 bootstrap → transport/http、transport/grpc、
-// pkg/appkit，门禁必须判红并点名对应规则。若哪天有人把这三条边之一写回真实
+// internal/appkit，门禁必须判红并点名对应规则。若哪天有人把这三条边之一写回真实
 // 代码，TestNoLayerViolations 会以同样的规则红——本测试钉的是规则没有空转。
 func TestMutationKernelToConcreteTransportFails(t *testing.T) {
 	cfg, mod := loadContract(t)
@@ -377,7 +377,7 @@ func TestMutationKernelToConcreteTransportFails(t *testing.T) {
 	for i, node := range mutated {
 		if node.path == mod+"/bootstrap" {
 			mutated[i].imports = append(append([]string{}, node.imports...),
-				mod+"/transport/http", mod+"/transport/grpc", mod+"/pkg/appkit")
+				mod+"/transport/http", mod+"/transport/grpc", mod+"/internal/appkit")
 		}
 	}
 	if vs := evaluate(cfg, nodes); len(vs) != 0 {
@@ -387,7 +387,7 @@ func TestMutationKernelToConcreteTransportFails(t *testing.T) {
 	wanted := map[string]string{
 		mod + "/transport/http": "显式禁止: kernel",
 		mod + "/transport/grpc": "显式禁止: kernel",
-		mod + "/pkg/appkit":     "层依赖越界: kernel 不允许依赖 engine",
+		mod + "/internal/appkit": "层依赖越界: kernel 不允许依赖 engine",
 	}
 	got := map[string]string{}
 	for _, v := range vs {

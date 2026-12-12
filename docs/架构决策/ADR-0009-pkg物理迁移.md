@@ -37,7 +37,7 @@ ADR-PKG 留了三条重开判据（均与版本号无关）：
 ADR-16 算账时只有「命名」一项。现在多了一项**架构约束**：
 
 ```
-pkg/appkit（引擎）当前被 33 个包 import，其中非测试只有 2 个（app、_example/providers）
+internal/appkit（引擎）当前被 33 个包 import，其中非测试只有 2 个（app、_example/providers）
 ```
 
 也就是说，**引擎已经事实上只被门面使用**。把它移进 `internal/` 之后，「谁再直接 import 引擎」会在**编译期**报错，而不是靠评审发现。这是从「命名收益」升级为「结构收益」，ADR-16 的代价论证在此不再适用。
@@ -48,7 +48,7 @@ pkg/appkit（引擎）当前被 33 个包 import，其中非测试只有 2 个�
 |---|---:|
 | `pkg/` 包数 | **30**（18 个一级目录） |
 | 全仓 import `pkg/` | **226**（非测试）/ **477**（含测试） |
-| 其中 `pkg/appkit/api` | **217**（47%） |
+| 其中 `api` | **217**（47%） |
 | 消费者 bald-admin 用 `pkg/` | **284 处**（142 文件） |
 | 消费者用顶层壳（ADR-0008 之后） | **0 处** |
 
@@ -60,23 +60,23 @@ pkg/appkit（引擎）当前被 33 个包 import，其中非测试只有 2 个�
 bald/
 ├── app/                 业务门面（已有，25 导出）
 ├── assembly/            适配器门面（已有，18 导出）
-├── api/                 ← pkg/appkit/api：装配词汇层（105 导出）
-├── appcli/              ← pkg/appkit/appcli：CLI 宿主（生成物 import）
-├── segment/             ← pkg/appkit/segment：壳转真身
-├── mech/                ← pkg/appkit/mech：高级机制面（app 包注释的「第二跳」）
+├── api/                 ← api：装配词汇层（105 导出）
+├── appcli/              ← appcli：CLI 宿主（生成物 import）
+├── segment/             ← segment：壳转真身
+├── mech/                ← mech：高级机制面（app 包注释的「第二跳」）
 ├── audit/ authn/ authz/ contextx/ crudbridge/ fieldmaskutil/
 ├── grpcdiscovery/ id/ metricshttp/ middleware/ semconv/
 ├── store/ storeerr/ stringcase/ testkit/ validation/
 ├── requestmetrics/      ← requestmetrics：请求级指标（与顶层 metrics 区分）
 ├── metrics/             传输级指标（**不动**）
-├── internal/appkit/     ← pkg/appkit：引擎（误用编译期显形）
-│   └── {std,backends}   ← pkg/appkit/{std,backends}
+├── internal/appkit/     ← internal/appkit：引擎（误用编译期显形）
+│   └── {std,backends}   ← internal/appkit/{std,backends}
 └── ...
 ```
 
 ### 两个必须改名的包
 
-**① `pkg/appkit/api` → `bald/api`**
+**① `api` → `bald/api`**
 
 包名仍是 `api`，**代码零改动，只改 import 行**。命名理由：
 
@@ -99,8 +99,8 @@ bald/api        两者共用的词汇层（底层）
 | 现在 | 目标 | 可见变化 |
 |---|---|---|
 | `pkg/{authn,authz,store,…}` | `{authn,authz,store,…}` | 壳转真身；包名不变，代码零改动 |
-| `pkg/appkit` 引擎 | `internal/appkit` | 消费者不能再 import（`app.App` 已覆盖） |
-| `pkg/appkit/{std,backends}` | `internal/appkit/{std,backends}` | 引擎内部件 |
+| `internal/appkit` 引擎 | `internal/appkit` | 消费者不能再 import（`app.App` 已覆盖） |
+| `internal/appkit/{std,backends}` | `internal/appkit/{std,backends}` | 引擎内部件 |
 
 ### 迁移顺序（依赖边强制的前后关系）
 
@@ -129,7 +129,7 @@ middleware → audit,authn,authz,contextx,crudbridge,metrics,semconv,...
 middleware/bundle → middleware,gin,grpc,matcher
 ```
 
-`pkg/appkit` 与上述**双向交织**（`appkit → audit,metrics`；`appkit/api` 被 32 个包 import），必须最后动。
+`internal/appkit` 与上述**双向交织**（`appkit → audit,metrics`；`appkit/api` 被 32 个包 import），必须最后动。
 
 ### archgate 重配
 
@@ -137,8 +137,8 @@ middleware/bundle → middleware,gin,grpc,matcher
 
 | 包 | 归层 | 做法 |
 |---|---|---|
-| `api` | `api`（原 `pkg/appkit/api` 所在层） | 改条目路径 |
-| `appcli`、`segment`、`mech` | `compose` | 改条目路径（原 `pkg/appkit/*` 是 compose） |
+| `api` | `api`（原 `api` 所在层） | 改条目路径 |
+| `appcli`、`segment`、`mech` | `compose` | 改条目路径（原 `internal/appkit/*` 是 compose） |
 | `audit` … `validation`（17 个） | `kit` | 壳条目从 `compose` 移到 `kit`，路径去 `pkg/` |
 | `internal/appkit` | `engine` | 新增条目（比 `internal` 长，胜 tooling） |
 | `internal/appkit/std`、`internal/appkit/backends` | **`compose`** | 必须显式登记更长前缀——engine 层不允许 `families`，而 std/backends 要 import contract 包；不显式登记会被 `internal/appkit` 吸进 engine，N-1 直接红 |
@@ -150,7 +150,7 @@ ADR-0008 的转发壳与生成器在迁移完成后**整体退役**：`tools/fac
 
 ## 备选（已否决）
 
-**A. 保形平移**（`pkg/appkit` → `appkit/`）
+**A. 保形平移**（`internal/appkit` → `appkit/`）
 
 只改名不搬引擎。否决理由：放弃唯一的架构收益（引擎编译期封闭），且顶层出现 `appkit/` 与 `internal/appkit` 同名不同命，读者更容易混。
 
@@ -193,7 +193,7 @@ ADR-0008 的转发壳与生成器在迁移完成后**整体退役**：`tools/fac
 5. `go build ./...`、`go test -short ./...`、`task lint`、`task api-diff`（快照重生成）、`task acceptance`（33 腿/236 判据）、`task example-bald-vet`、`gen app --check` 全绿；
 6. `task consumer-verify`（v0.79.0）+ `task consumer-runtime-verify` 六条全过；
 7. CHANGELOG 的「迁移」段逐条给出旧路径 → 新路径的对照（含 `metrics` → `requestmetrics` 的包名变更提醒）；
-8. 稳定性分级：`api` / `requestmetrics` 等新路径入档（`api` 沿原 `pkg/appkit/api` 的档位；`requestmetrics` 沿原 `requestmetrics` 的 Experimental）。
+8. 稳定性分级：`api` / `requestmetrics` 等新路径入档（`api` 沿原 `api` 的档位；`requestmetrics` 沿原 `requestmetrics` 的 Experimental）。
 
 ## 回滚
 

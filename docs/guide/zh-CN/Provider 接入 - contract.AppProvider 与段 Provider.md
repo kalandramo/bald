@@ -8,7 +8,7 @@
 
 ## 1. Provider 接口：三方法 + 一个嵌入
 
-`pkg/appkit/provider.go`：
+`internal/appkit/provider.go`：
 
 ```go
 type Provider interface {
@@ -146,13 +146,13 @@ server:
 | `audit.store` | `contrib/audit-gorm/contract` | `NewStoreProvider` | `func(*gorm.DB) api.AuditProvider` |
 | `audit.stream` | `contrib/audit-stream/contract` | `NewStreamProvider` | `func(redis.UniversalClient) api.AuditProvider` |
 
-这些包本身只做「段 → 构造」映射，接进装配要在外面包一层段驱动 Provider。**用 `pkg/appkit/segment` 的 `segment.New`，不要手写四件套**：节点的阶段、优先级、热更策略与停机 Effect 名按段路径的顶层段名从段族表派生，你只写 `Build` 主体（以 `cache.local` 为例，与 `cache/redis/contract` 的 `AppProvider` 同构）：
+这些包本身只做「段 → 构造」映射，接进装配要在外面包一层段驱动 Provider。**用 `segment` 的 `segment.New`，不要手写四件套**：节点的阶段、优先级、热更策略与停机 Effect 名按段路径的顶层段名从段族表派生，你只写 `Build` 主体（以 `cache.local` 为例，与 `cache/redis/contract` 的 `AppProvider` 同构）：
 
 ```go
 import (
     localcontract "github.com/kalandramo/bald/cache/local/contract"
-    "github.com/kalandramo/bald/pkg/appkit/api"
-    "github.com/kalandramo/bald/pkg/appkit/segment"
+    "github.com/kalandramo/bald/api"
+    "github.com/kalandramo/bald/segment"
 )
 
 // Local 是 cache.local 产物的标准资源键（契约包导出 Key，消费侧不写魔法串）。
@@ -170,17 +170,17 @@ func cacheLocalProvider() api.Provider {
 }
 ```
 
-段族表（`pkg/appkit/segment/segment.go` 的 `families`）是节点元数据的唯一事实源：新后端属于已有段族时零配置（`workflow.argo` 即走 `segment.New("workflow.argo", …)`，产物键 `workflow.argo`）；属于新段族则先补表再接线——`segment.New` 遇到表外段名会在接线期 panic 并点名「未知段族」，不会带着错排的节点进入运行期。
+段族表（`segment/segment.go` 的 `families`）是节点元数据的唯一事实源：新后端属于已有段族时零配置（`workflow.argo` 即走 `segment.New("workflow.argo", …)`，产物键 `workflow.argo`）；属于新段族则先补表再接线——`segment.New` 遇到表外段名会在接线期 panic 并点名「未知段族」，不会带着错排的节点进入运行期。
 
 远端日志后端也可经 `segment.New("logger", …)` 接线（段族表已含 `logger` 行）：但注意 `logger` 段走引擎两阶段协议——阶段 A（`Config=nil`）就要产出引导 logger，产物必须是单条 `log.Logger`（`api.Put(api.NewKey[log.Logger]("logger"), lg)`），且 Build 可能被热更 goroutine 并发调用；不理解该协议就按 §2.3 手写并在注释里写明原因。
 
 审计两行的姿势见 `bald-admin` 的 `cmd/bald-admin/app/audit_wiring.go`：`audit.NamedBackend` 的 `New` 闭包里调用 provider——`NewStreamProvider(rdb)` 的入参取自资源面（`storegorm.SQL.Resource(app)` / Redis 契约客户端），返回的 `api.AuditProvider` 再用 `p(ctx, acfg, app)` 构造后端。
 
-**同族子段漏接现在会报错**：`pkg/appkit` 的 `familySubSegmentProblems` 把「同族只点亮一个子段、其余子段静默」的判据从 `server` 推广到了全部非 server 族（`broker`/`cache`/`database`/`workflow`/`audit`/`config`/`log` 等）。例如只接了 `broker.kafka` 却写了 `broker.rabbitmq:`，计划期就会点名 `broker.rabbitmq is configured but has no implementation`；写了 `broker.nats:` 同理（契约有段、仓内无实现——`broker.redis`/`broker.rocketmq` 那两段已连字段一起 `reserved`，写上去是 Gate3 未知键，不是这条判据）。确实尚未实现的子段，用 `api.WithUnimplementedSegments("broker.nats", …)` 显式声明豁免，别靠「反正会被忽略」活着。
+**同族子段漏接现在会报错**：`internal/appkit` 的 `familySubSegmentProblems` 把「同族只点亮一个子段、其余子段静默」的判据从 `server` 推广到了全部非 server 族（`broker`/`cache`/`database`/`workflow`/`audit`/`config`/`log` 等）。例如只接了 `broker.kafka` 却写了 `broker.rabbitmq:`，计划期就会点名 `broker.rabbitmq is configured but has no implementation`；写了 `broker.nats:` 同理（契约有段、仓内无实现——`broker.redis`/`broker.rocketmq` 那两段已连字段一起 `reserved`，写上去是 Gate3 未知键，不是这条判据）。确实尚未实现的子段，用 `api.WithUnimplementedSegments("broker.nats", …)` 显式声明豁免，别靠「反正会被忽略」活着。
 
 ### 2.3 整段自持：自己实现 Provider
 
-多数场景到不了这里：契约包已导出 `AppProvider()` 的直接声明（§2.1），只有映射函数的用 `segment.New` 包一层（§2.2）。手写完整的 `Segments`/`Apply`/`Plan`/`Build` 只留给两种情况——节点元数据无法由段族表表达，或代码就在 `pkg/appkit` 内部（它不能 import `segment`）。仓内的在役范本是 `pkg/appkit/standard.go` 的 `stdLoggerProvider`，四件套逐条对账（内置件另带 `Origin: OriginStd` 身份位，第三方不设）：
+多数场景到不了这里：契约包已导出 `AppProvider()` 的直接声明（§2.1），只有映射函数的用 `segment.New` 包一层（§2.2）。手写完整的 `Segments`/`Apply`/`Plan`/`Build` 只留给两种情况——节点元数据无法由段族表表达，或代码就在 `internal/appkit` 内部（它不能 import `segment`）。仓内的在役范本是 `internal/appkit/standard.go` 的 `stdLoggerProvider`，四件套逐条对账（内置件另带 `Origin: OriginStd` 身份位，第三方不设）：
 
 ```go
 func (stdLoggerProvider) Segments() []string { return []string{"logger"} }              // 段路径
@@ -219,7 +219,7 @@ Provider 的 Build 里要组装多个后端时，用 `audit.Compose`（`audit/co
 - **同段末者胜**：引擎按精确段路径解析声明，后声明的 Provider 接管同一路径（std 默认后端由此可被覆盖）；不同路径并存（server.http 与 server.asynq 可由不同 Provider 同时供给）。
 - **缺段 = skip**：Build 仅在至少一条声明路径实际出现于契约时被调用——段缺失是合法语义（不产半成品）；段在而 Build 失败 = fail-fast，启动中止。config 段例外：无条件构建（其源可独立于契约 config 段存在，如本地文件）。
 - **构建时机按顶层段归类**：config 段构造期；server 段迟后阶段（业务 BeforeStart 之后——服务器构造消费业务建好的运行期资源）；logger 段走专用通道（不在 Provider 循环里——两阶段重建 + 热更协议，见 §6）；其余段在阶段 B 框架钩子内按计划序执行，同阶段次序由各 Provider `Plan` 声明的 `Priority` 给出（内置约定：logger → registry → tracer → metrics → database → cache → storage → audit → workflow → broker）。
-- **声明无消费者 = 启动期 fail-fast**：契约里实际出现的顶层段若没有任何 Provider 消费，启动期直接报错（检查实现在 `pkg/appkit/segment_coverage.go`）：
+- **声明无消费者 = 启动期 fail-fast**：契约里实际出现的顶层段若没有任何 Provider 消费，启动期直接报错（检查实现在 `internal/appkit/segment_coverage.go`）：
 
 ```text
 appkit: bootstrap config declares sections with no consumer:
@@ -234,7 +234,7 @@ appkit: bootstrap config declares sections with no consumer:
 
 - **配方**：面本身照旧由 AppSpec 声明——单角色树看 `bootstrap.server.<面>` 段在不在，多角色树看 `meta.roles.server.<面>` 开关——它同时决定「该角色的契约里投影这一段」与「生成树为这一面发一条裸接线」，所以关掉开关并不能只留段不留接线。装饰落在 seeded 的 `internal/bootstrap/custom.go`：`customOptions(role)` 追加同段带 Option 的 Provider，例如 `ssecontract.AppProvider(ssecontract.WithServerOptions(...), ssecontract.WithAfterBuild(...))`。
 - **必须显式登记覆盖（v0.64.0 起）**：在 `customOptions(role)` 里先写一行 `api.OverrideSegment("<段路径>", "<为什么替换>")`，再追加装饰 Provider。**不写即启动报错**——同一条段路径被两个 Provider 声明时，`Compile` 直接失败并列出两个声明者、附可直接粘贴的授权片段（背景与取舍见[架构决策](../../架构决策/README.md)）。此前的「靠声明顺序静默末者胜」已取消：它让「手误写两遍」与「刻意替换默认后端」在日志上无法区分，也让声明顺序变成隐式 API。
-- **为什么不会起两台**：生成的那条裸 `AppProvider()` 被登记过的覆盖丢弃，`plan.Nodes` 里该段只剩一个节点，`appkit started servers=N` 不增。接管者是该路径的**末位声明者**——`customOptions` 展开在 `Options()` 末尾，所以赢的是装饰那条；判据本体在段路径解析（`pkg/appkit/provider.go`），本节只把它套到生成树上。
+- **为什么不会起两台**：生成的那条裸 `AppProvider()` 被登记过的覆盖丢弃，`plan.Nodes` 里该段只剩一个节点，`appkit started servers=N` 不增。接管者是该路径的**末位声明者**——`customOptions` 展开在 `Options()` 末尾，所以赢的是装饰那条；判据本体在段路径解析（`internal/appkit/provider.go`），本节只把它套到生成树上。
 - **为什么不该反过来**（为了让装饰生效就不声明该面）：段不进契约 YAML，Gate2 的键校验与段覆盖对账同时失去抓手，配置漂移退回人工维护——这正是「gen 庆祝、启动报丧」那一族缺陷的成因。
 - **可见代价**：计划里留一条 `override` 诊断，形状如 `segment "server.sse" has 2 declarations: #1 contract.appProvider is overridden by #2 contract.appProvider (authorized by api.OverrideSegment: <你的理由>); see: …#31-…`。`#n` 是这条 Provider 在声明切片里的下标（从 0 计）——生成树的裸接线在前、`customOptions` 追加的装饰在后，所以赢的总是后者。落选那条**整体不进计划**（`newProviderPlan` 只保留每条段路径的末声明者，既不 Plan 也不 Build），这正是「只起一台」的由来。告警不改变赢家；按 `doctor-r08` 逐条处置即可。
 - **实测**（2026-11-29，`_example/bald` 的一次性副本 + 从公共代理安装的 `cli@v0.20.0`）：声明 sse 开关后在 custom.go 追加带装饰的同段 Provider，结果 `server.sse` 节点数 = 1、`servers=5`（不是 6）、装饰 Provider 的 `WithAfterBuild` 被 Build 跑到。
@@ -258,7 +258,7 @@ appkit: bootstrap config declares sections with no consumer:
 
 ## 6. std.Standard() 的三个内置与顶替
 
-`std.Standard()` 打包框架自有后端的默认 Provider（`pkg/appkit/std/std.go`，实现在 `pkg/appkit/standard.go`）：
+`std.Standard()` 打包框架自有后端的默认 Provider（`internal/appkit/std/std.go`，实现在 `internal/appkit/standard.go`）：
 
 | 内置 | 段路径 | 说明 |
 | --- | --- | --- |

@@ -39,7 +39,7 @@ func TestGenAppUsesFacadeVocabulary(t *testing.T) {
 	}
 	for _, banned := range []string{
 		"std.Standard()",
-		`"github.com/kalandramo/bald/pkg/appkit/std"`,
+		`"github.com/kalandramo/bald/internal/appkit/std"`,
 	} {
 		if strings.Contains(src, banned) {
 			t.Errorf("生成的装配文件仍出现 %q——词汇没跟着门面走", banned)

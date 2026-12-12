@@ -25,7 +25,7 @@ import (
 	"github.com/kalandramo/bald/middleware/bundle"
 {{- end}}
 
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 // customOptions 返回应用自定义接线，生成物在 Options() 末尾展开它：追加

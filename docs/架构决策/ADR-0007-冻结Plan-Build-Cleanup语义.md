@@ -2,7 +2,7 @@
 
 > 状态：**已发布**（v0.68.1，2026-12-08；随该版进入 Stable 承诺）
 > 日期：2026-12-08
-> 相关：`pkg/appkit/api/provider.go`、`pkg/appkit/api/products.go`、`pkg/appkit/cleanup_slots.go`、`docs/参考/稳定性分级.md`
+> 相关：`api/provider.go`、`api/products.go`、`internal/appkit/cleanup_slots.go`、`docs/参考/稳定性分级.md`
 > 关系：补上审查报告 §十 第 61–90 天第 1 条「冻结 Build/Cleanup 语义」——这条此前**结构上已经稳定、但没有成文承诺**。
 
 ## 背景

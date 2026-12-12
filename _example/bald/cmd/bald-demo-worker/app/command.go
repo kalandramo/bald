@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/kalandramo/bald/app"
-	"github.com/kalandramo/bald/pkg/appkit/appcli"
+	"github.com/kalandramo/bald/appcli"
 
 	"github.com/kalandramo/bald/example/bald/internal/bootstrap"
 )

@@ -16,7 +16,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
 	rediscache "github.com/kalandramo/bald/cache/redis"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 func TestAppProvider_ProductExposesNativeClient(t *testing.T) {

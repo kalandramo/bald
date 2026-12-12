@@ -5,7 +5,7 @@
 
 > Author(s): bald 团队
 >
-> Discussion at: 源码 `registry/`、`registry/<backend>/contract/provider.go`、`pkg/appkit/bootstrap.go`（`storeProductWith`）
+> Discussion at: 源码 `registry/`、`registry/<backend>/contract/provider.go`、`internal/appkit/bootstrap.go`（`storeProductWith`）
 >
 > Status: Accepted
 
@@ -21,7 +21,7 @@
 
 ### 只返回 cleanup 的注册抽象把实例丢掉了，注册生命周期没人管
 
-最初我们想直接复用现成的注册抽象，直到看清它装配侧的写法：builder 返回的是 cleanup，注册出来的实例被 `_ = reg` 丢弃——于是"谁在启动后 Register、谁在停机前 Deregister"没有答案。`bootstrap/registrar.go`（当时在 `pkg/appkit`）的包注释把这一条写成了设计原则：
+最初我们想直接复用现成的注册抽象，直到看清它装配侧的写法：builder 返回的是 cleanup，注册出来的实例被 `_ = reg` 丢弃——于是"谁在启动后 Register、谁在停机前 Deregister"没有答案。`bootstrap/registrar.go`（当时在 `internal/appkit`）的包注释把这一条写成了设计原则：
 
 ```go
 //  2. Provider 必须返回注册中心**实例**（而非仅 cleanup）——真正的
@@ -252,7 +252,7 @@ Run:  servers start → waitForEndpoints（:0 解析真实端口）→ Register 
                       → Effect 逆序回放（appkit:registrar-client → client.Close）
 ```
 
-`buildInstance()` 聚合各 `Server.Endpoint()`，推导 `Kind`（单 server 为 `"single"`，否则 `"mixed"`），`Metadata` 固定带 `scheme`（`pkg/appkit/appkit.go`）：
+`buildInstance()` 聚合各 `Server.Endpoint()`，推导 `Kind`（单 server 为 `"single"`，否则 `"mixed"`），`Metadata` 固定带 `scheme`（`internal/appkit/appkit.go`）：
 
 ```go
 // buildInstance 聚合所有 Server 的 Endpoint 构造 ServiceInstance。
@@ -418,7 +418,7 @@ for m in registry registry/etcd registry/consul registry/nacos registry/kubernet
   (cd $m && go build ./... && go vet ./... && go test ./...)
 done
 # 根模块：生命周期编排与计划期单选
-go test ./pkg/appkit/...
+go test ./internal/appkit/...
 ```
 
 ---
@@ -451,7 +451,7 @@ watch 事件序列）已在真 kind 集群上取证，CI 里每次推送都复�
 装配，直接 `api.Registrar(impl)` 注入。
 
 **主模块还要不要 require registry？**
-要。`pkg/appkit` 是注册生命周期的驱动方，必须认识 `registry.Registrar`；方向
+要。`internal/appkit` 是注册生命周期的驱动方，必须认识 `registry.Registrar`；方向
 是主模块 → registry（零依赖），无环。
 
 **为什么 registry 的版本号跟主模块解耦？**

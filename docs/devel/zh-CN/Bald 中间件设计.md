@@ -31,7 +31,7 @@
 | `shared/` | 104 | **传输无关核心**：trace header 常量、注入模式、通配匹配 |
 | 顶层 `tracing.go` | 35 | `LogTraceIDs`（跨协议日志关联） |
 
-合计 3897 行、**158 个测试**（bundle 62 / grpc 53 / gin 37 / shared 4 / 顶层 2）。契约钩子的装配侧判据不在本包，见「契约段谁来读」一节（`pkg/appkit/contract_faces_test.go` 14 个 + `_example` 的 10 个端到端）。
+合计 3897 行、**158 个测试**（bundle 62 / grpc 53 / gin 37 / shared 4 / 顶层 2）。契约钩子的装配侧判据不在本包，见「契约段谁来读」一节（`internal/appkit/contract_faces_test.go` 14 个 + `_example` 的 10 个端到端）。
 
 > 本文是 `middleware` 的权威设计文档；认证/授权抽象见《认证与授权抽象设计》。
 
@@ -135,7 +135,7 @@ api.WithGRPCOptionsContract(fn)
 //   fn(mw *bootstrapv1.Server_Grpc_Middleware)  ([]grpc.ServerOption, func() error, error)
 ```
 
-五个设计点（实现只有一处：`pkg/appkit/contract_faces.go` 的 `resolveContractFaces`）：
+五个设计点（实现只有一处：`internal/appkit/contract_faces.go` 的 `resolveContractFaces`）：
 
 - **求值点 = 装配期**：契约已装载、变体与域接线之前。HTTP 必须在此定型——域接线（`Domain.Routes` 把路由挂到 handler）在 `BeforeStart` 链末尾、迟后阶段（server 构造）之前，那个窗口要求 handler 已存在；gRPC 与它同点求值，为了让「两面的链由同一份契约段驱动」只有一个实现点，而不是各挂各的钩子。
 - **`close` 是链的一部分**：钩子造出的限流器一类的资源由框架在停机 Effect 里释放，启动失败回滚时同样释放。只在成功路径归还等于把泄漏留给失败路径。

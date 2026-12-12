@@ -186,7 +186,15 @@ func TestErrorCodes(t *testing.T) {
 	//    字面量（跨 module 如 cli 只能写字面量）。测试文件不算：那条码可能只是
 	//    「测试在用」，而判据要证明的是「真实失败路径挂了这个码」。
 	// 扫描范围含 _example：生成树里的码（ParseRole 的 BALD-E302）就在那儿。
-	src := nonTestSources(t, root, []string{"pkg", "bootstrap", "cli", "errcode", "_example"})
+	// ADR-0009 后 pkg/ 已不存在：生产面 = 引擎（internal/appkit）+ 词汇层（api/segment/mech）
+	// + 能力包（17 个顶层）+ 门面（app/assembly）+ kernel/工具模块。
+	src := nonTestSources(t, root, []string{
+		"internal", "api", "segment", "mech", "appcli",
+		"audit", "authn", "authz", "contextx", "crudbridge", "fieldmaskutil",
+		"grpcdiscovery", "id", "metricshttp", "middleware", "requestmetrics",
+		"semconv", "store", "storeerr", "stringcase", "testkit", "validation",
+		"app", "assembly", "bootstrap", "cli", "errcode", "_example",
+	})
 	for c := range reg {
 		// 按码字面量计数（含嵌在长字符串里的形态，如 "BALD-E300: Gate1 ..."），
 		// 再按常量名计数（框架内引用的是常量）。errcode.go 已排除，不算自证。
@@ -256,11 +264,11 @@ func TestGenCheckJSONSchema(t *testing.T) {
 // 与 TestGenCheckJSONSchema 同款两层判据：结构（严格解码，多一个字段即红）与
 // 闭集（status/level/code/cache-state 只能是围栏列出的值）。闭集不自证：
 //
-//  - status 与 cache-state 的常量声明在 pkg/appkit/doctor.go，AST 解析后与围栏
+//  - status 与 cache-state 的常量声明在 internal/appkit/doctor.go，AST 解析后与围栏
 //    双向对账（文档多写一个值或代码多一个常量都红）；
 //  - level 常量在 api/plan.go（DiagnosticLevel），同样双向对账；
 //  - 诊断 code 没有类型化常量（生产点是散在六个文件里的字符串字面量），按字面量
-//    扫描 pkg/appkit 非测试源码：生产了不在围栏里的 code 即红，围栏列了无人
+//    扫描 internal/appkit 非测试源码：生产了不在围栏里的 code 即红，围栏列了无人
 //    生产的 code 也红（死条目）。
 //
 // 另附两笔自证：多一个未知字段的样本必须解码失败（证明判据真是严格的，
@@ -290,19 +298,19 @@ func TestDoctorJSONSchema(t *testing.T) {
 	}
 
 	// 1) 段四态与缓存四态：doctor.go 的类型化常量 ↔ 围栏，双向对账。
-	doctorConsts := typedConsts(t, filepath.Join(root, "pkg", "appkit", "doctor.go"), "segmentStatus", "cacheState")
+	doctorConsts := typedConsts(t, filepath.Join(root, "internal", "appkit", "doctor.go"), "segmentStatus", "cacheState")
 	bidirectional(t, sets["status"], doctorConsts["segmentStatus"], "status")
 	bidirectional(t, sets["cache-state"], doctorConsts["cacheState"], "cache-state")
 
 	// 2) 诊断级别：api.DiagnosticLevel 的常量 ↔ 围栏。
-	levelConsts := typedConsts(t, filepath.Join(root, "pkg", "appkit", "api", "plan.go"), "DiagnosticLevel")
+	levelConsts := typedConsts(t, filepath.Join(root, "api", "plan.go"), "DiagnosticLevel")
 	bidirectional(t, sets["level"], levelConsts["DiagnosticLevel"], "level")
 
 	// 3) 诊断 code：生产点字面量扫描 ↔ 围栏，双向对账。
-	produced := diagnosticCodes(t, filepath.Join(root, "pkg", "appkit"))
+	produced := diagnosticCodes(t, filepath.Join(root, "internal", "appkit"))
 	for code := range produced {
 		if !sets["code"][code] {
-			t.Errorf("诊断 code %q 在 pkg/appkit 里被生产但不在围栏闭集里——新 code 必须先进 docs/参考/错误码.md", code)
+			t.Errorf("诊断 code %q 在 internal/appkit 里被生产但不在围栏闭集里——新 code 必须先进 docs/参考/错误码.md", code)
 		}
 	}
 	for code := range sets["code"] {

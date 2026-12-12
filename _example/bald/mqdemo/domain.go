@@ -17,7 +17,7 @@ import (
 
 	"github.com/kalandramo/bald/broker"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 // KafkaBroker 是 broker.kafka 段产物的资源键（ADR-16：标准键由

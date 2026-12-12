@@ -14,7 +14,7 @@ import (
 	"github.com/glebarez/sqlite"
 	storev1 "github.com/kalandramo/bald/bconf/gen/go/bald/store/v1"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/store"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

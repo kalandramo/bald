@@ -11,7 +11,7 @@ digraph bald_modules {
     subgraph cluster_libs {
         label="库与契约（发布单元）";
         style=rounded; color="#9aa7b8";
-        root [label="根模块 github.com/kalandramo/bald\n全部库包：pkg/appkit、transport、cache、\nregistry、broker、oss、encoding、contrib、\nbootstrap(config)、bconfig、log…（v0.57.0 线）",
+        root [label="根模块 github.com/kalandramo/bald\n全部库包：internal/appkit、transport、cache、\nregistry、broker、oss、encoding、contrib、\nbootstrap(config)、bconfig、log…（v0.57.0 线）",
               fillcolor="#e8f0e0", tooltip="单一依赖面：go get github.com/kalandramo/bald@vX.Y.Z"];
         bconf [label="bconf github.com/kalandramo/bald/bconf\n契约 proto 单一真相源\n（bconf/v0.31.1 独立线）", fillcolor="#e8f0e0"];
         cobramcp [label="cobramcp github.com/kalandramo/bald/cobramcp\nCobra → MCP 工具桥\nexamples 已并入本 module（v0.4.1 线）"];

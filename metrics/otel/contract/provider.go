@@ -13,8 +13,8 @@ import (
 	"context"
 
 	otelmetrics "github.com/kalandramo/bald/metrics/otel"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 )
 
 // Otlp 是 instrumentation.otlp 资源的类型化句柄（具体类型，同时满足

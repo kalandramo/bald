@@ -40,10 +40,10 @@
       "bconfig/env"
     ],
     "api": [
-      "pkg/appkit/api",
+      "api",
       "assembly",
-      "pkg/appkit/segment",
-      "pkg/appkit/mech"
+      "segment",
+      "mech"
     ],
     "kernel": [
       "bootstrap"
@@ -69,7 +69,7 @@
       "middleware/response"
     ],
     "engine": [
-      "pkg/appkit"
+      "internal/appkit"
     ],
     "families": [
       "transport/*",
@@ -94,10 +94,9 @@
     ],
     "compose": [
       "app",
-      "pkg/appkit/std",
-      "pkg/appkit/appcli",
-      "pkg/appkit/backends",
-      "segment"
+      "internal/appkit/std",
+      "appcli",
+      "internal/appkit/backends"
     ],
     "tooling": [
       "tools",
@@ -114,22 +113,11 @@
       "reason": "N-1 主判据 + SEG9-A1 收紧（2026-12-05）：bootstrap 是装配内核，不得认识具体协议服务器实现；allow.kernel 已不含 families/engine/compose，本条与层矩阵双保险，触发能力由 internal/archgate 变异测试钉住"
     },
     {
-      "from": "github.com/kalandramo/bald/pkg",
-      "to": [
-        "github.com/kalandramo/bald/contrib*"
-      ],
-      "reason": "装配引擎（pkg/appkit）与基础库（pkg/*）不得反向依赖 contrib 扩展适配；现值 0 命中，预防位"
-    },
-    {
       "from": "leaf",
       "to": [
-        "github.com/kalandramo/bald/bootstrap*",
-        "github.com/kalandramo/bald/pkg*",
-        "github.com/kalandramo/bald/transport*",
-        "github.com/kalandramo/bald/contrib*",
         "github.com/kalandramo/bald/bconf*"
       ],
-      "reason": "berrors 是纯错误叶（leaf），不得认识 kernel/engine/kit/协议族，也不得拉入独立模块 bconf 的 proto 类型；bconf 不在本模块包图内，allow 矩阵够不着，只能在本条显式列出。bconfig 不再归 leaf：它是配置 SPI 族根（含 apollo/etcd 等实现），与 transport 各族同权"
+      "reason": "berrors 是纯错误叶（leaf），不得认识任何上层；层矩阵 allow.leaf=[] 已覆盖本模块内全部上层，唯一够不着的是独立 module bconf 的 proto 类型（不在本模块包图内），故显式列出（ADR-0009 后 pkg* 等条目已随迁移删除）"
     }
   ],
   "allow": {

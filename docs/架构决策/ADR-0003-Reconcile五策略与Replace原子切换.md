@@ -2,12 +2,12 @@
 
 > 状态：**已发布**（v0.68.0，2026-12-08）
 > 日期：2026-12-07
-> 相关：[审查报告 §3.6](../../tasks/Bald-Go.md)、`pkg/appkit/api/plan.go`、`pkg/appkit/reconcile.go`、`pkg/appkit/drift.go`、`pkg/appkit/hotreload.go`、[稳定性分级](../参考/稳定性分级.md)（`mech.Reconcile` 已标 Experimental，理由栏预留本草案）
+> 相关：[审查报告 §3.6](../../tasks/Bald-Go.md)、`api/plan.go`、`internal/appkit/reconcile.go`、`internal/appkit/drift.go`、`internal/appkit/hotreload.go`、[稳定性分级](../参考/稳定性分级.md)（`mech.Reconcile` 已标 Experimental，理由栏预留本草案）
 > 估算：8–12 人日；Q2 候补里最大的一块——唯一会碰运行时正确性的改动，ADR 先行
 
 ## 背景
 
-现状的配置变更语义有三档（`pkg/appkit/api/plan.go:63-67`）：
+现状的配置变更语义有三档（`api/plan.go:63-67`）：
 
 ```go
 ReloadPolicy uint8
@@ -136,10 +136,10 @@ if err := a.MountComponent(ctx, c); err != nil {
 
 | 位置 | 影响 |
 |---|---|
-| `pkg/appkit/api/plan.go` | `Node` 增 `Strategy` 字段（仅 `ReloadReconcile` 合法，其他档位计划期报错）；`ReloadPolicy` 增 `ReloadReject` 值 |
-| `pkg/appkit/reconcile.go` | `Mount` 保持不变；新增引擎侧 Replace 五步实现与归属表条目的换芯记账 |
-| `pkg/appkit/drift.go` | `planState` 基线更新挂第 5 步；Drift 增 `policy=reject` 显式行 |
-| `pkg/appkit/api/domain.go` | `Domain.Reconcile` 契约注释补「Strategy=Replace 时的候选/健康检查钩子」 |
+| `api/plan.go` | `Node` 增 `Strategy` 字段（仅 `ReloadReconcile` 合法，其他档位计划期报错）；`ReloadPolicy` 增 `ReloadReject` 值 |
+| `internal/appkit/reconcile.go` | `Mount` 保持不变；新增引擎侧 Replace 五步实现与归属表条目的换芯记账 |
+| `internal/appkit/drift.go` | `planState` 基线更新挂第 5 步；Drift 增 `policy=reject` 显式行 |
+| `api/domain.go` | `Domain.Reconcile` 契约注释补「Strategy=Replace 时的候选/健康检查钩子」 |
 | `mech.Reconcile` 导出面 | 稳定性维持 Experimental，理由栏改为「已定型（ADR-0003），观察一个季度后升级 Stable」 |
 | 仓内消费者 | 现有 `ReloadReconcile` 声明零改动（Strategy 缺省 = InPlace，现状语义） |
 | `--plan` / doctor JSON | `nodes[].strategy` 新字段——**新增字段向后兼容**，既有消费方不破；契约围栏补闭集 |

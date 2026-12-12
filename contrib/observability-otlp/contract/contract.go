@@ -25,7 +25,7 @@ import (
 	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 
 	obmetrics "github.com/kalandramo/bald/contrib/observability-otlp/metrics"
 	obtrace "github.com/kalandramo/bald/contrib/observability-otlp/trace"

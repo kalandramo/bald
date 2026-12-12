@@ -20,7 +20,7 @@ p, err := appkit.Compile(ctx, opts...) // 纯函数：不 Build、不跑钩子�
 | `Warnings` | 覆盖、白名单、预算等诊断 |
 | `Hash()` | 计划本身的 sha256——同一输入必然同一 hash |
 
-排序规则固定：`Phase` 序 → 相位内 `DependsOn` 的 Kahn 拓扑 → `(Priority, Key)` 字典序。**实参顺序与 import 顺序不参与排序**，这是「顺序无关」的落点（置换测试见 `pkg/appkit/plan_test.go`）。
+排序规则固定：`Phase` 序 → 相位内 `DependsOn` 的 Kahn 拓扑 → `(Priority, Key)` 字典序。**实参顺序与 import 顺序不参与排序**，这是「顺序无关」的落点（置换测试见 `internal/appkit/plan_test.go`）。
 
 ## 2. `--plan`：启动前审阅
 

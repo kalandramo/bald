@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/internal/appkit"
 )
 
 func TestPlan_ReferenceProject(t *testing.T) {

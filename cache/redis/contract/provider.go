@@ -24,8 +24,8 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	rediscache "github.com/kalandramo/bald/cache/redis"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 )
 
 // Redis 是 cache.redis 资源的类型化句柄（消费侧经 Redis.Resource(app) 取

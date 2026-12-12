@@ -123,7 +123,7 @@ func main() {
 ```
 bald/
 ├── app/  assembly/        # 公开门面：业务应用作者 / 适配器作者
-├── pkg/appkit/            # 装配引擎（计划、构建、生命周期、停机）
+├── internal/appkit/            # 装配引擎（计划、构建、生命周期、停机）
 ├── transport/ broker/ cache/ registry/ metrics/ log/ …   # 契约 + 多实现
 ├── bconf/  cli/  cobramcp/   # 独立 module：契约 proto / 官方 CLI / MCP 桥
 ├── docs/                  # 概念 / 参考 / 指南 / 架构 / 历史

@@ -16,7 +16,7 @@ import (
 
 	"github.com/kalandramo/bald/app"
 	"github.com/kalandramo/bald/health"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/api"
 )
 
 // TestFacadeTypesAreIdentical 暴露「少写一个等号」的别名事故：`type Option

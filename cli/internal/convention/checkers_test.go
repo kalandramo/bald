@@ -96,9 +96,9 @@ func f() error {
 	t.Run("assembly-import-in-biz", func(t *testing.T) {
 		hit := writeTree(t, map[string]string{
 			"go.mod":                    goMod,
-			"internal/demo/store/s.go":  "package store\n\nimport \"github.com/kalandramo/bald/pkg/appkit\"\n\nvar _ = appkit.Key[int]{}\n",
-			"internal/demo/model/m.go":  "package model\n\nimport appkit \"github.com/kalandramo/bald/pkg/appkit\"\n\nvar _ = appkit.Key[int]{}\n",
-			"internal/bootstrap/asm.go": "package bootstrap\n\nimport \"github.com/kalandramo/bald/pkg/appkit\"\n\nvar _ appkit.Key[int]\n",
+			"internal/demo/store/s.go":  "package store\n\nimport \"github.com/kalandramo/bald/internal/appkit\"\n\nvar _ = appkit.Key[int]{}\n",
+			"internal/demo/model/m.go":  "package model\n\nimport appkit \"github.com/kalandramo/bald/internal/appkit\"\n\nvar _ = appkit.Key[int]{}\n",
+			"internal/bootstrap/asm.go": "package bootstrap\n\nimport \"github.com/kalandramo/bald/internal/appkit\"\n\nvar _ appkit.Key[int]\n",
 		})
 		got := runChecker(t, checkAssemblyImportInBusiness, hit)
 		if len(got) != 2 {
@@ -207,7 +207,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/kalandramo/bald/pkg/appkit"
+	"github.com/kalandramo/bald/internal/appkit"
 )
 
 type provider struct{}

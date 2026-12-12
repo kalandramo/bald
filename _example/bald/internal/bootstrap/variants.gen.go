@@ -6,7 +6,7 @@
 // （//go:build 文件，与本文件同一 spec 派生）。
 package bootstrap
 
-import "github.com/kalandramo/bald/pkg/appkit/api"
+import "github.com/kalandramo/bald/api"
 
 // variantImpls 由 variant_<name>.gen.go 的 init() 追加：只有 //go:build 命中
 // 才编译进来的实现集合。appkit 在计划期对账「实现必须已声明且命中」，

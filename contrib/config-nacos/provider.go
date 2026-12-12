@@ -18,8 +18,8 @@ import (
 
 	nacoscontract "github.com/kalandramo/bald/bconfig/nacos/contract"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
-	"github.com/kalandramo/bald/pkg/appkit/api"
-	"github.com/kalandramo/bald/pkg/appkit/segment"
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
 )
 
 // AppProvider 返回 nacos 配置源 Provider（config 段）。

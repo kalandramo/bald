@@ -7,7 +7,7 @@
 
 package bootstrap
 
-import "github.com/kalandramo/bald/pkg/appkit/api"
+import "github.com/kalandramo/bald/api"
 
 func init() {
 	variantImpls = append(variantImpls, api.VariantImpl{

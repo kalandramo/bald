@@ -30,8 +30,8 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/internal/appkit"
+	"github.com/kalandramo/bald/api"
 )
 
 // isolateFlags 把 pflag.CommandLine 换成空的进程内 FlagSet——go test 的

@@ -85,7 +85,7 @@ CI 的 `example` 作业自己生成一遍，所以它永远验的是「生成 �
 
 | 腿 | 命令 | 抓什么 |
 |---|---|---|
-| 存量升级（静态） | `task consumer-verify` | 消费者代码 vs 新发布物 API。2026-12-09 抓到 `pkg/appkit.Route` 与 `api.Route` 是两份独立类型——生成物与 `Domain.RouteTable` 只在消费者工程里相遇，build 当场失败 |
+| 存量升级（静态） | `task consumer-verify` | 消费者代码 vs 新发布物 API。2026-12-09 抓到 `internal/appkit.Route` 与 `api.Route` 是两份独立类型——生成物与 `Domain.RouteTable` 只在消费者工程里相遇，build 当场失败 |
 | 运行期 | `task consumer-runtime-verify` | 探针 / 认证链路 / **并发零 5xx** / **热更换芯可逆** / **热更被拒可见（BALD-E206）** / **停机组件真回收**。2026-12-10 抓到启动日志说「链中无认证层，服务等同公开」而实测业务路由 401——静态全绿，真跑才显形 |
 
 两条都**不进 CI**：前者需要跨仓（`../bald-admin`）与网络，后者要起长驻进程绑端口，

@@ -28,8 +28,8 @@ import (
 
 	gatewaycontract "github.com/kalandramo/bald/transport/gateway/contract"
 
-	"github.com/kalandramo/bald/pkg/appkit"
-	"github.com/kalandramo/bald/pkg/appkit/api"
+	"github.com/kalandramo/bald/internal/appkit"
+	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/testkit"
 	"github.com/kalandramo/bald/registry/inmemory"
 
