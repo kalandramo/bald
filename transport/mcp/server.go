@@ -23,6 +23,11 @@ const (
 	DefaultMCPServerAddress = ":8080"
 )
 
+// defaultShutdownTimeout 是 Start 取消退出路径的有界停机窗口，与 sse /
+// websocket 的 Start 同形：长连接（SSE/Streamable HTTP 会话）不能让取消后的
+// 关停无限挂起。
+const defaultShutdownTimeout = 10 * time.Second
+
 type Server struct {
 	mu      sync.RWMutex
 	started atomic.Bool
@@ -152,6 +157,11 @@ func (s *Server) Start(ctx context.Context) error {
 
 	// SSE/HTTP 同步完成端口绑定（绑定失败即刻返回错误，避免"启动成功但没在听"）；
 	// stdio 在后台 goroutine 内阻塞服务，in-process 不启动任何传输。
+	// ownedListener 是本函数建的监听器（stdio/in-process 为 nil）。取消退出时必须
+	// 在 **Start 返回之前** 关掉它：SSE/HTTP 的 serve goroutine 会在 defer 里关，
+	// 但那是异步的，而调用方可能立刻重试同端口（appkit 的启动失败路径正是如此）。
+	var ownedListener net.Listener
+
 	switch s.serverType {
 	case ServerTypeStdio:
 		go func() {
@@ -207,6 +217,7 @@ func (s *Server) Start(ctx context.Context) error {
 		s.streamableServer = streamable
 		s.endpoint = endpointFromListener(ln, s.serverAddr)
 		s.mu.Unlock()
+		ownedListener = ln
 
 		go func() {
 			// ErrServerClosed：Shutdown 自己触发，预期停机；net.ErrClosed 仅在
@@ -236,6 +247,27 @@ func (s *Server) Start(ctx context.Context) error {
 		case err := <-serveErr:
 			return err
 		case <-ctx.Done():
+			// 取消即所有权：listener / httpSrv 都是本函数建的，必须由本函数
+			// 关掉再返回。
+			//
+			// 反例（2026-12-13 example 作业级联红）：appkit 的启动失败路径是
+			// cancel → stopAll → 等 Start 收敛。Stop 到得比这里的绑定早时，
+			// 看到的 started 还是 false，只打一句 already stopped 就返回；本
+			// 分支若直接 return nil，监听器就没人关了——同端口的下一次启动
+			// （下一个用例）全部 bind: address already in use。判据：
+			// TestServer_StopBeforeStartLeavesNoListener。
+			stopCtx, cancelStop := context.WithTimeout(context.WithoutCancel(ctx), defaultShutdownTimeout)
+			if stopErr := s.Stop(stopCtx); stopErr != nil {
+				s.setErr(fmt.Errorf("shutdown MCP server: %w", stopErr))
+			}
+			// 同步关掉监听器：Shutdown 只置 inShutdown，真正 Close 在 serve
+			// goroutine 的 defer 里（异步）。这里显式关，把「Start 返回 ⇒ 端口
+			// 已释放」变成可依赖的顺序而不是靠调度；重复 Close 安全
+			// （onceCloseListener 吞第二次）。
+			if ownedListener != nil {
+				_ = ownedListener.Close()
+			}
+			cancelStop()
 			// Serve 失败与外部取消可能同时就绪；select 随机取一路时不要
 			// 把真实失败吞成"正常停机"（appkit.abortStartup 依赖该错误）。
 			select {
@@ -257,14 +289,16 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 func (s *Server) Stop(ctx context.Context) error {
-	if !s.started.Load() {
+	// CAS 而不是 Load+Store：停机有两条路——appkit 的 stopAll，以及 Start 自己
+	// 在 ctx 取消时的收尾（见 Start 的取消分支）。两者可能并发到达，Load+Store
+	// 会让两边都通过检查、把关闭动作做两遍。谁先翻牌谁负责，另一个按既有语义
+	// 打一句 already stopped 返回。
+	if !s.started.CompareAndSwap(true, false) {
 		logWarn("MCP server already stopped")
 		return nil
 	}
 
 	logInfof("MCP server stopping, name: %s", s.serverName)
-
-	s.started.Store(false)
 
 	s.mu.Lock()
 	httpSrv := s.httpSrv
