@@ -1045,6 +1045,35 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 按既有条件 skipped）。这也是「依赖升版」与「工具链升版」必须分开判断的一例：同一批公告里混着
 > 依赖面与 stdlib 面，只看其一就会得出「升级了怎么还红」的错误结论。
 
+> **example 作业 flake 收口（2026-12-13，`dc7ada2c` / `baf2d601`）**：`v0.81.0` 发布后 main 的 `example`
+> 作业连续两次红在五个用例上。取第一次 attempt 的**原始**日志（重跑会把 `--log` 覆盖成成功那一次，
+> 要用 `gh api .../runs/<id>/attempts/1/logs`）确认是两段根因叠在一起，而不是一条：
+>
+> **① 端口被抢（`baf2d601`）**：`testkit.FreeAddr` 是「bind :0 → 读端口 → 立刻关闭」，而示例契约里
+> `server.sse.addr` / `server.websocket.addr` 写的是 `127.0.0.1:0`。实测那一轮 `websocket server listening
+> addr=127.0.0.1:39499`，紧接着 `http listen 127.0.0.1:39499: bind: address already in use`——http 的
+> FreeAddr 结果被进程内另一个 `:0` 绑定拿走了。**修法不是给 FreeAddr 加重试**（那只是把竞态摊开），而是让
+> 套件里不再有进程内 `:0` 竞争者：`assignPortEnv` 把 grpc / http / mcp / sse / websocket 五个面全部显式
+> 分配并钉在 env 层，四条起应用的 e2e（含三条直接 `appkit.Serve` 的）都走它。
+> 判据 `TestStartRole_AllFacesLandOnAssignedPorts`（五面都连得上且就是分配的地址）；变异「不覆盖 MCP env」
+> 实测红在 mcp 面，报错点名「退回了配置里的地址」。
+>
+> **② MCP 监听器泄漏（`dc7ada2c`，框架缺陷）**：一次启动失败之后，后面 4 条用例全都报
+> `mcp: listen on ":9092": bind: address already in use` 并伴随 `already stopped` 然后 `started` 的矛盾顺序。
+> 成因：appkit 的启动失败路径是 cancel → stopAll → `g.Wait`；Stop 到得比 Start 的绑定早时只看得见
+> `started=false`，打一句 already stopped 返回；MCP 的 Start 在 `ctx.Done` 上直接 `return nil`，**不关自己
+> 刚绑的监听器**（http / grpc / sse / websocket 各自都有自清理或 inShutdown 兜底，只有 MCP 没有）。
+> 判据 `TestServer_StopBeforeStartLeavesNoListener`（取消先到 → Start 必须自己关，"端口可再 bind"），
+> 修前确定性复现 `bind: address already in use`，修后连跑 20 次稳定。顺带把 Stop 的 `started` 交接改成
+> CAS——停机现在有两条到达路径（stopAll 与 Start 收尾），Load+Store 会让两边都做一遍关闭。
+>
+> **两点只在本轮出现的观察**：`server.gateway.addr` 与 `server.http` 是两个段，把 http 面也钉到网关地址会让
+> 两个消费者抢同一端口（试过，当场 bind 冲突）；Linux 上「刚释放的端口被紧接着的 `:0` 拿走」在 macOS 上
+> 复现不出来（本地 0/200），所以这一段没有本机可跑的红绿对照——证据取自 CI 那行原始日志，修法不依赖
+> 概率（直接消除竞争者）。门禁：build/vet、根 `go test ./... -short`、`-race ./transport/mcp`、`task lint`
+> 0 issues、`task api-diff` 无差异、`task acceptance` 33 腿 236 判据、docscheck、example 默认形态与
+> `-tags grpcgw` 两态（grpcgw 连跑 6 次全绿）。**未发版**：随下一批发布。
+
 内容由AI生成
 
 ---
