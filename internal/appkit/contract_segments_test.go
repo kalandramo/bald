@@ -83,7 +83,7 @@ func TestRun_LaterLayerMiddlewareFailsBeforeBuild(t *testing.T) {
 			t.Fatalf("装配期契约里的 middleware 不是预装载值（前提失效）：%v", cfg.GetServer().GetHttp().GetMiddleware())
 		}
 
-		assertStartupRejected(t, a, "server.http.middleware", &closes)
+		assertStartupRejected(t, a, cfg, "server.http.middleware", &closes)
 	})
 
 	t.Run("grpc", func(t *testing.T) {
@@ -104,14 +104,18 @@ func TestRun_LaterLayerMiddlewareFailsBeforeBuild(t *testing.T) {
 		if err != nil {
 			t.Fatalf("assemble: %v", err)
 		}
-		assertStartupRejected(t, a, "server.grpc.middleware", &closes)
+		assertStartupRejected(t, a, cfg, "server.grpc.middleware", &closes)
 	})
 }
 
 // assertStartupRejected 断言「启动在链路既成事实之后、业务节点执行之前明确失败」：
-// 挂上 BALD-E207、点名段、钩子资源恰好释放一次。
-func assertStartupRejected(t *testing.T, a *App, segment string, closes *int) {
+// 挂上 BALD-E207、点名段、钩子资源恰好释放一次，并且**活契约一点没被写**。
+//
+// 最后一条不是细节：cfg 是交给 Provider / flag 绑定 / 诊断的活对象，先把它改成候选值
+// 再拒绝，就是「启动失败、计划没换、但持有者看到一个没有计划支撑的配置」。
+func assertStartupRejected(t *testing.T, a *App, cfg *bootstrapv1.BootstrapConfig, segment string, closes *int) {
 	t.Helper()
+	before := proto.Clone(cfg)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	err := a.Run(ctx)
@@ -127,6 +131,10 @@ func assertStartupRejected(t *testing.T, a *App, segment string, closes *int) {
 	// 钩子建的是真实资源（限流器桶）：启动失败路径必须恰好释放一次。
 	if *closes != 1 {
 		t.Fatalf("被拒绝的启动里钩子资源释放次数 = %d, want 1（泄漏）：%v", *closes, err)
+	}
+	// 拒绝的那一轮不改活契约：候选合并只能落在私有副本上。
+	if !proto.Equal(cfg, before) {
+		t.Fatalf("启动被拒绝后活契约被改写了（拿不到计划支撑的候选值）：\nbefore=%v\nafter =%v", before, cfg)
 	}
 }
 

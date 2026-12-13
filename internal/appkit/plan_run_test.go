@@ -23,6 +23,8 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	"github.com/kalandramo/bald/api"
 	bconf "github.com/kalandramo/bald/bconf"
 	baldconfig "github.com/kalandramo/bald/bootstrap/config"
@@ -152,6 +154,7 @@ func TestRun_TopologyChangeFailsBeforeBuild(t *testing.T) {
 	if hasNode(planSnapshot(a), nodeKey([]string{"server.grpc"})) {
 		t.Fatal("预装载快照里没有该段，装配计划却规划了它（前提失效）")
 	}
+	before := proto.Clone(cfg)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -164,6 +167,11 @@ func TestRun_TopologyChangeFailsBeforeBuild(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "server.grpc") {
 		t.Fatalf("报错必须点名漂移的节点，got：%v", err)
+	}
+	// 拒绝的那一轮不改活契约：候选合并（包括新增的 server.grpc 段）只能落在私有副本上，
+	// 否则持有 cfg 的代码会在启动已失败之后看到一个没有计划支撑的面。
+	if !proto.Equal(cfg, before) {
+		t.Fatalf("启动被拒绝后活契约被改写了：\nbefore=%v\nafter =%v", before, cfg)
 	}
 	// 关键：受影响的那个节点根本没被执行到（不是「先建了再报错」）。
 	if n := rec.count(nodeKey([]string{"server.grpc"})); n != 0 {

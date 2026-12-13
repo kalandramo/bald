@@ -30,21 +30,66 @@ type hotReloadGate struct {
 // syncBootstrap 装载配置快照进契约、校验并重建 Logger（阶段 B 前置框架步骤
 // ——必须在校验后重建，构造用的契约值已含文件/env 覆盖；registry 段的注册
 // 中心构造已 Provider 化，在阶段 B 循环按 canonical 序进行）。
+//
+// **候选先行的提交时点**：合并、校验、flag 覆盖、静态链段检查、计划重算、拓扑定型
+// 全部先在**私有候选配置**上做，全部通过后才写活契约、身份与计划。cfg 是构建阶段
+// 交给 Provider 等持有者的**活对象**（ApplyScope.Config、flag 绑定、热更落盘目标、
+// 诊断都会读它）——在拒绝的那一轮里先把它改掉，就是「启动已经失败、计划没换、但
+// 持有者看到的是没有计划支撑的候选值」，失败清理与诊断会基于错误前提。
+//
+// 候选的初始内容是**当前活契约的克隆**（预装载值 + 已采纳的变体补丁），不是从默认值
+// 重建——冷启动的语义是「在预装载基线上合并后加载层」，与热更（proto3 标量无 presence，
+// 必须从默认值重建才能把开关改回零值）不同，两者不能互相照抄。
 func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc loggerSource, logSlot *loggerSlot, refreshIdentity bool) error {
 	m := a.Settings()
 	if m == nil {
 		return errors.New("appkit: settings snapshot is nil")
 	}
+	candidate := proto.Clone(cfg).(*bootstrapv1.BootstrapConfig)
+	if err := baldconfig.Unmarshal(m, candidate); err != nil {
+		return fmt.Errorf("appkit: unmarshal bootstrap config: %w", err)
+	}
+	if err := bconf.Validate(candidate); err != nil {
+		return fmt.Errorf("appkit: validate bootstrap config: %w", err)
+	}
+	// CLI 覆盖落到候选契约（§7.39）：`--log.*` 的键名不是契约路径，故不进合并树，而在这里
+	// 按 Changed 写进 logger 段。必须在 compilePlan 与 Logger 重建之前——计划摘要与实建
+	// 后端都得反映终值。
+	ApplyLogFlagOverrides(candidate, a.cfg.flagSet)
+	// 静态链所读的段（见 contract_segments.go）：钩子已在构建阶段按**预装载快照**
+	// 造好链，这里合并进来的配置源层若改写了同一段，链不会跟着变——继续走下去就是
+	// 一个「配置里写了限流、进程里没有链」的服务。在执行受影响的业务节点之前明确
+	// 失败。放在 compilePlan 之前：这一条与计划无关，先报它才不会把人引去改声明。
+	if err := consumedContractSegmentsDrift(a.consumedContractSegments, candidate); err != nil {
+		return errcode.Wrap(errcode.CodeLateLayerRewroteChain, err)
+	}
+	// 以合并后的契约（文件/env/flag/层）重算计划：配置变更 diff 的基线必须是真实
+	// 生效的契约，而非装配前的预装载形态。
+	cp, err := compilePlan(context.Background(), spec, candidate, m, a.variantBase)
+	if err != nil {
+		return err
+	}
+	// 启动拓扑定型（见 plan_topology.go）：完整快照若改变了「装配期规划出哪些节点」，
+	// 就在这里失败——构建阶段仍按装配期的 entries 执行，继续走下去会得到一个
+	// 「App 报告计划 B、进程里跑的是计划 A」的服务：B 多出的节点没人建，doctor 也说不清。
+	if problems := startupTopologyDrift(a.currentPlan(), cp.plan); len(problems) > 0 {
+		return topologyDriftError(problems)
+	}
+
+	// ——— 检查全过，从这里开始才动运行态 ———
+	// 合并重新落到活契约对象上（而不是把候选整体盖过去）：在预装载 0 变体补丁的常见
+	// 情况下这与候选逐字节相同，adoptEffectiveConfig 于是不动原对象，flag 绑定持有的
+	// server.http / server.grpc 子消息指针不被 Reset 换掉（见 adoptEffectiveConfig 注释）。
+	// 候选上已成功过同一段代码、同一份输入，故这里的错误分支不可达，仍照原样上报。
 	if err := baldconfig.Unmarshal(m, cfg); err != nil {
 		return fmt.Errorf("appkit: unmarshal bootstrap config: %w", err)
 	}
-	if err := bconf.Validate(cfg); err != nil {
-		return fmt.Errorf("appkit: validate bootstrap config: %w", err)
-	}
-	// CLI 覆盖落到契约（§7.39）：`--log.*` 的键名不是契约路径，故不进合并树，而在这里
-	// 按 Changed 写进 logger 段。必须在 compilePlan 与 Logger 重建之前——计划摘要与实建
-	// 后端都得反映终值。
 	ApplyLogFlagOverrides(cfg, a.cfg.flagSet)
+	// 完整快照合并会把变体补丁盖掉的那部分重放回来：derivePlan 不再改写交给它的
+	// 快照，补丁效果在 cp.cfg 这份有效配置里。活契约必须与刚装进 App 的计划同源
+	// （Logger 重建、阶段 B 各节点的 ApplyScope 都读它），所以整体落盘。
+	// 无变体补丁时两份内容相同，adoptEffectiveConfig 不动原对象。
+	adoptEffectiveConfig(cfg, cp.cfg)
 	// AR-12：身份与停机预算从最终契约刷新——预装载契约没有 env/flag/remote 层，
 	// assemble 期从预装载值构造的 id/version/stop_timeout 会冻结在旧值
 	// （注册中心的实例 version、停机预算忽略远程层与 flag，违反 J9）。仅在
@@ -57,34 +102,10 @@ func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, log
 	// phaseBudgetFor(预装载 stopTimeout) 在 newFromDecl 派生；refreshIdentityFromContract
 	// 在刷新 stopTimeout 时同步重算这两个派生值（显式声明的预算不被覆盖），
 	// 故 stop_timeout 只经远程/flag 层到达时，Dispose 与效应撤销也用新预算。
+	// 挪到检查之后：被拒绝的那一轮同样不该留下「身份已按候选值刷新」这一步。
 	if refreshIdentity {
 		a.refreshIdentityFromContract(cfg)
 	}
-	// 静态链所读的段（见 contract_segments.go）：钩子已在构建阶段按**预装载快照**
-	// 造好链，这里合并进来的配置源层若改写了同一段，链不会跟着变——继续走下去就是
-	// 一个「配置里写了限流、进程里没有链」的服务。在执行受影响的业务节点之前明确
-	// 失败。放在 compilePlan 之前：这一条与计划无关，先报它才不会把人引去改声明。
-	if err := consumedContractSegmentsDrift(a.consumedContractSegments, cfg); err != nil {
-		return errcode.Wrap(errcode.CodeLateLayerRewroteChain, err)
-	}
-	// 以合并后的契约（文件/env/flag/层）重算并安装计划：配置变更 diff 的
-	// 基线必须是真实生效的契约，而非装配前的预装载形态。
-	cp, err := compilePlan(context.Background(), spec, cfg, m, a.variantBase)
-	if err != nil {
-		return err
-	}
-	// 启动拓扑定型（见 plan_topology.go）：完整快照若改变了「装配期规划出哪些节点」，
-	// 就在这里失败——构建阶段仍按装配期的 entries 执行，继续走下去会得到一个
-	// 「App 报告计划 B、进程里跑的是计划 A」的服务：B 多出的节点没人建，doctor 也说不清。
-	// 检查在安装新计划之前：拒绝的那一轮不改活契约、不换计划，旧计划与旧配置仍自洽。
-	if problems := startupTopologyDrift(a.currentPlan(), cp.plan); len(problems) > 0 {
-		return topologyDriftError(problems)
-	}
-	// 完整快照合并会把变体补丁盖掉的那部分重放回来：derivePlan 不再改写交给它的
-	// 快照，补丁效果在 cp.cfg 这份有效配置里。活契约必须与刚装进 App 的计划同源
-	// （Logger 重建、阶段 B 各节点的 ApplyScope 都读它），所以整体落盘。
-	// 无变体补丁时两份内容相同，adoptEffectiveConfig 不动原对象。
-	adoptEffectiveConfig(cfg, cp.cfg)
 	a.installPlan(cp.plan)
 	if err := rebuildLogger(cfg, logSrc, logSlot); err != nil {
 		return err
