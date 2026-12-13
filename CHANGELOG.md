@@ -4,6 +4,68 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-13
+
+### bald v0.81.0
+
+- `70a02d6a` chore: 账目——依赖升版（d6626fb2）与 E207 静态链段（eb631f1c）+ 消费者 e2e flake 的定性判据
+- `eb631f1c` fix(appkit)!: 静态链所读的 middleware 段被后加载层改写时明确失败（BALD-E207） **(breaking)**
+- `d6626fb2` chore(deps): 升 golang.org/x/net v0.64.0、工具链 pin 1.27.5——清掉 govulncheck 六条可达漏洞
+- `e8ec0567` docs(devel): 生成目录路径从仓库根锚定——干净检出不再把 api/gen 判成幽灵能力面
+- `25962d89` chore: 账目——装配边界收口三笔（5f583e29 / 796bc74d / 387abf5e）与未发版说明
+- `387abf5e` fix(appkit)!: 启动拓扑定型——终态快照改变节点集时明确失败，不再展示没人执行的计划 **(breaking)**
+- `796bc74d` fix(appkit): 推导不再改写调用方的配置快照——变体补丁落在引擎拥有的有效副本上
+- `5f583e29` fix(appkit): 契约钩子返回 nil handler 时不再丢掉随成功返回值交还的 closeFn
+- `b4df0c53` chore: 账目——装配边界两个 PR（007d4c88 / 828b4e73）与未发版说明
+- `828b4e73` refactor(appkit): HTTP/gRPC 启动路径消费推导出的计划，不再重新推导（PR2）
+- `007d4c88` fix(appkit): 契约钩子批次所有权——中途失败时已取得的资源不再失去所有者
+- `42979c52` chore: 账目——CHECK-ARCH-SYNC 关闭，open-items 首次清空
+- `ca734a3c` docs(archgate): 关闭 CHECK-ARCH-SYNC——把语义发布成规范，不再为不可达的外部脚本挂账
+- `313b7d77` chore: 账目——pkg/ 物理迁移收口（ADR-0009，v0.79.0 / v0.80.0 / cli v0.26.0）+ open-items 移除 ADR-PKG
+- `aaa1c5a3` chore(release): 发布 cli v0.26.0（生成物路径跟 ADR-0009）
+- 新增导出声明：errcode.CodeLateLayerRewroteChain, errcode.CodeStartupTopology
+
+#### 迁移（启动期两条语义收紧：执行前失败，而不是静默）
+
+本批两条 `fix(appkit)!` 都是**原本能启动的服务现在启动失败**，且都发生在「配置分阶段
+到达」的边界上——它们修的是同一个毛病的两个面：框架展示的计划/配置，与它真正执行的那份
+不是同一份。两条都不需要改代码，只需让「决定执行形状的配置」在正确的层里出现。
+
+**① 终态快照改变节点拓扑 → `BALD-E104`**（`387abf5e`）
+
+装配按预装载快照（本地配置文件 + env）推导计划，`BeforeStart` 再合并配置源层（远程配置
+中心）与 flag 层。若合并后**节点集变了**（新增/消失 `server.*` 或 `<族>.<后端>` 段），
+旧行为是：App 报告新计划，执行却仍走装配期那份节点表——新节点没人构建，进程照常宣布
+「已启动」。现在在执行这些节点之前失败并点名是哪一项变了。
+
+迁移：① 把决定拓扑的段放进预装载可见的层（本地文件 / 声明默认值）；② 想让节点随配置
+增删，就把它做成 `reload: reconcile` 节点，交给配置协调路径。**只改值**的覆盖不受影响
+（判据刻意不用整份配置哈希）。
+
+**② 契约钩子链所读的 `server.*.middleware` 被后加载层改写 → `BALD-E207`（热更侧 `BALD-E206`）**
+（`eb631f1c`）
+
+`WithHTTPContract` / `WithGRPCOptionsContract` 在构建阶段把这两段求值成中间件链，链不再
+重造；配置源层/flag 层晚于它到达。旧行为是静默：配置里写着限流、进程里没有对应链路，
+`doctor` 还说一切一致。现在冷启动失败并点名段与差异形态，热更拒绝该次候选（旧链继续
+生效）。
+
+迁移：把 `server.http.middleware` / `server.grpc.middleware` 放进预装载可见的层（本地
+配置文件 / env）；要让链随配置变，就得在契约钩子之外自己重建。**范围只有这两段**——
+其它段（`server.grpc.addr`、`logger` 等）被源层覆盖照常生效。
+
+**升级动作**：`go mod tidy` 即可。本批同时把 `golang.org/x/net` 提到 `v0.64.0`（清六条
+可达漏洞），构建工具链要求 **go1.27.5**——`go` 指令未变，但用旧补丁版本工具链构建仍会
+被 `govulncheck` 判红。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.81.0` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-12
 
 ### cli v0.26.0
