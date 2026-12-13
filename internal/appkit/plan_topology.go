@@ -16,7 +16,8 @@ package appkit
 //
 // 判据刻意不是「整份配置哈希变了」：绝大多数变更只改值——节点集、阶段、顺序都不动，
 // 构建期读的还是同一个活契约指针，终值照常生效。只有会影响执行决策的差异才算漂移：
-// 节点增删、阶段迁移、段集合、依赖、优先级、停机约束、协调策略。
+// 节点增删、节点类型（Kind，运行期分发读它）、阶段迁移、段集合、依赖、优先级、停机约束、
+// 协调策略。
 
 import (
 	"fmt"
@@ -64,16 +65,23 @@ func startupTopologyDrift(prev, next *api.Plan) []string {
 
 // nodeShape 是节点的执行形状摘要（出现在报错里，帮人一眼看出漂的是哪一类）。
 func nodeShape(n api.Node) string {
-	return fmt.Sprintf("phase=%s priority=%d segments=%v dependsOn=%v reload=%s",
-		n.Phase, n.Priority, strings.Join(n.Segments, "|"), n.DependsOn, n.Reload)
+	return fmt.Sprintf("kind=%s phase=%s priority=%d segments=%v dependsOn=%v reload=%s",
+		n.Kind, n.Phase, n.Priority, strings.Join(n.Segments, "|"), n.DependsOn, n.Reload)
 }
 
 // nodeShapeDiff 比较两个同名节点的执行形状。
+//
+// Kind 在比较之列，因为它不是展示文字：执行侧按 Kind 分发（启动同步找 Kind=="logger" 的
+// 节点落盘已应用摘要，热更/协调路径按 Kind 区分 logger 与 component）。同 Key 换 Kind
+// 就意味着一份计划里该节点被当成另一种东西，而执行侧用的是另一份。
 //
 // DesiredHash 不在比较之列：它是「期望态的值」，由协调路径处理，不是拓扑；把它算进
 // 漂移就等于用「整份配置变了」拒绝启动。Reason/Opaque/Origin 同理只作描述。
 func nodeShapeDiff(a, b api.Node) []string {
 	var d []string
+	if a.Kind != b.Kind {
+		d = append(d, fmt.Sprintf("kind %s -> %s (runtime dispatch reads it: logger/component handling branches on kind)", a.Kind, b.Kind))
+	}
 	if a.Phase != b.Phase {
 		d = append(d, fmt.Sprintf("phase %s -> %s (built in a different stage than planned)", a.Phase, b.Phase))
 	}
