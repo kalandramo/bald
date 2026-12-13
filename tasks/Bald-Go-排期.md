@@ -1074,6 +1074,28 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 0 issues、`task api-diff` 无差异、`task acceptance` 33 腿 236 判据、docscheck、example 默认形态与
 > `-tags grpcgw` 两态（grpcgw 连跑 6 次全绿）。**未发版**：随下一批发布。
 
+> **发布 bald v0.81.1（2026-12-13，`351161b5`）**：`v0.81.0..HEAD` 共 6 个提交，`release-plan`
+> 定级 **patch**（无新增/删除导出面），核心是一条真缺陷修复 `dc7ada2c`（MCP 启动失败泄漏
+> 监听器）+ 一条同批 CI 红的触发段修复 `baf2d601`（e2e 端口显式分配）。无 breaking、无迁移
+> 动作；`bconf` 维持 v0.35.0，`cli` 本批不发版（无模板/脚手架变更，`defaultLibVersion` 锚点
+> 维持 v0.68.0）。
+>
+> **发布后实证四层**：① `/tmp` 空目录 `go get @v0.81.1` 跑一段探针——先 `Stop` 再带已取消
+> ctx 的 `Start`，同端口能再 bind（`published probe ok`），**证明发布物真含这条修复**，不是
+> 「tag 打了但内容没进」；② `verify-published.sh` 全 module 按声明版本 build+test 通过；
+> ③ `task consumer-verify -- v0.81.1`：bald-admin `942e3dc` 上 build + vet 通过；
+> ④ 消费者正式迁移提交 `03ba96e`（`backend/go.mod`/`go.sum` 各一行，零代码改动）——本品没有
+> MCP 面，这条修复对它惰性，升级价值是「依赖面停在已修版」。
+>
+> **为什么只发 patch 而不是攒着**：`dc7ada2c` 改的是「启动失败之后进程里还留着监听器」这条
+> 可观察后果，用户侧唯一可感知的变化就是它；按「有价值的改动别裹进 chore」的纪律，它值得
+> 单独一个 tag，而不是等下一批行为变更一起发。
+>
+> 门禁：`task lint` 0 issues、`task api-diff` 无差异、`task acceptance` 33 腿 236 判据、
+> docscheck、`go test ./... -short`、`-race ./transport/mcp`、example 默认与 `-tags grpcgw`
+> 两态。账目回填后发现 `release-tag --apply` 要求工作区完全干净——本轮无仓外目录落进仓库根，
+> 未触发。
+
 内容由AI生成
 
 ---
