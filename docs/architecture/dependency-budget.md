@@ -23,7 +23,7 @@
 刷新方式：`sh scripts/dep-budget.sh --stable`，把输出整段替换下面的围栏。
 
 ```dep-budget
-module-graph-nodes 1996
+module-graph-nodes 2005
 module-graph-edges 6382
 require-direct 63
 require-indirect 248
