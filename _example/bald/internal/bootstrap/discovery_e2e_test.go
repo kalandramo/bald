@@ -53,9 +53,12 @@ func TestGatewayBackendViaDiscovery(t *testing.T) {
 	pflag.CommandLine = pflag.NewFlagSet("e2e", pflag.ContinueOnError)
 	defer func() { pflag.CommandLine = oldFlags }()
 
-	grpcAddr := testkit.FreeAddr(t)
+	// 全端口显式分配（含 mcp/sse/websocket）：见 assignPortEnv 的注释。
+	// 本条的断言打在网关面上，gRPC 面只需「不被别的实例抢走」，故不回读地址。
+	assignPortEnv(t, string(RoleApi))
+	// 网关有自己的段（server.gateway.addr），与 server.http 是两回事——
+	// 把 http 面也钉到网关地址会让两个消费者抢同一端口（实测 bind 冲突）。
 	gwAddr := testkit.FreeAddr(t)
-	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
 	// 业务问候语钉在 env 层，理由同 startRoleWithConfig：本条断的是「发现解析
 	// 出后端并把 REST 打到 gRPC 面」，不该被 -tags nacos 带进来的配置中心内容改写。
 	t.Setenv("BALD_DEMO_BIZ_GREET_GREETING", "hello")

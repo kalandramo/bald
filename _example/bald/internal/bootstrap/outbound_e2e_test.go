@@ -27,7 +27,6 @@ import (
 
 	"github.com/kalandramo/bald/internal/appkit"
 	"github.com/kalandramo/bald/api"
-	"github.com/kalandramo/bald/testkit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/registry/inmemory"
 
@@ -46,8 +45,9 @@ func TestOutboundCircuitBreakerTripsAndHeals(t *testing.T) {
 	pflag.CommandLine = pflag.NewFlagSet("e2e", pflag.ContinueOnError)
 	defer func() { pflag.CommandLine = oldFlags }()
 
-	grpcAddr := testkit.FreeAddr(t)
-	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
+	// 全端口显式分配（含 mcp/sse/websocket）：见 assignPortEnv 的注释——
+	// 本条也起 api 角色，留一个 ":0" 就是留一个竞争者。
+	grpcAddr := assignPortEnv(t, string(RoleApi)).grpc
 	t.Setenv("BALD_DEMO_BIZ_GREET_GREETING", "hello")
 	// delay 2s：调用方 500ms deadline 必先到 → 服务侧 DEADLINE_EXCEEDED（喂失败源）；
 	// 愈合腿用 3s deadline（delay 内完成，探针放行即成功）。

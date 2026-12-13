@@ -14,10 +14,10 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	"github.com/kalandramo/bald/internal/appkit"
 	"github.com/kalandramo/bald/api"
-	"github.com/kalandramo/bald/testkit"
+	"github.com/kalandramo/bald/internal/appkit"
 	"github.com/kalandramo/bald/registry/inmemory"
+	"github.com/kalandramo/bald/testkit"
 
 	baldv1 "github.com/kalandramo/bald/example/bald/api/gen"
 )
@@ -49,6 +49,54 @@ func startRoleWithConfig(t *testing.T, role, cfg string) (grpcAddr, httpAddr str
 // 正是这样形成的）。
 func startRoleWithOptions(t *testing.T, role, cfg string, extra api.Option) (grpcAddr, httpAddr string, stop func()) {
 	t.Helper()
+	eps, stop := startRoleEndpoints(t, role, cfg, extra)
+	return eps.grpc, eps.http, stop
+}
+
+// assignPortEnv 把 role 里每个**面向外**的监听地址显式钉在 env 层，返回分配结果。
+//
+// 为什么必须覆盖全部面：testkit.FreeAddr 是「bind :0 → 读端口 → 立刻关闭」，
+// 而示例契约里 sse / websocket 写的是 127.0.0.1:0。进程内任何一次 ":0" bind
+// 都可能拿到刚释放的那个端口——2026-12-13 的 example 作业实测：websocket 拿到
+// http 刚探测释放的 39499，http 自己 bind: address already in use 启动失败。
+// 所以凡是 e2e 起应用，就把所有面向外的面都分配掉，进程内不留竞争者。
+// 带 127.0.0.1 避免客户端把裸 ":port" 解析成 IPv6。
+func assignPortEnv(t *testing.T, role string) roleEndpoints {
+	t.Helper()
+	eps := roleEndpoints{grpc: testkit.FreeAddr(t)}
+	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", eps.grpc)
+	if Role(role) == RoleApi {
+		eps.http = testkit.FreeAddr(t)
+		t.Setenv("BALD_DEMO_SERVER_HTTP_ADDR", eps.http)
+		eps.mcp = testkit.FreeAddr(t)
+		t.Setenv("BALD_DEMO_SERVER_MCP_ADDRESS", eps.mcp)
+		eps.sse = testkit.FreeAddr(t)
+		t.Setenv("BALD_DEMO_SERVER_SSE_ADDR", eps.sse)
+		eps.ws = testkit.FreeAddr(t)
+		t.Setenv("BALD_DEMO_SERVER_WEBSOCKET_ADDR", eps.ws)
+	}
+	return eps
+}
+
+// roleEndpoints 记录测试**显式分配**给各面向外面的地址（worker 角色只用到 grpc）。
+type roleEndpoints struct {
+	grpc, http, mcp, sse, ws string
+}
+
+// startRoleEndpoints 是真正的启动实现，额外把分配的五个面地址交给调用方。
+//
+// 端口所有权：面向外的每个面都必须由测试显式分配，**进程内不允许残留 ":0"
+// 绑定**。理由不是洁癖——testkit.FreeAddr 是「bind :0 → 读端口 → 立刻关闭」，
+// 而紧接其后的任何一次 ":0" bind 都可能拿到刚释放的那个端口：2026-12-13 的
+// example 作业实测 websocket 拿到 http 刚探测释放的 39499，http 自己
+// `bind: address already in use` 启动失败，随后 MCP 的 :9092 留在进程里把
+// 后面 5 条用例连坐。把 mcp / sse / websocket 也显式分配之后，进程内没有
+// 竞争者，这个窗口在本套件里就不存在了。
+//
+// 判据：TestStartRole_AllFacesLandOnAssignedPorts（五个面必须都连得上，
+// 且就是分配的地址——哪一段 env 覆盖失效，那条当场红）。
+func startRoleEndpoints(t *testing.T, role, cfg string, extra api.Option) (eps roleEndpoints, stop func()) {
+	t.Helper()
 
 	t.Chdir(filepath.Join("..", ".."))
 
@@ -56,14 +104,7 @@ func startRoleWithOptions(t *testing.T, role, cfg string, extra api.Option) (grp
 	pflag.CommandLine = pflag.NewFlagSet("e2e", pflag.ContinueOnError)
 	defer func() { pflag.CommandLine = oldFlags }()
 
-	// 显式申请空闲端口：HTTP 面需要已知地址；带 127.0.0.1 避免客户端
-	// 解析到 IPv6。
-	grpcAddr = testkit.FreeAddr(t)
-	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
-	if Role(role) == RoleApi {
-		httpAddr = testkit.FreeAddr(t)
-		t.Setenv("BALD_DEMO_SERVER_HTTP_ADDR", httpAddr)
-	}
+	eps = assignPortEnv(t, role)
 	// 业务值同样钉在 env 层：-tags nacos 构建带配置中心源层，那份 dataID 里的
 	// biz.greet.greeting 会真实进到 Settings()——这里断的是接线，不是「本机正好
 	// 连着的那个 nacos 里写了什么」。env 在声明式源之上（优先级 flag > env >
@@ -92,20 +133,20 @@ func startRoleWithOptions(t *testing.T, role, cfg string, extra api.Option) (grp
 		}
 	}
 
-	if !waitForReady(t, grpcAddr, 5*time.Second) {
+	if !waitForReady(t, eps.grpc, 5*time.Second) {
 		var runErr error
 		select {
 		case runErr = <-errCh:
 		default:
 		}
 		cancel()
-		t.Fatalf("gRPC server not ready at %s; app.Run err = %v", grpcAddr, runErr)
+		t.Fatalf("gRPC server not ready at %s; app.Run err = %v", eps.grpc, runErr)
 	}
-	if httpAddr != "" && !waitForReady(t, httpAddr, 5*time.Second) {
+	if eps.http != "" && !waitForReady(t, eps.http, 5*time.Second) {
 		cancel()
-		t.Fatalf("HTTP face not ready at %s", httpAddr)
+		t.Fatalf("HTTP face not ready at %s", eps.http)
 	}
-	return grpcAddr, httpAddr, stop
+	return eps, stop
 }
 
 func startApp(t *testing.T) (grpcAddr, httpAddr string, stop func()) {

@@ -22,7 +22,6 @@ import (
 
 	"github.com/kalandramo/bald/internal/appkit"
 	"github.com/kalandramo/bald/api"
-	"github.com/kalandramo/bald/testkit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/registry/inmemory"
 	clientcontract "github.com/kalandramo/bald/transport/client/contract"
@@ -37,8 +36,8 @@ func TestClientGRPCSegmentReachesSelf(t *testing.T) {
 	pflag.CommandLine = pflag.NewFlagSet("e2e", pflag.ContinueOnError)
 	defer func() { pflag.CommandLine = oldFlags }()
 
-	grpcAddr := testkit.FreeAddr(t)
-	t.Setenv("BALD_DEMO_SERVER_GRPC_ADDR", grpcAddr)
+	// 全端口显式分配（含 mcp/sse/websocket）：见 assignPortEnv 的注释。
+	grpcAddr := assignPortEnv(t, string(RoleApi)).grpc
 	// 业务问候语钉在 env 层，理由同其它端到端用例：本条断的是 client 段的接线，
 	// 不该被 -tags nacos 带进来的配置中心内容改写。
 	t.Setenv("BALD_DEMO_BIZ_GREET_GREETING", "hello")
