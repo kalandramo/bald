@@ -360,6 +360,49 @@ func TestContractFace_VariantPatchGuardFails(t *testing.T) {
 	}
 }
 
+// TestContractFace_PatchGuardScopedToConsumedFace：补丁守卫也按「哪一面真有钩子」收窄。
+//
+// 只注册 gRPC 钩子时，HTTP 那条链不在钩子里造：变体补丁改 server.http.middleware 在构建期
+// 照常进有效配置（HTTP handler 由 WithHTTP 提供，它的链读的是装配终值）。按「有任意钩子
+// 就比较两面」的旧守卫会用一个不成立的前提（「HTTP 链已定型」）拒绝一次合法补丁。
+//
+// 反方向（只 HTTP 钩子 + 改 server.grpc.middleware）走不到这里：变体补丁只能写 string 字段，
+// 而 grpc middleware 下面没有字符串字段——所以验的只能是这个可达方向。
+func TestContractFace_PatchGuardScopedToConsumedFace(t *testing.T) {
+	restoreLogger(t)
+	cfg := bconf.NewBootstrap()
+	dynamicAddr(cfg)
+	cfg.Server.Http.Middleware = &bootstrapv1.Server_Http_Middleware{
+		RequestId: &bootstrapv1.Server_Http_Middleware_RequestId{
+			HeaderName: proto.String("x-request-id"),
+		},
+	}
+	rec := &buildRecorder{}
+	a, err := assemble(newDecl(
+		api.Providers(stubStandardHTTPProvider(), grpcFaceProbe(rec)),
+		api.WithHTTP(http.NotFoundHandler()),
+		api.WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+			return nil, nil, nil
+		}),
+		api.WithVariantDecls(api.VariantDecl{Name: "gw", Effects: api.VariantEffect{
+			Patches: []api.VariantPatch{{
+				Path:   "server.http.middleware.request_id.header_name",
+				Value:  "x-trace-id",
+				Reason: "pin the per-face scope",
+			}},
+		}}),
+	), cfg, nil)
+	if err != nil {
+		t.Fatalf("HTTP 面没有钩子，补丁改它不该被守卫拦下：%v", err)
+	}
+	if got := cfg.GetServer().GetHttp().GetMiddleware().GetRequestId().GetHeaderName(); got != "x-trace-id" {
+		t.Fatalf("补丁没进有效配置（HTTP 面读到的 header_name = %q, want x-trace-id）", got)
+	}
+	if a.consumedContractSegments == nil || a.consumedContractSegments.httpConsumed || !a.consumedContractSegments.grpcConsumed {
+		t.Fatalf("快照该只含 gRPC 面，实得 %+v", a.consumedContractSegments)
+	}
+}
+
 // TestContractFace_PatchGuardIsQuietWithoutPatches 对偶：没补丁就不该报错——
 // 判据不能是「声明了钩子就失败」。
 func TestContractFace_PatchGuardIsQuietWithoutPatches(t *testing.T) {

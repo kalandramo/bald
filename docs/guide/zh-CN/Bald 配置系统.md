@@ -427,8 +427,11 @@ appkit: serve failed: BALD-E207: appkit: server.http.middleware changed after th
     contract hook
 ```
 
-范围只有这两段：其它段（`server.grpc.addr`、`logger` 等）被源层覆盖仍然照常生效——
-迟后阶段的构造读的是终值，计划也不对它们做判断。
+范围收窄两层。**段维度**：只有这两个 `middleware` 段在检查之列——其它段（`server.grpc.addr`、
+`logger` 等）被源层覆盖仍然照常生效，迟后阶段的构造读的是终值，计划也不对它们做判断。
+**面维度**：只冻结**真的有契约钩子**的那一面。只注册了 HTTP 钩子的服务，`server.grpc.middleware`
+由 gRPC 面自己的迟后构造读终值，源层改它照常生效；反之亦然。另一面本就没有链需要护住，
+冻结它等于用一个不成立的前提拒绝启动。
 
 ### 4.3 业务配置段：`api.Bind` 接入 flag 层
 
@@ -514,8 +517,9 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 审计与告警，旧资源存活到进程退出——不假装已收敛。
 
 **`server.http.middleware` / `server.grpc.middleware` 在热更里也改不动**：链在装配期
-已按预装载快照造好（契约钩子只求值一次），热更改这两段会被**拒绝**（`BALD-E206`，
-`bald doctor` 的 drift 里有一条 `reload-rejected` 带原因），旧契约与旧链继续生效。
+已按预装载快照造好（契约钩子只求值一次），热更改**钩子读过的那一面**会被**拒绝**（`BALD-E206`，
+`bald doctor` 的 drift 里有一条 `reload-rejected` 带原因），旧契约与旧链继续生效；
+没有钩子的那一面照常生效（由面自己的遪后构造读终值）。
 这与 §4.2 的 `BALD-E207` 是同一条规则的两个时点：冷启动终止进程，热更拒绝候选配置。
 
 **其余能力段都不支持**（`database` / `cache` / `registry` / `broker` / `storage` / `ai` /
@@ -532,7 +536,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 | `appkit: bootstrap.app.name is required: the config namespace (env prefix NAME_* and multi-env file name) is derived from it; set app.name in the config file loaded via --config` | Serve 路径契约缺 `app.name`——env 前缀与多环境文件名都由它派生（§3.1） | 在 `--config` 装载的配置文件里设 `app.name` |
 | `appkit: bootstrap config declares sections with no consumer:`（明细 `top-level sections with no consumer: <段名>`，或 `server.<x> is configured but has no implementation in this repo (remove the section, provide a Provider for "server.<x>", or whitelist it via api.WithUnimplementedSegments)`） | 段覆盖检查：契约声明了但装配无消费者——**段名拼错也落在这里**（拼错即无人覆盖） | 引入对应 Provider；或 `api.WithUnimplementedSegments("<段>")` 显式豁免；或删该段 |
 | `config: unknown contract keys (typo? or declare in AllowBusinessSections): <keys>` | 开了 `StrictContract` 后出现契约未声明的键（§7.1） | 改键名；业务自持段加进 `StrictContract` 白名单 |
-| `appkit: server.http.middleware changed after the middleware chain was built: ...`（`BALD-E207`） | 契约钩子按预装载快照造好链之后，源层/热更又改写了这个段——链不会跟着变 | 把该段的值放进预装载可见的层（本地配置文件 / env），或把链的构造挪出契约钩子；热更里改同一段会被拒绝（`BALD-E206`） |
+| `appkit: server.http.middleware changed after the middleware chain was built: ...`（`BALD-E207`） | 该面**声明了契约钩子**，钩子按预装载快照造好链之后，源层/热更又改写了这个段——链不会跟着变 | 把该段的值放进预装载可见的层（本地配置文件 / env），或把链的构造挪出契约钩子；热更里改同一段会被拒绝（`BALD-E206`）。没有钩子的那一面不在检查范围（它的 middleware 由面自己读终值） |
 | `config: layer "nacos": Watch=true but Reader does not implement bconfig.ValueWatcher` | 层声明了 watch 但源不支持 | 去掉该层 `watch: true` |
 | `bootstrap: no config source configured` | 契约 `config` 段一个源都没配，却走了 `Build` | 至少注册并配置一个源，或不用契约源层 |
 | `bootstrap: provider <name>: layer Reader is nil` | provider 造了层但没给 Reader | provider 实现 bug |

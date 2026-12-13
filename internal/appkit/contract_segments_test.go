@@ -3,22 +3,29 @@ package appkit
 // contract_segments_test.go 钉住「静态链所读的配置」这一侧的所有权：契约钩子在
 // **构建阶段**把 server.http.middleware / server.grpc.middleware 求值成中间件链，
 // 链造好就不再重造；而配置源层 / flag 层要到 BeforeStart 的 syncBootstrap 才合并，
-// 热更更晚。于是「后加载的层改写了这两个段」必须显形，不能静默。
+// 热更更晚。于是「后加载的层改写了钩子读过的那一段」必须显形，不能静默。
 //
-// 四条判据：
+// 只有真有钩子的那一面被冻住：另一面的 middleware 由面自己的迟后构造读终值，
+// 后加载层改它照常生效。
+//
+// 五条判据：
 //
 //	TestRun_LaterLayerMiddlewareFailsBeforeBuild   后加载层改写链读过的那一段 →
 //	                                               启动明确失败（BALD-E207），点名段，
 //	                                               并且钩子建的资源仍恰好释放一次
 //	TestRun_LaterLayerOtherValueStillStarts        后加载层改的是别的段（grpc.addr）→
 //	                                               启动照常，链照旧，覆盖仍然生效
+//	TestRun_LaterLayerOtherFaceMiddlewareStillStarts
+//	                                               只注册一面的钩子，后加载层改**另一面**
+//	                                               的 middleware → 启动照常（按面收窄）
 //	TestRun_LaterLayerMiddlewareWithoutHookStarts  没声明契约钩子 → 没有静态链 →
 //	                                               同一份改写不拦（范围收窄的判据：
 //	                                               否则本检查会变成「段一律不许远程改」）
 //	TestHotReload_ContractSegmentsFrozen           运行期改同一段 → 拒绝这一次热更
 //	                                               （BALD-E206 进 Drift），旧契约仍生效
 //
-// 只有第一条会让人以为「所有段都不许晚到」——所以第二、三条不是陪衬，是边界本身。
+// 只有第一条会让人以为「所有段都不许晚到」——第二、三、四条不是陪衬，是边界本身：
+// 段维度（别的段）与面维度（另一面的 middleware）各一条。
 
 import (
 	"context"
@@ -156,6 +163,79 @@ func TestRun_LaterLayerOtherValueStillStarts(t *testing.T) {
 	}
 }
 
+// TestRun_LaterLayerOtherFaceMiddlewareStillStarts：范围按「哪一面真的有钩子」收窄。
+//
+// 只注册一面的钩子时，另一面的 middleware 段没有静态链：它由面自己的迟后构造读终值，
+// 后加载层改它照常生效。按「有没有任意钩子」取两面快照的实现，在这两个方向都以
+// 「另一条链已定型」拒绝启动——而那条链根本没被钩子造过，钩子也确实没收到那段配置。
+//
+// 两个方向各成一条子用例：只测一面会放过「选择逻辑写死成某一边」的实现。
+func TestRun_LaterLayerOtherFaceMiddlewareStillStarts(t *testing.T) {
+	t.Run("http hook, grpc segment", func(t *testing.T) {
+		restoreLogger(t)
+		cfg := bconf.NewBootstrap()
+		dynamicAddr(cfg)
+		cfg.Server.Grpc.Middleware = grpcMW(10) // 预装载值
+
+		closes := 0
+		a, err := assemble(newDecl(
+			stdFaces(),
+			api.WithHTTPContract(httpHookCounting(&closes)),
+			remoteLayer(t, "server:\n  grpc:\n    middleware:\n      timeout:\n        default_timeout_ms: 40\n"),
+		), cfg, nil)
+		if err != nil {
+			t.Fatalf("assemble: %v", err)
+		}
+		// 前提：快照只含真有钩子的那一面。
+		if a.consumedContractSegments == nil ||
+			!a.consumedContractSegments.httpConsumed || a.consumedContractSegments.grpcConsumed {
+			t.Fatalf("快照该只含 HTTP 面，实得 %+v", a.consumedContractSegments)
+		}
+
+		runThenStop(t, a, nil)
+		// 覆盖仍然生效：gRPC 面读的是合并后的终值。
+		if ms := cfg.GetServer().GetGrpc().GetMiddleware().GetTimeout().GetDefaultTimeoutMs(); ms != 40 {
+			t.Fatalf("server.grpc.middleware 的远程覆盖 = %d, want 40（另一面的覆盖被误杀）", ms)
+		}
+		if closes != 1 {
+			t.Fatalf("正常停机后钩子资源释放次数 = %d, want 1", closes)
+		}
+	})
+
+	t.Run("grpc hook, http segment", func(t *testing.T) {
+		restoreLogger(t)
+		cfg := bconf.NewBootstrap()
+		dynamicAddr(cfg)
+		cfg.Server.Http.Middleware = httpMW(1, 1)
+
+		closes := 0
+		rec := &buildRecorder{}
+		a, err := assemble(newDecl(
+			api.Providers(stubStandardHTTPProvider(), grpcFaceProbe(rec)),
+			api.WithHTTP(http.NotFoundHandler()),
+			api.WithGRPCOptionsContract(func(*bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
+				return nil, func() error { closes++; return nil }, nil
+			}),
+			remoteLayer(t, "server:\n  http:\n    middleware:\n      rate_limit:\n        rate: 99\n        burst: 9\n"),
+		), cfg, nil)
+		if err != nil {
+			t.Fatalf("assemble: %v", err)
+		}
+		if a.consumedContractSegments == nil ||
+			a.consumedContractSegments.httpConsumed || !a.consumedContractSegments.grpcConsumed {
+			t.Fatalf("快照该只含 gRPC 面，实得 %+v", a.consumedContractSegments)
+		}
+
+		runThenStop(t, a, nil)
+		if mw := cfg.GetServer().GetHttp().GetMiddleware().GetRateLimit(); mw.GetRate() != 99 || mw.GetBurst() != 9 {
+			t.Fatalf("server.http.middleware 的远程覆盖 = %v, want 99/9（另一面的覆盖被误杀）", mw)
+		}
+		if closes != 1 {
+			t.Fatalf("正常停机后钩子资源释放次数 = %d, want 1", closes)
+		}
+	})
+}
+
 // TestRun_LaterLayerMiddlewareWithoutHookStarts：没有契约钩子就没有静态链，同一份
 // 改写不该拦——此时 middleware 段由面自己的构造路径消费（迟到也无妨）。
 func TestRun_LaterLayerMiddlewareWithoutHookStarts(t *testing.T) {
@@ -178,7 +258,7 @@ func TestRun_LaterLayerMiddlewareWithoutHookStarts(t *testing.T) {
 	runThenStop(t, a, nil)
 }
 
-// TestHotReload_ContractSegmentsFrozen：运行期改这两个段同样不能静默。
+// TestHotReload_ContractSegmentsFrozen：运行期改钩子读过的那一段同样不能静默。
 //
 // 冷启动能终止进程，热更不能——按既有语义拒绝这一次候选配置（E206 进 Drift），
 // 旧契约与旧链继续自洽。
@@ -190,7 +270,10 @@ func TestHotReload_ContractSegmentsFrozen(t *testing.T) {
 	app.installPlan(&api.Plan{})
 	cfg := bconf.NewBootstrap()
 	cfg.Server.Http.Middleware = httpMW(1, 1)
-	app.consumedContractSegments = snapshotContractSegments(cfg)
+	// 快照按面取：这里只声明了 HTTP 钩子，故只记 HTTP 面（gRPC 面没有钩子）。
+	httpCloses := 0
+	app.consumedContractSegments = snapshotContractSegments(cfg,
+		newDecl(api.WithHTTPContract(httpHookCounting(&httpCloses))))
 
 	cf := &countingLogSrc{}
 	var slot loggerSlot

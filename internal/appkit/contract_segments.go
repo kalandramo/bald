@@ -13,11 +13,16 @@ package appkit
 // 哲学，理由也一样——把构造整体挪到最终装载之后会撞上「配置源本身要靠 Provider
 // 构建」的循环。
 //
-// 范围刻意收窄到**钩子真正读过的两个段**：
-//   - 其它段即使被后加载层改写也不在这里失败：迟后阶段的 builder 读的是终值，
-//     计划也不对它们做判断，改值仍然生效（server.grpc.addr 这类就是）。
-//   - 变体补丁改写这两个段由 derivePlan 自己的 before/after 校验挡住（补丁在
-//     钩子之前重放，同一进程内，早于本文件）。
+// 范围刻意收窄两层：
+//   - **段维度**：只有钩子真正读过的 middleware 段被冻住，其它段被后加载层改写不在
+//     这里失败——迟后阶段的 builder 读的是终值，计划也不对它们做判断（server.grpc.addr
+//     这类就是）。
+//   - **面维度**：只有「真有钩子」的那一面被冻住。没有钩子的一面，它的 middleware 段
+//     由面自己的构造路径在迟后阶段读取终值，后加载层改它照常生效；把这一面也冻住就是
+//     误拒（只注册 HTTP 钩子的服务，远程层调 server.grpc.middleware 会被当成「HTTP 链
+//     已定型」而拒绝启动）。
+//   - 变体补丁改写这两段由 derivePlan 自己的 before/after 校验挡住（补丁在钩子之前
+//     重放，同一进程内，早于本文件），按同一套「面选择」逻辑取快照。
 //
 // 为什么必须是「记下读到的那份」而不是「再读一次」：钩子求值之后，链已经定型；
 // 此后再读契约只会读到新值，拿不出「链是按哪份值造的」这个事实。快照是唯一能把
@@ -28,19 +33,40 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
+	"github.com/kalandramo/bald/api"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 )
 
-// snapshotContractSegments 深拷贝当前契约里两面 middleware 段（钩子即将读的那份）。
+// contractFaceConsumption 报告哪一面的 middleware 段会被静态契约钩子读成链。
+//
+// 冷启动比较、热更比较、变体预检三处共用这一份判断——三处各写一遍迟早漂成
+// 「预检宽、热更窄」这类不一致。
+func contractFaceConsumption(d *api.Decl) (httpFace, grpcFace bool) {
+	return d.HTTPContract != nil, len(d.GRPCOptionContractFns) > 0
+}
+
+// snapshotContractSegments 深拷贝钩子即将读的那一面（或两面）middleware 段。
+//
+// 没声明任何契约钩子时返回 nil：没有静态链，就没有「已消费」可言（比较一律通过）。
+// 只记真有钩子的面——见 chainSegmentSnapshot 注释：标记不能由「段值是否为 nil」代替，
+// 钩子读到 nil 与「根本没有这一面的钩子」是两件事。
 //
 // 必须在 resolveContractFaces 之前取：钩子求值本身不改契约，但把它放在求值之前
 // 能保证「记下的就是钩子读到的」，而不是依赖「求值无副作用」这个约定。
-func snapshotContractSegments(cfg *bootstrapv1.BootstrapConfig) *patchSnapshot {
-	srv := cfg.GetServer()
-	return &patchSnapshot{
-		http: proto.Clone(srv.GetHttp().GetMiddleware()),
-		grpc: proto.Clone(srv.GetGrpc().GetMiddleware()),
+func snapshotContractSegments(cfg *bootstrapv1.BootstrapConfig, d *api.Decl) *chainSegmentSnapshot {
+	httpFace, grpcFace := contractFaceConsumption(d)
+	if !httpFace && !grpcFace {
+		return nil
 	}
+	srv := cfg.GetServer()
+	snap := &chainSegmentSnapshot{httpConsumed: httpFace, grpcConsumed: grpcFace}
+	if httpFace {
+		snap.http = proto.Clone(srv.GetHttp().GetMiddleware())
+	}
+	if grpcFace {
+		snap.grpc = proto.Clone(srv.GetGrpc().GetMiddleware())
+	}
+	return snap
 }
 
 // consumedContractSegmentsDrift 比较「链所依据的段」与「当前契约里的段」。
@@ -50,20 +76,22 @@ func snapshotContractSegments(cfg *bootstrapv1.BootstrapConfig) *patchSnapshot {
 // 哪种差异——只说「配置变了」等于没说，用户拿不到下一步。
 //
 // consumed 为 nil（没声明契约钩子）时永远通过：没有静态链，就没有「已消费」。
-func consumedContractSegmentsDrift(consumed *patchSnapshot, cfg *bootstrapv1.BootstrapConfig) error {
+// 只比较真有钩子的那一面：没有钩子的一面由面自己的构造路径读终值，冻结它就误拒。
+func consumedContractSegmentsDrift(consumed *chainSegmentSnapshot, cfg *bootstrapv1.BootstrapConfig) error {
 	if consumed == nil {
 		return nil
 	}
 	srv := cfg.GetServer()
 	for _, seg := range []struct {
-		path string
-		was  proto.Message
-		now  proto.Message
+		path     string
+		consumed bool
+		was      proto.Message
+		now      proto.Message
 	}{
-		{"server.http.middleware", consumed.http, srv.GetHttp().GetMiddleware()},
-		{"server.grpc.middleware", consumed.grpc, srv.GetGrpc().GetMiddleware()},
+		{"server.http.middleware", consumed.httpConsumed, consumed.http, srv.GetHttp().GetMiddleware()},
+		{"server.grpc.middleware", consumed.grpcConsumed, consumed.grpc, srv.GetGrpc().GetMiddleware()},
 	} {
-		if proto.Equal(seg.was, seg.now) {
+		if !seg.consumed || proto.Equal(seg.was, seg.now) {
 			continue
 		}
 		return fmt.Errorf("appkit: %s changed after the middleware chain was built: "+

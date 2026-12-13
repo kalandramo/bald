@@ -125,10 +125,8 @@ func buildFromPlan(ctx context.Context, in planInputs, ap *assemblyPlan) (out *A
 	// 链所依据的段必须**在求值之前**记下来（见 contract_segments.go）：钩子造完链
 	// 就再也不重造，而配置源层 / flag 层要到 BeforeStart 才合并进来。记下这个时点，
 	// 后续才有东西可比——事后重读契约只会读到新值，拿不出「链是按哪份值造的」。
-	var consumedSegments *patchSnapshot
-	if runtimeDecl.HTTPContract != nil || len(runtimeDecl.GRPCOptionContractFns) > 0 {
-		consumedSegments = snapshotContractSegments(cfg)
-	}
+	// 只记真有钩子的那一面：另一面的 middleware 由面自己的迟后构造读终值，冻住它是误拒。
+	consumedSegments := snapshotContractSegments(cfg, &runtimeDecl)
 
 	// 契约钩子求值（机制见 contract_faces.go）：两面的 handler / 选项链按契约
 	// middleware 段构造。derivePlan 已核验「变体没改过 middleware」，故这里读到的

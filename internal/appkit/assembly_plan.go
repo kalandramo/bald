@@ -108,15 +108,10 @@ func derivePlan(ctx context.Context, in planInputs) (*assemblyPlan, error) {
 	eff := proto.Clone(in.cfg).(*bootstrapv1.BootstrapConfig)
 
 	// 钩子读的是 middleware 段，而变体补丁在钩子求值之后重放段值——补丁改了
-	// middleware 却不改变链是静默失效。快照必须在变体之前取，校验在变体之后做。
-	var before *patchSnapshot
-	if d.HTTPContract != nil || len(d.GRPCOptionContractFns) > 0 {
-		srv := eff.GetServer()
-		before = &patchSnapshot{
-			http: proto.Clone(srv.GetHttp().GetMiddleware()),
-			grpc: proto.Clone(srv.GetGrpc().GetMiddleware()),
-		}
-	}
+	// 钩子会读的 middleware 却不改变链是静默失效。快照必须在变体之前取，校验在变体之后做。
+	// 只对真有钩子的那一面取/校验：另一面的链不在钩子里造，补丁改它照常生效（见
+	// chainSegmentSnapshot）。
+	before := snapshotContractSegments(eff, &d)
 
 	// 构建期变体（Q7）：命中变体的增量并入声明副本/契约——必须在 Provider 计划
 	// 与能力校验之前（补丁可能改 server.http.driver 等段值）。

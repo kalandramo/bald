@@ -137,17 +137,33 @@ func resolveContractFaces(d *api.Decl, cfg *bootstrapv1.BootstrapConfig) (out co
 	return faces, nil
 }
 
-// patchSnapshot 记下求值时点两面的 middleware 段（proto.Clone 深拷贝，之后的
+// chainSegmentSnapshot 记下「静态链所依据的 middleware 段」（proto.Clone 深拷贝，之后的
 // 原地补丁不会改到它）。
-type patchSnapshot struct{ http, grpc proto.Message }
+//
+// 两个用途：① 变体补丁在钩子求值前重放，补丁改了钩子将读的段就是「链按补丁前的值造」；
+// ② 冷启动 / 热更合并后加载层时，被钩子读过的那一段不能变。
+//
+// **逐面记**（httpConsumed / grpcConsumed）：没有钩子的一面由面自己的构造路径在迟后阶段读终值，
+// 后加载层改它照常生效。标记不能由「段值是否为 nil」代替：钩子读到 nil 与「根本没有这一面的
+// 钩子」是两件事，前者从 nil 变有值仍要拒。
+type chainSegmentSnapshot struct {
+	http, grpc                 proto.Message
+	httpConsumed, grpcConsumed bool
+}
 
-func (s *patchSnapshot) verify(cfg *bootstrapv1.BootstrapConfig) error {
+// verify 校验变体补丁没有改变「钩子将消费的那一面」的 middleware 段。
+//
+// 文案不能说「链已经建好了」：预检跑在 derivePlan 内，那一时刻钩子还没求值（计划期
+// 无副作用），链并不存在——准确的后果是「链将按补丁前的值造」。
+func (s *chainSegmentSnapshot) verify(cfg *bootstrapv1.BootstrapConfig) error {
 	srv := cfg.GetServer()
-	if !proto.Equal(s.http, srv.GetHttp().GetMiddleware()) {
-		return fmt.Errorf("appkit: a build variant patched server.http.middleware, but the HTTP face was already built from the pre-patch segment (rebuild the chain outside the variant)")
+	if s.httpConsumed && !proto.Equal(s.http, srv.GetHttp().GetMiddleware()) {
+		return fmt.Errorf("appkit: a build variant patched server.http.middleware, which the HTTP contract hook reads as its middleware chain: " +
+			"patches are replayed after the segment was snapshotted, so the chain would be built from the pre-patch value (drop the patch, or build the chain outside the variant)")
 	}
-	if !proto.Equal(s.grpc, srv.GetGrpc().GetMiddleware()) {
-		return fmt.Errorf("appkit: a build variant patched server.grpc.middleware, but the gRPC chain was already built from the pre-patch segment (rebuild the chain outside the variant)")
+	if s.grpcConsumed && !proto.Equal(s.grpc, srv.GetGrpc().GetMiddleware()) {
+		return fmt.Errorf("appkit: a build variant patched server.grpc.middleware, which the gRPC contract hook reads as its option chain: " +
+			"patches are replayed after the segment was snapshotted, so the chain would be built from the pre-patch value (drop the patch, or build the chain outside the variant)")
 	}
 	return nil
 }
