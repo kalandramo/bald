@@ -101,6 +101,11 @@ type App struct {
 	// 不携带运行期状态，见 variant.go）；热更重算据此走「补丁重放、组件只装
 	// 一次」分支。装配期写入，运行期只读。
 	variantBase *variantState
+	// consumedContractSegments 是契约钩子求值时**实际读到**的两面 middleware 段
+	// （深拷贝，见 contract_segments.go）：链按它构造，此后不再重造。启动同步与
+	// 热更据此核对后加载的层没把它改掉——否则配置里写着限流、进程里没有链。
+	// 未声明契约钩子时为 nil（没有静态链，也就没有「已消费」）。
+	consumedContractSegments *patchSnapshot
 
 	// logSlot 是装配期装入的全局 logger 槽位；run 收尾时由 closeLogger 恢复
 	// （NewApp 构造路径不装 logger，保持 nil——此时没有可恢复的东西）。

@@ -122,6 +122,14 @@ func buildFromPlan(ctx context.Context, in planInputs, ap *assemblyPlan) (out *A
 	adoptEffectiveConfig(in.cfg, ap.cfg)
 	cfg := in.cfg
 
+	// 链所依据的段必须**在求值之前**记下来（见 contract_segments.go）：钩子造完链
+	// 就再也不重造，而配置源层 / flag 层要到 BeforeStart 才合并进来。记下这个时点，
+	// 后续才有东西可比——事后重读契约只会读到新值，拿不出「链是按哪份值造的」。
+	var consumedSegments *patchSnapshot
+	if runtimeDecl.HTTPContract != nil || len(runtimeDecl.GRPCOptionContractFns) > 0 {
+		consumedSegments = snapshotContractSegments(cfg)
+	}
+
 	// 契约钩子求值（机制见 contract_faces.go）：两面的 handler / 选项链按契约
 	// middleware 段构造。derivePlan 已核验「变体没改过 middleware」，故这里读到的
 	// 段与钩子语义假设一致。
@@ -263,6 +271,9 @@ func buildFromPlan(ctx context.Context, in planInputs, ap *assemblyPlan) (out *A
 	// 变体基线住 App（纯数据声明不再携带运行期状态）：热更重算经
 	// compilePlan(…, a.variantBase) 走「补丁重放、组件只装一次」分支。
 	a.variantBase = ap.base
+	// 静态链所依据的段（见 contract_segments.go）：启动同步与热更据此拒绝「后加载
+	// 的层改写了链已经读过的那两个段」——否则配置里写着限流、进程里没有链。
+	a.consumedContractSegments = consumedSegments
 	// 热更启动闸门的补跑闭包注入（接线审计 2026-11-29 F3）：cfg/spec/logSlot
 	// 是本作用域局部量，Run 无法自行构造；a 须已构造。
 	a.hotReload.replay = func(m map[string]any) {

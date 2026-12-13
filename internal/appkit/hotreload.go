@@ -60,6 +60,13 @@ func syncBootstrap(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, log
 	if refreshIdentity {
 		a.refreshIdentityFromContract(cfg)
 	}
+	// 静态链所读的段（见 contract_segments.go）：钩子已在构建阶段按**预装载快照**
+	// 造好链，这里合并进来的配置源层若改写了同一段，链不会跟着变——继续走下去就是
+	// 一个「配置里写了限流、进程里没有链」的服务。在执行受影响的业务节点之前明确
+	// 失败。放在 compilePlan 之前：这一条与计划无关，先报它才不会把人引去改声明。
+	if err := consumedContractSegmentsDrift(a.consumedContractSegments, cfg); err != nil {
+		return errcode.Wrap(errcode.CodeLateLayerRewroteChain, err)
+	}
 	// 以合并后的契约（文件/env/flag/层）重算并安装计划：配置变更 diff 的
 	// 基线必须是真实生效的契约，而非装配前的预装载形态。
 	cp, err := compilePlan(context.Background(), spec, cfg, m, a.variantBase)
@@ -150,6 +157,15 @@ func hotReload(a *App, cfg *bootstrapv1.BootstrapConfig, spec *api.Decl, logSrc 
 	// 每次热更都要重新施加——候选契约是从合并树全新反序列化的，flag 不在树里，
 	// 少这一次调用就会让第一次热更之后 `--log.*` 静默失效（配了以为生效，J7 那类）。
 	ApplyLogFlagOverrides(candidate, a.cfg.flagSet)
+	// 静态链所读的段（见 contract_segments.go）：热更同样改不动已经造好的链。这里是
+	// 运行期，不能像冷启动那样终止进程——按热更的既有语义**拒绝这一次候选配置**，
+	// 旧契约与旧链继续自洽（与「新契约编译不过」同一处置）。
+	if err := consumedContractSegmentsDrift(a.consumedContractSegments, candidate); err != nil {
+		err = errcode.Wrap(errcode.CodeHotReloadRejected, fmt.Errorf("contract segments are frozen at assembly: %w", err))
+		a.recordReloadReject(errcode.CodeHotReloadRejected, err)
+		lg.Error(ctx, msg, "err", err)
+		return
+	}
 	// 计划重算在落盘前完成：新契约若无法编译（段覆盖/能力冲突等），整次
 	// 热更新被拒绝，旧契约与旧计划保持一致（不做半生效）。
 	cp, err := compilePlan(ctx, spec, candidate, m, a.variantBase)

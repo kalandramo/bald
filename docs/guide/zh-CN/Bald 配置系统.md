@@ -412,6 +412,24 @@ appkit.MustServe(ctx, api.ConfigLayers(layers...))
 契约 `config` 段共 9 类源可混合（§9）；`std.Standard()` 自带的 config Provider
 覆盖本地 file + env 基线。
 
+**有一类段必须在预装载就可见**：契约钩子（`WithHTTPContract` /
+`WithGRPCOptionsContract`）在**构建阶段**把 `server.http.middleware` /
+`server.grpc.middleware` 求值成中间件链，链造好就不再重造；而源层（远程配置中心）
+要到 `BeforeStart` 才合并。于是「后加载的层改写了这两个段」只有两条路：链静默失效，
+或明确失败——本仓选后者（`BALD-E207`，判据见 `internal/appkit/contract_segments.go`）。
+
+```text
+appkit: serve failed: BALD-E207: appkit: server.http.middleware changed after the
+    middleware chain was built: the chain was derived from the preload snapshot
+    (config file + env) at assembly time, but a later layer (config source / hot reload)
+    supplied a different value; the chain is not rebuilt, so this value would take effect
+    nowhere. Put the segment in a preload-visible layer, or build the chain outside the
+    contract hook
+```
+
+范围只有这两段：其它段（`server.grpc.addr`、`logger` 等）被源层覆盖仍然照常生效——
+迟后阶段的构造读的是终值，计划也不对它们做判断。
+
 ### 4.3 业务配置段：`api.Bind` 接入 flag 层
 
 业务自己的配置要参与 flag 覆盖，必须经 `Bind` 注册进 App 的 FlagSet：
@@ -495,6 +513,11 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 节点从新计划里消失（删段）属于拓扑变化：协调器没有拆除动作，引擎记 `restart-required`
 审计与告警，旧资源存活到进程退出——不假装已收敛。
 
+**`server.http.middleware` / `server.grpc.middleware` 在热更里也改不动**：链在装配期
+已按预装载快照造好（契约钩子只求值一次），热更改这两段会被**拒绝**（`BALD-E206`，
+`bald doctor` 的 drift 里有一条 `reload-rejected` 带原因），旧契约与旧链继续生效。
+这与 §4.2 的 `BALD-E207` 是同一条规则的两个时点：冷启动终止进程，热更拒绝候选配置。
+
 **其余能力段都不支持**（`database` / `cache` / `registry` / `broker` / `storage` / `ai` /
 `workflow` / `tracer` / `metrics` / `script`）——这些段的 client 重建侵入性大，变更需重启生效。
 设计上它们在阶段 B（`BeforeStart`）一次性装配，不参与热更新重合并。
@@ -509,6 +532,7 @@ addr := cfg.GetServer().GetHttp().GetAddr()   // proto getter，nil-safe
 | `appkit: bootstrap.app.name is required: the config namespace (env prefix NAME_* and multi-env file name) is derived from it; set app.name in the config file loaded via --config` | Serve 路径契约缺 `app.name`——env 前缀与多环境文件名都由它派生（§3.1） | 在 `--config` 装载的配置文件里设 `app.name` |
 | `appkit: bootstrap config declares sections with no consumer:`（明细 `top-level sections with no consumer: <段名>`，或 `server.<x> is configured but has no implementation in this repo (remove the section, provide a Provider for "server.<x>", or whitelist it via api.WithUnimplementedSegments)`） | 段覆盖检查：契约声明了但装配无消费者——**段名拼错也落在这里**（拼错即无人覆盖） | 引入对应 Provider；或 `api.WithUnimplementedSegments("<段>")` 显式豁免；或删该段 |
 | `config: unknown contract keys (typo? or declare in AllowBusinessSections): <keys>` | 开了 `StrictContract` 后出现契约未声明的键（§7.1） | 改键名；业务自持段加进 `StrictContract` 白名单 |
+| `appkit: server.http.middleware changed after the middleware chain was built: ...`（`BALD-E207`） | 契约钩子按预装载快照造好链之后，源层/热更又改写了这个段——链不会跟着变 | 把该段的值放进预装载可见的层（本地配置文件 / env），或把链的构造挪出契约钩子；热更里改同一段会被拒绝（`BALD-E206`） |
 | `config: layer "nacos": Watch=true but Reader does not implement bconfig.ValueWatcher` | 层声明了 watch 但源不支持 | 去掉该层 `watch: true` |
 | `bootstrap: no config source configured` | 契约 `config` 段一个源都没配，却走了 `Build` | 至少注册并配置一个源，或不用契约源层 |
 | `bootstrap: provider <name>: layer Reader is nil` | provider 造了层但没给 Reader | provider 实现 bug |
