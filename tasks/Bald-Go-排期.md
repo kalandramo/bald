@@ -1008,6 +1008,38 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 「接收既有 listener」，要么示例测试改成顺序取端口并在 bind 失败时重试一次——两者都要先
 > 证明变异能稳定复现（`-count` 拉高 + GOMAXPROCS 变换），否则是拿 sleep 糊。
 >
+> **bald-admin 正式迁移到 v0.81.0（2026-12-13，`527ad61`）**：发布后消费者落位，仓内改动只有
+> `backend/go.mod` / `go.sum`（12 + 36 行），**零代码改动**——v0.81.0 无删除面，两条语义收紧
+> 对本工程都不在适用面上（证据见下）。
+>
+> **配套**：bald v0.80.0 → v0.81.0；`bconf` 维持 v0.35.0、`cli` 维持 v0.26.0（本批未发版）。
+> x/ 族随 bald 归位（crypto 0.57→0.60 / net 0.60→0.64 / sync 0.24→0.25 / sys 0.48→0.50 /
+> text 0.42→0.44），其中 `x/net v0.64.0` 正是那条可达漏洞的修复线——**bald-admin 的 `vuln`
+> 作业此前连续三笔红（`9eac4cb5` / `f37d2014` / `1d3b6801`），根因就是它**，本轮升级后应转绿
+> （等 CI 首跑取证）。
+>
+> **两条 breaking 的适用性判定（不是「应该没事」，是各自核过）**：
+> - `BALD-E104` 启动拓扑定型：本工程拓扑段（`server.*` / `database.sql` / `registry.*` …）全部
+>   在本地配置文件层；`config.nacos` 是**最低优先级**层，只补本地未定义的键（`bald-admin.yaml.example`
+>   的 `config` 注释即此口径），不引入拓扑段。仓内 `configs/bald-admin.yaml` 只有 `app.name`，
+>   说明部署侧供的是全量本地文件——这条前提若被改动（把拓扑段挪去 nacos），E104 会明确报错，不会静默。
+> - `BALD-E207` 静态链段冻结：grep `WithHTTPContract|WithGRPCOptionsContract` **零命中**，中间件链由
+>   `bundle.FromMiddleware` 经段 Provider 翻译，不在该检查面内。
+>
+> **门禁（CI 等价）**：build / vet / `gen app --check`（15 文件零差异）/ `go test ./... -short`（含 e2e）/
+> `go test -race`（全部包，排除依赖外部服务的 e2e）/ golangci-lint v2.15.0（0 issues）。
+> `gen domain --check` 需 buf，本机未装，按既有口径不在本仓 CI 等价腿内（bald-admin 侧由它自己的
+> `buf-contract` 作业覆盖）。
+>
+> **运行期取证**（sqlite 临时环境，真起服务 + doctor）：healthz/readyz 200；无 token 401；登录 200 +
+> JWT(638)；admin 访问 `/v1/user` 200；并发 120 请求零 5xx；热更换芯可逆；热更被拒 `BALD-E206` 可见；
+> 停机 18ms 无残留；doctor 20 域 / 9 段全消费（3 条既有 warning：2 条已授权 override + opaque 预算）；
+> 27 张表、种子 users 3 / roles 3 / languages 7 / tenants 3；审计落集 `subject=u-admin`→`tenant=t-default`、
+> `subject=bob`→`tenant=t-other` 归属正确；跨租户隔离：bob（t-other，viewer）列表仅见自身 1 条，
+> admin 作**平台上下文**见全部 3 条（与种子备注一致，非泄漏）。`consumer-runtime-verify` 6/6 通过。
+>
+> **未验完的一层**：bald-admin 远端 CI 首跑（本机只跑等价门禁，`-short` 跳过 Redis/MinIO 集成用例）。
+
 内容由AI生成
 
 ---
