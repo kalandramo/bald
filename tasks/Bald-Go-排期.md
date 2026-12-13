@@ -972,6 +972,42 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > `task api-diff` 无差异、`task acceptance` 33 腿 236 判据、docscheck（码表/围栏/依赖预算）全绿；
 > 判据索引无漂移（`internal/appkit` 的判据不进派生索引）。
 >
+> **发布 bald v0.81.0（2026-12-13，`c900d439`）**：`v0.80.0..HEAD` 共 16 个提交，`release-plan`
+> 定级 **minor**（新增 2 个导出声明 `errcode.CodeStartupTopology` / `CodeLateLayerRewroteChain`，
+> 删除面 0），本批含 2 条 `fix(appkit)!`，属 0.x 的 breaking 由 minor 承载。
+>
+> **CHANGELOG 手写迁移小节**（工具只从 `BREAKING CHANGE:` 页脚生成，本批两条提交正文详述、
+> 页脚缺省）：① 终态快照改变节点集 → `BALD-E104`；② 后加载层改写链已读的 middleware →
+> `BALD-E207`（热更侧 `BALD-E206`）。两条的共同迁移动作是「把决定执行形状的配置放进预装载
+> 可见的层」，只改值的覆盖不受影响；并注明本批同带的依赖升版要求 `go mod tidy` + go1.27.5。
+> 稳定性分级「已发生的语义收紧」表的两行由「未发版」改为 `v0.81.0` 并带实现提交号。
+>
+> **发布四步**：`release-plan`（HEAD `70a02d6a`）→ `release-sync --write`（`_example/bald`、
+> `cobramcp` 的 require → v0.81.0）→ `release-changelog --write` + 手写迁移 → `release-tag
+> --apply --push`。中途被「HEAD 比计划多出非发布改动 docs/参考/稳定性分级.md」拦了一次——
+> 那是计划在改文档之前算的，按纪律**重跑 plan** 而不是绕过。
+>
+> **cli 不进批（判据，不是遗漏）**：`cli/go.mod` 的 require 按工具宿主延期口径在 tag 落地后
+> 单独归位（`ef40c68c chore(deps): cli 归位 bald v0.81.0`）；重跑 plan 得「自上次 tag 以来没有
+> 需要发版的提交」——`chore(deps)` 属 `nonReleasingTypes`，且这次升版未改变 cli 的用户可见行为，
+> 故按「不为记账凑空补丁」的口径不发 cli。生成树锚点 `defaultLibVersion` 维持 `v0.68.0`：它满足
+> 「已发布且不超前」的判据，本批也没有模板要教的新符号，改它会让所有新生成树的 require 跳到
+> v0.81.0（跨仓行为变化），不属本批范围。
+>
+> **发布后实证（四层）**：① 空目录 `go get github.com/kalandramo/bald@v0.81.0` + 编译跑一段
+> 用 `errcode.CodeStartupTopology` / `CodeLateLayerRewroteChain` 的程序（输出 `BALD-E104 BALD-E207`）；
+> ② `sh scripts/verify-published.sh` 全 module 按声明版本 build+test 通过；③ `task consumer-verify
+> -- v0.81.0` → bald-admin `1d3b680` 在 v0.81.0 上 build+vet 通过（连带 x/net 0.60→0.64 等归位）；
+> ④ CI run `49096301111` 首跑 `example` 红了、**同提交重跑转绿**（见下一条）。
+>
+> **flaky 定性：`example` 作业的 `bind: address already in use`（存量，非本批引入）**。证据：
+> 同一提交 `ef40c68c` 重跑即绿；CI 日志里是 `testkit.FreeAddr`（bind→读端口→close，TOCTOU）
+> 与另一台服务器同时取 `:0` 撞上同一端口（ws 先绑到 http 刚探测释放的 39499），随后 `:9092`
+> （示例配置里 MCP 的固定端口）被前一个未停干净的应用占住，形成级联 5s 超时。它不进本批：
+> 不改 tag（已发即不可改）、不放宽判据、不加 sleep。修法方向留给下一轮：要么框架侧支持
+> 「接收既有 listener」，要么示例测试改成顺序取端口并在 bind 失败时重试一次——两者都要先
+> 证明变异能稳定复现（`-count` 拉高 + GOMAXPROCS 变换），否则是拿 sleep 糊。
+>
 内容由AI生成
 
 ---
