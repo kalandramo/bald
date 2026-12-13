@@ -1096,6 +1096,41 @@ W12 ██▌ 2.5   稳定性分级 + Q2 立项 + 复盘
 > 两态。账目回填后发现 `release-tag --apply` 要求工作区完全干净——本轮无仓外目录落进仓库根，
 > 未触发。
 
+> **外部评审复核：静态链段冻结按面收窄 / 启动候选先行的提交时点 / 拓扑比较纳入 Kind（2026-12-14，`9d15b534` `ee174fc9` `8371d530`）**
+> 按 main 做静态复核（未运行测试、未核分支头 SHA），三条断言逐条读代码核实后全成立，本轮只做这三项。
+>
+> 1. **跨协议误拒（`9d15b534`）**：`buildFromPlan` 用「有没有任意钩子」判快照，一满足就
+>    连两面 `middleware` 一起冻，`consumedContractSegmentsDrift` 与变体预检
+>    `patchSnapshot.verify` 也无条件比两段。用户侧后果很具体：只注册 HTTP 钩子的服务，
+>    远程层调 `server.grpc.middleware` 会以「HTTP 链已定型」被 `BALD-E207` 拒绝，而那条链
+>    根本没被钩子造过。修法是 `contractFaceConsumption` 成为唯一的面选择来源，快照分记
+>    `httpConsumed` / `grpcConsumed`，冷启动、热更、变体预检共用；标记不取「段值是否为 nil」
+>    ——钩子读到 nil 与「没有这一面的钩子」是两件事。顺带改正变体预检文案（预检时链还没建，
+>    「was already built」不成立）。
+> 2. **启动拒绝前先写活契约（`ee174fc9`）**：`syncBootstrap` 先 `Unmarshal` / flag 覆盖 /
+>    刷新身份，之后才做段检查、`compilePlan` 与拓扑定型；函数注释承诺的「拒绝的那一轮不改
+>    活契约」只成立后半句。修法是候选先行：全部检查在 `proto.Clone(cfg)` 上做，通过后才把
+>    同一轮合并落到活契约、刷新身份、装计划。候选初始内容是**活契约的克隆**，不是照抄热更
+>    的「从默认值重建」（冷启动语义是「在预装载基线上合并」）。合并仍落在活契约对象上，
+>    无变体补丁时不触动子消息指针。
+> 3. **拓扑比较缺 Kind（`8371d530`）**：执行侧确实读它（`syncBootstrap` 按 `Kind=="logger"`
+>    落盘已应用摘要、热更/协调按 Kind 区分 logger 与 component），同 Key 换 Kind 就是两套
+>    节点表把同一节点当两种东西。Kind 进比较，`DesiredHash` 仍不入表（否则只改地址 / 超时
+>    这类合法覆盖会被当拓扑变化拒）。
+>
+> **判据与变异验活**：新增 `TestRun_LaterLayerOtherFaceMiddlewareStillStarts`（两个方向各一条
+> 子用例）、`TestContractFace_PatchGuardScopedToConsumedFace`、两条
+> `TestStartupTopologyDrift_*`，并把「拒绝后 `proto.Equal(cfg, before)`」加进
+> `assertStartupRejected` 与 `TestRun_TopologyChangeFailsBeforeBuild`。五次变异逐条确认真红：
+> 比较无视 consumed 标记 → 跨面两条红；面选择退回「有任意钩子即两面」→ 新增两条红而既有的
+> 正向 / 无钩子两条不动；候选退回 `cfg` 本身 → 两条 E207 子用例与 E104 用例都红在新断言上；
+> 去掉 Kind 比较 → Kind 那条红；把 `DesiredHash` 并入 → 值变化那条红。
+>
+> **没做的（评审建议里刻意不做的）**：`planning/` 不拆、不加公开 API、不动 `DesiredHash`。
+> 门禁：`task lint` 0 issues、`task acceptance` 33 腿 236 判据、docscheck、根 `go test ./... -short`、
+> `cli` 全量测试、`-race ./internal/appkit/... ./assembly/ ./app/...`；三笔提交各自单独
+> checkout 到 worktree 复验 build + vet + 对应判据。**未发版**：随下一批发布。
+
 内容由AI生成
 
 ---
