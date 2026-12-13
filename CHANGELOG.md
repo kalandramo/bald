@@ -6,6 +6,23 @@
 
 ## 2026-12-13
 
+### bald v0.81.1
+
+- `304f2d33` chore: 账目——example 作业 flake 的两段根因与收口（dc7ada2c / baf2d601）
+- `baf2d601` test(example): e2e 的每个面向外端口都显式分配——进程内不再有 ":0" 竞争者
+- `dc7ada2c` fix(transport/mcp): 取消先于绑定时不再泄漏监听器——启动失败不再级联
+- `9c45da31` chore: 账目改正——bald-admin 迁移块的 CI 取证结论（首跑 vuln 红→工具链 1.27.5 后全绿）
+- `1ba06f47` chore: 账目——bald-admin 迁移到 v0.81.0（527ad61）与它 CI vuln 的两层根因（942e3dc）
+- `655c61de` chore: 账目——发布 bald v0.81.0（c900d439）与 example 作业 flake 的定性
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.81.1` | `bconf` → `v0.35.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.81.0
 
 - `70a02d6a` chore: 账目——依赖升版（d6626fb2）与 E207 静态链段（eb631f1c）+ 消费者 e2e flake 的定性判据
