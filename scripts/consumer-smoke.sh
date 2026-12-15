@@ -61,7 +61,7 @@ trap 'exit 1' HUP INT TERM
 # 1. CLI：默认用仓内源码构建，确保「模板改了什么」在合并前就被判。
 if [ "${BALD_CLI:-}" != "" ]; then
   cli=$BALD_CLI
-  echo "== cli: $cli（外部给定）"
+  echo "== cli: ${cli}（外部给定）"
 else
   cli=$work/bald
   echo "== cli: 由仓内 cli/ 源码构建"
@@ -313,7 +313,7 @@ for endpoint in readyz v1/hello; do
     echo "::error::/$endpoint 请求失败"; cat run.log; exit 1
   }
   if [ "$code" != "200" ]; then
-    echo "::error::/$endpoint = $code，期望 200"; cat "$work/response"; cat run.log; exit 1
+    echo "::error::/$endpoint = ${code}，期望 200"; cat "$work/response"; cat run.log; exit 1
   fi
   if [ "$endpoint" = "v1/hello" ] && [ "$(cat "$work/response")" != "hello from bald" ]; then
     echo "::error::业务路由响应与 quickstart 不一致"; cat "$work/response"; exit 1
@@ -345,7 +345,7 @@ elapsed=$(( $(date +%s) - start ))
 # 判据一：退出码 0。未被处理的 SIGTERM 会以 128+15=143 结束；得到 0 只可能是
 # 信号被接管、服务器排空、Run 正常返回——这就是「优雅停机」最硬的可观测面。
 if [ "$stop_rc" != "0" ]; then
-  echo "::error::SIGTERM 后退出码是 $stop_rc，期望 0（优雅停机；143 = 信号没被接管）"
+  echo "::error::SIGTERM 后退出码是 ${stop_rc}，期望 0（优雅停机；143 = 信号没被接管）"
   cat run.log
   exit 1
 fi
@@ -378,7 +378,7 @@ grep -q 'appkit received signal, shutting down' run.log || {
 # 仓内代码上的同一条判据由 TestShutdown_StoppedLogReachesConfiguredBackend 守。
 # pinned 来自上面的 go list -m，保留完整伪版本并对应实际选中的消费者库。
 if [ "$pinned" = "v0.64.0" ]; then
-  echo "== 注：生成树锚定 $pinned（发布时收尾日志尚未可见），stopped 断言在后续版本启用"
+  echo "== 注：生成树锚定 ${pinned}（发布时收尾日志尚未可见），stopped 断言在后续版本启用"
 else
   grep -q 'appkit stopped' run.log || {
     echo "::error::日志里没有「appkit stopped」——收尾日志没有到达配置后端（生成树锚定 ${pinned:-未知}）"
