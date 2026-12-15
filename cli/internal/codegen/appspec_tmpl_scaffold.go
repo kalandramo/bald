@@ -54,7 +54,11 @@ func customOptions(role string) []api.Option {
 {{- end}}
 	return nil
 }
+
 {{- if .HasGRPC}}
+// circuitBreakerFactories is the optional backend registration point. Add a
+// factory only when the app declares a circuit_breaker contract segment.
+func circuitBreakerFactories() []bundle.CircuitBreakerFactory { return nil }
 
 // newGRPCChain 按契约 server.grpc.middleware 段构造 gRPC 服务端选项链（由
 // customOptions 的 WithGRPCOptionsContract 在契约装载后求值一次）。
@@ -66,7 +70,7 @@ func customOptions(role string) []api.Option {
 func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
 	// 契约段 → bundle Option：段的翻译在桥里做，本函数只决定链的姿态。
 	// mw 为 nil（未配置该段）时零 Option，链回到 bundle 的既有默认。
-	opts, closeChain, err := bundle.FromGRPCMiddleware(mw)
+	opts, closeChain, err := bundle.FromGRPCMiddleware(mw, circuitBreakerFactories()...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -147,7 +151,7 @@ import (
 func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
 	// 契约段 → bundle Option：七段的翻译在桥里做，本函数只决定链的姿态。
 	// mw 为 nil（未配置该段）时零 Option，链回到 bundle 的既有默认。
-	opts, closeChain, err := bundle.FromMiddleware(mw)
+	opts, closeChain, err := bundle.FromMiddleware(mw, circuitBreakerFactories()...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -180,6 +184,10 @@ func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() err
 	// TODO: 业务全局中间件（Recovery/RequestID/Logging…）与根路由组。
 	return router, closeChain, nil
 }
+
+// circuitBreakerFactories is the optional backend extension point for this
+// HTTP application. Register one only when its contract enables circuit_breaker.
+func circuitBreakerFactories() []bundle.CircuitBreakerFactory { return nil }
 `
 
 // seedTmpl / seedPoliciesTmpl 是 internal/bootstrap/seed/ 的两个生成一次文件

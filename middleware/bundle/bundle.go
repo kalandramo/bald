@@ -44,7 +44,7 @@
 //   - **统一件**（middleware.Recovery/RequestID/Timeout/Authn/Audit/Authz/
 //     RateLimit/Observability——一份实现经两座桥同时服务双协议）：RequestID、
 //     Authn/Audit/Authz、RateLimit、gRPC 面的 Recovery/Timeout、限流。
-//   - **HTTP 专属语义件**（留守 ginmw，统一链刻意不收——语义只对 HTTP 有意义，
+//   - **HTTP 专属语义件**（留守 ginstd，统一链刻意不收——语义只对 HTTP 有意义，
 //     见 transport 卡 r05）：Recovery（响应体带栈）、Timeout（goroutine 硬切断
 //   - 503，与统一件的 ctx-deadline 语义不同，绝不静默合并）、Tracing（span-only）、
 //     CORS/Secure（浏览器面）。Observability 壳是统一件经桥的 Option 翻译层。
@@ -72,22 +72,24 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/grpc"
 
-	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
-	berrorshttperr "github.com/kalandramo/bald/berrors/httperr"
-	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/audit"
 	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/authz"
-	"github.com/kalandramo/bald/requestmetrics"
+	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	berrorshttperr "github.com/kalandramo/bald/berrors/httperr"
+	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/middleware"
-	ginmw "github.com/kalandramo/bald/middleware/gin"
+	ginstd "github.com/kalandramo/bald/middleware/gin/standard"
 	grpcmw "github.com/kalandramo/bald/middleware/grpc"
+	mwmatcher "github.com/kalandramo/bald/middleware/matcher"
 	"github.com/kalandramo/bald/ratelimit"
+	"github.com/kalandramo/bald/requestmetrics"
 )
 
 // Bundle 是双传输横切关注点门面。构造后只读，可安全共享。
@@ -123,16 +125,16 @@ type Bundle struct {
 	authzExternalReason string
 
 	// gin 专属（gRPC 无对应语义）。
-	corsCfg *ginmw.CORSConfig
+	corsCfg *ginstd.CORSConfig
 	secure  bool
 
 	// 契约中间件段的配置化覆盖（零值 = 用既有默认，见 Gin()）。Recovery/Timeout
-	// 是 HTTP 专属语义件留守 ginmw；RequestID/Logging 已换统一件（方案 S 批次 4
+	// 是 HTTP 专属语义件留守 ginstd；RequestID/Logging 已换统一件（方案 S 批次 4
 	// 物理移除——gin 面第二份协议耦合实现退场）。
-	recoveryCfg ginmw.RecoveryConfig
+	recoveryCfg ginstd.RecoveryConfig
 	requestID   middleware.RequestIDConfig
 	loggingSkip []string
-	timeoutCfg  *ginmw.TimeoutConfig
+	timeoutCfg  *ginstd.TimeoutConfig
 
 	// tracing 为 true 时挂 span-only 追踪层（契约 tracing 段存在即启用）。
 	tracing bool
@@ -153,12 +155,16 @@ type Bundle struct {
 	// 不另给 [GRPCCircuitBreaker] 时 gRPC unary 复用同一个熔断器实例（同一份
 	// 滑窗）。契约 server.http.middleware.circuit_breaker 经
 	// [CircuitBreakerFromMiddleware] 构造后由本 Option 注入；nil = 两面都不挂。
-	circuitBreaker *ginmw.CircuitBreaker
+	circuitBreaker CircuitBreakerBackend
 
 	// grpcCircuitBreaker 只作用于 gRPC unary（契约 server.grpc.middleware
 	// .circuit_breaker）。非 nil 时**替换** gRPC 面上 circuitBreaker 的位置，
 	// gin 面不受影响。见 [Bundle.grpcBreaker]。
-	grpcCircuitBreaker *ginmw.CircuitBreaker
+	grpcCircuitBreaker CircuitBreakerBackend
+
+	// circuitBreakerFactory constructs backends for rules declared in the unified
+	// middleware segment. The optional adapter is supplied by the application.
+	circuitBreakerFactory CircuitBreakerFactory
 
 	// logging 控制请求日志/可观测中间件（默认开启）。
 	logging bool
@@ -169,10 +175,28 @@ type Bundle struct {
 
 	// unifiedValidator 是统一段 validate 策略的校验回调（代码依赖，实例注入）。
 	unifiedValidator middleware.MessageValidator
+
+	// unifiedMatcherOnce 固化统一链 matcher 与它构造的后端资源；bundle 链可
+	// 同时投影到 gin/gRPC，多次请求链时复用同一组规则与实例。
+	unifiedMatcherOnce  sync.Once
+	unifiedMatcherCache unifiedMatcherResult
+	unifiedCloseOnce    sync.Once
+}
+
+type unifiedMatcherResult struct {
+	matcher *mwmatcher.Matcher
+	err     error
+	closers []func() error
 }
 
 // Option 配置 Bundle。
 type Option func(*Bundle)
+
+// WithCircuitBreakerFactory supplies the optional backend used by unified
+// middleware circuit-breaker rules. It has no effect when no such rule exists.
+func WithCircuitBreakerFactory(factory CircuitBreakerFactory) Option {
+	return func(b *Bundle) { b.circuitBreakerFactory = factory }
+}
 
 // rateLimiterEntry 是统一件形态的限流层（limiter + wait 二元组）——统一件
 // middleware.RateLimit(l, wait) 吃两个独立参数，bundle 以此结构携带。
@@ -251,7 +275,7 @@ func AuthzExternal(reason string) Option {
 func Raw() Option { return func(b *Bundle) { b.normalized = false } }
 
 // CORS 附加 gin 跨域中间件（gRPC 链无对应层）。传 nil 等同不设置。
-func CORS(cfg *ginmw.CORSConfig) Option { return func(b *Bundle) { b.corsCfg = cfg } }
+func CORS(cfg *ginstd.CORSConfig) Option { return func(b *Bundle) { b.corsCfg = cfg } }
 
 // Secure 附加 gin 安全响应头中间件（gRPC 链无对应层）。
 func Secure() Option { return func(b *Bundle) { b.secure = true } }
@@ -323,7 +347,7 @@ func GRPCRateLimit(l ratelimit.Limiter, wait bool) Option {
 //
 // 与 [GRPCCircuitBreaker] 的关系同 [RateLimit]：不给后者时，gRPC unary 从同一个
 // 熔断器进出（HTTP 面的 5xx 与 gRPC 面的服务侧错误一起计入那份滑窗）。
-func CircuitBreaker(cb *ginmw.CircuitBreaker) Option {
+func CircuitBreaker(cb CircuitBreakerBackend) Option {
 	return func(b *Bundle) { b.circuitBreaker = cb }
 }
 
@@ -338,13 +362,13 @@ func CircuitBreaker(cb *ginmw.CircuitBreaker) Option {
 // **stream 面不挂熔断**，且不是漏掉：一条流的「失败」没有一致答案（按建流算则
 // 开窗与真实退化无关，按流终态算则一条长流会长期占住半开探针、把其它流全拒）。
 // 见 [Bundle.GRPCStreamInterceptors] 与 grpcmw.CircuitBreakerInterceptor。
-func GRPCCircuitBreaker(cb *ginmw.CircuitBreaker) Option {
+func GRPCCircuitBreaker(cb CircuitBreakerBackend) Option {
 	return func(b *Bundle) { b.grpcCircuitBreaker = cb }
 }
 
 // Recovery 配置 panic 恢复层（契约 middleware.recovery 段）。
 // 不设时保留既有默认（同款恢复行为、不含栈）。
-func Recovery(cfg ginmw.RecoveryConfig) Option {
+func Recovery(cfg ginstd.RecoveryConfig) Option {
 	return func(b *Bundle) { b.recoveryCfg = cfg }
 }
 
@@ -355,7 +379,7 @@ func RequestID(cfg middleware.RequestIDConfig) Option {
 }
 
 // Logging 配置请求日志层（契约 middleware.logging 段，追加跳过路径，支持通配
-// 如 "/health/*"）。不设时仅内置跳过表。跳过匹配经 ginmw.Observability 壳
+// 如 "/health/*"）。不设时仅内置跳过表。跳过匹配经 ginstd.Observability 壳
 // （统一件经桥的 Option 翻译层）。
 func Logging(skipPaths []string) Option {
 	return func(b *Bundle) {
@@ -376,14 +400,14 @@ func Logging(skipPaths []string) Option {
 // 一个「立即超时」的层（配置写了段却没给时长在 HTTP 面就是 503，属既定行为），
 // gRPC 侧省略该层。要两面对齐得先决定是否给 TimeoutConfig 加 Validate，那是
 // 独立的 API 决策。
-func Timeout(cfg *ginmw.TimeoutConfig) Option {
+func Timeout(cfg *ginstd.TimeoutConfig) Option {
 	return func(b *Bundle) { b.timeoutCfg = cfg }
 }
 
 // GRPCTimeout 附加**只作用于 gRPC unary** 的服务端默认超时。d <= 0 等同不设置。
 // 通常来自 FromGRPCMiddleware（契约 server.grpc.middleware.timeout）。
 //
-// 为什么参数是 time.Duration 而不是 *ginmw.TimeoutConfig：TimeoutConfig 里的
+// 为什么参数是 time.Duration 而不是 *ginstd.TimeoutConfig：TimeoutConfig 里的
 // status_code 在 gRPC 上没有落点，把它端给 gRPC 配置只会多一个「写了不生效」
 // 的字段（见 [Timeout]）。
 //
@@ -540,7 +564,7 @@ func (b *Bundle) warnIfUndeclaredPosture() {
 //
 // 面段件来源（方案 S 批次 4 物理移除后）：RequestID/Authn/Audit/Authz/RateLimit
 // 是统一件经 GinHandler 桥（一份实现双协议共用）；Recovery/Tracing/CORS/Secure/
-// CircuitBreaker/Timeout 是 HTTP 专属语义件留守 ginmw（响应体带栈、span-only、
+// CircuitBreaker/Timeout 是 HTTP 专属语义件留守 ginstd（响应体带栈、span-only、
 // 浏览器面、goroutine 硬切断——统一链刻意不收，见 transport 卡 r05）。
 func (b *Bundle) Gin() []gin.HandlerFunc {
 	b.warnIfUndeclaredPosture()
@@ -559,22 +583,22 @@ func (b *Bundle) Gin() []gin.HandlerFunc {
 	//   → Authn → Audit → Authz → RateLimit → CircuitBreaker → Timeout
 	// Tracing 在 Logging 之外：若二者并存，logging 起的 span 成为 tracing span 的
 	// child（外层先起的 span 是父）；只追踪不打日志时就只挂 Tracing。
-	chain = append(chain, ginmw.Recovery(b.recoveryCfg))
+	chain = append(chain, ginstd.Recovery(b.recoveryCfg))
 	chain = append(chain, middleware.GinHandler(middleware.RequestID(b.requestID)))
 	if b.tracing {
-		chain = append(chain, ginmw.Tracing())
+		chain = append(chain, ginstd.Tracing())
 	}
 	if b.logging {
-		// 请求日志走统一 Observability（ginmw.Observability 壳 = 统一件经桥的
+		// 请求日志走统一 Observability（ginstd.Observability 壳 = 统一件经桥的
 		// gin Option 翻译层，含内置健康端点跳过表与通配路径匹配）。
-		chain = append(chain, ginmw.Observability(
-			ginmw.WithSkipMetrics(), ginmw.WithSkipPaths(b.loggingSkip...)))
+		chain = append(chain, ginstd.Observability(
+			ginstd.WithSkipMetrics(), ginstd.WithSkipPaths(b.loggingSkip...)))
 	}
 	if b.corsCfg != nil {
-		chain = append(chain, ginmw.CORS(b.corsCfg))
+		chain = append(chain, ginstd.CORS(b.corsCfg))
 	}
 	if b.secure {
-		chain = append(chain, ginmw.Secure())
+		chain = append(chain, ginstd.Secure())
 	}
 	// Authn → Audit → Authz → RateLimit 四件统一件组成一段 Chain，经一座桥注入
 	// gin 链（桥复用逻辑保证 Transporter 全链只创建一次）。限流在授权之后、超时
@@ -589,7 +613,7 @@ func (b *Bundle) Gin() []gin.HandlerFunc {
 	if b.timeoutCfg != nil {
 		// 超时在最内层（业务 handler 之前）：只计业务处理耗时，不把上层中间件
 		// 的开销算进超时预算。
-		chain = append(chain, ginmw.Timeout(*b.timeoutCfg))
+		chain = append(chain, ginstd.Timeout(*b.timeoutCfg))
 	}
 	return chain
 }
@@ -633,7 +657,7 @@ func (b *Bundle) ginFace() []middleware.Middleware {
 // unifiedBreaker 从留守构造产物组装统一熔断件：底层 sentinel 熔断器经 Breaker()
 // 复用，配置的 status_code（HTTP 专属字段）经 HTTPToCode 逆映射成统一件
 // openCode（503→Unavailable、500→Internal 等价保真），契约字段语义不变。
-func (b *Bundle) unifiedBreaker(cb *ginmw.CircuitBreaker) middleware.Middleware {
+func (b *Bundle) unifiedBreaker(cb CircuitBreakerBackend) middleware.Middleware {
 	var opts []middleware.CircuitBreakerOption
 	if sc := cb.StatusCode(); sc > 0 {
 		opts = append(opts, middleware.WithOpenCode(uint32(berrorshttperr.HTTPToCode(sc))))
@@ -769,7 +793,7 @@ func (b *Bundle) grpcFace() []middleware.Middleware {
 //
 // stream 面不经本函数取熔断器——理由写在 [Bundle.GRPCStreamInterceptors] 与
 // grpcmw.CircuitBreakerInterceptor 的注释里（一条流的失败没有一致答案）。
-func (b *Bundle) grpcBreaker() *ginmw.CircuitBreaker {
+func (b *Bundle) grpcBreaker() CircuitBreakerBackend {
 	if b.grpcCircuitBreaker != nil {
 		return b.grpcCircuitBreaker
 	}

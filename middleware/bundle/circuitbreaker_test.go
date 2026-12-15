@@ -17,10 +17,34 @@ import (
 
 	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/berrors/grpcerr"
+	"github.com/kalandramo/bald/circuitbreaker"
 	ginmw "github.com/kalandramo/bald/middleware/gin"
 	"github.com/kalandramo/bald/ratelimit"
 	"github.com/kalandramo/bald/ratelimit/tokenbucket"
 )
+
+func testCircuitBreakerFactory() CircuitBreakerFactory {
+	return CircuitBreakerFactoryFunc(func(cfg CircuitBreakerConfig) (CircuitBreakerBackend, error) {
+		return ginmw.NewCircuitBreaker(ginmw.CircuitBreakerConfig{
+			ErrorThreshold: cfg.ErrorThreshold,
+			MinRequests:    cfg.MinRequests,
+			OpenDurationMs: cfg.OpenDurationMs,
+			WindowMs:       cfg.WindowMs,
+			StatusCode:     cfg.StatusCode,
+		})
+	})
+}
+
+type trackedCircuitBreakerBackend struct {
+	inner  *ginmw.CircuitBreaker
+	closed int
+}
+
+func (b *trackedCircuitBreakerBackend) Breaker() circuitbreaker.CircuitBreaker {
+	return b.inner.Breaker()
+}
+func (b *trackedCircuitBreakerBackend) StatusCode() int { return b.inner.StatusCode() }
+func (b *trackedCircuitBreakerBackend) Close() error    { b.closed++; return b.inner.Close() }
 
 // ---------------------------------------------------------------------------
 // server.{http,grpc}.middleware.circuit_breaker → 熔断真的挂上链
@@ -45,7 +69,7 @@ func TestCircuitBreakerFromMiddleware_FieldsMapped(t *testing.T) {
 		t.Fatalf("protojson 没把 circuit_breaker 段解析全：%+v", cb)
 	}
 
-	opts, closeFn, err := FromMiddleware(mw)
+	opts, closeFn, err := FromMiddleware(mw, testCircuitBreakerFactory())
 	if err != nil {
 		t.Fatalf("FromMiddleware: %v", err)
 	}
@@ -76,7 +100,7 @@ func TestCircuitBreakerFromMiddleware_FieldsMapped(t *testing.T) {
 // 给它 500 时开态回 500 而不是硬编码 503。
 func TestCircuitBreakerFromMiddleware_StatusFieldIsConsumed(t *testing.T) {
 	opts, closeFn, err := FromMiddleware(mustMiddleware(t,
-		`{"circuitBreaker":{"minRequests":1,"openDurationMs":60000,"statusCode":500}}`))
+		`{"circuitBreaker":{"minRequests":1,"openDurationMs":60000,"statusCode":500}}`), testCircuitBreakerFactory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +122,7 @@ func TestCircuitBreakerFromMiddleware_StatusFieldIsConsumed(t *testing.T) {
 // TestCircuitBreakerFromMiddleware_ZeroMeansDefaults 段存在但字段全留空（proto3
 // 里 0 与「没写」不可区分）→ 取底层默认，而不是 fail-fast。
 func TestCircuitBreakerFromMiddleware_ZeroMeansDefaults(t *testing.T) {
-	opts, closeFn, err := FromMiddleware(mustMiddleware(t, `{"circuitBreaker":{}}`))
+	opts, closeFn, err := FromMiddleware(mustMiddleware(t, `{"circuitBreaker":{}}`), testCircuitBreakerFactory())
 	if err != nil {
 		t.Fatalf("全零值应合法（取默认），got %v", err)
 	}
@@ -137,7 +161,7 @@ func TestFromMiddleware_CircuitBreakerInvalidFailsFast(t *testing.T) {
 		`{"circuitBreaker":{"windowMs":-1}}`,
 		`{"circuitBreaker":{"statusCode":404}}`,
 	} {
-		opts, closeFn, err := FromMiddleware(mustMiddleware(t, jsonCfg))
+		opts, closeFn, err := FromMiddleware(mustMiddleware(t, jsonCfg), testCircuitBreakerFactory())
 		if err == nil {
 			t.Fatalf("%s: 应 fail-fast，got %d 个 Option", jsonCfg, len(opts))
 		}
@@ -147,6 +171,31 @@ func TestFromMiddleware_CircuitBreakerInvalidFailsFast(t *testing.T) {
 		if closeFn == nil {
 			t.Error("出错路径的 close 也必须非 nil")
 		}
+	}
+}
+
+// TestFromMiddleware_CircuitBreakerRequiresExplicitBackend keeps optional
+// integrations visible: a declared breaker cannot disappear silently.
+func TestFromMiddleware_CircuitBreakerRequiresExplicitBackend(t *testing.T) {
+	_, closeFn, err := FromMiddleware(mustMiddleware(t, `{"circuitBreaker":{}}`))
+	if err == nil || !strings.Contains(err.Error(), "no backend factory") {
+		t.Fatalf("configured breaker without backend must fail clearly, got %v", err)
+	}
+	if closeFn == nil {
+		t.Fatal("close must be non-nil on failure")
+	}
+}
+
+func TestFromMiddleware_CircuitBreakerRejectsNilFactoryResult(t *testing.T) {
+	nilFactory := CircuitBreakerFactoryFunc(func(CircuitBreakerConfig) (CircuitBreakerBackend, error) {
+		return nil, nil
+	})
+	_, closeFn, err := FromMiddleware(mustMiddleware(t, `{"circuitBreaker":{}}`), nilFactory)
+	if err == nil || !strings.Contains(err.Error(), "nil backend") {
+		t.Fatalf("nil backend must fail clearly, got %v", err)
+	}
+	if closeFn == nil {
+		t.Fatal("close must be non-nil on failure")
 	}
 }
 
@@ -181,7 +230,7 @@ func TestFromMiddleware_NoCircuitBreakerSegmentMeansNoLayer(t *testing.T) {
 // 钉住「换后端不许悄悄把 Close 变成有行为后果的操作」。
 func TestFromMiddleware_CloseClosesBreaker(t *testing.T) {
 	opts, closeFn, err := FromMiddleware(mustMiddleware(t,
-		`{"circuitBreaker":{"minRequests":2,"openDurationMs":60000}}`))
+		`{"circuitBreaker":{"minRequests":2,"openDurationMs":60000}}`), testCircuitBreakerFactory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +265,7 @@ func TestGRPCCircuitBreakerFromMiddleware_FieldsMapped(t *testing.T) {
 	mw := mustGRPCMiddleware(t, `{"circuitBreaker":{
 	  "errorThreshold":0.2,"minRequests":2,
 	  "openDurationMs":60000,"windowMs":10000}}`)
-	opts, closeFn, err := FromGRPCMiddleware(mw)
+	opts, closeFn, err := FromGRPCMiddleware(mw, testCircuitBreakerFactory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +307,7 @@ func TestGRPCCircuitBreakerFromMiddleware_FieldsMapped(t *testing.T) {
 // 显式配了非法值就报错，文案带 grpc.middleware.circuit_breaker。
 func TestFromGRPCMiddleware_CircuitBreakerInvalidFailsFast(t *testing.T) {
 	opts, closeFn, err := FromGRPCMiddleware(mustGRPCMiddleware(t,
-		`{"circuitBreaker":{"minRequests":-2}}`))
+		`{"circuitBreaker":{"minRequests":-2}}`), testCircuitBreakerFactory())
 	if err == nil {
 		t.Fatalf("min_requests=-2 应 fail-fast，got %d 个 Option", len(opts))
 	}
@@ -277,7 +326,7 @@ func TestGRPCCircuitBreaker_TripsOnTimeoutBudget(t *testing.T) {
 	mw := mustGRPCMiddleware(t, `{
 	  "timeout":{"defaultTimeoutMs":20},
 	  "circuitBreaker":{"minRequests":2,"openDurationMs":60000,"windowMs":10000}}`)
-	opts, closeFn, err := FromGRPCMiddleware(mw)
+	opts, closeFn, err := FromGRPCMiddleware(mw, testCircuitBreakerFactory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -432,13 +481,13 @@ func TestCircuitBreaker_CoverageMatrix(t *testing.T) {
 // HTTP 面开窗不影响 gRPC 面（两个滑窗互不相干）。
 func TestFromMiddleware_BothFacesCircuitBreaker(t *testing.T) {
 	httpOpts, httpClose, err := FromMiddleware(mustMiddleware(t,
-		`{"circuitBreaker":{"minRequests":1,"openDurationMs":60000,"windowMs":10000}}`))
+		`{"circuitBreaker":{"minRequests":1,"openDurationMs":60000,"windowMs":10000}}`), testCircuitBreakerFactory())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = httpClose() }()
 	grpcOpts, grpcClose, err := FromGRPCMiddleware(mustGRPCMiddleware(t,
-		`{"circuitBreaker":{"minRequests":5,"openDurationMs":60000,"windowMs":10000}}`))
+		`{"circuitBreaker":{"minRequests":5,"openDurationMs":60000,"windowMs":10000}}`), testCircuitBreakerFactory())
 	if err != nil {
 		t.Fatal(err)
 	}

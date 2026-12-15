@@ -220,7 +220,7 @@ race 该覆盖的形态）、`broker/kafka`、`contrib/*` 全部缺席，而 `me
 
 - 修法（五层）：
   1. **契约段**：`server.http.middleware.circuit_breaker`（`error_threshold`/`min_requests`/`open_duration_ms`/`window_ms`/`status_code`，字段号 8）、`server.grpc.middleware.circuit_breaker`（前四个，**不带 `status_code`**）。`Validate` 不碰它——校验放在翻译点，两面共用同一个构造函数，避免两处口径漂移。
-  2. **桥**：`bundle.CircuitBreakerFromMiddleware`/`GRPCCircuitBreakerFromMiddleware` → `*ginmw.CircuitBreaker`，缺段返回 `(nil, nil)`，非法值启动期 fail-fast；`close` 进聚合 closer，停机路径调。
+  2. **桥**：`bundle.CircuitBreakerFromMiddleware`/`GRPCCircuitBreakerFromMiddleware` → `bundle.CircuitBreakerBackend`，缺段返回 `(nil, nil)`，熔断段存在却未注入 `CircuitBreakerFactory`、或配置非法时启动期 fail-fast；`close` 进聚合 closer，停机路径调。Sentinel 后端经可选 `middleware/bundle/gin` 注册，默认 bundle 不再静态依赖该实现。
   3. **中间件**：`ginmw.CircuitBreakerMiddleware`（拒绝 → 可配状态码，默认 503；失败口径「响应码 ≥500」，4xx 不记）、`ginmw.NewCircuitBreaker`（建底层 hystrix，0 值透传取底层默认）、`grpcmw.CircuitBreakerInterceptor`（拒绝 → `UNAVAILABLE` + `Reason=CIRCUIT_OPEN`；`IsFailureStatus` 认 berrors Code 再看 `status.FromError`，`Internal`/`Unknown`/`Unavailable`/`DeadlineExceeded`/`DataLoss` 记失败，`ResourceExhausted`/`Canceled` 不记）。
   4. **bundle**：`CircuitBreaker(cb)` 驱动两面、`GRPCCircuitBreaker(cb)` 只驱动 gRPC unary——覆盖关系与限流同款（只给 HTTP 那段则两面共用同一个熔断器；两个都给就是两个各自计数的熔断器，不存在后写静默盖前写）。链序固化在 `Authz → RateLimit → CircuitBreaker → Timeout`。
   5. **装配**：既有契约钩子 `appkit.WithHTTPContract`/`WithGRPCOptionsContract` 原样吃新段，生成脚手架不需要改形状——这是限流那轮把「谁读段」收口后的直接收益。

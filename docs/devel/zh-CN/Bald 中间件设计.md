@@ -148,7 +148,7 @@ api.WithGRPCOptionsContract(fn)
 ```go
 // internal/apiserver/apiserver.go —— HTTP 面
 func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
-	opts, closeChain, err := bundle.FromMiddleware(mw)
+	opts, closeChain, err := bundle.FromMiddleware(mw, circuitBreakerFactories()...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -161,14 +161,21 @@ func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() err
 
 // internal/bootstrap/custom.go —— gRPC 面（示例工程把函数另拆进 grpc.go，落点归业务）
 func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
-	opts, closeChain, err := bundle.FromGRPCMiddleware(mw)
+	opts, closeChain, err := bundle.FromGRPCMiddleware(mw, circuitBreakerFactories()...)
 	...
 }
 ```
 
+`circuit_breaker` 是可选后端：生成脚手架默认的 `circuitBreakerFactories()` 返回空列表，
+普通应用不会因此依赖 Sentinel。若契约声明了熔断段却未注册后端，桥在启动时明确报错。
+需要原有 Sentinel 行为时，在 seeded 接线文件中导入 `middleware/bundle/gin`，并返回
+`[]bundle.CircuitBreakerFactory{bundleGin.SentinelFactory()}`；这个显式选择会把 Sentinel
+加入该消费者的构建依赖。自定义实现只需实现 `bundle.CircuitBreakerFactory`，并返回实现
+`bundle.CircuitBreakerBackend` 的并发安全对象；桥负责在停机时调用 `Close`。
+
 owned 的 `assemble.gen.go` 登记 `api.WithHTTPContract(apiserver.NewRouter)`，`custom.go` 登记 `api.WithGRPCOptionsContract(newGRPCChain)`。角色的 `configs/<app>-<role>.yaml` 从 `AppSpec.bootstrap.server` 继承两段 middleware（codegen `inheritMiddleware`）——此前只继承地址段，角色文件里写限流没有任何路径到链上，是同一个缺陷在配置侧的形状。接管 `server.http` 的网关角色不挂 gin 链，因此**不**登记 HTTP 钩子、也不继承 http 段。
 
-**存量工程迁移（本轮是 breaking）**：旧的 `func NewRouter() *gin.Engine` 与新 `assemble.gen.go` 不兼容，重跑 `bald gen app` 后直接编译失败——有意如此，让「配置写了不生效」必须经过一次显式改写而不是静默降级。改法：签名收 `mw`、链改走 `bundle.FromMiddleware(mw)`、返回 `(http.Handler, func() error, error)`；gRPC 侧把原来的 `WithGRPCOptions(自建链)` 搬进 `newGRPCChain(mw)`，段用 `bundle.FromGRPCMiddleware(mw)` 译。
+**存量工程迁移**：旧的 `func NewRouter() *gin.Engine` 与新 `assemble.gen.go` 不兼容，重跑 `bald gen app` 后直接编译失败——有意如此，让「配置写了不生效」必须经过一次显式改写而不是静默降级。改法：签名收 `mw`、链改走 `bundle.FromMiddleware(mw, circuitBreakerFactories()...)`、返回 `(http.Handler, func() error, error)`；gRPC 侧把原来的 `WithGRPCOptions(自建链)` 搬进 `newGRPCChain(mw)`，段用同一工厂调用 `bundle.FromGRPCMiddleware(mw, circuitBreakerFactories()...)` 译。已有熔断配置的工程要在对应 seeded 接线文件注册 Sentinel 工厂，或提供自有工厂；未注册会在启动时失败。
 
 **生效的实证**：`_example/bald/internal/bootstrap/middleware_e2e_test.go` 起真进程（`appkit.Serve` + 真 gin + 真 `grpc.NewServer`），从契约 YAML 断到 `429` / `RESOURCE_EXHAUSTED`（含 `Reason=RATE_LIMITED` 跨边界还原）/ 提前 `503` / `DEADLINE_EXCEEDED`；删任一处接线（appkit 注册、codegen 脚手架、bundle 桥、handler 尊重 ctx）都让对应面的断言转红，另两面保持绿。极值注入有两条等价路径：文件面用临时契约 YAML（不改 owned 的 `configs/*.yaml`），env 面用 `BALD_DEMO_SERVER_HTTP_MIDDLEWARE_RATE_LIMIT_*`——多词键在 env 里被 `_` 切成的嵌套链由 `bconf.FoldEnvKeys` 在合树前折回规范键（机制见[Bald 配置系统](../../guide/zh-CN/Bald%20配置系统.md)）。
 
