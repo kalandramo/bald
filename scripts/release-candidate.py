@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import stat
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +21,17 @@ def run(args, cwd, env):
 
 def escape(value):
     return ''.join('!' + c.lower() if c.isupper() else c for c in value)
+
+
+def remove_candidate(path):
+    if path.is_dir():
+        for directory, subdirectories, _ in os.walk(path):
+            os.chmod(directory, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+            for subdirectory in subdirectories:
+                os.chmod(Path(directory) / subdirectory, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
 
 
 def stage(source, change, proxy, timestamp):
@@ -105,10 +117,7 @@ def main():
             return subprocess.run(command, cwd=root, env=env).returncode
         finally:
             for path in reversed(candidate_paths):
-                if path.is_dir():
-                    shutil.rmtree(path, ignore_errors=True)
-                else:
-                    path.unlink(missing_ok=True)
+                remove_candidate(path)
 
 
 if __name__ == '__main__':
