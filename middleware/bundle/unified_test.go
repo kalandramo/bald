@@ -18,6 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	ginmw "github.com/kalandramo/bald/middleware/gin"
 	"github.com/kalandramo/bald/ratelimit"
 )
 
@@ -228,7 +229,7 @@ func TestUnifiedCircuitBreakerRuleTrips(t *testing.T) {
 			},
 		},
 	}}}
-	b := New(Public(), WithUnifiedMiddleware(cfg))
+	b := New(Public(), WithUnifiedMiddleware(cfg), WithCircuitBreakerFactory(testCircuitBreakerFactory()))
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -254,6 +255,41 @@ func TestUnifiedCircuitBreakerRuleTrips(t *testing.T) {
 	}
 }
 
+func TestUnifiedCircuitBreakerFactoryIsCachedAndClosed(t *testing.T) {
+	cfg := &bootstrapv1.Server_UnifiedMiddleware{Rules: []*bootstrapv1.Server_UnifiedMiddleware_Rule{{
+		Selector: "*",
+		Policy: &bootstrapv1.Server_UnifiedMiddleware_Rule_CircuitBreaker{
+			CircuitBreaker: &bootstrapv1.Server_UnifiedMiddleware_CircuitBreaker{MinRequests: 2},
+		},
+	}}}
+	var constructions int
+	backend := &trackedCircuitBreakerBackend{}
+	factory := CircuitBreakerFactoryFunc(func(cfg CircuitBreakerConfig) (CircuitBreakerBackend, error) {
+		constructions++
+		inner, err := ginmw.NewCircuitBreaker(ginmw.CircuitBreakerConfig{MinRequests: cfg.MinRequests})
+		if err != nil {
+			return nil, err
+		}
+		backend.inner = inner
+		return backend, nil
+	})
+	b := New(Public(), WithUnifiedMiddleware(cfg), WithCircuitBreakerFactory(factory))
+	_ = b.Gin()
+	_ = b.GRPCInterceptors()
+	if constructions != 1 {
+		t.Fatalf("backend constructions = %d, want 1 across transport chains", constructions)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatalf("Bundle.Close: %v", err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatalf("second Bundle.Close: %v", err)
+	}
+	if backend.closed != 1 {
+		t.Fatalf("backend close count = %d, want 1", backend.closed)
+	}
+}
+
 // TestUnifiedCircuitBreakerOpenCodeRejectsNon5xx open_code 配了非 5xx 语义码
 // → 链构建 fail-fast（契约约束：非 5xx 让客户端把「我坏了」当业务错误）。
 func TestUnifiedCircuitBreakerOpenCodeRejectsNon5xx(t *testing.T) {
@@ -265,7 +301,7 @@ func TestUnifiedCircuitBreakerOpenCodeRejectsNon5xx(t *testing.T) {
 			},
 		},
 	}}}
-	b := New(Public(), WithUnifiedMiddleware(cfg))
+	b := New(Public(), WithUnifiedMiddleware(cfg), WithCircuitBreakerFactory(testCircuitBreakerFactory()))
 	defer func() {
 		if r := recover(); r == nil || !strings.Contains(fmtErr(r), "非 5xx") {
 			t.Fatalf("panic = %v, want 非 5xx 校验错误", r)

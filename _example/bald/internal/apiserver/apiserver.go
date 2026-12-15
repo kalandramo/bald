@@ -9,7 +9,8 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/middleware/bundle"
-	mid "github.com/kalandramo/bald/middleware/gin"
+	bundleGin "github.com/kalandramo/bald/middleware/bundle/gin"
+	mid "github.com/kalandramo/bald/middleware/gin/standard"
 	"github.com/kalandramo/bald/transport/web"
 )
 
@@ -22,7 +23,7 @@ import (
 // 横切链是安全策略，归应用自持：认证姿态在这一行显式宣布（契约里没有 authn 段，
 // 框架不代替业务决定「本服务公开」）。
 func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
-	opts, closeChain, err := bundle.FromMiddleware(mw)
+	opts, closeChain, err := bundle.FromMiddleware(mw, circuitBreakerFactories()...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -32,6 +33,12 @@ func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() err
 	}, opts...)...).Gin()...)
 	exampleRoutes(router)
 	return router, closeChain, nil
+}
+
+// circuitBreakerFactories makes the Sentinel backend an explicit optional
+// integration for the example's configured HTTP breaker.
+func circuitBreakerFactories() []bundle.CircuitBreakerFactory {
+	return []bundle.CircuitBreakerFactory{bundleGin.SentinelFactory()}
 }
 
 func exampleRoutes(e *gin.Engine) {

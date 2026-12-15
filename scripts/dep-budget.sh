@@ -15,9 +15,9 @@
 #   sh scripts/dep-budget.sh --stable   # 只打印 STABLE 段（判据/快照用）
 #   sh scripts/dep-budget.sh --govuln   # 追加 govulncheck 可达漏洞数（需网络）
 #
-# 二进物体积不在这里量：它只在**真实消费者**上才有意义（生成树 + 裁剪后的
-# 依赖图），所以由 scripts/consumer-smoke.sh 顺带打印 svc-binary-bytes，避免
-# 同一件事量两遍、也避免这里造一个假的最小 main。
+# 二进制体积与链接符号不在这里量：它们只在**真实消费者**上才有意义（生成树 +
+# 裁剪后的依赖图），所以由 scripts/consumer-smoke.sh 顺带打印 svc-binary-bytes
+# 和关注集成的 linked-symbols，避免同一件事量两遍、也避免这里造一个假的最小 main。
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)

@@ -1,4 +1,4 @@
-package gin
+package standard
 
 import (
 	"bytes"

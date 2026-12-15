@@ -22,9 +22,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"google.golang.org/grpc"
 
+	"github.com/kalandramo/bald/authz"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	berrorshttperr "github.com/kalandramo/bald/berrors/httperr"
-	"github.com/kalandramo/bald/authz"
 	"github.com/kalandramo/bald/middleware"
 	mwmatcher "github.com/kalandramo/bald/middleware/matcher"
 	"github.com/kalandramo/bald/ratelimit/tokenbucket"
@@ -64,12 +64,26 @@ func WithUnifiedValidator(v middleware.MessageValidator) Option {
 }
 
 // unifiedMatcher 把统一段编译成 matcher（启动期一次；规则错误 fail-fast）。
-// b.unifiedCfg 为 nil 时返回 (nil, nil)。
+// 构造出的 matcher 与其可关闭后端由 Bundle 持有，并由 Bundle.Close 释放。
 func (b *Bundle) unifiedMatcher() (*mwmatcher.Matcher, error) {
+	b.unifiedMatcherOnce.Do(func() {
+		b.unifiedMatcherCache.matcher, b.unifiedMatcherCache.err = b.buildUnifiedMatcher()
+	})
+	return b.unifiedMatcherCache.matcher, b.unifiedMatcherCache.err
+}
+
+func (b *Bundle) buildUnifiedMatcher() (*mwmatcher.Matcher, error) {
 	if b.unifiedCfg == nil {
 		return nil, nil
 	}
 	m := mwmatcher.New()
+	var closers []func() error
+	fail := func(err error) (*mwmatcher.Matcher, error) {
+		for i := len(closers) - 1; i >= 0; i-- {
+			_ = closers[i]()
+		}
+		return nil, err
+	}
 	for i, rule := range b.unifiedCfg.GetRules() {
 		sel := rule.GetSelector()
 		var mw middleware.Middleware
@@ -81,19 +95,19 @@ func (b *Bundle) unifiedMatcher() (*mwmatcher.Matcher, error) {
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_RateLimit:
 			limiter, err := tokenbucket.New(policy.RateLimit.GetRate(), float64(policy.RateLimit.GetBurst()))
 			if err != nil {
-				return nil, fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, err)
+				return fail(fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, err))
 			}
 			mw = middleware.RateLimit(limiter, policy.RateLimit.GetWait())
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_Timeout:
 			mw = middleware.Timeout(time.Duration(policy.Timeout.GetDefaultTimeoutMs()) * time.Millisecond)
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_Validate:
 			if b.unifiedValidator == nil {
-				return nil, fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedValidatorMissing)
+				return fail(fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedValidatorMissing))
 			}
 			mw = middleware.Validator(b.unifiedValidator)
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_Authn:
 			if b.authenticator == nil {
-				return nil, fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedAuthnMissing)
+				return fail(fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedAuthnMissing))
 			}
 			var opts []middleware.AuthnOption
 			if b.auditor != nil {
@@ -102,7 +116,7 @@ func (b *Bundle) unifiedMatcher() (*mwmatcher.Matcher, error) {
 			mw = middleware.Authn(b.authenticator, opts...)
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_Authz:
 			if b.authorizer == nil {
-				return nil, fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedAuthzMissing)
+				return fail(fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedAuthzMissing))
 			}
 			var opts []middleware.AuthzOption
 			if b.normalized {
@@ -114,33 +128,57 @@ func (b *Bundle) unifiedMatcher() (*mwmatcher.Matcher, error) {
 			mw = middleware.Authz(b.authorizer, opts...)
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_Audit:
 			if b.auditor == nil && b.recorder == nil {
-				return nil, fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedAuditMissing)
+				return fail(fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedAuditMissing))
 			}
 			mw = b.unifiedAudit(dualObjectResolver, dualActionResolver)
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_CircuitBreaker:
 			p := policy.CircuitBreaker
-			cb, err := newCircuitBreaker(p.GetErrorThreshold(), p.GetMinRequests(),
-				p.GetOpenDurationMs(), p.GetWindowMs(), 0)
+			cb, err := newCircuitBreaker(CircuitBreakerConfig{
+				ErrorThreshold: p.GetErrorThreshold(),
+				MinRequests:    int(p.GetMinRequests()),
+				OpenDurationMs: p.GetOpenDurationMs(),
+				WindowMs:       p.GetWindowMs(),
+			}, []CircuitBreakerFactory{b.circuitBreakerFactory})
 			if err != nil {
-				return nil, fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, err)
+				return fail(fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, err))
 			}
+			closers = append(closers, cb.Close)
 			var opts []middleware.CircuitBreakerOption
 			if oc := p.GetOpenCode(); oc != 0 {
 				// 契约约束：非 5xx 语义码会让客户端把「我坏了」当业务错误处理
 				// ——与两面段 status_code 的同一条约束，链构建期 fail-fast。
 				if codeToHTTP(uint32(oc)) < 500 {
-					return nil, fmt.Errorf(
-						"unified_middleware rule[%d] (%q): circuit_breaker.open_code %d 渲染为非 5xx HTTP 状态，拒绝码须落在 5xx 语义档", i, sel, oc)
+					return fail(fmt.Errorf("unified_middleware rule[%d] (%q): circuit_breaker.open_code %d 渲染为非 5xx HTTP 状态，拒绝码须落在 5xx 语义档", i, sel, oc))
 				}
 				opts = append(opts, middleware.WithOpenCode(uint32(oc)))
 			}
 			mw = middleware.CircuitBreaker(cb.Breaker(), opts...)
 		default:
-			return nil, fmt.Errorf("unified_middleware rule[%d] (%q): unknown policy（契约演进先于代码？）", i, sel)
+			return fail(fmt.Errorf("unified_middleware rule[%d] (%q): unknown policy（契约演进先于代码？）", i, sel))
 		}
 		m.Add(sel, mw)
 	}
+	b.unifiedMatcherCache.closers = closers
 	return m, nil
+}
+
+// Close releases resources owned by unified middleware rules. It is safe to
+// call more than once and should run after serving has stopped. Backends passed
+// through CircuitBreaker/GRPCCircuitBreaker remain caller-owned.
+func (b *Bundle) Close() error {
+	// Ensure lazy chain construction has completed before reading its resources.
+	if b.unifiedCfg != nil {
+		_, _ = b.unifiedMatcher()
+	}
+	var firstErr error
+	b.unifiedCloseOnce.Do(func() {
+		for i := len(b.unifiedMatcherCache.closers) - 1; i >= 0; i-- {
+			if err := b.unifiedMatcherCache.closers[i](); err != nil && firstErr == nil {
+				firstErr = err
+			}
+		}
+	})
+	return firstErr
 }
 
 // dualObjectResolver 是统一段 authz/audit 策略的 object 归一化默认：统一段一条

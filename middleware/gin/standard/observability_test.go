@@ -1,4 +1,4 @@
-package gin
+package standard
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/contextx"
+	"github.com/kalandramo/bald/log"
 )
 
 // TestObservability_NoOpTraceIDs：未装配全局 TracerProvider（no-op tracer）时，

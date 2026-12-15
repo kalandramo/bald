@@ -122,7 +122,7 @@ bald gen app --spec appspec.json
 
 按你要做的事选入口，三条路径互不阻塞：概念读完可以直接跳操作，也可以先去设计文档看论证。
 
-- **第一次用 bald（新手）**：本篇 → [快速入门](../quickstart/README.md)（一条命令跑起双协议服务）→ [用 bald CLI 起步新服务](../用%20bald%20CLI%20起步新服务.md)（AppSpec 逐字段参考与完整起步流程）。
+- **第一次用 bald（新手）**：本篇 → [快速入门](../quickstart/README.md)（生成 HTTP 服务并加第一个端点）→ [用 bald CLI 起步新服务](../用%20bald%20CLI%20起步新服务.md)（AppSpec 逐字段参考与完整起步流程）。
 - **把能力接进服务**：[Provider 接入 - contract.AppProvider 与段 Provider](../Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md) → 对应能力页（配置 / 日志 / 指标 / 健康检查 / 审计 / 缓存 / 授权 / 错误处理 / Cobra MCP 桥接，见[用户手册](../README.md)索引）。
 - **改造框架本身**：[Bald 声明式装配设计](../../../devel/zh-CN/Bald%20声明式装配设计.md)（诊断、目标模型与 L1–L5 等级）→ [设计判据](../../../devel/zh-CN/设计判据.md)（跨模块裁决原则）。
 

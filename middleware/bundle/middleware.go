@@ -8,7 +8,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
 	"github.com/kalandramo/bald/middleware"
-	ginmw "github.com/kalandramo/bald/middleware/gin"
+	ginstd "github.com/kalandramo/bald/middleware/gin/standard"
 )
 
 // ---------------------------------------------------------------------------
@@ -22,7 +22,7 @@ import (
 //     无条件挂这三个中间件，但用的是硬编码/零参版本，契约字段
 //     stack_trace / header_name / skip_paths 写了也不生效——最坏的一类，
 //     因为「配置看起来生效了」而实际没有；
-//  2. 能力与契约段都在、但**未挂链**（cors）：ginmw.CORS 存在，无人调用；
+//  2. 能力与契约段都在、但**未挂链**（cors）：ginstd.CORS 存在，无人调用；
 //  3. **能力完全不存在**（tracing/timeout）：连中间件都没有。
 //
 // 根因是缺一座桥——没有任何框架组件把契约段翻译成链。本文件提供它：
@@ -55,6 +55,8 @@ func (g *closerGroup) closeAll() error {
 }
 
 // FromMiddleware 把契约 `server.http.middleware` 段翻译为一组 bundle Option。
+// 若声明 circuit_breaker，调用方必须显式传入一个 CircuitBreakerFactory；
+// 缺少后端时启动期报错，不会让已声明配置静默失效。
 //
 // 返回：
 //   - opts：可直接传给 bundle.New 的 Option（与业务自有的 Authn/Authz/Audit 等
@@ -72,8 +74,9 @@ func (g *closerGroup) closeAll() error {
 //     即不挂（与 bundle.CORS/Secure 的既有「缺省不装配」约定一致）。熔断尤其
 //     如此：默认开会让一次无关的 5xx 在没人要求的场合变成整站拒绝。
 //
-// mw 为 nil 时返回零 Option（等同未配置任何中间件段）。
-func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, close func() error, err error) {
+// mw 为 nil 时返回零 Option（等同未配置任何中间件段）。factories 最多接受一个
+// 可选后端，供 HTTP 与 gRPC 契约桥共用。
+func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware, factories ...CircuitBreakerFactory) (opts []Option, close func() error, err error) {
 	var closers closerGroup
 	close = closers.closeAll
 	if mw == nil {
@@ -82,7 +85,7 @@ func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, clos
 
 	// --- recovery ---
 	if r := mw.GetRecovery(); r != nil {
-		opts = append(opts, Recovery(ginmw.RecoveryConfig{StackTrace: r.GetStackTrace()}))
+		opts = append(opts, Recovery(ginstd.RecoveryConfig{StackTrace: r.GetStackTrace()}))
 	}
 
 	// --- request_id ---
@@ -118,7 +121,7 @@ func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, clos
 
 	// --- circuit_breaker ---
 	if cb := mw.GetCircuitBreaker(); cb != nil {
-		br, berr := CircuitBreakerFromMiddleware(mw)
+		br, berr := CircuitBreakerFromMiddleware(mw, factories...)
 		if berr != nil {
 			return nil, close, fmt.Errorf("bundle: middleware.circuit_breaker: %w", berr)
 		}
@@ -169,11 +172,12 @@ func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, clos
 //     固定是 UNAVAILABLE，同 rate_limit/timeout 两面共用底层构件、只在「拒绝怎么
 //     表达」上各自成形。
 //
+// 若声明 circuit_breaker，必须传入 CircuitBreakerFactory；缺少后端时启动期报错。
 // recovery/logging/tracing/validate 四段本桥**不翻译**，也不是「翻译了不生效」：
 // 它们在 proto 里是空 message（没有可映射字段），而 bundle 的 gRPC 链本就无条件
 // 挂 Recovery/RequestID，Observability 由 [NoLogging] 控制。写这四段目前不改变
 // 任何行为——这是登记在册的既有边界，别把它们当成配置面。
-func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware) (opts []Option, close func() error, err error) {
+func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware, factories ...CircuitBreakerFactory) (opts []Option, close func() error, err error) {
 	var closers closerGroup
 	close = closers.closeAll
 	if mw == nil {
@@ -192,7 +196,7 @@ func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware) (opts []Option, 
 	}
 
 	if cb := mw.GetCircuitBreaker(); cb != nil {
-		br, berr := GRPCCircuitBreakerFromMiddleware(mw)
+		br, berr := GRPCCircuitBreakerFromMiddleware(mw, factories...)
 		if berr != nil {
 			return nil, close, fmt.Errorf("bundle: grpc.middleware.circuit_breaker: %w", berr)
 		}
@@ -214,14 +218,14 @@ func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware) (opts []Option, 
 	return opts, close, nil
 }
 
-// corsConfigFrom 把契约 Cors 段映射为 ginmw.CORSConfig。
+// corsConfigFrom 把契约 Cors 段映射为 ginstd.CORSConfig。
 //
 // 空 repeated 字段回退到 DefaultCORS 的默认值（契约注释即此意：为空表示
 // 允许所有源 / 使用默认方法 / 默认头）。原 `AllowOrigin` 是单字符串（中间件
 // 写单个响应头），故多源用 ", " 连接。
-func corsConfigFrom(c *bootstrapv1.Server_Http_Middleware_Cors) *ginmw.CORSConfig {
-	def := ginmw.DefaultCORS()
-	cfg := &ginmw.CORSConfig{
+func corsConfigFrom(c *bootstrapv1.Server_Http_Middleware_Cors) *ginstd.CORSConfig {
+	def := ginstd.DefaultCORS()
+	cfg := &ginstd.CORSConfig{
 		AllowOrigin:      joinOr(c.GetAllowedOrigins(), def.AllowOrigin),
 		AllowMethods:     joinOr(c.GetAllowedMethods(), def.AllowMethods),
 		AllowHeaders:     joinOr(c.GetAllowedHeaders(), def.AllowHeaders),
@@ -243,16 +247,16 @@ func joinOr(ss []string, fallback string) string {
 	return strings.Join(ss, ", ")
 }
 
-// timeoutConfigFrom 把契约 Timeout 段映射为 ginmw.TimeoutConfig。
+// timeoutConfigFrom 把契约 Timeout 段映射为 ginstd.TimeoutConfig。
 //
 // default_timeout_ms 必须 > 0（缺省 0 视为未配置超时）；显式声明 timeout 段
 // 却给 0 或负值属配置错误 → fail-fast。
-func timeoutConfigFrom(t *bootstrapv1.Server_Http_Middleware_Timeout) (*ginmw.TimeoutConfig, error) {
+func timeoutConfigFrom(t *bootstrapv1.Server_Http_Middleware_Timeout) (*ginstd.TimeoutConfig, error) {
 	ms := t.GetDefaultTimeoutMs()
 	if ms <= 0 {
 		return nil, fmt.Errorf("bundle: middleware.timeout.default_timeout_ms must be > 0, got %d", ms)
 	}
-	return &ginmw.TimeoutConfig{
+	return &ginstd.TimeoutConfig{
 		DefaultTimeoutMs: ms,
 		StatusCode:       int(t.GetStatusCode()),
 		MaxBufferBytes:   int(t.GetMaxBufferBytes()),
