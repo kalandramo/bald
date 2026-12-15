@@ -1,4 +1,4 @@
-package gin
+package standard
 
 // timeout_streaming_test.go 覆盖 W-12 收口后的缓冲上限 / 流式退化 / Flush 透传
 // 与并发安全。回归项（小响应 200、小响应超时 503、自定义 504、超时后迟到写入

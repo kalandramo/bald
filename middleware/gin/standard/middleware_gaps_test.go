@@ -1,4 +1,4 @@
-package gin
+package standard
 
 // middleware_gaps_test.go 覆盖各中间件尚未触达的分支：认证的失败/审计路径、
 // 授权 subject 解析与引擎错误、CORS/Secure/Logging 的响应头与透传、限流的
