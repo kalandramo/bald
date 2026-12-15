@@ -122,3 +122,5 @@ awk '{print $1}' go.sum | sort -u | wc -l  # → 266
 当前 smoke 在 Go 1.27.4、darwin/arm64 上使用已发布 bald v0.81.1、`GOWORK=off`、零 `replace`。没有声明 circuit breaker 或 CRUD viewer 的默认 HTTP 服务，仍因 bundle/gin 和认证桥接的静态导入而链接 Sentinel、Prometheus client_golang 与 viewer；具体符号基线统一记录在 G6。该证据已触发边界复核，不能继续用“可选包不 import 就不编译”概括这三条依赖。
 
 当前四个发布 module 先保留。G6 继续比较可选集成隔离方案与兼容迁移成本；新增 module 必须实测减少消费者实际依赖，并说明独立版本与发布成本。删除自动 viewer 注入或改变显式熔断行为，不能作为无行为变化的依赖优化处理。脚本输出目前用于测量，未把跨平台二进制体积或符号计数设为固定失败阈值。
+
+比较候选库时，使用 `BALD_LIB_VERSION=<版本或提交引用> sh scripts/consumer-smoke.sh`。脚本输出实际解析的 `library-version`，随后对同一消费者执行构建、依赖统计、业务请求与组件生命周期验证；全程关闭 workspace，并断言消费者没有 `replace`。默认不设置该变量时仍验证生成器的固定依赖。候选提交必须能由 Go 模块解析取得，本地未提交的库改动不纳入该结果。

@@ -21,10 +21,14 @@
 # 用法：
 #   sh scripts/consumer-smoke.sh              # 用仓内源码构建的 CLI（抓模板漂移）
 #   BALD_CLI=bald sh scripts/consumer-smoke.sh # 用 PATH 上已发布的 CLI（抓线上真值）
+#   BALD_LIB_VERSION=v0.81.1 sh scripts/consumer-smoke.sh
+#     # 覆盖消费者根库依赖；也接受 Go 能解析的提交引用，输出实际选中的完整版本。
+#     # 用于候选库的兼容与依赖比较，不能代替未覆盖版本的默认首跑判据。
 #
 # Windows（MSYS/Cygwin）说明：`kill -TERM` 对原生进程是硬杀，拿不到优雅停机
 # 证据。该腿及依赖信号的资源释放腿在 Windows 上显式 SKIP；CI 在 ubuntu 上跑完整生命周期判据。
 set -eu
+export GOWORK=off
 
 # --- README 同步块（逐字）：下面的命令必须原样出现在 README「第一步」的 bash
 # 围栏里，由 docscheck 的 TestReadmeFirstRunMatchesConsumerSmoke 对账。
@@ -202,9 +206,22 @@ grep -q 'github.com/kalandramo/bald' go.mod || {
 }
 
 # 3. 发布形态：关掉工作区，按 go.mod 声明的版本解析。
+# 默认腿严格使用生成器钉住的发布库；显式指定候选版本时仍走 Go 模块解析，
+# 不加 replace。记录最终版本而非输入引用（提交引用可能解析为伪版本），
+# 避免把当前 CLI 的验证误当成工作树中未发布库代码的验证。
+if [ "${BALD_LIB_VERSION:-}" != "" ]; then
+  GOWORK=off go get "github.com/kalandramo/bald@$BALD_LIB_VERSION" >library.log 2>&1 || {
+    echo "::error::候选 bald 库解析失败：$BALD_LIB_VERSION"; cat library.log; exit 1
+  }
+fi
 GOWORK=off go mod tidy >tidy.log 2>&1 || {
   echo "::error::go mod tidy 失败（消费者拿不到可编译骨架）"; cat tidy.log; exit 1
 }
+if grep -Eq '^[[:space:]]*replace([[:space:]]|\()' go.mod; then
+  echo "::error::解析后的消费者 go.mod 含 replace，版本对比无效"; cat go.mod; exit 1
+fi
+pinned=$(GOWORK=off go list -m -f '{{.Version}}' github.com/kalandramo/bald)
+echo "== library-version $pinned"
 
 # 判据 2 的硬项：扁平化前的独立模块不得回到构建列表。
 #
@@ -359,9 +376,7 @@ grep -q 'appkit received signal, shutting down' run.log || {
 # 写成按版本号切换而不是注释里的 TODO：等 defaultLibVersion 随下一个 tag 越过
 # v0.64.0，这条断言会自动生效，不需要谁记得回来改。
 # 仓内代码上的同一条判据由 TestShutdown_StoppedLogReachesConfiguredBackend 守。
-# go mod tidy 会把 require 重排成块，所以只认「模块路径 + 版本」这一对，不认行首；
-# 模式里的 'bald v' 天然排除掉 bald/bconf 这类同前缀子模块。
-pinned=$(grep -oE 'github\.com/kalandramo/bald v[0-9]+\.[0-9]+\.[0-9]+' go.mod | head -1 | awk '{print $2}')
+# pinned 来自上面的 go list -m，保留完整伪版本并对应实际选中的消费者库。
 if [ "$pinned" = "v0.64.0" ]; then
   echo "== 注：生成树锚定 $pinned（发布时收尾日志尚未可见），stopped 断言在后续版本启用"
 else

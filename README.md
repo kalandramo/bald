@@ -26,8 +26,6 @@
 
 这一节不是示意：`scripts/consumer-smoke.sh` 在**空目录**里逐字跑它（CI 的 `consumer` 作业），断言 `go mod tidy` 通过、`go build` 通过、`/healthz` 返回 200、`SIGTERM` 后退出码 0。命令一旦对不上，`docscheck` 判红。
 
-> 想一步到位：`bald new example.com/demo-svc` 在空目录里直接落预置声明并生成整棵树（`--preset` 缺省 webserver，全部可选值见 `bald new --help`——那是唯一清单，列七个：webserver / worker / fullstack / mqserver / jobserver / mcpserver / clitool），打印的下一步就是下面这条命令链。两步手工路径仍是判据路径，`bald new` 只是它的加速入口。
-
 **1. 装 CLI**（它住在独立 module，零 `replace`，所以 `go install` 装得上）：
 
 ```bash
@@ -36,19 +34,17 @@ go install github.com/kalandramo/bald/cli/cmd/bald@latest
 
 把 `@latest` 换成具体 tag 就钉住生成器行为。
 
-**2. 在你的服务目录里写一份最小声明** `appspec.json`（只需 `meta` + `bootstrap.server`）：
+**2. 在空的服务目录里写一份最小 HTTP 声明** `appspec.json`（只需应用名、模块路径和监听地址）：
 
 ```json
 {
   "meta": {
     "name": "demo-svc",
-    "module": "github.com/you/demo-svc",
-    "desc": "我的第一个 bald 服务"
+    "module": "github.com/you/demo-svc"
   },
   "bootstrap": {
     "server": {
-      "http": { "addr": ":8080" },
-      "grpc": { "addr": ":9090" }
+      "http": { "addr": ":8080" }
     }
   }
 }
@@ -57,14 +53,13 @@ go install github.com/kalandramo/bald/cli/cmd/bald@latest
 **3. 生成、构建、跑起来**：
 
 ```bash
-go mod init github.com/you/demo-svc
 bald gen app --spec appspec.json
 go mod tidy
 go build -o demo-svc ./cmd/demo-svc
 ./demo-svc
 ```
 
-生成器会在 `go.mod` 里钉住当前兼容的 Bald 根模块版本，避免 Go 代理解析到旧布局；一般不需要手动修改这条 require。遇到 `ambiguous import` 见[排错](docs/guide/zh-CN/排错.md#go-mod-tidy-报-ambiguous-import-怎么办)。
+生成器自动补齐 `go.mod` 并钉住兼容的 Bald 根模块版本，无需先跑 `go mod init`；已有 `go.mod` 也可使用。遇到 `ambiguous import` 见[排错](docs/guide/zh-CN/排错.md#go-mod-tidy-报-ambiguous-import-怎么办)。
 
 **4. 验两件事**：
 
@@ -77,6 +72,8 @@ bald gen app --check      # 零写入：生成物与声明不一致就报差异�
 ## 从零到自证：四条命令串成一条链
 
 上面一节是「起一个空服务」。这一节把日常动作的四条命令串成一条链：**new**（起服务）→ **add domain**（加业务域）→ **check**（提交前自证）→ **plan / doctor**（排查装配）。
+
+需要预置的 HTTP + gRPC 双协议骨架时，可用 `bald new`，默认采用 `webserver` 预设。其他预设见 `bald new --help`。
 
 ```bash
 bald new example.com/demo-svc                    # 1. 空目录一步起服务
