@@ -223,6 +223,27 @@ func TestProvider_CodecResolverNotCalledWhenSectionSet(t *testing.T) {
 	}
 }
 
+// TestProvider_CodecRegistrationPopulatesScopedRegistry ensures the initializer
+// fills the same registry that name resolution reads. Package-global registration
+// would be invisible while a scoped registry is configured.
+func TestProvider_CodecRegistrationPopulatesScopedRegistry(t *testing.T) {
+	registry := encoding.NewRegistry()
+	p := Provider(
+		WithCodecs(registry),
+		WithCodecRegistration(func() { registry.MustRegister(json.New()) }),
+	)
+
+	srv, _, err := p(context.Background(), &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379", Codec: "json"},
+	})
+	if err != nil {
+		t.Fatalf("Provider() error = %v, want scoped codec registration to resolve", err)
+	}
+	if srv == nil {
+		t.Fatal("Provider() server = nil, want constructed server")
+	}
+}
+
 // TestProvider_UnregisteredCodecFailsDuringBuild protects the declared codec
 // contract: a missing name must fail before the server can reach its first task.
 func TestProvider_UnregisteredCodecFailsDuringBuild(t *testing.T) {

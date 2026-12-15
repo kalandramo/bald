@@ -89,10 +89,13 @@ func WithServerOptions(opts ...asynq.Option) Option {
 
 // WithCodecRegistration 注册 codec 的初始化回调，在构造 server **之前**执行。
 //
-// 必要原因（实测约束）：asynq 的 WithCodec(name) 内部调 encoding.GetCodec(name)，
-// 对未注册名**静默设 nil**——故障延迟到首次入队才以 "codec is nil" 暴露。故业务
-// 须先把 codec 注册进 encoding 全局表（如 encoding.MustRegister(json.New())），
-// 本回调提供该时机。
+// 必要原因（实测约束）：codec 名称须在构造前解析为实例。回调必须填充本 Provider
+// 实际使用的注册表：Provider(WithCodecs(r)) 应注册到 r；AppProvider 默认使用
+// encoding.DefaultRegistry()，App 若配置了 api.WithCodecs(r)，回调也应注册到同一个 r。
+// 回调不接收注册表参数，业务可用闭包引用该表。
+//
+// 不要假设包级 encoding.MustRegister 注册的 codec 对自定义作用域表可见：
+// encoding.Resolve 对非 nil 作用域表只查该表。
 func WithCodecRegistration(fn func()) Option {
 	return func(c *providerConfig) { c.codecRegist = fn }
 }
