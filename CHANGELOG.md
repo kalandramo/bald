@@ -6,6 +6,23 @@
 
 ## 2026-12-15
 
+### bald v0.82.1
+
+- `62b247de` fix: 让 SSE 契约 TLS 配置生效
+- `5f8ee86a` docs: 统一Provider公开扩展范式
+- `b4ae1f02` test: 验证仓外Provider扩展生命周期
+- `2734ab21` docs: 补充默认传输构造面复核
+- `709fec62` docs: 记录 G6 正式发布与消费者验证
+- `961b1d22` chore(release): 发布 CLI v0.27.0
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.82.1` | `bconf` → `v0.36.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### cli v0.27.0
 
 - `f1113374` chore(deps): CLI 归位本批正式发布依赖
