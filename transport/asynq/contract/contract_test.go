@@ -223,6 +223,51 @@ func TestProvider_CodecResolverNotCalledWhenSectionSet(t *testing.T) {
 	}
 }
 
+// TestProvider_UnregisteredCodecFailsDuringBuild protects the declared codec
+// contract: a missing name must fail before the server can reach its first task.
+func TestProvider_UnregisteredCodecFailsDuringBuild(t *testing.T) {
+	registry := encoding.NewRegistry()
+	p := Provider(WithCodecs(registry))
+	cfg := &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{
+			RedisAddress: "127.0.0.1:6379",
+			Codec:        "missing-codec",
+		},
+	}
+
+	srv, cleanup, err := p(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("Provider() error = nil, want unregistered codec error")
+	}
+	if srv != nil {
+		t.Fatalf("Provider() server = %T, want nil on codec resolution failure", srv)
+	}
+	if cleanup != nil {
+		t.Fatal("Provider() returned cleanup on codec resolution failure, want nil")
+	}
+	if got, want := err.Error(), `asynq: server.asynq.codec "missing-codec" is not registered`; got != want {
+		t.Fatalf("Provider() error = %q, want %q", got, want)
+	}
+}
+
+// TestProvider_ImplicitCodecDoesNotRejectEmptyScopedRegistry preserves the
+// implicit codec path; callers may use raw bytes or override it with a server option.
+func TestProvider_ImplicitCodecDoesNotRejectEmptyScopedRegistry(t *testing.T) {
+	p := Provider(WithCodecs(encoding.NewRegistry()))
+	srv, cleanup, err := p(context.Background(), &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"},
+	})
+	if err != nil {
+		t.Fatalf("Provider() error = %v, want implicit codec path to remain valid", err)
+	}
+	if srv == nil {
+		t.Fatal("Provider() server = nil, want constructed server")
+	}
+	if cleanup != nil {
+		t.Fatal("Provider() cleanup != nil, want nil")
+	}
+}
+
 var testCodecOnce sync.Once
 
 // registerTestCodec 注册 json codec（幂等），供本文件需 WithCodec 的用例。

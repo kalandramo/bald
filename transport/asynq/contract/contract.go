@@ -137,10 +137,18 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 		if codecName == "" && c.codecResolver != nil {
 			codecName = c.codecResolver()
 		}
+		// Only a name supplied by the contract or resolver is a configuration
+		// claim that must resolve. The implicit json fallback may remain nil so
+		// business WithServerOptions can select raw bytes or another codec.
+		requireCodec := codecName != ""
 		if codecName == "" {
 			codecName = "json"
 		}
-		allOpts = append(allOpts, asynq.WithCodecInstance(encoding.Resolve(codecName, c.codecs)))
+		codec := encoding.Resolve(codecName, c.codecs)
+		if codec == nil && requireCodec {
+			return nil, nil, fmt.Errorf("asynq: server.asynq.codec %q is not registered", codecName)
+		}
+		allOpts = append(allOpts, asynq.WithCodecInstance(codec))
 		allOpts = append(allOpts, c.extraOpts...)
 
 		srv := asynq.NewServer(allOpts...)
