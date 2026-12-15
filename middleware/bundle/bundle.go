@@ -95,6 +95,7 @@ import (
 // Bundle 是双传输横切关注点门面。构造后只读，可安全共享。
 type Bundle struct {
 	authenticator authn.Authenticator
+	authnOptions  []middleware.AuthnOption
 	authorizer    authz.Authorizer
 	auditor       audit.Auditor
 	recorder      requestmetrics.Recorder
@@ -205,8 +206,15 @@ type rateLimiterEntry struct {
 	wait    bool
 }
 
-// Authn 注入认证器（Authenticator）。不设置则 gin/gRPC 链中无认证层（等同公开服务）。
-func Authn(a authn.Authenticator) Option { return func(b *Bundle) { b.authenticator = a } }
+// Authn 注入认证器（Authenticator）。可选 AuthnOption 用于认证成功后的身份扩展，
+// 例如按需把 claims 投影为 bald-crud viewer；默认链只注入框架 claims 与 contextx。
+// 不设置则 gin/gRPC 链中无认证层（等同公开服务）。
+func Authn(a authn.Authenticator, opts ...middleware.AuthnOption) Option {
+	return func(b *Bundle) {
+		b.authenticator = a
+		b.authnOptions = append([]middleware.AuthnOption(nil), opts...)
+	}
+}
 
 // Authz 注入授权器（Authorizer）。不设置则无授权层。
 func Authz(a authz.Authorizer) Option { return func(b *Bundle) { b.authorizer = a } }
@@ -623,11 +631,7 @@ func (b *Bundle) Gin() []gin.HandlerFunc {
 func (b *Bundle) ginFace() []middleware.Middleware {
 	var face []middleware.Middleware
 	if b.authenticator != nil {
-		var opts []middleware.AuthnOption
-		if b.auditor != nil {
-			opts = append(opts, middleware.AuthnWithAuditor(b.auditor))
-		}
-		face = append(face, middleware.Authn(b.authenticator, opts...))
+		face = append(face, b.authnMiddleware())
 	}
 	if b.auditor != nil || b.recorder != nil {
 		face = append(face, b.unifiedAudit(authz.DefaultHTTPObjectFromOperation, authz.DefaultHTTPActionFromOperation))
@@ -754,11 +758,7 @@ func (b *Bundle) grpcFace() []middleware.Middleware {
 		face = append(face, b.grpcObservability())
 	}
 	if b.authenticator != nil {
-		var opts []middleware.AuthnOption
-		if b.auditor != nil {
-			opts = append(opts, middleware.AuthnWithAuditor(b.auditor))
-		}
-		face = append(face, middleware.Authn(b.authenticator, opts...))
+		face = append(face, b.authnMiddleware())
 	}
 	if b.auditor != nil || b.recorder != nil {
 		face = append(face, b.unifiedAudit(authz.DefaultGRPCObject, authz.DefaultGRPCAction))
@@ -784,6 +784,14 @@ func (b *Bundle) grpcFace() []middleware.Middleware {
 		face = append(face, middleware.CircuitBreaker(br.Breaker()))
 	}
 	return face
+}
+
+func (b *Bundle) authnMiddleware() middleware.Middleware {
+	opts := append([]middleware.AuthnOption(nil), b.authnOptions...)
+	if b.auditor != nil {
+		opts = append(opts, middleware.AuthnWithAuditor(b.auditor))
+	}
+	return middleware.Authn(b.authenticator, opts...)
 }
 
 // grpcBreaker 返回 gRPC unary 实际使用的熔断器：[GRPCCircuitBreaker] 优先，

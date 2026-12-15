@@ -23,7 +23,7 @@
 刷新方式：`sh scripts/dep-budget.sh --stable`，把输出整段替换下面的围栏。
 
 ```dep-budget
-module-graph-nodes 2005
+module-graph-nodes 2006
 module-graph-edges 6382
 require-direct 63
 require-indirect 248
@@ -119,9 +119,9 @@ awk '{print $1}' go.sum | sort -u | wc -l  # → 266
 
 第 5 节保留为历史测量记录，其中 `./app` 自身的 13 个第三方模块不能代表完整生成服务的构建成本。当前按[框架设计目标 G4/G6](../devel/zh-CN/框架设计目标.md)使用仓外消费者复核：G4 最小 HTTP 生成树有 567 个构建包、51 个构建闭包模块和 471 个 MVS 模块；接入 G3 用户组件后的固定 smoke 负载为 568 个包，后两项不变。构建闭包模块数含消费者自身与 bald 模块，不能直接与历史第三方模块阈值比较。
 
-当前 smoke 在 Go 1.27.4、darwin/arm64 上使用已发布 bald v0.81.1、`GOWORK=off`、零 `replace`。没有声明 circuit breaker 或 CRUD viewer 的默认 HTTP 服务，仍因 bundle/gin 和认证桥接的静态导入而链接 Sentinel、Prometheus client_golang 与 viewer；具体符号基线统一记录在 G6。该证据已触发边界复核，不能继续用“可选包不 import 就不编译”概括这三条依赖。
+当前 smoke 在 Go 1.27.4、darwin/arm64 上使用已发布 bald v0.81.1、`GOWORK=off`、零 `replace`。基线默认 HTTP 服务仍因 bundle/gin 和认证桥接的静态导入而链接 Sentinel、Prometheus client_golang 与 viewer；G6 已分别隔离熔断后端和 viewer 注入。候选代码的生产依赖闭包由 `internal/archgate` 直接检查，最终发布形态仍需消费者验证。
 
-当前四个发布 module 先保留。G6 继续比较可选集成隔离方案与兼容迁移成本；新增 module 必须实测减少消费者实际依赖，并说明独立版本与发布成本。删除自动 viewer 注入或改变显式熔断行为，不能作为无行为变化的依赖优化处理。脚本输出目前用于测量，未把跨平台二进制体积或符号计数设为固定失败阈值。
+当前四个发布 module 先保留。可选集成通过包级 adapter 和工厂接口隔离；新增 module 必须实测减少消费者实际依赖，并说明独立版本与发布成本。取消默认 viewer 注入属于消费者可见行为变化，已提供迁移 adapter 和文档，发布前还要验证真实消费者。脚本输出用于测量，未把跨平台二进制体积或符号计数设为固定失败阈值。
 
 比较候选库时，使用 `BALD_LIB_VERSION=<版本或提交引用> sh scripts/consumer-smoke.sh`。脚本输出实际解析的 `library-version`，随后对同一消费者执行构建、依赖统计、业务请求与组件生命周期验证；全程关闭 workspace，并断言消费者没有 `replace`。默认不设置该变量时仍验证生成器的固定依赖。候选提交必须能由 Go 模块解析取得，本地未提交的库改动不纳入该结果。
 

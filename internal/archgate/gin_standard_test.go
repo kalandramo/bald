@@ -30,6 +30,7 @@ func TestStandardGinDependencyBoundary(t *testing.T) {
 		foundStandard = foundStandard || dep == standard
 		foundBundle = foundBundle || dep == bundle
 		if dep == "github.com/kalandramo/bald/middleware/gin" ||
+			dep == "github.com/kalandramo/bald-crud/viewer" ||
 			inPrefix(dep, "github.com/kalandramo/bald/circuitbreaker/sentinel") ||
 			inPrefix(dep, "github.com/alibaba/sentinel-golang") ||
 			inPrefix(dep, "github.com/prometheus/client_golang") {

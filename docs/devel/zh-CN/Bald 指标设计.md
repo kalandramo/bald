@@ -217,7 +217,7 @@ type Closer interface {
 - **label keys 须恒定**：同一 name 的 label key 集合跨调用保持不变——prometheus 后端首见冻结维度，后见新键静默丢弃（接口无返回值，无法报错）。
 - **label values 须低基数**：`error` 这类维度应取错误类别（如 `timeout` / `unavailable` / `connection_refused`）而非原始错误消息——自由文本会撑爆时间序列基数，且后端无上限保护、静默丢弃。
 
-`metrics/go.mod` 只有 module 声明与 `go 1.27.1`，是全仓最纯的契约模块——比 berrors 根包（零第三方依赖但属根模块）更进一步：整个模块可被任何后端零成本引入。
+`metrics` 包随根模块使用，根模块最低 Go 版本为 `1.27.5`；它是全仓最纯的契约包——比 berrors 根包（零第三方依赖但属根模块）更进一步：整个包可被任何后端零成本引入。
 
 #### 模块布局：一个契约，三个后端
 

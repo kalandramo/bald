@@ -14,7 +14,7 @@
 
 | 需要 | 版本/说明 |
 |---|---|
-| Go | 1.27+（`go.mod` 声明 `go 1.27.1`） |
+| Go | 1.27.5+（`go.mod` 声明 `go 1.27.5`） |
 | Task | 3.52+（`task --list` 看全部目标） |
 | golangci-lint | 在 `PATH` 里，配置是根 `.golangci.yml` |
 | govulncheck | 在 `PATH` 里 |

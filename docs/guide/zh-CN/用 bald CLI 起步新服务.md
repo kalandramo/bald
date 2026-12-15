@@ -10,7 +10,7 @@
 
 ## 1. 前置条件
 
-- Go ≥ 1.27（bald `go.mod` 声明 `go 1.27.1`）。
+- Go ≥ 1.27.5（bald `go.mod` 声明 `go 1.27.5`）。
 - 网络可达 `https://goproxy.cn`（国内默认可用）或 `proxy.golang.org`。
 - 一个 Go module 项目（下文以 `example.com/my-service` 为例，按需替换）。
 - 服务本身只需 bald 库；**代码生成器是独立 CLI**，不随业务代码引入。

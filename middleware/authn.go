@@ -10,12 +10,11 @@ import (
 	"context"
 	"strings"
 
-	"github.com/kalandramo/bald/berrors"
-	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/audit"
 	"github.com/kalandramo/bald/authn"
+	"github.com/kalandramo/bald/berrors"
 	"github.com/kalandramo/bald/contextx"
-	"github.com/kalandramo/bald/crudbridge"
+	"github.com/kalandramo/bald/log"
 )
 
 // AuthnOption 配置统一认证中间件。
@@ -25,6 +24,9 @@ type authnOptions struct {
 	// auditor 指定认证失败审计事件的接收后端；nil 时退化为 NopAuditor。
 	// 由 bundle 注入（与请求审计同一后端），保证 authn 路径与业务审计同源。
 	auditor audit.Auditor
+	// contextEnrichers add optional integration data after core identity has been
+	// written. CRUD viewer integration lives in crudbridge/middleware.
+	contextEnrichers []func(context.Context, *authn.AuthClaims) context.Context
 }
 
 // AuthnWithAuditor 指定认证失败审计后端；缺省 NopAuditor（显式注入是唯一通道）。
@@ -32,9 +34,22 @@ func AuthnWithAuditor(a audit.Auditor) AuthnOption {
 	return func(o *authnOptions) { o.auditor = a }
 }
 
+// AuthnWithContextEnricher adds an optional context integration after core
+// auth claims and tenant identity have been installed. The enricher must return
+// a non-nil context. Use integration packages such as crudbridge/middleware to
+// adapt claims without adding those dependencies to the default middleware path.
+func AuthnWithContextEnricher(enrich func(context.Context, *authn.AuthClaims) context.Context) AuthnOption {
+	return func(o *authnOptions) {
+		if enrich != nil {
+			o.contextEnrichers = append(o.contextEnrichers, enrich)
+		}
+	}
+}
+
 // Authn 是统一认证中间件：从 Transporter 的请求头抽取 Bearer token 存入 ctx，
 // 交由注入的 Authenticator 校验并把 AuthClaims 写入 ctx（含租户/用户键，供
-// 下游 pkg/store 多租户自动隔离）。
+// 下游 pkg/store 多租户自动隔离）。CRUD viewer 等可选身份投影通过 AuthnOption
+// 显式接入，不属于默认认证链。
 //
 // 一次实现双协议：token 经 Transporter.RequestHeader().Get("authorization")
 // 读取（HTTP 头大小写无关、metadata 经大小写归一——调用方零感知）；失败经
@@ -91,9 +106,11 @@ func Authn(authenticator authn.Authenticator, opts ...AuthnOption) Middleware {
 			if claims.TenantID != "" {
 				ctx = contextx.WithTenantID(ctx, claims.TenantID)
 			}
-			ctx = crudbridge.InjectViewerFromIdentity(ctx,
-				claims.Subject, claims.TenantID, contextx.TraceIDFromContext(ctx),
-				claims.Scopes, claims.Roles, claims.Platform)
+			for _, enrich := range cfg.contextEnrichers {
+				if enriched := enrich(ctx, claims); enriched != nil {
+					ctx = enriched
+				}
+			}
 			return next(ctx, req)
 		}
 	}

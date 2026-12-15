@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """G6 依赖边隔离实验；只改临时快照，不产生可发布的兼容实现。
 
-用法：GOTOOLCHAIN=go1.27.4 python3 scripts/consumer-isolation-probe.py [--ref HEAD]
+用法：GOTOOLCHAIN=go1.27.5 python3 scripts/consumer-isolation-probe.py [--ref HEAD]
 顺序占用 consumer-smoke 的 8080 端口，请勿与其他消费者 smoke 并发。
 产物保留在打印的临时目录中；失败日志也保留，不清理、不提交、不发布。
 """

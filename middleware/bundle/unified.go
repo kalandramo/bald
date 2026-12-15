@@ -109,11 +109,7 @@ func (b *Bundle) buildUnifiedMatcher() (*mwmatcher.Matcher, error) {
 			if b.authenticator == nil {
 				return fail(fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedAuthnMissing))
 			}
-			var opts []middleware.AuthnOption
-			if b.auditor != nil {
-				opts = append(opts, middleware.AuthnWithAuditor(b.auditor))
-			}
-			mw = middleware.Authn(b.authenticator, opts...)
+			mw = b.authnMiddleware()
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_Authz:
 			if b.authorizer == nil {
 				return fail(fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, errUnifiedAuthzMissing))

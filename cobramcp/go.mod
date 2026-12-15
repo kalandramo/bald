@@ -1,6 +1,6 @@
 module github.com/kalandramo/bald/cobramcp
 
-go 1.27.1
+go 1.27.5
 
 require (
 	github.com/google/jsonschema-go v0.4.2
