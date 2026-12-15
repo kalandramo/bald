@@ -167,7 +167,9 @@ jobs:
         working-directory: cli
         run: go run ./cmd/bald convention check --fail-on-findings --min-coverage 6
 
-  # 发布形态门禁（R-4）：上面的 test 作业只靠 GOWORK=off 挡住本机 go.work，
+  # 发布形态门禁（R-4）：同批依赖尚未 tag 时，由 release-candidate.py 按完整 release plan
+  # 打临时 zip 代理；其余依赖走真实代理。随后 verify-published 在临时树移除 replace，
+  # 检查按声明版本的发布形态。原 test 作业只靠 GOWORK=off 挡住本机 go.work，
   # 入库 go.mod 里的 4 条同仓 replace 仍会让「按声明版本解析依赖」偷换成
   # 「吃检出目录的磁盘代码」。这条腿在临时树移除同仓 replace 后重新 build +
   # test，声明指向未发布版本或代码只在 replace 形态下可编译都会判红。
@@ -179,13 +181,15 @@ jobs:
       GOPROXY: "https://goproxy.io|https://proxy.golang.org,direct"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.5"
 
       - name: 发布形态门禁（移除同仓 replace，按声明版本构建）
-        run: sh scripts/verify-published.sh
+        run: python3 scripts/release-candidate.py -- sh scripts/verify-published.sh
 
   # 引用核对（R-9）：与本地 `task check-cites` 同一脚本、同一 --strict 口径。
   # 脚本按自身位置锚定仓库根、POSIX 分隔符归一化，Windows 与 Ubuntu 结果一致。
@@ -849,8 +853,8 @@ jobs:
   # 它是断的（旧 CLI 生成的 go.mod 不带根模块 require，消费者在 pkg/audit 上
   # 撞 ambiguous import）——正是本作业要长期守住的东西。
   #
-  # 本作业用**仓内源码**构建 CLI：抓「模板/生成器改动」在合并前的漂移。已发布
-  # CLI 的真值由 consumer-published 作业（每周 + 手动）单独判。
+  # 本作业用**仓内源码**构建 CLI：抓模板漂移。候选根模块和同批依赖经完整计划
+  # 打入临时 Go 文件代理；已发布 CLI 的真值由 consumer-published 作业（每周 + 手动）判。
   consumer:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -858,13 +862,15 @@ jobs:
       GOPROXY: "https://goproxy.io|https://proxy.golang.org,direct"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.5"
 
       - name: 仓外消费者端到端（源码构建的 CLI）
-        run: sh scripts/consumer-smoke.sh
+        run: python3 scripts/release-candidate.py -- sh scripts/consumer-smoke.sh
         env:
           # 源码 CLI 模板与本次候选根模块配套验证。
           BALD_LIB_VERSION: ${{ github.sha }}

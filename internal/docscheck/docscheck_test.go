@@ -1875,7 +1875,7 @@ func sortedKeys(m map[string]bool) []string {
 
 var (
 	// 锚定到真正的调用行，避免注释或 desc 里出现名字就骗过判据。
-	publishedCIRunRe   = regexp.MustCompile(`(?m)^[[:space:]]*run:[[:space:]]*sh scripts/verify-published\.sh[[:space:]]*$`)
+	publishedCIRunRe   = regexp.MustCompile(`(?m)^[[:space:]]*run:[[:space:]]*(?:python3 scripts/release-candidate\.py -- )?sh scripts/verify-published\.sh[[:space:]]*$`)
 	publishedTaskRunRe = regexp.MustCompile(`(?m)^[[:space:]]*- sh scripts/verify-published\.sh[[:space:]]*$`)
 )
 
@@ -1902,6 +1902,20 @@ func TestPublishedShapeGateWired(t *testing.T) {
 	// 判据验活：空夹具必须报全三项，否则后面的实仓断言是空转。
 	if got := publishedGateMissing("", "", false); len(got) != 3 {
 		t.Fatalf("publishedGateMissing 空夹具命中 %v，want 3 项——判据失效", got)
+	}
+	for _, tc := range []struct {
+		line string
+		want bool
+	}{
+		{"run: sh scripts/verify-published.sh", true},
+		{"run: python3 scripts/release-candidate.py -- sh scripts/verify-published.sh", true},
+		{"# run: sh scripts/verify-published.sh", false},
+		{"run: echo sh scripts/verify-published.sh", false},
+		{"run: sh scripts/verify-published.sh || true", false},
+	} {
+		if got := publishedCIRunRe.MatchString(tc.line); got != tc.want {
+			t.Errorf("published CI invocation %q: got %t, want %t", tc.line, got, tc.want)
+		}
 	}
 	root := repoRoot(t)
 	_, statErr := os.Stat(filepath.Join(root, "scripts", "verify-published.sh"))
