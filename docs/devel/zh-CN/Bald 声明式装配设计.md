@@ -243,22 +243,22 @@ type ApplyScope struct {
 	Config *bootstrapv1.BootstrapConfig
 	Decl   *Decl
 	Role   string
-	App    *App  // 资源容器：阶段 B 起非 nil，前序节点产物已填充
-	Node   Node  // 正在构建的节点
+	App    Runtime // 只读资源面；阶段 B 起非 nil，前序节点产物已填充
+	Node   Node
 }
 
 type Provider interface {
 	Option
-	Segments() []string
+	Segments() []SegmentPath
 	// Plan 必须是纯函数：不写文件、不发网络、不改全局、不读环境。
-	// 返回的 Node 必须包含 Key/Phase/Reload；DependsOn 可引用其他节点。
+	// 返回的 Node 必须包含 Key/Phase；Reload 由 Provider 声明，DependsOn 可引用其他节点。
 	Plan(ctx context.Context, s PlanScope) ([]Node, error)
-	// Build 是唯一允许产生副作用的入口；返回产物按 Node.Key 入库。
-	Build(ctx context.Context, s ApplyScope, n Node) (any, Cleanup, error)
+	// Build 是唯一允许产生副作用的入口；返回产物用 api.Put 显式登记。
+	Build(ctx context.Context, s ApplyScope, n Node) (Products, Cleanup, error)
 }
 ```
 
-方法名是 `Build` 而非 `Apply`（`Option` 已占用 `Apply(*Decl)`，Go 无方法重载）；语义上它与 `Plan` 成对。Provider 只有 v2 一种形态：`std.Standard()` 的三个 Provider 是原生 v2 范本，第三方 Provider 直接实现 `Plan`/`Build`。`Build` 仅在「至少一条声明路径实际出现于契约」时被调用（段缺失 = 跳过）；`config` 段无条件构建。
+方法名是 `Build` 而非 `Apply`（`Option` 已占用 `Apply(*Decl)`，Go 无方法重载）；语义上它与 `Plan` 成对。上述类型位于公开 `api` 包；`app.Standard()` 提供 HTTP、gRPC、logger 与 audit 四个默认 Provider。扩展时先复用能力包的 `AppProvider`，没有适配器时用 `segment.New` 派生声明与计划，只实现构造逻辑。`config` 段无条件构建，`logger` 段承担契约装载前的引导阶段，其余段仅在至少一条声明路径实际出现于契约时构建。
 
 ### 4.4 顺序与冲突：从代码搬到数据
 
@@ -277,55 +277,25 @@ type Provider interface {
   - 双方都未标 `Override` → **编译失败**，列出两个 `Origin`；
   - 恰好一方标 `Override` → 胜出，生成 `Diagnostic{Level: Warn, Code: "override"}`；
   - 双方都标 `Override` → **编译失败**。
-- 多节点读取同一 `Segments` 合法（段是输入，不是所有权）。
+- 不同节点可以读取相同契约段作为输入；Provider 对消费段路径的重复声明默认编译失败。需要接管时，必须用 `api.OverrideSegment(path, reason)` 显式授权，授权后末位声明者生效。
 - `Registrar(instance)` 产生 `Key("registry")`、`Override: true`、`Reason: "programmatic takeover"`；契约 `registry` 段仍列为被该节点读取，计划给出警告：「registry 段由程序化实例接管，段内后端选择不生效」。
 - `WithUnimplementedSegments` 的段在 `Segments` 中 `Whitelisted: true`，并进入 `Warnings`；`bald doctor` 汇总。
 
-**为什么这样能顺序无关**：排序键里没有声明下标；`Key` 全局唯一；依赖缺失/循环都是编译错误。于是「打乱 `opts` 顺序 → 同一份计划」成为可证性质，而不是约定。
+**为什么这样能顺序无关**：排序键里没有声明下标；`Key` 全局唯一；依赖缺失/循环都是编译错误。无重复消费段时，「打乱 `opts` 顺序 → 同一份计划」成为可证性质；显式授权的段接管仍按末位声明者生效，因此接管双方的声明顺序有语义。
 
 ### 4.5 资源键与类型化访问
 
-新增 `internal/appkit/key.go`（当年还留着「另起 `bald/resource` module」的备选，见开放问题 Q3）：
+资源句柄与读取方法位于公开 `api` 包，框架通过 `Runtime` 暴露只读访问：
 
 ```go
-// Key 是类型化的资源句柄。name 是稳定路径（写入 Plan/日志/序列化边界）。
-type Key[T any] struct{ name ResourceKey }
-
-func NewKey[T any](name string) Key[T] { return Key[T]{name: ResourceKey(name)} }
-
-// Name 返回非泛型的稳定身份（用于 Node/Plan 这类不可泛型化的结构）。
-func (k Key[T]) Name() ResourceKey { return k.name }
-
-// Resource 取节点产物；类型不符或未装配返回零值 + false。
-func (k Key[T]) Resource(a *App) (T, bool) {
-	var zero T
-	v, ok := a.lookup(k.name)
-	if !ok {
-		return zero, false
-	}
-	t, ok := v.(T)
-	if !ok {
-		return zero, false
-	}
-	return t, true
-}
-
-// 旧 API 保留一个发布周期：
-// Deprecated: 使用 Key[T]；该方法无法在编译期保证类型。
-func (a *App) Resource(segment string) (any, bool)
-```
-
-Provider 侧导出自己的 Key，消费侧只依赖 Key 而不是字符串：
-
-```go
-// contrib/store-gorm
-var SQL = api.NewKey[*gormcrud.Client]("database.sql")
+// Provider 侧登记产物时使用的公开句柄（contrib/store-gorm 已导出）。
+var SQL = api.NewKey[*gorm.DB]("database.sql")
 
 // 业务
-cli, ok := storegorm.SQL.Resource(app)
+db, ok := storegorm.SQL.Resource(runtime)
 ```
 
-这不会解决所有类型问题（动态子段仍可能要 map），但把「字符串 + 断言」从公开范式降为边界实现细节，满足 D6。
+Provider 用 `api.Put(key, value)` 显式登记，消费者复用同一把键。未装配、段缺失或类型不符时返回 `T` 零值与 `false`。`Runtime` 不暴露写入或引擎控制能力；需要遍历动态子段时仍可用类型化 map 句柄，把类型断言限制在边界实现内，满足 D6。
 
 ### 4.6 Domain v2：从「自我接线」到「声明 + 接线」
 

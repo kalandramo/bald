@@ -89,18 +89,40 @@ func Provider(ctx context.Context, cfg *bootstrapv1.Workflow) (any, func(), erro
 装配走通用 Provider v2（框架不提供 workflow 专用 Registry）：
 
 ```go
-// 用户侧 Provider（示意）
+import (
+	"context"
+	"fmt"
+
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
+	"github.com/kalandramo/bald/workflow/argo"
+	argocontract "github.com/kalandramo/bald/workflow/argo/contract"
+)
+
+var Argo = api.NewKey[*argo.WorkflowClient]("workflow.argo")
+
 func WorkflowProvider() api.Provider {
-    return workflowProvider{} // Segments() []string{"workflow"}
+	return segment.New("workflow.argo", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
+		value, closeFn, err := argocontract.Provider(ctx, s.Config.GetWorkflow())
+		if err != nil {
+			return api.Products{}, nil, err
+		}
+		client, ok := value.(*argo.WorkflowClient)
+		if !ok {
+			if closeFn != nil {
+				closeFn()
+			}
+			return api.Products{}, nil, fmt.Errorf("argo provider returned %T, want *argo.WorkflowClient", value)
+		}
+		return api.NewProducts(api.Put(Argo, client)), api.CleanupFrom(closeFn), nil
+	})
 }
-// Plan：cfg.GetWorkflow().GetArgo() != nil 时发节点 key="workflow.argo"
-// Build：return contract.Provider(ctx, scope.Config.GetWorkflow())
 ```
 
 取实例用资源键：
 
 ```go
-cli, ok := api.NewKey[*argo.WorkflowClient]("workflow.argo").Resource(app)
+cli, ok := Argo.Resource(runtime)
 ```
 
 未实现段不会静默跳过。配置里写了 `workflow.temporal` 而没有任何节点消费 `workflow` 段时，L3 段覆盖检查在启动期报错并点名段名；确需保留占位可用 `api.WithUnimplementedSegments("workflow")` 显式豁免。这比在每个后端里手写「未实现段清单」更省——新增后端只需实现 Provider，段名自动纳入检查。

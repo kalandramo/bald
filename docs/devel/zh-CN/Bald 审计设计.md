@@ -139,42 +139,63 @@ bundle 的纪律：**显式注入**。`Audit(auditor)` 或 `Metrics(recorder)` �
 
 契约段（`bootstrap/v1/audit.proto`）：`backends` **列表多选**（取值 `log`/`store`/`stream`，列表序=装配序=广播序，如 `backends: [log, store]`）+ `store.migrate` / `stream.stream` / `stream.buffer` 参数子段。空列表、重复项、未知取值均 fail-fast。一次性装配，不支持热更新。
 
-装配入口是 **`audit` 段 Provider**（`Segments() = []string{"audit"}`），内置实现 `StandardAuditProvider`（`std.Standard()` 成员）：
+装配入口是 **`audit` 段 Provider**（`Segments() = []api.SegmentPath{"audit"}`），内置实现 `StandardAuditProvider`（`app.Standard()` 成员）：
 
 - 只认 `log` 项：`audit.NewLoggerAuditor()` 零依赖开箱即用（`backends: [log]` 纯配置即得）；
 - 含其它项 → fail-fast 教学报错，提示声明用户 audit Provider 接管整个 audit 段。
 
-store/stream 需要业务先持有 gorm/redis 连接（连接实例不进配置），因此由用户 Provider 覆盖内置实现（段路径末者胜）。Provider 的 `Build` 做「`backends` 列表 → 构造器列表」的映射，构造、失败逆序回滚、多后端合并全部交给 `audit.Compose`：
+store/stream 需要业务先持有 gorm/redis 连接（连接实例不进配置），因此由用户 Provider 接管内置实现；声明中须同时加入 `app.Override("audit", "使用业务审计后端")`。Provider 的 `Build` 做「`backends` 列表 → 构造器列表」的映射，构造、失败逆序回滚、多后端合并全部交给 `audit.Compose`：
 
 ```go
-type myAuditProvider struct {
-	db  *gorm.DB
-	rdb redis.UniversalClient
-}
+import (
+	"context"
+	"fmt"
 
-func (p myAuditProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
-	cfg := s.Config.GetAudit()
-	backends := make([]audit.NamedBackend, 0, len(cfg.GetBackends()))
-	for _, typ := range cfg.GetBackends() {
-		var bp api.AuditProvider
-		switch typ {
-		case api.AuditTypeLog:
-			bp = func(context.Context, *bootstrapv1.Audit, *appkit.App) (audit.Auditor, func(context.Context) error, error) {
-				return audit.NewLoggerAuditor(), nil, nil
-			}
-		case storecontract.TypeStore:
-			bp = storecontract.NewStoreProvider(p.db)
-		case streamcontract.TypeStream:
-			bp = streamcontract.NewStreamProvider(p.rdb)
-		default:
-			return nil, nil, fmt.Errorf("unknown audit backend %q", typ)
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/audit"
+	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	storecontract "github.com/kalandramo/bald/contrib/audit-gorm/contract"
+	streamcontract "github.com/kalandramo/bald/contrib/audit-stream/contract"
+	"github.com/kalandramo/bald/segment"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+)
+
+func myAuditProvider(db *gorm.DB, rdb redis.UniversalClient) api.Provider {
+	return segment.New("audit", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
+		cfg := s.Config.GetAudit()
+		if len(cfg.GetBackends()) == 0 {
+			return api.Products{}, nil, fmt.Errorf("audit.backends is empty")
 		}
-		backends = append(backends, audit.NamedBackend{
-			Name: typ,
-			New:  func(ctx context.Context) (audit.Auditor, func(context.Context) error, error) { return bp(ctx, cfg, s.App) },
-		})
-	}
-	return audit.Compose(ctx, backends...)
+		backends := make([]audit.NamedBackend, 0, len(cfg.GetBackends()))
+		for _, typ := range cfg.GetBackends() {
+			var bp api.AuditProvider
+			switch typ {
+			case api.AuditTypeLog:
+				bp = func(context.Context, *bootstrapv1.Audit, api.Runtime) (audit.Auditor, func(context.Context) error, error) {
+					return audit.NewLoggerAuditor(), nil, nil
+				}
+			case storecontract.TypeStore:
+				bp = storecontract.NewStoreProvider(db)
+			case streamcontract.TypeStream:
+				bp = streamcontract.NewStreamProvider(rdb)
+			default:
+				return api.Products{}, nil, fmt.Errorf("unknown audit backend %q", typ)
+			}
+			backends = append(backends, audit.NamedBackend{
+				Name: typ,
+				New: func(ctx context.Context) (audit.Auditor, func(context.Context) error, error) {
+					return bp(ctx, cfg, s.App)
+				},
+			})
+		}
+		auditor, cleanup, err := audit.Compose(ctx, backends...)
+		if err != nil {
+			return api.Products{}, nil, err
+		}
+		key := api.NewKey[audit.Auditor]("audit")
+		return api.NewProducts(api.Put(key, auditor)), api.Cleanup(cleanup), nil
+	})
 }
 ```
 

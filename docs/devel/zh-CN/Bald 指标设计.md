@@ -152,31 +152,20 @@ otelRecorder 持四 instrument（`httpDuration` / `rpcDuration` / `activeReqs` /
 
 #### 契约装配路径
 
-`metrics` 段由**用户 metrics 段 Provider**（`Segments() = []string{"metrics"}`）装配。`contrib/observability-otlp/contract` 导出两个后端构造器 `NewPrometheusProvider(serviceName)` / `NewOTLPProvider(serviceName)`，用户的 Provider 按 `metrics.type` 单选分发：
+`contrib/observability-otlp/contract.AppProviders(serviceName)` 已提供 tracer 与 metrics 两个段的装配，用户无需再写按 `metrics.type` 分派的 Provider：
 
 ```go
-func (p metricsProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
-	cfg := s.Config.GetMetrics()
-	var mp api.MetricsProvider
-	switch cfg.GetType() {
-	case otlpcontract.TypePrometheus:
-		mp = otlpcontract.NewPrometheusProvider(p.serviceName)
-	case otlpcontract.TypeOTLP:
-		mp = otlpcontract.NewOTLPProvider(p.serviceName)
-	default:
-		return nil, nil, fmt.Errorf("unsupported metrics type %q", cfg.GetType())
-	}
-	exposure, flush, err := mp(ctx, cfg)
-	if err != nil {
-		return nil, nil, err
-	}
-	return exposure, flush, nil
-}
+app.MustRun(ctx,
+	app.Standard(),
+	otlpcontract.AppProviders(serviceName),
+)
 ```
+
+该适配器使用 `segment.New` 派生节点；metrics 构造成功后经 `api.Put(api.NewKey[api.MetricsExposure]("metrics"), exposure)` 登记暴露句柄，flush 交给节点 cleanup。只有接入这两个构造器不支持的后端时才需自写构造逻辑；实现可参考 `contrib/observability-otlp/contract/app_providers.go`。
 
 - `metrics.type` 单选：`prometheus` = 仅本地抓取，`otlp` = 抓取 + 直推双通道；段缺省 → 不装配；段存在而无 Provider → L3 启动期报错。
 - 暴露端归能力包 `metricshttp`（独立监听，`metrics.prometheus.addr/path`，缺省 `:9091` `/metrics`）。产物是 `api.MetricsExposure`（可关闭句柄），引擎合成停机序：**先 Stop 暴露端、再执行 flush**——尾批指标不因监听面先收而丢失。
-- `metrics` 段不支持热更新（`ReloadStatic`）。
+- `metrics` 段的变更需要重启（`ReloadRestart`）。
 - serviceName 即时绑定：构造器收 `serviceName string`，构造时求值——resource 的 `service.name` 来自应用而非契约段，故导出构造器而非包级变量。
 
 #### 惰性 instruments：为什么首次 Record 才创建
