@@ -6,6 +6,27 @@
 
 ## 2026-12-15
 
+### cli v0.27.0
+
+- `f1113374` chore(deps): CLI 归位本批正式发布依赖
+- `1b03374e` feat(middleware)!: 显式接入可选 viewer 并升级 Go 最低版本 **(breaking)**
+- `b8eacb2d` feat: 隔离可选熔断后端依赖
+- `1c929cda` chore(deps): cli 归位 bald v0.81.1
+- `ef40c68c` chore(deps): cli 归位 bald v0.81.0
+- `d6626fb2` chore(deps): 升 golang.org/x/net v0.64.0、工具链 pin 1.27.5——清掉 govulncheck 六条可达漏洞
+
+#### 迁移
+
+- `1b03374e` middleware.Authn 不再默认注入 bald-crud viewer；依赖 viewer context 的消费者需添加 crudbridge/middleware.AuthnWithViewer()。所有发布 module 的最低 Go 版本升至 1.27.5。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.27.0` | `bald` → `v0.82.0`, `bconf` → `v0.36.0`, `cobramcp` → `v0.6.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.82.0
 
 - `97a0a5da` fix(ci): 清理只读候选模块缓存
