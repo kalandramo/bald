@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import zipfile
@@ -83,14 +84,31 @@ def main():
             proxies.append(public_proxy)
         no_sum = [env.get('GONOSUMDB', run(['go', 'env', 'GONOSUMDB'], root, env))]
         no_sum.extend(change['module'] for change in changes)
-        env.update(GOMODCACHE=str(work / 'modcache'), GOPROXY=','.join(proxies), GONOSUMDB=','.join(x for x in no_sum if x))
+        candidate_paths = []
+        for change in changes:
+            module = escape(change['module'])
+            version = escape(change['next'])
+            module_dir = module_cache / (module + '@' + version)
+            download_dir = module_cache / 'cache' / 'download' / module / '@v'
+            paths = [module_dir] + [download_dir / (version + suffix) for suffix in ('.info', '.mod', '.zip', '.ziphash', '.lock')]
+            if any(path.exists() for path in paths):
+                raise ValueError('candidate release version is already cached: ' + change['module'] + '@' + change['next'])
+            candidate_paths.extend(paths)
+        env.update(GOMODCACHE=str(module_cache), GOPROXY=','.join(proxies), GONOSUMDB=','.join(x for x in no_sum if x))
         if 'BALD_LIB_VERSION' in env:
             env.pop('BALD_LIB_VERSION')
             root_change = next((change for change in changes if change['module'] == 'github.com/kalandramo/bald'), None)
             if root_change is not None:
                 env['BALD_LIB_VERSION'] = root_change['next']
         print('== candidate artifacts are temporary; verify real proxies after tags publish', flush=True)
-        return subprocess.run(command, cwd=root, env=env).returncode
+        try:
+            return subprocess.run(command, cwd=root, env=env).returncode
+        finally:
+            for path in reversed(candidate_paths):
+                if path.is_dir():
+                    shutil.rmtree(path, ignore_errors=True)
+                else:
+                    path.unlink(missing_ok=True)
 
 
 if __name__ == '__main__':
