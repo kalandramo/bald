@@ -865,6 +865,9 @@ jobs:
 
       - name: 仓外消费者端到端（源码构建的 CLI）
         run: sh scripts/consumer-smoke.sh
+        env:
+          # 源码 CLI 模板与本次候选根模块配套验证。
+          BALD_LIB_VERSION: ${{ github.sha }}
 
   # 同一套判据，换成**已发布 tag** 的 CLI：`go install ...@latest`，不碰仓内
   # 任何目录。它回答的是「今天照着 README 做的陌生人会怎样」。

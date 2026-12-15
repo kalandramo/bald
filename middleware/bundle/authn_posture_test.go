@@ -10,9 +10,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kalandramo/bald/authn"
 	"github.com/kalandramo/bald/log"
 	"github.com/kalandramo/bald/log/bslog"
 )
+
+var _ func(authn.Authenticator) Option = Authn
 
 func TestBundleVerifyAuthnPosture(t *testing.T) {
 	for _, tc := range []struct {

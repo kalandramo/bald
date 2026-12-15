@@ -27,7 +27,7 @@
 | 能力 | 状态 | 证据 |
 |---|---|---|
 | recovery / requestid | **REAL**，恒挂（链的前两层） | `middleware/bundle/bundle.go` 的 `Gin()` |
-| logging / tracing | **REAL**，但开关不同：logging 由 `New()` 默认开、可 `NoLogging()` 关；tracing 默认关、须显式 `Tracing()` | `middleware/bundle/bundle.go` 的 `New()`/`Gin()`、`middleware/gin/tracing.go` 的 `Tracing`、`middleware/gin/observability.go` |
+| logging / tracing | **REAL**，但开关不同：logging 由 `New()` 默认开、可 `NoLogging()` 关；tracing 默认关、须显式 `Tracing()` | `middleware/bundle/bundle.go` 的 `New()`/`Gin()`、`middleware/gin/standard/tracing.go` 的 `Tracing`、`middleware/gin/standard/observability.go` |
 | ratelimit | **REAL**，契约驱动到链：`server.{http,grpc}.middleware.rate_limit` 经 `bundle.FromMiddleware`/`FromGRPCMiddleware` 出 Option，两座桥由生成脚手架在契约钩子里调用（`_example/bald/internal/bootstrap/middleware_e2e_test.go` 从 YAML 断到 429 / `RESOURCE_EXHAUSTED`）；后端来自 `ratelimit/tokenbucket` | `middleware/bundle/middleware.go:54,162` 的 `NewRateLimit`、`middleware/bundle/middleware.go` 的 `RateLimit`、`middleware/bundle` 的 `FromMiddleware`/`FromGRPCMiddleware` |
 | circuitbreaker | **REAL**，契约驱动到链（sentinel 唯一底层，错误比例策略）：`server.{http,grpc}.middleware.circuit_breaker` 经 `bundle.CircuitBreakerFromMiddleware`/`GRPCCircuitBreakerFromMiddleware` 出 Option，缺段即不挂；声明后需注册 `CircuitBreakerFactory`，否则启动期报错。默认 bundle 不依赖具体后端；Sentinel 通过可选 `middleware/bundle/gin` 适配包接入。HTTP 拒 503、gRPC 拒 `UNAVAILABLE`+`Reason=CIRCUIT_OPEN`；**stream 面刻意不挂**（一条流的「失败」没有一致答案） | `middleware/bundle/circuitbreaker.go`、`middleware/bundle/gin/sentinel.go`、`_example/bald/internal/bootstrap/middleware_e2e_test.go` |
 | authn / authz / audit / metrics 发射 | **REAL**（metrics 随 audit 事件发射） | `middleware/audit.go:128,204` |
@@ -107,7 +107,7 @@
 
 | 面 | 挂在哪 | 证据 |
 |---|---|---|
-| span | **中间件层，不是 transport 层**：gin `tracer.Start`（`middleware/gin/observability.go:154`，`otel.Tracer("bald/gin")` `:28`，SpanKindServer）；gRPC `UnaryObservability`/`StreamObservability`（`middleware/grpc/observability.go:108,120`） | 无全局 TracerProvider 时 otel 为 no-op（安全默认，`api/vocab.go:95`） |
+| span | **中间件层，不是 transport 层**：gin `Tracing` 直接调用 `tracer.Start`（`middleware/gin/standard/tracing.go`）；通用 `Observability` 经 `middleware.Observability` 统一起 span（`middleware/observability.go`）；gRPC `UnaryObservability`/`StreamObservability`（`middleware/grpc/observability.go`） | 无全局 TracerProvider 时 otel 为 no-op（安全默认，`api/vocab.go`） |
 | metrics | 契约 `metrics.Metrics`（`metrics/metrics.go:15-19`）；**请求路径上的发射点在 Audit 中间件里**（`middleware/audit.go:128,204` `emitMetricsSafely`，recorder 由 `bundle.Metrics` 注入） | 后端：`metrics/prometheus`（含 `promhttp.Handler()`）、`metrics/otel`（OTLP grpc/http）、`metrics/datadog` 已随 2026-11 精简退役，statsd 面走 otel 的 exporter |
 | 暴露 | 独立端口 `:9091`（`metricshttp/metricshttp.go:36-53`），由 contrib provider 的 Build 启动（`contrib/observability-otlp/contract/contract.go:73-85,91-111`），以 `api.MetricsExposure` 返回（`api/vocab.go:101-117`） | 停机顺序「先停暴露 → 再 flush」由引擎保证（`metricshttp.go:55-56` 注释、`api/vocab.go:103-106`） |
 

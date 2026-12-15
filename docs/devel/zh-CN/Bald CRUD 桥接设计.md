@@ -253,12 +253,12 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 import crudmiddleware "github.com/kalandramo/bald/crudbridge/middleware"
 
 bundle.New(
-    bundle.Authn(authenticator, crudmiddleware.AuthnWithViewer()),
+    bundle.AuthnWithOptions(authenticator, crudmiddleware.AuthnWithViewer()),
     // 其他选项
 )
 ```
 
-该选项只负责把已验证的 claims 投影到 viewer context；租户隔离仍由核心认证写入 `contextx`，扩展回调不替代授权或租户校验。直接使用 `middleware.Authn` 的用户可把 `crudmiddleware.AuthnWithViewer()` 作为第二个参数传入。
+该选项只负责把已验证的 claims 投影到 viewer context；租户隔离仍由核心认证写入 `contextx`，扩展回调不替代授权或租户校验。直接使用 `middleware.Authn` 的用户可把 `crudmiddleware.AuthnWithViewer()` 作为第二个参数传入。`bundle.Authn(authenticator)` 保留固定函数签名；需要身份扩展时改用 `bundle.AuthnWithOptions(...)`。
 
 **Q：`DataScopeFilter` 返回 nil 与返回 `Or(nil)` 有何区别？**
 `nil` = 放行（不附加条件，如 ALL 范围）；`Or(nil)` = 恒假（拒绝一切行，如身份缺失）。**两者语义相反**，调用方不可混淆——这是本包最容易误读的一点。

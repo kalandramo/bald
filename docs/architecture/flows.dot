@@ -15,7 +15,7 @@ digraph bald_flows {
         build [label="stdHTTPProvider.Build\n取 Decl.HTTPHandler（*gin.Engine）\nwithProbes 包装\n internal/appkit/standard.go:172\n internal/appkit/health.go:72-80\n → httpcontract.Provider\n transport/http/contract/contract.go:55"];
         rec [label="Recovery\n middleware/bundle/bundle.go:177"];
         rid [label="RequestID\n middleware/bundle/bundle.go:177"];
-        trc [label="Tracing（仅 b.tracing）\n span = tracer.Start\n middleware/gin/observability.go:154"];
+        trc [label="Tracing（仅 b.tracing）\n span = tracer.Start\n middleware/gin/standard/tracing.go"];
         lg [label="Logging（New() 默认开）\n middleware/bundle/bundle.go:159,181-183"];
         cors [label="CORS（仅 corsCfg≠nil）\n middleware/bundle/bundle.go:184-186"];
         sec [label="Secure（仅 b.secure）\n middleware/bundle/bundle.go:187-189"];

@@ -206,10 +206,13 @@ type rateLimiterEntry struct {
 	wait    bool
 }
 
-// Authn 注入认证器（Authenticator）。可选 AuthnOption 用于认证成功后的身份扩展，
-// 例如按需把 claims 投影为 bald-crud viewer；默认链只注入框架 claims 与 contextx。
+// Authn 注入认证器（Authenticator）。默认链只注入框架 claims 与 contextx。
 // 不设置则 gin/gRPC 链中无认证层（等同公开服务）。
-func Authn(a authn.Authenticator, opts ...middleware.AuthnOption) Option {
+func Authn(a authn.Authenticator) Option { return AuthnWithOptions(a) }
+
+// AuthnWithOptions 注入认证器及认证成功后的身份扩展，例如按需把 claims 投影为
+// bald-crud viewer。默认认证不依赖这些可选集成。
+func AuthnWithOptions(a authn.Authenticator, opts ...middleware.AuthnOption) Option {
 	return func(b *Bundle) {
 		b.authenticator = a
 		b.authnOptions = append([]middleware.AuthnOption(nil), opts...)
