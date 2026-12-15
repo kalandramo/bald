@@ -18,6 +18,7 @@ import (
 	"fmt"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
+	"github.com/kalandramo/bald/bconf/tlsconf"
 
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/transport"
@@ -77,10 +78,8 @@ func WithCodecs(r *encoding.Registry) Option {
 // （「配了段却不给监听地址」是漏配，显式优于隐式）。注意这与「用 addr 空串表示
 // 不启用」的旧逃生舱语义相反：现在「不启用」的正确表达是**移除 sse 段**。
 //
-// 关于 tls：与 gateway contract 一致，本层只做契约字段到 sse.Option 的透传，
-// **不**在此加载证书文件（框架内无通用 TLS 加载 helper，且各 transport 一律
-// 只收 *tls.Config）。需要 TLS 时经 WithServerOptions(sse.WithTLSConfig(...))
-// 从业务侧注入。
+// tls 段非空即经 bconf/tlsconf 加载文件或内联 PEM；配置非法在构造期报错，
+// 不会回退明文。段缺席表示不启用 TLS；业务 WithServerOptions 仍最后应用。
 func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transport.Server, func(), error) {
 	c := &providerConfig{}
 	for _, o := range opts {
@@ -97,6 +96,13 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 
 		// 契约字段在前，业务 Option 在后（后者可覆盖前者——与 cron/asynq 同约定）。
 		allOpts := buildOpts(sec, c.codecs)
+		if tlsSec := sec.GetTls(); tlsSec != nil {
+			tc, err := tlsconf.Server(tlsSec)
+			if err != nil {
+				return nil, nil, fmt.Errorf("sse: server.sse.tls: %w", err)
+			}
+			allOpts = append(allOpts, sse.WithTLSConfig(tc))
+		}
 		allOpts = append(allOpts, c.serverOpts...)
 
 		srv := sse.NewServer(sec.GetAddr(), allOpts...)

@@ -103,7 +103,21 @@ server:
 
 - `server.websocket`：`addr` 是 `websocket.NewServer` 的**位置参数**，`WithServerOptions` 里没有覆盖通道 ⇒ 契约段是地址的唯一来源；`path` 留空时工厂**不追加** `WithPath`（恒传空串会把默认 `/ws` 顶成空路径），非空才追加。
 - `server.mcp`：字段是 `address`（必填）、`name`、`version`。契约**没有 type 字段，工厂强制 HTTP（streamable）**——实现默认 STDIO 不绑任何端口，`address` 会被整个忽略；要 STDIO 就别开这个段（或经 `WithServerOptions(mcp.WithMCPServeType(mcp.ServerTypeStdio))` 显式改回，那时 address 不再决定落点，属业务自担）。`name`/`version` 留空回落实现默认（"MCP Server"/"1.0.0"）而不是置空——MCP 的 `initialize` 响应里 serverInfo.name 是客户端展示必填。工具注册走 `WithAfterBuild` + `RegisterHandlerWithJsonString`，客户端在 `POST <address>/mcp`。契约没有 `tls` 字段（底层 HTTP 层也没有证书通道，两边一致，不是缺口）。
-- `tls` 三面同构（`file` 轴给证书路径、`config` 轴给内联 PEM、`ca` 轴开双向认证），且**空 `tls: {}` 段恒为报错**——「写了 tls 却没证书」不能退化成明文监听。
+- TLS 契约统一三类配置维度：`file` 提供证书路径，`config` 提供内联 PEM，`ca` 开启双向认证。支持 TLS 的服务段都按这些维度解析；**空 `tls: {}` 段恒为报错**，不能把「写了 TLS 却没证书」降级成明文监听。
+
+SSE 的 TLS 配置示例：
+
+```yaml
+server:
+  sse:
+    addr: "127.0.0.1:8443"
+    tls:
+      file:
+        cert_path: "certs/server.pem"
+        key_path: "certs/server-key.pem"
+```
+
+升级注意：此前 SSE 契约的 `tls` 字段未被读取，服务仍可能以明文启动；修复后会按声明启用 TLS，空段或无效证书会在业务接线前报错。TLS 若由上游代理终止，应用应省略此段。
 
 两族 broker 型服务器面（`server.{kafka,rabbitmq}`，2026-11-06 落地）与其余面同模板、不同接线形状：**工厂不代劳订阅**，`Start` 消费的是订阅/消费者注册表，所以业务侧的 handler 只能在 `WithAfterBuild` 里登记（`Build` 只构造 `*Server`，引擎随后直接 `Start`）：
 
