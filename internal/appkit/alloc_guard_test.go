@@ -4,7 +4,7 @@ import "testing"
 
 // alloc_guard_test.go 为 appkit 资源面/装配期的分配剖面守卫：
 // 以 testing.Benchmark() 直取 bench_test.go 既有基准定义（同包函数值直用），
-// 在测试进程内断言分配不变量——本地与 CI 同 go 1.27.1，确定性成立。
+// 在测试进程内断言分配不变量——本地与 CI 同 go 1.27.5，确定性成立。
 //
 // 本包断言只有零分配不变量与 allocs 上界，实测 -race 与非 race 逐位相同
 // （DeclApply 1,320 B / 16 allocs、Resource_* 0/0、TopLevelSnapshot 336 B / 2

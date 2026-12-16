@@ -93,7 +93,7 @@ import "context"
 ```go
 module github.com/kalandramo/bald/registry
 
-go 1.27.1
+go 1.27.5
 ```
 
 ### 内存实现：`inmemory` 是契约 module 的同目录子包

@@ -68,7 +68,10 @@ func AuditWithObjectResolver(fn authz.ObjectResolver) AuditOption {
 func AuditWithSubjectResolver(fn func(context.Context, string) string) AuditOption {
 	return mwcore.AuditWithSubjectResolver(fn)
 }
-func AuthnWithAuditor(a audit.Auditor) AuthnOption           { return mwcore.AuthnWithAuditor(a) }
+func AuthnWithAuditor(a audit.Auditor) AuthnOption { return mwcore.AuthnWithAuditor(a) }
+func AuthnWithContextEnricher(fn func(context.Context, *authn.AuthClaims) context.Context) AuthnOption {
+	return mwcore.AuthnWithContextEnricher(fn)
+}
 func WithActionResolver(fn authz.ActionResolver) AuthzOption { return mwcore.WithActionResolver(fn) }
 func WithObjectResolver(fn authz.ObjectResolver) AuthzOption { return mwcore.WithObjectResolver(fn) }
 func WithSubjectResolver(fn func(context.Context, string) string) AuthzOption {

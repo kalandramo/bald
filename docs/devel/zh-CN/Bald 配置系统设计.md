@@ -434,22 +434,14 @@ func EnvProvider() ConfigProvider {
 2. **消费者**：按优先级序调用工厂、收集 `[]config.Layer` 与 closers、任一出错就回滚已构造的源。两种形态——main 里直接组合（§3.8），或做成 appkit 的 config 段 Provider（仓内参考 `contrib/config-nacos`）：
 
 ```go
-// contrib/config-nacos/provider.go（节选）：config 段 Provider 的 Build
-func (appProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
-    l, closer, err := nacoscontract.Provider()(ctx, s.Config)
-    if err != nil {
-        return nil, nil, fmt.Errorf("config source nacos: %w", err)
-    }
-    var layers []baldconfig.Layer
-    if l != nil {
-        layers = append(layers, *l)
-    }
-    // closer 挂到节点 cleanup 上，由装配的停机序兑现
-    return layers, cleanup, nil
-}
+app.MustRun(ctx,
+	app.Standard(),
+	confignacos.AppProvider(),
+)
 ```
 
-   appkit 在 `assemble` 里把段产物断言成 `[]config.Layer`——错型即 `appkit: config provider ... returned %T, want []config.Layer` 并回滚已构造节点；然后把契约源层与显式 `api.ConfigLayers` 合流（契约源层居首，声明追加在后）。
+   `contrib/config-nacos/provider.go` 通过 `segment.New("config", build)` 接入：构造成功后将层列表登记为 `api.Put(api.NewKey[[]baldconfig.Layer]("config"), layers)`，源的 closer 用 `api.CleanupFrom` 适配后交给框架。引擎校验每个 config 产物都是 `[]config.Layer`，再把契约源层与显式 `api.ConfigLayers` 合流（契约源层居首，声明追加在后）。
+
 3. **Store**（`bootstrap/config` 的 `Load`）：拿到层列表后做兜底校验与优先级落地，全部 fail-fast——`Reader` 为空报 `config: layer %q: Reader is required`；`Name` 为空回填 `layer-N`（层名只用于日志/错误定位）；`Watch=true` 而 `Reader` 未实现 `bconfig.ValueWatcher` 报错，不做静默降级。
 
 层职责划分因此是：**provider 填** `Reader`（整文档源，`Load(ctx, "")` 返回整份文档）、`Format`（契约 format 字段或扩展名推断）、`Watch`（契约 watch 字段）；**Store 校验** reader 契约与 watch 能力、**回填** `Name`。谁都不维护第二份优先级。

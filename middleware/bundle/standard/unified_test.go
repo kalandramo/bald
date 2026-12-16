@@ -326,6 +326,36 @@ func TestUnifiedCircuitBreakerRuleTrips(t *testing.T) {
 	}
 }
 
+func TestUnifiedResourcesCloseOnce(t *testing.T) {
+	var closed atomic.Int32
+	factory := func(CircuitBreakerSettings) (circuitbreaker.CircuitBreaker, error) {
+		return &trackedUnifiedBreaker{closed: &closed}, nil
+	}
+	cfg := &bootstrapv1.Server_UnifiedMiddleware{Rules: []*bootstrapv1.Server_UnifiedMiddleware_Rule{{
+		Selector: "*", Policy: &bootstrapv1.Server_UnifiedMiddleware_Rule_CircuitBreaker{CircuitBreaker: &bootstrapv1.Server_UnifiedMiddleware_CircuitBreaker{MinRequests: 1}},
+	}}}
+	b := New(Public(), WithCircuitBreakerFactory(factory), WithUnifiedMiddleware(cfg))
+	_ = b.Gin()
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := closed.Load(); got != 1 {
+		t.Fatalf("close count = %d, want 1", got)
+	}
+}
+
+type trackedUnifiedBreaker struct{ closed *atomic.Int32 }
+
+func (b *trackedUnifiedBreaker) Allow() error                                     { return nil }
+func (b *trackedUnifiedBreaker) MarkSuccess()                                     {}
+func (b *trackedUnifiedBreaker) MarkFailure()                                     {}
+func (b *trackedUnifiedBreaker) Execute(_ context.Context, fn func() error) error { return fn() }
+func (b *trackedUnifiedBreaker) State() circuitbreaker.State                      { return circuitbreaker.StateClosed }
+func (b *trackedUnifiedBreaker) Close() error                                     { b.closed.Add(1); return nil }
+
 // TestUnifiedCircuitBreakerOpenCodeRejectsNon5xx open_code 配了非 5xx 语义码
 // → 链构建 fail-fast（契约约束：非 5xx 让客户端把「我坏了」当业务错误）。
 func TestUnifiedCircuitBreakerOpenCodeRejectsNon5xx(t *testing.T) {

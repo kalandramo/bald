@@ -228,7 +228,7 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 ### 消费方
 
-- **认证中间件**：`AuthnInterceptor` 认证成功后调用 `InjectViewerFromContext` 或 `InjectViewerFromIdentity`（与 `contextx.WithTenantID` 同一位置）；
+- **认证中间件**：核心认证默认只写入 `AuthClaims` 与 `contextx` 身份键。若处理器使用 `bald-crud/viewer`，显式接入 `crudbridge/middleware.AuthnWithViewer()`，它在核心身份写入后调用 `InjectViewerFromIdentity`。
 - **业务实体**：`RegisterDataScope` 一行接入数据范围；
 - **bald-crud**：消费注入的 viewer 执行 `EnforceTenant`/`DataScope`。
 
@@ -246,6 +246,19 @@ crudbridge.RegisterDataScope(crudbridge.DataScopeFields{Owner: "owner_id"})
 
 **Q：为什么 `ViewerFromContext` 拿不到权限/角色？**
 因为 `contextx` 只存五键（user/username/trace_id/request_id/tenant_id），不含 perms/roles。需要权限判定时走 `InjectViewerFromIdentity`（显式传 scopes/roles），或业务自建 viewer 走 `InjectViewer`。
+
+**认证 viewer 的显式接入**：本次变更后，`middleware.Authn` 不再默认构造 CRUD viewer，以免只用认证的服务被迫编译 `bald-crud/viewer`。原先从认证 context 读取 viewer 的处理器，在构建 bundle 时增加显式选项：
+
+```go
+import crudmiddleware "github.com/kalandramo/bald/crudbridge/middleware"
+
+bundle.New(
+    bundle.AuthnWithOptions(authenticator, crudmiddleware.AuthnWithViewer()),
+    // 其他选项
+)
+```
+
+该选项只负责把已验证的 claims 投影到 viewer context；租户隔离仍由核心认证写入 `contextx`，扩展回调不替代授权或租户校验。直接使用 `middleware.Authn` 的用户可把 `crudmiddleware.AuthnWithViewer()` 作为第二个参数传入。`bundle.Authn(authenticator)` 保留固定函数签名；需要身份扩展时改用 `bundle.AuthnWithOptions(...)`。
 
 **Q：`DataScopeFilter` 返回 nil 与返回 `Or(nil)` 有何区别？**
 `nil` = 放行（不附加条件，如 ALL 范围）；`Or(nil)` = 恒假（拒绝一切行，如身份缺失）。**两者语义相反**，调用方不可混淆——这是本包最容易误读的一点。

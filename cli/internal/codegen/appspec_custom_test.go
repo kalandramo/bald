@@ -172,12 +172,16 @@ func TestTree_ContractHookScaffold(t *testing.T) {
 	api := fileAt(t, files, "internal", "apiserver", "apiserver.go")
 	for _, want := range []string{
 		"func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error)",
-		"bundle.FromMiddleware(mw)",
+		"bundle.FromMiddleware(mw, circuitBreakerFactories()...)",
+		"func circuitBreakerFactories() []bundle.CircuitBreakerFactory { return nil }",
 		"bundle.Public()", // 认证姿态仍写在业务看得见的那一行
 	} {
 		if !strings.Contains(api, want) {
 			t.Errorf("apiserver.go 缺契约钩子形态 %q:\n%s", want, api)
 		}
+	}
+	if strings.Contains(api, "middleware/bundle/gin") || strings.Contains(api, "SentinelFactory") {
+		t.Error("default HTTP scaffold must not import an optional circuit-breaker backend")
 	}
 	assemble := fileAt(t, files, "internal", "bootstrap", "assemble.gen.go")
 	if !strings.Contains(assemble, "api.WithHTTPContract(apiserver.NewRouter)") {
@@ -207,7 +211,8 @@ func TestTree_ContractHookScaffold(t *testing.T) {
 	grpcCustom := fileAt(t, grpcFiles, "internal", "bootstrap", "custom.go")
 	for _, want := range []string{
 		"func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error)",
-		"bundle.FromGRPCMiddleware(mw)",
+		"bundle.FromGRPCMiddleware(mw, circuitBreakerFactories()...)",
+		"func circuitBreakerFactories() []bundle.CircuitBreakerFactory { return nil }",
 		"api.WithGRPCOptionsContract(newGRPCChain)",
 		"bundle.Public()",
 	} {

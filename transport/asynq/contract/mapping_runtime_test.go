@@ -472,8 +472,7 @@ func registerMarkerCodec() {
 //
 // 实现默认 codec 是 json，所以「判据要红」必须用一个**非默认**的 codec 名：删掉
 // WithCodec 那行 ⇒ json 的 `{"message":...}` 顶上来 ⇒ MARKER 不在字节里 ⇒ 红。
-// 顺带钉住 WithCodecRegistration 那条文档约束：名字没注册时 asynq 静默设 nil，
-// 故障拖到入队才以 "codec is nil" 显形。
+// 注册回调保证非默认契约名称在构造前已注册。
 func TestMapping_CodecDecidesPayloadBytes(t *testing.T) {
 	registerMarkerCodec()
 	mr := startFakeRedis(t)
@@ -491,6 +490,23 @@ func TestMapping_CodecDecidesPayloadBytes(t *testing.T) {
 	}
 	if strings.Contains(dump, `{"message":"marked"}`) {
 		t.Fatalf("字节里同时出现 json 形状 ⇒ 载荷不是由契约 codec 编的：%.300s", dump)
+	}
+}
+
+// TestMapping_BusinessCodecOverridesImplicitScopedFallback keeps the extension
+// point usable when the App registry has no json entry and the section omits codec.
+func TestMapping_BusinessCodecOverridesImplicitScopedFallback(t *testing.T) {
+	mr := startFakeRedis(t)
+	a := buildServer(t,
+		&bootstrapv1.Server_Asynq{RedisAddress: mr.Addr()},
+		WithCodecs(encoding.NewRegistry()),
+		WithServerOptions(asynq.WithCodecInstance(markerCodec{})),
+	)
+	if err := a.NewTask("codec:task", &mappingTask{Message: "overridden"}); err != nil {
+		t.Fatalf("NewTask: %v", err)
+	}
+	if dump := mr.Dump(); !strings.Contains(dump, "MARKER[overridden]") {
+		t.Fatalf("business codec override missing from payload: %.300s", dump)
 	}
 }
 

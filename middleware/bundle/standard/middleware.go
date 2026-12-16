@@ -73,7 +73,13 @@ func (g *closerGroup) closeAll() error {
 //     如此：默认开会让一次无关的 5xx 在没人要求的场合变成整站拒绝。
 //
 // mw 为 nil 时返回零 Option（等同未配置任何中间件段）。
-func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (opts []Option, close func() error, err error) {
+func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware, factories ...CircuitBreakerFactory) (opts []Option, close func() error, err error) {
+	if len(factories) > 1 {
+		return nil, func() error { return nil }, fmt.Errorf("at most one circuit breaker factory is allowed")
+	}
+	if len(factories) == 1 {
+		return FromMiddlewareWithCircuitBreakerFactory(mw, factories[0])
+	}
 	return FromMiddlewareWithCircuitBreakerFactory(mw, nil)
 }
 
@@ -186,7 +192,13 @@ func FromMiddlewareWithCircuitBreakerFactory(mw *bootstrapv1.Server_Http_Middlew
 // 它们在 proto 里是空 message（没有可映射字段），而 bundle 的 gRPC 链本就无条件
 // 挂 Recovery/RequestID，Observability 由 [NoLogging] 控制。写这四段目前不改变
 // 任何行为——这是登记在册的既有边界，别把它们当成配置面。
-func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware) (opts []Option, close func() error, err error) {
+func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware, factories ...CircuitBreakerFactory) (opts []Option, close func() error, err error) {
+	if len(factories) > 1 {
+		return nil, func() error { return nil }, fmt.Errorf("at most one circuit breaker factory is allowed")
+	}
+	if len(factories) == 1 {
+		return FromGRPCMiddlewareWithCircuitBreakerFactory(mw, factories[0])
+	}
 	return FromGRPCMiddlewareWithCircuitBreakerFactory(mw, nil)
 }
 

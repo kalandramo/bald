@@ -10,7 +10,7 @@
 
 ## 1. 前置条件
 
-- Go ≥ 1.27（bald `go.mod` 声明 `go 1.27.1`）。
+- Go ≥ 1.27.5（bald `go.mod` 声明 `go 1.27.5`）。
 - 网络可达 `https://goproxy.cn`（国内默认可用）或 `proxy.golang.org`。
 - 一个 Go module 项目（下文以 `example.com/my-service` 为例，按需替换）。
 - 服务本身只需 bald 库；**代码生成器是独立 CLI**，不随业务代码引入。
@@ -236,7 +236,7 @@ bald check           # = gen verify 的顶层入口；只读：app 树 + 域产�
 ```go
 // 旧：func NewRouter() *gin.Engine { … return router }
 func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() error, error) {
-	opts, closeChain, err := bundle.FromMiddleware(mw)   // 契约段 → 横切层
+	opts, closeChain, err := bundle.FromMiddleware(mw, circuitBreakerFactories()...) // 契约段 → 横切层
 	if err != nil {
 		return nil, nil, err
 	}
@@ -249,7 +249,7 @@ func NewRouter(mw *bootstrapv1.Server_Http_Middleware) (http.Handler, func() err
 }
 ```
 
-gRPC 侧把原来的 `api.WithGRPCOptions(自建链)` 搬进 seeded 的 `internal/bootstrap/custom.go`（新版脚手架就把 `newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware)` 生成在那里，落点随你），用 `bundle.FromGRPCMiddleware(mw)` 译 `server.grpc.middleware` 段，再在同一个文件的 `customOptions` 里登记 `api.WithGRPCOptionsContract(newGRPCChain)`；业务自持的 Defaulter/Validator 继续挂在 bundle 链内侧。
+gRPC 侧把原来的 `api.WithGRPCOptions(自建链)` 搬进 seeded 的 `internal/bootstrap/custom.go`（新版脚手架就把 `newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware)` 生成在那里，落点随你），用 `bundle.FromGRPCMiddleware(mw, circuitBreakerFactories()...)` 译 `server.grpc.middleware` 段，再在同一个文件的 `customOptions` 里登记 `api.WithGRPCOptionsContract(newGRPCChain)`；业务自持的 Defaulter/Validator 继续挂在 bundle 链内侧。脚手架默认不引入熔断后端；声明了熔断段时，要在 seeded 接线里注册 `bundle/gin.SentinelFactory()` 或实现自有工厂，否则启动期会报清楚的缺少后端错误。
 
 也可以不改：`WithHTTP`/`WithGRPCOptions` 仍在 API 面上，只是 `server.*.middleware` 段从此对你不生效（写了不报错，也不挡请求）。多角色工程还要确认角色的 `configs/<app>-<role>.yaml` 里有 middleware 段——新版生成器会从 `AppSpec.bootstrap.server` 继承，旧文件得重生成。
 

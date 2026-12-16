@@ -5,13 +5,12 @@ level: 强制
 category: codegen
 sources:
   - README.md
-  - Taskfile.yml
   - .github/workflows/ci.yml
 checks: []
 ---
 # 质量门禁
 
-提交前的机械化底线（多 module 仓库，没有根目录一把梭的 test）。门禁清单以 README「质量门禁」节与 Taskfile 为准。
+提交前的机械化底线（多 module 仓库，没有根目录一把梭的 test）。门禁清单以 README「质量门禁」节与 CI workflow 为准。
 
 - [gates-r01] [强制] 每个 Go module 在其 go.mod 所在目录内 `go test ./...`；主循环跑 `go test -short`，非 -short 集成用例由 CI 的 integration 作业注入真 etcd/redis/nacos 跑。
 - [gates-r02] [强制] 提交前过三闸：`task lint`（golangci 五类正确性检查）、`task race`（全量 -race，模块清单由 scripts/list-modules.sh 派生）、`task vuln`（govulncheck，只拦代码可达漏洞）。

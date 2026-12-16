@@ -229,9 +229,9 @@ func TestProvider_AutoReplayRuntime(t *testing.T) {
 }
 
 // startContractServer 经 Provider 构造并启动服务器，等待监听地址就绪。
-func startContractServer(t *testing.T, sec *bootstrapv1.Server_Sse) *sse.Server {
+func startContractServer(t *testing.T, sec *bootstrapv1.Server_Sse, opts ...Option) *sse.Server {
 	t.Helper()
-	raw, cleanup, err := Provider()(context.Background(), &bootstrapv1.Server{Sse: sec})
+	raw, cleanup, err := Provider(opts...)(t.Context(), &bootstrapv1.Server{Sse: sec})
 	if err != nil {
 		t.Fatalf("Provider() error = %v", err)
 	}
@@ -243,9 +243,20 @@ func startContractServer(t *testing.T, sec *bootstrapv1.Server_Sse) *sse.Server 
 		t.Fatalf("srv type = %T, want *sse.Server", raw)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go func() { _ = srv.Start(ctx) }()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- srv.Start(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil && !errors.Is(err, context.Canceled) {
+				t.Errorf("Start: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("SSE server did not stop after cancellation")
+		}
+	})
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

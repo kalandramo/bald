@@ -17,7 +17,7 @@ bald 是带 SPI/适配器与声明式装配的模块化单体，不是普通业�
 - **类别 / 严重度：** Coupling / 🟡 Warning
 - **主要原则：** DRY、Separation of Concerns
 - **证据强度 / 信心：** Observed / High
-- **位置：** [`unified.go`](../middleware/bundle/unified.go)、[`bundle.go`](../middleware/bundle/bundle.go)、[`bundle.go`](../middleware/bundle/bundle.go)、[`bundle.go`](../middleware/bundle/bundle.go)
+- **位置：** [`unified.go`](../middleware/bundle/standard/unified.go)、[`bundle.go`](../middleware/bundle/bundle.go)、[`bundle.go`](../middleware/bundle/bundle.go)、[`bundle.go`](../middleware/bundle/bundle.go)
 - **触发场景：** 应用从同一 Bundle 分别取 Gin、gRPC unary、gRPC stream 链，或重复取同一链。
 - **发现：** `unifiedMatcher` 的注释说“启动期一次”，实现却在每个链 getter 内调用。编译规则时会新建 matcher；限流规则在编译时创建新的 token bucket，熔断规则创建新的 breaker。因而每条链有各自的限流额度/熔断状态，重复取链还会重复分配并运行配置校验。
 - **影响：** 同一份 `server.unified_middleware` 规则在多个传输面上不是同一个策略状态；如调用方预期统一限流或共享熔断窗口，实际会被拆成多份。该结论由构造路径直接可见，实际流量影响取决于调用方装配了哪些链。
@@ -64,7 +64,7 @@ bald 是带 SPI/适配器与声明式装配的模块化单体，不是普通业�
 - **类别 / 严重度：** Coupling / 🔵 Suggestion
 - **主要原则：** DIP、Separation of Concerns
 - **证据强度 / 信心：** Observed / High
-- **位置：** [`circuitbreaker.go`](../middleware/bundle/circuitbreaker.go)、[`circuitbreaker.go`](../middleware/bundle/circuitbreaker.go)、[`bundle.go`](../middleware/bundle/bundle.go)、[`bundle.go`](../middleware/bundle/bundle.go)
+- **位置：** [`circuitbreaker.go`](../middleware/bundle/standard/circuitbreaker.go)、[`circuitbreaker.go`](../middleware/bundle/standard/circuitbreaker.go)、[`bundle.go`](../middleware/bundle/bundle.go)、[`bundle.go`](../middleware/bundle/bundle.go)
 - **触发场景：** 维护 gRPC-only 熔断构造、或调整 HTTP 的拒绝状态码语义。
 - **发现：** `GRPCCircuitBreakerFromMiddleware` 和 `grpcBreaker` 返回 `*ginmw.CircuitBreaker`，共享工厂也构造 Gin 配置类型；gRPC 链随后从 Gin wrapper 取出 breaker 和 HTTP status，再把状态码逆映射成通用错误码。Gin 的 HTTP 状态语义因此进入 gRPC 装配路径。
 - **最小收敛：** 将底层 breaker/config 构造移至协议无关的 middleware 类型；HTTP status code 留在 HTTP adapter。为现有公开构造函数保留别名或委托包装，遵守 J1 的 API 保留纪律。

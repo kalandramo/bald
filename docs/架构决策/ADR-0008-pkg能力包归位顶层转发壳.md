@@ -2,7 +2,7 @@
 
 > 状态：**已发布**（v0.76.0，2026-12-11；实现提交 `73ff0d3c`）
 > 日期：2026-12-11
-> 相关：[ADR-16 / ADR-PKG](../../docs/architecture/open-items.md)（`pkg/` 改名永久挂账）、`app`/`assembly` 门面、`docs/参考/公开门面.md`、`tools/facadegen`
+> 相关：[ADR-16 / ADR-PKG](../devel/zh-CN/框架设计目标.md)（`pkg/` 改名永久挂账）、`app`/`assembly` 门面、`docs/参考/公开门面.md`、`tools/facadegen`
 > **后续**：本 ADR 的转发壳阶段已由 ADR-0009 结束——`pkg/` 已物理迁移到顶层，
 > `tools/facadegen`、`internal/facade` 与两条壳判据均已退役。本文保留为决策记录。
 > 关系：**让 ADR-PKG 那条挂账永远不必发生**——不迁目录、不改 import，用转发壳把对外路径正过来。

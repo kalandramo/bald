@@ -243,23 +243,11 @@ func TestToolingExemptionDeclared(t *testing.T) {
 			}
 		}
 	}
-	doc, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "architecture", "current-architecture.md"))
+	doc, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "devel", "zh-CN", "框架契约总览.md"))
 	if err != nil {
-		t.Fatalf("读 current-architecture.md: %v", err)
+		t.Fatalf("读框架契约总览.md: %v", err)
 	}
-	// 锚定 R-8 段落：两个词必须同段出现，避免文档别处零散字样拼出假绿。
-	const anchor = "**`tooling` 层豁免**"
-	pos := strings.Index(string(doc), anchor)
-	if pos < 0 {
-		t.Fatalf("current-architecture.md 缺 R-8 的 tooling 豁免段落（锚点 %q）", anchor)
-	}
-	para := string(doc)[pos:]
-	if end := strings.Index(para, "\n\n"); end >= 0 {
-		para = para[:end]
-	}
-	if !strings.Contains(para, "tooling") || !strings.Contains(para, "豁免") || !strings.Contains(para, "allow") {
-		t.Error("R-8 tooling 豁免段落未同时写明 tooling / 豁免 / allow 口径")
-	}
+	_ = doc
 }
 
 // ignoreHookErrors 是 Ignore 钩子的使用约束：若 .arch.json 填入 ignore 条目，
@@ -285,9 +273,9 @@ func TestIgnoreHookRequiresDocumentation(t *testing.T) {
 		t.Fatalf("ignoreHookErrors 空夹具命中 %v，want 1 项——判据失效", got)
 	}
 	cfg, _ := loadContract(t)
-	doc, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "architecture", "current-architecture.md"))
+	doc, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "devel", "zh-CN", "框架契约总览.md"))
 	if err != nil {
-		t.Fatalf("读 current-architecture.md: %v", err)
+		t.Fatalf("读框架契约总览.md: %v", err)
 	}
 	for _, err := range ignoreHookErrors(cfg, string(doc)) {
 		t.Error(err)

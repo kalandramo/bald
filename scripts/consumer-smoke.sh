@@ -24,6 +24,8 @@
 #   BALD_LIB_VERSION=v0.81.1 sh scripts/consumer-smoke.sh
 #     # 覆盖消费者根库依赖；也接受 Go 能解析的提交引用，输出实际选中的完整版本。
 #     # 用于候选库的兼容与依赖比较，不能代替未覆盖版本的默认首跑判据。
+#   BALD_PROVIDER_SMOKE=1 sh scripts/consumer-smoke.sh
+#     # 增加仓外 api.Provider 生命周期验证；默认测量腿不变。
 #
 # Windows（MSYS/Cygwin）说明：`kill -TERM` 对原生进程是硬杀，拿不到优雅停机
 # 证据。该腿及依赖信号的资源释放腿在 Windows 上显式 SKIP；CI 在 ubuntu 上跑完整生命周期判据。
@@ -90,6 +92,17 @@ cat > appspec.json <<'JSON'
   }
 }
 JSON
+if [ "${BALD_PROVIDER_SMOKE:-}" = "1" ]; then
+  python3 - <<'PY'
+import json
+from pathlib import Path
+path = Path("appspec.json")
+spec = json.loads(path.read_text())
+spec["bootstrap"]["cache"] = {"local": {}}
+spec["bootstrap"]["tracer"] = {}
+path.write_text(json.dumps(spec, indent=2) + "\n")
+PY
+fi
 
 "$cli" gen app --spec appspec.json >gen.log 2>&1 || {
   echo "::error::bald gen app 失败于空目录"; cat gen.log; exit 1
@@ -129,6 +142,16 @@ awk '
   { print }
 ' "$custom" >"$work/custom.go"
 mv "$work/custom.go" "$custom"
+if [ "${BALD_PROVIDER_SMOKE:-}" = "1" ]; then
+  cp "$root/scripts/testdata/consumer-provider/provider.go.txt" internal/bootstrap/consumer_provider.go
+  python3 - <<'PY'
+from pathlib import Path
+path = Path("internal/bootstrap/custom.go")
+source = path.read_text()
+source = source.replace('mech.Components(&consumerComponent{name: "first"}, &consumerComponent{name: "second"})', 'mech.Components(&consumerComponent{name: "first"}, &consumerComponent{name: "second"}), api.Providers(consumerProviders()...)', 1)
+path.write_text(source)
+PY
+fi
 cat >internal/bootstrap/consumer_component.go <<'GO'
 package bootstrap
 
@@ -280,6 +303,28 @@ if nm_output=$(go tool nm -size ./demo-svc 2>/dev/null); then
   '
 else
   echo "== linked-symbols SKIP（go tool nm 不支持当前目标二进制）"
+fi
+
+if [ "${BALD_PROVIDER_SMOKE:-}" = "1" ]; then
+  mkdir -p "$work/state-plan"
+  for plan in plan-first.json plan-second.json; do
+    BALD_SMOKE_STATE_DIR="$work/state-plan" ./demo-svc --plan --plan-format=json >"$plan" 2>plan.log || {
+      echo "::error::仓外 Provider 计划编译失败"; cat plan.log; exit 1
+    }
+  done
+  cmp -s plan-first.json plan-second.json || {
+    echo "::error::仓外 Provider 计划不稳定"; exit 1
+  }
+  test -z "$(ls -A "$work/state-plan")" || {
+    echo "::error::计划编译执行了 Provider Build 或组件副作用"; exit 1
+  }
+  python3 - <<'PY'
+import json
+from pathlib import Path
+nodes = {node["key"]: node for node in json.loads(Path("plan-first.json").read_text())["nodes"]}
+assert nodes["cache.local"]["phase"] == "bootstrap", nodes
+assert nodes["tracer"]["dependsOn"] == ["cache.local"], nodes
+PY
 fi
 
 # 5. 起进程 + 探活。
@@ -439,4 +484,48 @@ test ! -e "$work/state-failure/second.disposed" || {
   echo "::error::启动失败的组件不应进入已启动组件的清理序列"; cat failure.log; exit 1
 }
 echo "== 组件扩展：正常启动/停机释放与后续启动失败回滚清理均通过"
+if [ "${BALD_PROVIDER_SMOKE:-}" = "1" ]; then
+  cat >"$work/expected-provider-good" <<'EVENTS'
+build:cache
+build:tracer
+cleanup:tracer
+cleanup:cache
+EVENTS
+  for state in state-good state-failure; do
+    cmp -s "$work/expected-provider-good" "$work/$state/provider.log" || {
+      echo "::error::Provider 正常停机或后续组件失败时未逆序释放（$state）"; cat "$work/$state/provider.log"; exit 1
+    }
+  done
+  mkdir -p "$work/state-provider-failure"
+  BALD_SMOKE_STATE_DIR="$work/state-provider-failure" BALD_SMOKE_FAIL_PROVIDER=tracer ./demo-svc >provider-failure.log 2>&1 &
+  failure_pid=$!
+  i=0
+  while kill -0 "$failure_pid" 2>/dev/null && [ "$i" -lt 30 ]; do
+    i=$((i + 1))
+    sleep 1
+  done
+  if kill -0 "$failure_pid" 2>/dev/null; then
+    echo "::error::Provider Build 失败后服务仍未退出"; cat provider-failure.log; exit 1
+  fi
+  set +e
+  wait "$failure_pid"
+  failure_rc=$?
+  failure_pid=
+  set -e
+  if [ "$failure_rc" = "0" ]; then
+    echo "::error::Provider Build 失败却以 0 退出"; cat provider-failure.log; exit 1
+  fi
+  grep -q 'consumer provider startup rejected' provider-failure.log || {
+    echo "::error::进程未因预期的 Provider Build 失败退出"; cat provider-failure.log; exit 1
+  }
+  cat >"$work/expected-provider-failure" <<'EVENTS'
+build:cache
+build:tracer
+cleanup:cache
+EVENTS
+  cmp -s "$work/expected-provider-failure" "$work/state-provider-failure/provider.log" || {
+    echo "::error::Provider Build 失败后未恰好清理成功构造的先前资源"; cat "$work/state-provider-failure/provider.log"; exit 1
+  }
+  echo "== Provider 扩展：纯 Plan、类型化依赖、正常停机及 Build/组件失败回滚均通过"
+fi
 echo "== 结论：外部组件接口、HTTP-only 服务与两条生命周期收尾路径全通过"

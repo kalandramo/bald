@@ -16,7 +16,7 @@
 
 ### 1. 环境要求
 
-- Go 1.27+（bald `go.mod` 声明 `go 1.27.1`）
+- Go 1.27.5+（bald `go.mod` 声明 `go 1.27.5`）
 - 一个空的服务目录。生成器会根据声明补齐 `go.mod`，无需先执行 `go mod init`。
 - 官方 CLI（一次性安装；业务代码只依赖 bald 库）。CLI 住在独立 module
   `github.com/kalandramo/bald/cli`，其 `go.mod` 零 `replace`，所以按 tag 装真能跑：

@@ -6,6 +6,7 @@ import (
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/middleware"
 	"github.com/kalandramo/bald/middleware/bundle"
+	bundleGin "github.com/kalandramo/bald/middleware/bundle/gin"
 
 	greetv1 "github.com/kalandramo/bald/example/bald/greetv1"
 )
@@ -22,7 +23,7 @@ import (
 // 认证姿态与 HTTP 面对称：契约里没有 authn 段，「本服务公开」由下面这一行显式
 // 宣布（bundle.Public()），接入认证时改为 bundle.Authn(<authenticator>)。
 func newGRPCChain(mw *bootstrapv1.Server_Grpc_Middleware) ([]grpc.ServerOption, func() error, error) {
-	opts, closeChain, err := bundle.FromGRPCMiddleware(mw)
+	opts, closeChain, err := bundle.FromGRPCMiddleware(mw, bundleGin.SentinelFactory())
 	if err != nil {
 		return nil, nil, err
 	}

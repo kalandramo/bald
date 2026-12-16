@@ -13,8 +13,10 @@ package contract
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
@@ -40,6 +42,30 @@ func TestProvider_SectionMissingSkips(t *testing.T) {
 	}
 }
 
+func TestProvider_ValidationIsScopedToAsynqSection(t *testing.T) {
+	factory := Provider()
+	server, cleanup, err := factory(context.Background(), &bootstrapv1.Server{
+		Http: &bootstrapv1.Server_Http{Addr: "invalid"},
+	})
+	if err != nil {
+		t.Fatalf("Provider with missing Asynq section and invalid HTTP sibling returned error: %v", err)
+	}
+	if server != nil || cleanup != nil {
+		t.Fatalf("Provider returned products without Asynq section: server=%T cleanup nil=%t", server, cleanup == nil)
+	}
+
+	server, _, err = factory(context.Background(), &bootstrapv1.Server{
+		Http:  &bootstrapv1.Server_Http{Addr: "invalid"},
+		Asynq: &bootstrapv1.Server_Asynq{},
+	})
+	if err != nil {
+		t.Fatalf("Provider validated unrelated HTTP sibling: %v", err)
+	}
+	if server == nil {
+		t.Fatal("Provider returned nil server for present Asynq section")
+	}
+}
+
 // TestProvider_SectionPresentConstructs 段存在 → 构造出 *asynq.Server。
 func TestProvider_SectionPresentConstructs(t *testing.T) {
 	p := Provider()
@@ -55,6 +81,80 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 	}
 	if _, ok := firstServerAny(srv).(*asynq.Server); !ok {
 		t.Fatalf("srv type = %T, want *asynq.Server", srv)
+	}
+}
+
+func TestProvider_InvalidQueueDeclarationsFailBeforeConstruction(t *testing.T) {
+	tests := []struct {
+		name   string
+		queues []string
+		want   string
+	}{
+		{
+			name:   "blank queue name",
+			queues: []string{"critical", " \t"},
+			want:   "server.asynq.queues[1]",
+		},
+		{
+			name:   "duplicate queue name",
+			queues: []string{"critical", "low", "critical"},
+			want:   "duplicates server.asynq.queues[0]",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			factory := Provider()
+			server, cleanup, err := factory(context.Background(), &bootstrapv1.Server{
+				Asynq: &bootstrapv1.Server_Asynq{Queues: tt.queues},
+			})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Provider error = %v, want error containing %q", err, tt.want)
+			}
+			if server != nil || cleanup != nil {
+				t.Fatalf("Provider returned products on invalid queue declaration: server=%T cleanup nil=%t", server, cleanup == nil)
+			}
+		})
+	}
+}
+
+func TestProvider_InvalidNumericConfigFailsBeforeConstruction(t *testing.T) {
+	const maxDurationMillis = int64((1<<63 - 1) / int64(time.Millisecond))
+	tests := []struct {
+		name string
+		sec  *bootstrapv1.Server_Asynq
+		want string
+	}{
+		{name: "negative redis db", sec: &bootstrapv1.Server_Asynq{RedisDb: -1}, want: "server.asynq.redis_db"},
+		{name: "negative concurrency", sec: &bootstrapv1.Server_Asynq{Concurrency: -1}, want: "server.asynq.concurrency"},
+		{name: "negative shutdown timeout", sec: &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: -1}, want: "server.asynq.shutdown_timeout_ms"},
+		{name: "overflowing shutdown timeout", sec: &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: maxDurationMillis + 1}, want: "exceeds maximum"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			factory := Provider(WithCodecRegistration(func() { t.Fatal("codec registration ran for invalid config") }))
+			server, cleanup, err := factory(context.Background(), &bootstrapv1.Server{Asynq: tt.sec})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Provider error = %v, want error containing %q", err, tt.want)
+			}
+			if server != nil || cleanup != nil {
+				t.Fatalf("Provider returned products on invalid config: server=%T cleanup nil=%t", server, cleanup == nil)
+			}
+		})
+	}
+}
+
+func TestProvider_MaximumShutdownTimeoutIsRepresentable(t *testing.T) {
+	const maxDurationMillis = int64((1<<63 - 1) / int64(time.Millisecond))
+	server, _, err := Provider()(context.Background(), &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: maxDurationMillis},
+	})
+	if err != nil {
+		t.Fatalf("Provider(max timeout) error = %v", err)
+	}
+	if server == nil {
+		t.Fatal("Provider returned nil server with maximum representable shutdown timeout")
 	}
 }
 
@@ -220,6 +320,72 @@ func TestProvider_CodecResolverNotCalledWhenSectionSet(t *testing.T) {
 	}
 	if called {
 		t.Fatal("codec resolver was invoked despite explicit section codec (explicit must win)")
+	}
+}
+
+// TestProvider_CodecRegistrationPopulatesScopedRegistry ensures the initializer
+// fills the same registry that name resolution reads. Package-global registration
+// would be invisible while a scoped registry is configured.
+func TestProvider_CodecRegistrationPopulatesScopedRegistry(t *testing.T) {
+	registry := encoding.NewRegistry()
+	p := Provider(
+		WithCodecs(registry),
+		WithCodecRegistration(func() { registry.MustRegister(json.New()) }),
+	)
+
+	srv, _, err := p(context.Background(), &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379", Codec: "json"},
+	})
+	if err != nil {
+		t.Fatalf("Provider() error = %v, want scoped codec registration to resolve", err)
+	}
+	if srv == nil {
+		t.Fatal("Provider() server = nil, want constructed server")
+	}
+}
+
+// TestProvider_UnregisteredCodecFailsDuringBuild protects the declared codec
+// contract: a missing name must fail before the server can reach its first task.
+func TestProvider_UnregisteredCodecFailsDuringBuild(t *testing.T) {
+	registry := encoding.NewRegistry()
+	p := Provider(WithCodecs(registry))
+	cfg := &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{
+			RedisAddress: "127.0.0.1:6379",
+			Codec:        "missing-codec",
+		},
+	}
+
+	srv, cleanup, err := p(context.Background(), cfg)
+	if err == nil {
+		t.Fatal("Provider() error = nil, want unregistered codec error")
+	}
+	if srv != nil {
+		t.Fatalf("Provider() server = %T, want nil on codec resolution failure", srv)
+	}
+	if cleanup != nil {
+		t.Fatal("Provider() returned cleanup on codec resolution failure, want nil")
+	}
+	if got, want := err.Error(), `asynq: server.asynq.codec "missing-codec" is not registered`; got != want {
+		t.Fatalf("Provider() error = %q, want %q", got, want)
+	}
+}
+
+// TestProvider_ImplicitCodecDoesNotRejectEmptyScopedRegistry preserves the
+// implicit codec path; callers may use raw bytes or override it with a server option.
+func TestProvider_ImplicitCodecDoesNotRejectEmptyScopedRegistry(t *testing.T) {
+	p := Provider(WithCodecs(encoding.NewRegistry()))
+	srv, cleanup, err := p(context.Background(), &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{RedisAddress: "127.0.0.1:6379"},
+	})
+	if err != nil {
+		t.Fatalf("Provider() error = %v, want implicit codec path to remain valid", err)
+	}
+	if srv == nil {
+		t.Fatal("Provider() server = nil, want constructed server")
+	}
+	if cleanup != nil {
+		t.Fatal("Provider() cleanup != nil, want nil")
 	}
 }
 

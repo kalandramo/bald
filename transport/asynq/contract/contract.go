@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/encoding"
 
@@ -89,10 +90,13 @@ func WithServerOptions(opts ...asynq.Option) Option {
 
 // WithCodecRegistration 注册 codec 的初始化回调，在构造 server **之前**执行。
 //
-// 必要原因（实测约束）：asynq 的 WithCodec(name) 内部调 encoding.GetCodec(name)，
-// 对未注册名**静默设 nil**——故障延迟到首次入队才以 "codec is nil" 暴露。故业务
-// 须先把 codec 注册进 encoding 全局表（如 encoding.MustRegister(json.New())），
-// 本回调提供该时机。
+// 必要原因（实测约束）：codec 名称须在构造前解析为实例。回调必须填充本 Provider
+// 实际使用的注册表：Provider(WithCodecs(r)) 应注册到 r；AppProvider 默认使用
+// encoding.DefaultRegistry()，App 若配置了 api.WithCodecs(r)，回调也应注册到同一个 r。
+// 回调不接收注册表参数，业务可用闭包引用该表。
+//
+// 不要假设包级 encoding.MustRegister 注册的 codec 对自定义作用域表可见：
+// encoding.Resolve 对非 nil 作用域表只查该表。
 func WithCodecRegistration(fn func()) Option {
 	return func(c *providerConfig) { c.codecRegist = fn }
 }
@@ -111,9 +115,14 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 		o(c)
 	}
 	return func(ctx context.Context, cfg *bootstrapv1.Server) (transport.Server, func(), error) {
+		// bconf.Validate is the single owner of contract shape validation. Keep
+		// the standalone factory safe as well as the normal appkit build path.
 		sec := cfg.GetAsynq()
 		if sec == nil {
 			return nil, nil, nil // 未配置 asynq 段，跳过
+		}
+		if err := bconf.Validate(&bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{Asynq: sec}}); err != nil {
+			return nil, nil, err
 		}
 
 		if c.codecRegist != nil {
@@ -137,10 +146,18 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 		if codecName == "" && c.codecResolver != nil {
 			codecName = c.codecResolver()
 		}
+		// Only a name supplied by the contract or resolver is a configuration
+		// claim that must resolve. The implicit json fallback may remain nil so
+		// business WithServerOptions can select raw bytes or another codec.
+		requireCodec := codecName != ""
 		if codecName == "" {
 			codecName = "json"
 		}
-		allOpts = append(allOpts, asynq.WithCodecInstance(encoding.Resolve(codecName, c.codecs)))
+		codec := encoding.Resolve(codecName, c.codecs)
+		if codec == nil && requireCodec {
+			return nil, nil, fmt.Errorf("asynq: server.asynq.codec %q is not registered", codecName)
+		}
+		allOpts = append(allOpts, asynq.WithCodecInstance(codec))
 		allOpts = append(allOpts, c.extraOpts...)
 
 		srv := asynq.NewServer(allOpts...)

@@ -63,7 +63,7 @@ func requireRedis(t *testing.T) string {
 	return uri
 }
 
-// redisHost 从连接串提取首个地址，兼容 redis+cluster 的逗号列表。
+// redisHost 从 Redis URI 提取首个地址，供集成测试做 TCP 探活。
 func redisHost(uri string) string {
 	if i := strings.Index(uri, "://"); i >= 0 {
 		uri = uri[i+3:]

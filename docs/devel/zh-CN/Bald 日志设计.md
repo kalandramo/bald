@@ -151,47 +151,51 @@ OTel 桥接刻意零依赖：核心不 import otel，`WithOTelHandler` 只是 `W
 
 ### 装配层：logger 段 Provider + contract 子包
 
-日志装配只有一个入口：**`logger` 段 Provider**（`Segments() = []string{"logger"}`）。它读契约的 `logger.backends`，逐项构造后端，合并出口，并持有 cleanup。框架内置 `StandardLoggerProvider`（`std.Standard()` 成员），覆盖 `type: slog`；其余 type fail-fast 教学报错——远端后端必须自持 Provider，这是「不 import 就不进依赖树」的代价，也是收益。
+日志装配只有一个入口：**`logger` 段 Provider**（`Segments() = []api.SegmentPath{"logger"}`）。它读契约的 `logger.backends`，逐项构造后端，合并出口，并持有 cleanup。框架内置 `StandardLoggerProvider`（`app.Standard()` 成员），覆盖 `type: slog`；其余 type fail-fast 教学报错——远端后端必须自持 Provider，这是「不 import 就不进依赖树」的代价，也是收益。
 
 每个后端 `contract/` 子包导出 `Type` 常量与 `Provider(ctx, *bootstrapv1.Logger_Backend) (log.Logger, func(), error)`：只负责把**一个**后端项构造出来，不负责挑选，也不负责合并；多后端合并与出口脱敏都归 logger 段 Provider。没有 `init()` 自注册（blank import 是 no-op，bald 全框架反 init 纪律），也没有单独的后端注册表——Provider 里写到的 import 就是依赖清单。
 
-自定义 logger Provider 的最小骨架（段路径末者胜，整体覆盖内置实现）：
+自定义 logger Provider 用 `segment.New` 派生计划元数据。接管默认实现时，在声明中同时加入 `app.Override(app.SegmentLogger, "使用自定义日志后端")` 与下方 `myLoggerProvider()`；重复段未获授权会编译失败。
 
 ```go
-type myLoggerProvider struct{}
+import (
+	"context"
+	"fmt"
 
-func (myLoggerProvider) Segments() []string { return []string{"logger"} }
+	"github.com/kalandramo/bald/api"
+	baldbootstrap "github.com/kalandramo/bald/bootstrap"
+	"github.com/kalandramo/bald/log"
+	"github.com/kalandramo/bald/log/bslog"
+	lokicontract "github.com/kalandramo/bald/log/loki/contract"
+	"github.com/kalandramo/bald/segment"
+)
 
-func (myLoggerProvider) Plan(context.Context, api.PlanScope) ([]api.Node, error) {
-	return []api.Node{{
-		Key:        "logger",
-		Kind:       "logger",
-		Segments:   []string{"logger"},
-		Phase:      api.PhaseBootstrap,
-		Priority:   api.PriorityLogger,
-		Reload:     api.ReloadReconcile,
-		EffectName: "appkit:bootstrap-logger",
-	}}, nil
+var Logger = api.NewKey[log.Logger]("logger")
+
+func myLoggerProvider() api.Provider {
+	return segment.New("logger", buildLogger)
 }
 
-func (myLoggerProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node) (any, api.Cleanup, error) {
+func buildLogger(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
 	l := s.Config.GetLogger()
 	if l == nil { // 阶段 A：契约尚未装载
-		return bslog.New(baldbootstrap.LogOptions(nil)), nil, nil
+		return api.NewProducts(api.Put(Logger, bslog.New(baldbootstrap.LogOptions(nil)))), nil, nil
 	}
 	bs := l.GetBackends()
 	if len(bs) == 0 {
-		return nil, nil, fmt.Errorf("logger.backends is empty")
+		return api.Products{}, nil, fmt.Errorf("logger.backends is empty")
 	}
 	var (
 		loggers  []log.Logger
 		cleanups []func()
 	)
-	fail := func(err error) (any, api.Cleanup, error) {
-		for _, c := range cleanups { // 已构造项先回滚
-			c()
+	fail := func(err error) (api.Products, api.Cleanup, error) {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			if cleanups[i] != nil {
+				cleanups[i]()
+			}
 		}
-		return nil, nil, err
+		return api.Products{}, nil, err
 	}
 	for _, b := range bs {
 		var (
@@ -217,9 +221,11 @@ func (myLoggerProvider) Build(ctx context.Context, s api.ApplyScope, _ api.Node)
 		out = log.NewMultiLogger(loggers...)
 	}
 	// 单项直通 / 多项合并之后，出口统一包一次脱敏装饰器。
-	return log.NewFilterLogger(out, l.GetFilterKeys()...), func(context.Context) error {
-		for _, c := range cleanups {
-			c()
+	return api.NewProducts(api.Put(Logger, log.NewFilterLogger(out, l.GetFilterKeys()...))), func(context.Context) error {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			if cleanups[i] != nil {
+				cleanups[i]()
+			}
 		}
 		return nil
 	}, nil

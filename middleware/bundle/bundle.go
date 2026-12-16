@@ -3,6 +3,8 @@
 package bundle
 
 import (
+	"context"
+	"fmt"
 	"time"
 
 	"github.com/kalandramo/bald/audit"
@@ -21,9 +23,26 @@ import (
 
 type Bundle = standard.Bundle
 type Option = standard.Option
+type CircuitBreakerConfig = standard.CircuitBreakerSettings
+type CircuitBreakerBackend interface {
+	Breaker() circuitbreaker.CircuitBreaker
+	StatusCode() int
+	Close() error
+}
+type CircuitBreakerFactory interface {
+	NewCircuitBreaker(CircuitBreakerConfig) (CircuitBreakerBackend, error)
+}
+type CircuitBreakerFactoryFunc func(CircuitBreakerConfig) (CircuitBreakerBackend, error)
+
+func (f CircuitBreakerFactoryFunc) NewCircuitBreaker(c CircuitBreakerConfig) (CircuitBreakerBackend, error) {
+	return f(c)
+}
 
 func Audit(a audit.Auditor) Option       { return standard.Audit(a) }
 func Authn(a authn.Authenticator) Option { return standard.Authn(a) }
+func AuthnWithOptions(a authn.Authenticator, opts ...middleware.AuthnOption) Option {
+	return standard.AuthnWithOptions(a, opts...)
+}
 func AuthnExternal(reason string) Option { return standard.AuthnExternal(reason) }
 func Authz(a authz.Authorizer) Option    { return standard.Authz(a) }
 func AuthzExternal(reason string) Option { return standard.AuthzExternal(reason) }
@@ -53,6 +72,12 @@ func RequestID(cfg middleware.RequestIDConfig) Option     { return standard.Requ
 func Secure() Option                                      { return standard.Secure() }
 func Timeout(cfg *ginmw.TimeoutConfig) Option             { return standard.Timeout(cfg) }
 func Tracing() Option                                     { return standard.Tracing() }
+func WithCircuitBreakerFactory(f CircuitBreakerFactory) Option {
+	return standard.WithCircuitBreakerFactory(adaptFactory(f))
+}
+func WithAuthClaimsEnricher(f func(context.Context, *authn.AuthClaims) context.Context) Option {
+	return standard.WithAuthClaimsEnricher(f)
+}
 func WithUnifiedMiddleware(cfg *bootstrapv1.Server_UnifiedMiddleware) Option {
 	return standard.WithUnifiedMiddleware(cfg)
 }
@@ -68,11 +93,37 @@ func New(opts ...Option) *Bundle {
 	return standard.New(all...)
 }
 
-func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware) ([]Option, func() error, error) {
-	return standard.FromMiddlewareWithCircuitBreakerFactory(mw, sentinelFactory)
+func FromMiddleware(mw *bootstrapv1.Server_Http_Middleware, factories ...CircuitBreakerFactory) ([]Option, func() error, error) {
+	factory := standard.CircuitBreakerFactory(sentinelFactory)
+	if len(factories) > 1 {
+		return nil, func() error { return nil }, fmt.Errorf("at most one circuit breaker factory is allowed")
+	}
+	if len(factories) == 1 {
+		factory = adaptFactory(factories[0])
+	}
+	return standard.FromMiddlewareWithCircuitBreakerFactory(mw, factory)
 }
-func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware) ([]Option, func() error, error) {
-	return standard.FromGRPCMiddlewareWithCircuitBreakerFactory(mw, sentinelFactory)
+func FromGRPCMiddleware(mw *bootstrapv1.Server_Grpc_Middleware, factories ...CircuitBreakerFactory) ([]Option, func() error, error) {
+	factory := standard.CircuitBreakerFactory(sentinelFactory)
+	if len(factories) > 1 {
+		return nil, func() error { return nil }, fmt.Errorf("at most one circuit breaker factory is allowed")
+	}
+	if len(factories) == 1 {
+		factory = adaptFactory(factories[0])
+	}
+	return standard.FromGRPCMiddlewareWithCircuitBreakerFactory(mw, factory)
+}
+func adaptFactory(f CircuitBreakerFactory) standard.CircuitBreakerFactory {
+	return func(c standard.CircuitBreakerSettings) (circuitbreaker.CircuitBreaker, error) {
+		b, err := f.NewCircuitBreaker(c)
+		if err != nil {
+			return nil, err
+		}
+		if b == nil {
+			return nil, fmt.Errorf("nil backend")
+		}
+		return b.Breaker(), nil
+	}
 }
 func RateLimitFromMiddleware(mw *bootstrapv1.Server_Http_Middleware) (ratelimit.Limiter, bool, error) {
 	return standard.RateLimitFromMiddleware(mw)

@@ -4,6 +4,174 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-16
+
+### bald v0.82.4
+
+- `4883fa0c` fix(asynq): 校验契约配置值域
+- `3dc3381c` docs: 更新设计目标发布证据
+
+### bconf v0.36.1
+
+- `4883fa0c` fix(asynq): 校验契约配置值域
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.82.4` | `bconf` → `v0.36.1` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
+### bald v0.82.3
+
+- `5fa0a521` fix(asynq): 拒绝无效队列声明
+- `186b5696` docs: 记录 Asynq 连接配置核对
+- `fe4a0321` docs(asynq): 修正 Redis URI 支持说明
+- `c98ace06` docs: 记录 Provider 消费者依赖测量
+- `ce7ec252` docs(asynq): 澄清作用域编解码器注册
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.82.3` | `bconf` → `v0.36.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
+## 2026-12-15
+
+### bald v0.82.2
+
+- `583fd554` fix(asynq): 未注册编解码器构造期报错
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.82.2` | `bconf` → `v0.36.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
+### bald v0.82.1
+
+- `62b247de` fix: 让 SSE 契约 TLS 配置生效
+- `5f8ee86a` docs: 统一Provider公开扩展范式
+- `b4ae1f02` test: 验证仓外Provider扩展生命周期
+- `2734ab21` docs: 补充默认传输构造面复核
+- `709fec62` docs: 记录 G6 正式发布与消费者验证
+- `961b1d22` chore(release): 发布 CLI v0.27.0
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.82.1` | `bconf` → `v0.36.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
+### cli v0.27.0
+
+- `f1113374` chore(deps): CLI 归位本批正式发布依赖
+- `1b03374e` feat(middleware)!: 显式接入可选 viewer 并升级 Go 最低版本 **(breaking)**
+- `b8eacb2d` feat: 隔离可选熔断后端依赖
+- `1c929cda` chore(deps): cli 归位 bald v0.81.1
+- `ef40c68c` chore(deps): cli 归位 bald v0.81.0
+- `d6626fb2` chore(deps): 升 golang.org/x/net v0.64.0、工具链 pin 1.27.5——清掉 govulncheck 六条可达漏洞
+
+#### 迁移
+
+- `1b03374e` middleware.Authn 不再默认注入 bald-crud viewer；依赖 viewer context 的消费者需添加 crudbridge/middleware.AuthnWithViewer()。所有发布 module 的最低 Go 版本升至 1.27.5。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.27.0` | `bald` → `v0.82.0`, `bconf` → `v0.36.0`, `cobramcp` → `v0.6.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
+### bald v0.82.0
+
+- `97a0a5da` fix(ci): 清理只读候选模块缓存
+- `96eb5690` fix(ci): 复用依赖缓存并清理候选版本条目
+- `837b171f` ci: 用候选模块包验证同批依赖发布形态
+- `47c987ec` fix(middleware): 保留认证入口签名并校准候选消费者验证
+- `1b03374e` feat(middleware)!: 显式接入可选 viewer 并升级 Go 最低版本 **(breaking)**
+- `b8eacb2d` feat: 隔离可选熔断后端依赖
+- `deb117d6` test: 守住通用Gin中间件依赖边界
+- `49fad0e8` refactor: 提取Gin通用中间件包
+- `2f6c8a16` test: 固化可选集成隔离实验与消费者收益
+- `7231272c` docs: 收敛首跑路径并支持候选库消费者验证
+- `fb697488` docs: 固化消费者依赖闭包基线
+- `56039977` docs(architecture): 明确框架设计目标与跟进清单
+- `31634a3a` chore: 账目——外部评审复核（跨协议误拒 / 启动候选提交时点 / 拓扑比较 Kind）
+- `8371d530` fix(appkit): 启动拓扑比较纳入节点 Kind，并钉住「值变化不算漂移」的对偶
+- `ee174fc9` fix(appkit): 启动被拒绝的那一轮不再先写活契约与身份
+- `9d15b534` fix(appkit): 静态链段冻结按「哪一面真有钩子」收窄
+- `61982a20` chore: 账目——发布 bald v0.81.1（351161b5）与消费者迁移（03ba96e）
+- 移除导出声明 **(breaking)**：middleware/gin.CORSConfig.Validate
+- 新增导出声明：crudbridge/middleware.AuthnWithViewer, middleware.AuthnWithContextEnricher, middleware/bundle.AuthnWithOptions, middleware/bundle.Bundle.Close, middleware/bundle.CircuitBreakerBackend, middleware/bundle.CircuitBreakerConfig, middleware/bundle.CircuitBreakerConfig.Validate, middleware/bundle.CircuitBreakerFactory, middleware/bundle.CircuitBreakerFactoryFunc, middleware/bundle.CircuitBreakerFactoryFunc.NewCircuitBreaker, middleware/bundle.WithCircuitBreakerFactory, middleware/bundle/gin.SentinelFactory, middleware/gin/standard.CORS, middleware/gin/standard.CORSConfig, middleware/gin/standard.CORSConfig.Validate, middleware/gin/standard.DefaultCORS, middleware/gin/standard.DefaultMaxBufferBytes, middleware/gin/standard.DefaultTimeoutStatusCode, middleware/gin/standard.InjectBoth, middleware/gin/standard.InjectNone, middleware/gin/standard.InjectTraceIDOnly, middleware/gin/standard.InjectW3CTraceContext, middleware/gin/standard.Observability, middleware/gin/standard.ObservabilityOptions, middleware/gin/standard.Option, middleware/gin/standard.Recovery, middleware/gin/standard.RecoveryConfig, middleware/gin/standard.RequestIDConfig, middleware/gin/standard.RequestIDHeaderKey, middleware/gin/standard.RequestIDMiddleware, middleware/gin/standard.Secure, middleware/gin/standard.Timeout, middleware/gin/standard.TimeoutConfig, middleware/gin/standard.TraceIDHeaderKey, middleware/gin/standard.TraceInjectionMode, middleware/gin/standard.TraceParentHeaderKey, middleware/gin/standard.TraceStateHeaderKey, middleware/gin/standard.Tracing, middleware/gin/standard.WithLogger, middleware/gin/standard.WithSkipMetrics, middleware/gin/standard.WithSkipPaths
+
+#### 迁移
+
+- `1b03374e` middleware.Authn 不再默认注入 bald-crud viewer；依赖 viewer context 的消费者需添加 crudbridge/middleware.AuthnWithViewer()。所有发布 module 的最低 Go 版本升至 1.27.5。
+
+### bconf v0.36.0
+
+- `1b03374e` feat(middleware)!: 显式接入可选 viewer 并升级 Go 最低版本 **(breaking)**
+
+#### 迁移
+
+- `1b03374e` middleware.Authn 不再默认注入 bald-crud viewer；依赖 viewer context 的消费者需添加 crudbridge/middleware.AuthnWithViewer()。所有发布 module 的最低 Go 版本升至 1.27.5。
+
+### cobramcp v0.6.0
+
+- `1b03374e` feat(middleware)!: 显式接入可选 viewer 并升级 Go 最低版本 **(breaking)**
+- `351161b5` chore(release): 发布 bald v0.81.1（MCP 启动失败不再泄漏监听器）+ 依赖归位
+- `c900d439` chore(release): 发布 bald v0.81.0（启动期两条语义收紧：E104 拓扑定型 / E207 静态链段）+ 依赖归位
+- `d6626fb2` chore(deps): 升 golang.org/x/net v0.64.0、工具链 pin 1.27.5——清掉 govulncheck 六条可达漏洞
+- `a1c5b439` chore(release): 发布 bald v0.80.0（app 门面补引擎能力转发）+ 依赖归位
+- `d36d5818` chore(release): 发布 bald v0.79.0（pkg/ 物理迁移，breaking）+ 依赖归位
+- `3deed380` chore(release): 发布 bald v0.78.0（合并重复 testapi + 索引纳入 archgate）
+- `15e5c75a` chore(release): 发布 bald v0.77.0（app 门面补全 + 依赖归位）
+- `ee4cb6e0` chore(release): 发布 bald v0.76.0（pkg/ 能力包归位 + 依赖归位）
+- `f733c30b` chore(release): 发布 bald v0.75.0（broker WithCodec 空名语义 + 依赖归位）
+- `e54728de` chore(release): 发布 bald v0.74.0（retry 非法值 panic + 依赖归位）
+- `bd2bbf60` chore(release): 发布 bald v0.73.0（OnRole 注册序 fail-fast + 依赖归位）
+- `3ca2fa64` chore(release): 发布 bald v0.72.0（bundle.AuthzExternal + 授权姿态检查 + 模板 TODO 配套）
+- `13b03225` chore(release): 发布 bald v0.71.0（bundle.AuthnExternal + 依赖归位）
+- `a051250f` chore(release): 发布 bald v0.70.0（app 门面补全 + 热更可观测 + 判据索引）
+- `97f686f1` chore(release): 发布 bald v0.69.2（gin 越预算判定确定化 + 依赖归位）
+- `5e30f1f3` chore(release): 发布 bald v0.69.1（修 CI flaky：gin 非正超时确定性 + 依赖归位）
+- `ab00c2e5` chore(release): 发布 bald v0.69.0 + bconf v0.35.0（proto 裁剪打破性窗口 + 依赖归位）
+- `1801378a` chore(release): 发布 bald v0.68.2（CHANGELOG + 依赖归位）
+- `1414b0e9` chore(release): 发布 bald v0.68.1（CHANGELOG + 内部依赖归位）
+- `6d5187a8` chore(release): 发布 bald v0.68.0（CHANGELOG + 内部依赖归位）
+- `600b79ce` chore(release): 发布 bald v0.67.0（错误码注册表），消费者 require 归位
+- `706c0bbd` chore(release): 发布 bald v0.66.0（生成树改从 app 门面起步的文档与示例面）
+- `528d6e84` chore(release): 发布 bald v0.65.0（公开门面 app / assembly），消费者 require 归位
+- `adb69609` chore(release): 发布 bald v0.64.0（Q1 架构优化批：文档分层 / 语义收紧 / 消费者判据），消费者 require 归位
+- `7983e2b5` chore(release): 发布 bald v0.63.0（SEG9 架构收敛批：词汇下沉 api/九层无环/Products/驱动归位），消费者 require 归位
+- `968822e7` chore: 发布 bald v0.62.0、bconf v0.34.0——dx-flatten 收口（4 发布单元整合、broker 接口拆分、tlsconf.Files、metrics 契约测试）+ 消费者归位
+- `4dc622c1` chore(release): 发布 bald v0.61.0 与 bconf v0.33.1
+- `2e162613` chore(release): 发布 bald v0.60.0 与 cli v0.21.1
+- `db01b89d` chore(release): 发布 bald v0.59.0 与 cli v0.21.0
+- `b711914f` chore(release): 发布 bald v0.58.0 与 cli v0.20.0
+
+#### 迁移
+
+- `1b03374e` middleware.Authn 不再默认注入 bald-crud viewer；依赖 viewer context 的消费者需添加 crudbridge/middleware.AuthnWithViewer()。所有发布 module 的最低 Go 版本升至 1.27.5。
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.82.0` | `bconf` → `v0.36.0` |
+| `cobramcp` | `v0.6.0` | `bald` → `v0.82.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-13
 
 ### bald v0.81.1

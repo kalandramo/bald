@@ -230,16 +230,19 @@ cb := sentinel.New("my-api")
 
 ### 接线：契约段 → 两面中间件 → bundle → appkit
 
-`sentinel`（错误比例策略）是入口链的默认实现，通路与其他容错层（`rate_limit`、`timeout`）逐条同形：
+`middleware/bundle` 的默认依赖不含熔断后端；应用声明熔断段时显式选择工厂。仓内 Sentinel 适配保留既有错误比例策略与运行行为：
 
 ```
 bconf 段 server.{http,grpc}.middleware.circuit_breaker
-  → bundle.CircuitBreakerFromMiddleware / GRPCCircuitBreakerFromMiddleware
-      （字段翻译成 ginmw.CircuitBreakerConfig，Config.Validate() 启动期 fail-fast）
-  → ginmw.NewCircuitBreaker（四字段映射成 sentinel `ErrorRatio` 规则，经 `LoadRulesOfResource` 注册到实例独占的资源名，持有 sentinel 熔断器）
+  → bundle.CircuitBreakerFromMiddleware / GRPCCircuitBreakerFromMiddleware（要求 CircuitBreakerFactory）
+      （字段翻译成后端中立的 bundle.CircuitBreakerConfig，公共字段启动期 fail-fast）
+  → 可选 middleware/bundle/gin.SentinelFactory()
+      → ginmw.NewCircuitBreaker（四字段映射成 sentinel `ErrorRatio` 规则，经 `LoadRulesOfResource` 注册到实例独占的资源名）
   → bundle.CircuitBreaker(cb) / GRPCCircuitBreaker(cb)
-  → api.WithHTTPContract / WithGRPCOptionsContract 消费；closer 由调用方在停流量后调
+  → api.WithHTTPContract / WithGRPCOptionsContract 消费；closer 在停机时释放
 ```
+
+不声明熔断段时不调用工厂，也不导入 Sentinel；声明了却未注册工厂时，桥 fail-fast。自定义工厂返回的后端需遵守默认字段语义、并发安全和关闭契约。
 
 四条口径各有判据，都不是装饰：
 

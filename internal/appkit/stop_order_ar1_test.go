@@ -1,6 +1,6 @@
 package appkit
 
-// stop_order_ar1_test.go 复现 AR-1/AR-25（结论索引见 docs/architecture/risk-review.md §58）：
+// stop_order_ar1_test.go 复现资源关闭顺序与失败日志保留判据：
 //
 //	AR-1  provider 资源 cleanup 此前混进效应账本在 stopAll 阶段 0 回放——
 //	      DB/缓存/注册中心在 server 排空与钩子之前就被关闭；logger 恢复后

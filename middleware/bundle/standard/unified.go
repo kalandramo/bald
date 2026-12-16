@@ -81,7 +81,17 @@ func (b *Bundle) unifiedMatcher() (*mwmatcher.Matcher, error) {
 	return b.unifiedCompiled, b.unifiedErr
 }
 
-func (b *Bundle) compileUnifiedMatcher() (*mwmatcher.Matcher, error) {
+func (b *Bundle) compileUnifiedMatcher() (matcher *mwmatcher.Matcher, err error) {
+	var closers []func() error
+	defer func() {
+		if err != nil {
+			for i := len(closers) - 1; i >= 0; i-- {
+				_ = closers[i]()
+			}
+		} else {
+			b.unifiedClosers = closers
+		}
+	}()
 	if b.unifiedCfg == nil {
 		return nil, nil
 	}
@@ -99,6 +109,7 @@ func (b *Bundle) compileUnifiedMatcher() (*mwmatcher.Matcher, error) {
 			if err != nil {
 				return nil, fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, err)
 			}
+			closers = append(closers, limiter.Close)
 			mw = middleware.RateLimit(limiter, policy.RateLimit.GetWait())
 		case *bootstrapv1.Server_UnifiedMiddleware_Rule_Timeout:
 			mw = middleware.Timeout(time.Duration(policy.Timeout.GetDefaultTimeoutMs()) * time.Millisecond)
@@ -147,6 +158,9 @@ func (b *Bundle) compileUnifiedMatcher() (*mwmatcher.Matcher, error) {
 			if err != nil {
 				return nil, fmt.Errorf("unified_middleware rule[%d] (%q): %w", i, sel, err)
 			}
+			if cb != nil {
+				closers = append(closers, cb.Close)
+			}
 			var opts []middleware.CircuitBreakerOption
 			if oc := p.GetOpenCode(); oc != 0 {
 				// 契约约束：非 5xx 语义码会让客户端把「我坏了」当业务错误处理
@@ -164,6 +178,21 @@ func (b *Bundle) compileUnifiedMatcher() (*mwmatcher.Matcher, error) {
 		m.Add(sel, mw)
 	}
 	return m, nil
+}
+
+// Close releases backends constructed for lazy unified middleware rules. It is safe to call repeatedly.
+func (b *Bundle) Close() error {
+	if b.unifiedCfg != nil {
+		_, _ = b.unifiedMatcher()
+	}
+	b.unifiedCloseOnce.Do(func() {
+		for i := len(b.unifiedClosers) - 1; i >= 0; i-- {
+			if err := b.unifiedClosers[i](); err != nil && b.unifiedCloseErr == nil {
+				b.unifiedCloseErr = err
+			}
+		}
+	})
+	return b.unifiedCloseErr
 }
 
 // dualObjectResolver 是统一段 authz/audit 策略的 object 归一化默认：统一段一条

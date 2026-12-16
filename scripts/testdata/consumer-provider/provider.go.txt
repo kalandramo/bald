@@ -1,0 +1,91 @@
+package bootstrap
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/kalandramo/bald/api"
+	"github.com/kalandramo/bald/segment"
+)
+
+type cacheResource struct{ file *os.File }
+type tracerResource struct{}
+
+var cacheResourceKey = api.NewKey[*cacheResource]("cache.local")
+
+func consumerProviders() []api.Provider {
+	cache := segment.New("cache.local", func(_ context.Context, _ api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
+		stateDir, err := providerStateDir()
+		if err != nil {
+			return api.Products{}, nil, err
+		}
+		file, err := os.Create(filepath.Join(stateDir, "cache.resource"))
+		if err != nil {
+			return api.Products{}, nil, err
+		}
+		if err := recordProviderEvent(stateDir, "build:cache"); err != nil {
+			_ = file.Close() // Build 失败前取得的部分资源由本实现释放。
+			return api.Products{}, nil, err
+		}
+		cleanup := func(context.Context) error {
+			if err := file.Close(); err != nil {
+				return err
+			}
+			if _, err := file.Write([]byte("closed")); err == nil {
+				return errors.New("cache resource remained writable after cleanup")
+			}
+			return recordProviderEvent(stateDir, "cleanup:cache")
+		}
+		return api.NewProducts(api.Put(cacheResourceKey, &cacheResource{file: file})), cleanup, nil
+	})
+	tracer := segment.New("tracer", func(_ context.Context, scope api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
+		stateDir, err := providerStateDir()
+		if err != nil {
+			return api.Products{}, nil, err
+		}
+		resource, ok := cacheResourceKey.Resource(scope.App)
+		if !ok || resource.file == nil {
+			return api.Products{}, nil, errors.New("typed cache resource unavailable")
+		}
+		if _, err := resource.file.Write([]byte("tracer consumed cache")); err != nil {
+			return api.Products{}, nil, err
+		}
+		if err := recordProviderEvent(stateDir, "build:tracer"); err != nil {
+			return api.Products{}, nil, err
+		}
+		if os.Getenv("BALD_SMOKE_FAIL_PROVIDER") == "tracer" {
+			return api.Products{}, nil, errors.New("consumer provider startup rejected")
+		}
+		cleanup := func(context.Context) error {
+			if _, err := resource.file.Write([]byte("tracer cleanup consumed cache")); err != nil {
+				return fmt.Errorf("cache unavailable during tracer cleanup: %w", err)
+			}
+			return recordProviderEvent(stateDir, "cleanup:tracer")
+		}
+		key := api.NewKey[*tracerResource]("tracer")
+		return api.NewProducts(api.Put(key, &tracerResource{})), cleanup, nil
+	}, segment.DependsOn("cache.local"))
+	// 依赖声明必须胜过注册顺序与 tracer 较小的默认 Priority。
+	return []api.Provider{tracer, cache}
+}
+
+func providerStateDir() (string, error) {
+	stateDir := os.Getenv("BALD_SMOKE_STATE_DIR")
+	if stateDir == "" {
+		return "", errors.New("BALD_SMOKE_STATE_DIR is required")
+	}
+	return stateDir, nil
+}
+
+func recordProviderEvent(stateDir, event string) error {
+	log, err := os.OpenFile(filepath.Join(stateDir, "provider.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	_, err = fmt.Fprintln(log, event)
+	return err
+}

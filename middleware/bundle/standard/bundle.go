@@ -96,6 +96,7 @@ import (
 // Bundle 是双传输横切关注点门面。构造后只读，可安全共享。
 type Bundle struct {
 	authenticator authn.Authenticator
+	authnOptions  []middleware.AuthnOption
 	authorizer    authz.Authorizer
 	auditor       audit.Auditor
 	recorder      requestmetrics.Recorder
@@ -175,9 +176,12 @@ type Bundle struct {
 	// unifiedOnce/unifiedCompiled 缓存统一段的编译结果。统一链包含限流桶、
 	// 熔断器等有状态中间件，三座链头必须共享同一个实例；重复编译会把状态
 	// 拆成 Gin、gRPC unary、gRPC stream 三份。
-	unifiedOnce     sync.Once
-	unifiedCompiled *mwmatcher.Matcher
-	unifiedErr      error
+	unifiedOnce      sync.Once
+	unifiedCompiled  *mwmatcher.Matcher
+	unifiedErr       error
+	unifiedClosers   []func() error
+	unifiedCloseOnce sync.Once
+	unifiedCloseErr  error
 
 	// unifiedValidator 是统一段 validate 策略的校验回调（代码依赖，实例注入）。
 	unifiedValidator middleware.MessageValidator
@@ -194,7 +198,12 @@ type rateLimiterEntry struct {
 }
 
 // Authn 注入认证器（Authenticator）。不设置则 gin/gRPC 链中无认证层（等同公开服务）。
-func Authn(a authn.Authenticator) Option { return func(b *Bundle) { b.authenticator = a } }
+func Authn(a authn.Authenticator) Option { return AuthnWithOptions(a) }
+
+// AuthnWithOptions injects authentication and explicit post-auth identity integrations.
+func AuthnWithOptions(a authn.Authenticator, opts ...middleware.AuthnOption) Option {
+	return func(b *Bundle) { b.authenticator = a; b.authnOptions = append([]middleware.AuthnOption(nil), opts...) }
+}
 
 // WithAuthClaimsEnricher adds an explicit identity bridge after authentication.
 // The default bundle leaves optional identity integrations out of its imports.
@@ -665,6 +674,7 @@ func (b *Bundle) ginFace() []middleware.Middleware {
 }
 
 func (b *Bundle) authnMiddleware(opts ...middleware.AuthnOption) middleware.Middleware {
+	opts = append(append([]middleware.AuthnOption(nil), b.authnOptions...), opts...)
 	base := middleware.Authn(b.authenticator, opts...)
 	if b.authClaimsEnricher == nil {
 		return base

@@ -128,7 +128,7 @@ bald/
 ```
 
 四个 module，`go test ./...` 在每个 `go.mod` 目录内跑；门禁矩阵、集成后端与 CI 作业见
-[测试与 CI](docs/architecture/testing-and-ci.md)。
+[测试与 CI](docs/devel/zh-CN/框架契约总览.md)。
 
 ## 文档入口
 
@@ -140,7 +140,7 @@ bald/
 | 接一面能力（写 Provider） | [Provider 接入](docs/guide/zh-CN/Provider%20接入%20-%20contract.AppProvider%20与段%20Provider.md) |
 | 用服务发现 / 配熔断 | [服务发现](docs/guide/zh-CN/服务发现.md)、[熔断与中间件](docs/guide/zh-CN/熔断与中间件.md) |
 | 启动报错怎么处置 | [排错](docs/guide/zh-CN/排错.md)、[错误码](docs/参考/错误码.md) |
-| 看当前架构与分层 | [当前架构](docs/architecture/current-architecture.md) |
+| 看当前架构与分层 | [当前架构](docs/devel/zh-CN/框架契约总览.md) |
 | 查 CLI 命令、依赖、门面 | [参考](docs/参考/README.md) |
 | 参与贡献 | [CONTRIBUTING](CONTRIBUTING.md) |
 
