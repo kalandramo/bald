@@ -13,6 +13,7 @@ package contract
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 
@@ -55,6 +56,40 @@ func TestProvider_SectionPresentConstructs(t *testing.T) {
 	}
 	if _, ok := firstServerAny(srv).(*asynq.Server); !ok {
 		t.Fatalf("srv type = %T, want *asynq.Server", srv)
+	}
+}
+
+func TestProvider_InvalidQueueDeclarationsFailBeforeConstruction(t *testing.T) {
+	tests := []struct {
+		name   string
+		queues []string
+		want   string
+	}{
+		{
+			name:   "blank queue name",
+			queues: []string{"critical", " \t"},
+			want:   "server.asynq.queues[1]",
+		},
+		{
+			name:   "duplicate queue name",
+			queues: []string{"critical", "low", "critical"},
+			want:   "duplicates server.asynq.queues[0]",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			factory := Provider()
+			server, cleanup, err := factory(context.Background(), &bootstrapv1.Server{
+				Asynq: &bootstrapv1.Server_Asynq{Queues: tt.queues},
+			})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Provider error = %v, want error containing %q", err, tt.want)
+			}
+			if server != nil || cleanup != nil {
+				t.Fatalf("Provider returned products on invalid queue declaration: server=%T cleanup nil=%t", server, cleanup == nil)
+			}
+		})
 	}
 }
 
