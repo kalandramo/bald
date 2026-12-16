@@ -61,12 +61,12 @@ type Server struct {
 	streamableServer *server.StreamableHTTPServer
 	ln               net.Listener
 
-	// lnClosedByStop 标记本次 listener Close 是否出自 Stop 的 listen-only 路径：
-	// Serve 收到的 accept「use of closed network connection」是预期停机形状，
+	// lnClosedByStop 标记 listener Close 是否由有序停机流程发起（Stop 或
+	// Start 的取消收尾）：Serve 收到的 accept 关闭错误是预期停机形状，
 	// 不记入 s.err（外部对 listener 的关闭仍照记——TestServer_HTTPServeError 钉住）。
 	// 不用区分的话，Stop 读 s.err 与 serve goroutine 的 setErr 存在调度竞态，
 	// TestServer_StopClosesListenOnly 在 CI 上间歇判红即此。
-	lnClosedByStop atomic.Bool
+	lnClosedByStop *atomic.Bool
 
 	// done 在服务实际结束（stdio 退出）或 Stop 完成后关闭，
 	// 供上层在 CLI 场景判断"客户端已断开、可以退出进程"。
@@ -76,13 +76,14 @@ type Server struct {
 
 func NewServer(opts ...ServerOption) *Server {
 	srv := &Server{
-		baseCtx:       context.Background(),
-		started:       atomic.Bool{},
-		serverType:    ServerTypeStdio,
-		serverVersion: DefaultMCPServerVersion,
-		serverName:    DefaultMCPServerName,
-		serverAddr:    DefaultMCPServerAddress,
-		done:          make(chan struct{}),
+		baseCtx:        context.Background(),
+		started:        atomic.Bool{},
+		serverType:     ServerTypeStdio,
+		serverVersion:  DefaultMCPServerVersion,
+		serverName:     DefaultMCPServerName,
+		serverAddr:     DefaultMCPServerAddress,
+		done:           make(chan struct{}),
+		lnClosedByStop: new(atomic.Bool),
 	}
 
 	srv.init(opts...)
@@ -161,6 +162,7 @@ func (s *Server) Start(ctx context.Context) error {
 	// 在 **Start 返回之前** 关掉它：SSE/HTTP 的 serve goroutine 会在 defer 里关，
 	// 但那是异步的，而调用方可能立刻重试同端口（appkit 的启动失败路径正是如此）。
 	var ownedListener net.Listener
+	var ownedListenerClosedByStop *atomic.Bool
 
 	switch s.serverType {
 	case ServerTypeStdio:
@@ -180,6 +182,8 @@ func (s *Server) Start(ctx context.Context) error {
 		if listenErr != nil {
 			return fmt.Errorf("mcp: listen on %q: %w", s.serverAddr, listenErr)
 		}
+		// 每个 listener 独享关闭标记，避免重启清零时影响上一代 Serve 的错误分类。
+		closedByStop := new(atomic.Bool)
 
 		var (
 			handler    http.Handler
@@ -212,20 +216,22 @@ func (s *Server) Start(ctx context.Context) error {
 
 		s.mu.Lock()
 		s.ln = ln
+		s.lnClosedByStop = closedByStop
 		s.httpSrv = httpSrv
 		s.sseServer = sse
 		s.streamableServer = streamable
 		s.endpoint = endpointFromListener(ln, s.serverAddr)
 		s.mu.Unlock()
 		ownedListener = ln
+		ownedListenerClosedByStop = closedByStop
 
 		go func() {
 			// ErrServerClosed：Shutdown 自己触发，预期停机；net.ErrClosed 仅在
-			// lnClosedByStop（Stop 的 listen-only 路径自己关的）时同为预期——
+			// lnClosedByStop（有序停机流程自己关的）时同为预期——
 			// 外部关闭 listener 的 accept 错误照记（TestServer_HTTPServeError）。
 			if err := httpSrv.Serve(ln); err != nil &&
 				!errors.Is(err, http.ErrServerClosed) &&
-				!(errors.Is(err, net.ErrClosed) && s.lnClosedByStop.Load()) {
+				!(errors.Is(err, net.ErrClosed) && closedByStop.Load()) {
 				wrapped := fmt.Errorf("serve MCP %s server: %w", s.serverType, err)
 				s.setErr(wrapped)
 				serveErr <- wrapped
@@ -265,6 +271,7 @@ func (s *Server) Start(ctx context.Context) error {
 			// 已释放」变成可依赖的顺序而不是靠调度；重复 Close 安全
 			// （onceCloseListener 吞第二次）。
 			if ownedListener != nil {
+				ownedListenerClosedByStop.Store(true)
 				_ = ownedListener.Close()
 			}
 			cancelStop()
@@ -305,6 +312,7 @@ func (s *Server) Stop(ctx context.Context) error {
 	sseServer := s.sseServer
 	streamableServer := s.streamableServer
 	ln := s.ln
+	closedByStop := s.lnClosedByStop
 	s.httpSrv, s.sseServer, s.streamableServer, s.ln = nil, nil, nil, nil
 	s.mu.Unlock()
 
@@ -329,7 +337,7 @@ func (s *Server) Stop(ctx context.Context) error {
 		// listen-only：Stop 自己关 listener——Serve 的 accept 关闭错误由
 		// lnClosedByStop 标记豁免（见 Start 的 serve goroutine），Stop 此处
 		// 因此确定性返回 s.err 的既有值，不与 goroutine 调度赛跑。
-		s.lnClosedByStop.Store(true)
+		closedByStop.Store(true)
 		_ = ln.Close()
 	}
 

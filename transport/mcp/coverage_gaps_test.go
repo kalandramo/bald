@@ -102,7 +102,26 @@ func TestServer_HTTPServeError(t *testing.T) {
 		WithMCPServeType(ServerTypeHTTP),
 		WithMCPServeAddress("127.0.0.1:0"),
 	)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	startErr := make(chan error, 1)
+	go func() { startErr <- srv.Start(ctx) }()
+	require.Eventually(t, func() bool { return srv.started.Load() }, time.Second, time.Millisecond)
+	srv.mu.RLock()
+	previousClose := srv.lnClosedByStop
+	srv.mu.RUnlock()
+	cancel()
+	select {
+	case err := <-startErr:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("Start did not finish after cancellation")
+	}
+
+	// 重启后外部关闭仍须上达；上一次 Stop 的豁免标记不能泄漏到新 listener。
 	require.NoError(t, srv.Start(context.Background()))
+	// 旧 Serve 即使尚未完成错误分类，也仍能看到自己的有序关闭标记。
+	require.True(t, previousClose.Load(), "restarting must preserve the previous listener's close marker")
 
 	srv.mu.RLock()
 	ln := srv.ln
