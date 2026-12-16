@@ -4,6 +4,24 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-16
+
+### bald v0.82.3
+
+- `5fa0a521` fix(asynq): 拒绝无效队列声明
+- `186b5696` docs: 记录 Asynq 连接配置核对
+- `fe4a0321` docs(asynq): 修正 Redis URI 支持说明
+- `c98ace06` docs: 记录 Provider 消费者依赖测量
+- `ce7ec252` docs(asynq): 澄清作用域编解码器注册
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.82.3` | `bconf` → `v0.36.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-15
 
 ### bald v0.82.2
