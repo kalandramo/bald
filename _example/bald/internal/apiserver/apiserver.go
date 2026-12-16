@@ -8,8 +8,8 @@ import (
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/berrors"
-	"github.com/kalandramo/bald/middleware/bundle"
-	mid "github.com/kalandramo/bald/middleware/gin"
+	"github.com/kalandramo/bald/middleware/bundle/standard"
+	mid "github.com/kalandramo/bald/middleware/gin/standard"
 	"github.com/kalandramo/bald/transport/web"
 )
 

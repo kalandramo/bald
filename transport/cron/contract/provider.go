@@ -18,11 +18,8 @@
 package contract
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/kalandramo/bald/api"
-	"github.com/kalandramo/bald/segment"
+	"github.com/kalandramo/bald/transport/internal/servercontract"
 )
 
 // AppProvider 返回消费契约 server.cron 段的 api.Provider（段路径
@@ -36,18 +33,5 @@ import (
 // transport.Server 落服务器列表 → cleanup 透传（cron 无外部资源，nil 合法）。
 func AppProvider(opts ...Option) api.Provider {
 	factory := Provider(opts...)
-	// 节点形状由段族表派生（server 族：PhaseServe，其余零值）——与迁移前
-	// 本包手写四件套逐字段一致；人只保留 Build 主体。
-	return segment.New("server.cron", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
-		serverSec := s.Config.GetServer()
-		if serverSec == nil {
-			return api.Products{}, nil, fmt.Errorf("transport/cron: server section is missing " +
-				"(provider matched by segment path; report this as a bug)")
-		}
-		srv, cleanup, err := factory(ctx, serverSec)
-		if err != nil {
-			return api.Products{}, nil, err
-		}
-		return api.NewProducts(api.ServersProduct(srv)), api.CleanupFrom(cleanup), nil
-	})
+	return servercontract.New("server.cron", "transport/cron", factory)
 }

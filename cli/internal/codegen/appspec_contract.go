@@ -198,9 +198,31 @@ func scalarToConfig(fd protoreflect.FieldDescriptor, v protoreflect.Value) (any,
 // 其余 21 个「声明有、实现无」的面仍由本表在 Gate2 拒绝；真正的 proto 裁剪
 // （reserved 退役）是 breaking 变更，按 ADR-6 随大版本执行，见
 // architecture-debt-remediation.md 的 ADR-6 段。
-var implementedServerFaces = map[string]bool{
-	"http": true, "grpc": true, "sse": true, "websocket": true, "cron": true,
-	"mcp": true, "asynq": true, "gateway": true, "kafka": true, "rabbitmq": true,
+type serverFaceSpec struct {
+	name   string
+	marker string
+}
+
+var implementedServerFaces = []serverFaceSpec{
+	{name: "http", marker: "api.WithHTTPContract("},
+	{name: "grpc", marker: "app.WithGRPC("},
+	{name: "sse", marker: "ssecontract.AppProvider("},
+	{name: "websocket", marker: "wscontract.AppProvider("},
+	{name: "cron", marker: "croncontract.AppProvider("},
+	{name: "mcp", marker: "mcpcontract.AppProvider("},
+	{name: "asynq", marker: "asynqcontract.AppProvider("},
+	{name: "gateway", marker: "gatewaycontract.HTTPProvider("},
+	{name: "kafka", marker: "kafkacontract.AppProvider("},
+	{name: "rabbitmq", marker: "rabbitmqcontract.AppProvider("},
+}
+
+func implementedServerFace(name string) bool {
+	for _, face := range implementedServerFaces {
+		if face.name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // declaredServerFaces 枚举 server 下实际出现的（消息型、非列表）子段名。
@@ -236,7 +258,7 @@ func checkImplementedFaces(bs *bootstrapv1.BootstrapConfig) error {
 func checkFacesImplemented(faces []string) error {
 	var unimplemented []string
 	for _, child := range faces {
-		if implementedServerFaces[child] || child == "unified_middleware" {
+		if implementedServerFace(child) || child == "unified_middleware" {
 			continue
 		}
 		unimplemented = append(unimplemented, child)

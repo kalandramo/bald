@@ -73,11 +73,7 @@ func sha256Hex(b []byte) string {
 }
 
 // buildManifest 依据生成计划构建清单与落盘字节（不含清单自身，见包注释）。
-func buildManifest(tool, specPath string, files []genFile) (*genManifest, []byte, error) {
-	spec, err := os.ReadFile(specPath)
-	if err != nil {
-		return nil, nil, fmt.Errorf("read spec: %w", err)
-	}
+func buildManifest(tool string, spec []byte, files []genFile) (*genManifest, []byte, error) {
 	m := &genManifest{Version: manifestVersion, Tool: tool, Spec: sha256Hex(spec)}
 	for _, f := range files {
 		if f.Own == User {

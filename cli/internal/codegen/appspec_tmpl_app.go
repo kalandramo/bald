@@ -167,64 +167,7 @@ func Options() []app.Option {
 {{- end}}
 	}
 {{- if not .MultiRole}}
-{{- if .HasGRPC}}
-	// gRPC 能力声明：service 注册（业务 TODO；域 service 经 Domain.Services
-	// 并入注册回调——业务在前、域按声明序在后）。拦截器链与 TLS 不在这里：
-	// 链序是安全策略、归业务自持，写在 custom.go 的 newGRPCChain 里经
-	// api.WithGRPCOptionsContract 按契约 server.grpc.middleware 段构造
-	// （ErrorInterceptor 须挂最外层）；TLS 由框架从契约 server.grpc.tls 段出。
-	opts = append(opts, app.WithGRPC(registerGRPCService))
-{{- end}}
-{{- if .HasHTTP}}
-	// HTTP 能力声明：业务 handler 由 apiserver.NewRouter 提供（生成一次、归用户
-	// 维护的装配钩子，签名是契约钩子——按 server.http.middleware 段配链）；
-	// 域路由经 api.Domain.Routes 挂到同一 handler。
-	opts = append(opts, api.WithHTTPContract(apiserver.NewRouter))
-{{- end}}
-{{- if .HasGateway}}
-	// 网关转码面（契约 server.http.driver=grpc-gateway）：REST → gRPC。
-	// 它是一个接管 server.http 段的 Provider（声明在 std.Standard() 之后 =
-	// 段归属末者胜，HTTP 面由转码承载）——同端口单面语义：与 WithHTTP 同时
-	// 声明且 driver 留空会在启动期 fail-fast，显式写 driver 才算声明了取舍。
-	opts = append(opts, gatewaycontract.HTTPProvider(registerGateway))
-{{- end}}
-{{- if .HasCron}}
-	// 定时任务面（契约 server.cron 段）：cronJobs 在装配期（NewServer 后、
-	// Start 前）注册周期任务；面开没开由 server.cron 段声明驱动。
-	opts = append(opts, croncontract.AppProvider(croncontract.WithJobs(cronJobs)))
-{{- end}}
-{{- if .HasAsynq}}
-	// 异步任务面（契约 server.asynq 段）：asynqHandlers 在装配期注册处理器
-	// （asynq 硬约束 handler 须先于 Start）；redis 连接取 server.asynq 段。
-	opts = append(opts, asynqcontract.AppProvider(asynqcontract.WithHandlers(asynqHandlers)))
-{{- end}}
-{{- if .HasMcp}}
-	// MCP 服务面（契约 server.mcp 段）：工具/资源注册经 WithAfterBuild 注入
-	// （业务按需改写本填充点）；服务器形态按契约段驱动。
-	opts = append(opts, mcpcontract.AppProvider())
-{{- end}}
-{{- if .HasSSE}}
-	// SSE 服务面（契约 server.sse 段）：段声明即装配；授权钩子等业务装饰
-	// 在业务自持文件里追加 ssecontract.WithServerOptions/WithAfterBuild。
-	opts = append(opts, ssecontract.AppProvider())
-{{- end}}
-{{- if .HasWebsocket}}
-	// WebSocket 服务面（契约 server.websocket 段）：段声明即装配，装饰同 SSE。
-	opts = append(opts, wscontract.AppProvider())
-{{- end}}
-{{- if .HasKafka}}
-	// Kafka 消费面（契约 server.kafka 段，区别于 broker.kafka 客户端段）：
-	// 订阅注册按实现口径经 kafkacontract.WithAfterBuild 由业务侧完成。
-	opts = append(opts, kafkacontract.AppProvider())
-{{- end}}
-{{- if .HasRabbitmq}}
-	// RabbitMQ 消费面（契约 server.rabbitmq 段）：订阅注册口径同 Kafka。
-	opts = append(opts, rabbitmqcontract.AppProvider())
-{{- end}}
-{{- if .AnyFace}}
-	// 健康检查默认装配：HTTP 双探针 + gRPC health 状态对称联动。
-	opts = append(opts, app.WithHealth(healthChecker))
-{{- end}}
+{{- template "serverFaceOptions" .}}
 {{- end}}
 {{- if .Spec.Capability}}
 {{- range .Spec.Capability.Provides}}
@@ -268,49 +211,7 @@ func Options() []app.Option {
 	switch role {
 {{- range .Roles}}
 	case {{ .ConstName }}:
-{{- if .HasGRPC}}
-		opts = append(opts, app.WithGRPC(registerGRPCService))
-{{- end}}
-{{- if .HasHTTP}}
-		// HTTP 面按契约钩子出（apiserver.NewRouter 读 server.http.middleware 段）。
-		opts = append(opts, api.WithHTTPContract(apiserver.NewRouter))
-{{- end}}
-{{- if .HasGateway}}
-		// 该角色的 HTTP 端口由转码面承载（接管 server.http 段，声明在
-		// std.Standard() 之后 = 段归属末者胜）。
-		opts = append(opts, gatewaycontract.HTTPProvider(registerGateway))
-{{- end}}
-{{- if .HasCron}}
-		// 该角色的定时任务面（契约 server.cron 段随角色投影进其 YAML）。
-		opts = append(opts, croncontract.AppProvider(croncontract.WithJobs(cronJobs)))
-{{- end}}
-{{- if .HasAsynq}}
-		// 该角色的异步任务面（契约 server.asynq 段随角色投影进其 YAML）。
-		opts = append(opts, asynqcontract.AppProvider(asynqcontract.WithHandlers(asynqHandlers)))
-{{- end}}
-{{- if .HasMcp}}
-		// 该角色的 MCP 服务面（契约 server.mcp 段随角色投影进其 YAML）。
-		opts = append(opts, mcpcontract.AppProvider())
-{{- end}}
-{{- if .HasSSE}}
-		// 该角色的 SSE 服务面（契约 server.sse 段随角色投影进其 YAML）。
-		opts = append(opts, ssecontract.AppProvider())
-{{- end}}
-{{- if .HasWebsocket}}
-		// 该角色的 WebSocket 服务面（契约 server.websocket 段随角色投影）。
-		opts = append(opts, wscontract.AppProvider())
-{{- end}}
-{{- if .HasKafka}}
-		// 该角色的 Kafka 消费面（契约 server.kafka 段随角色投影进其 YAML）。
-		opts = append(opts, kafkacontract.AppProvider())
-{{- end}}
-{{- if .HasRabbitmq}}
-		// 该角色的 RabbitMQ 消费面（契约 server.rabbitmq 段随角色投影）。
-		opts = append(opts, rabbitmqcontract.AppProvider())
-{{- end}}
-{{- if .AnyFace}}
-		opts = append(opts, app.WithHealth(healthChecker))
-{{- end}}
+{{- template "serverFaceOptions" .}}
 		// 域清单仍按字符串选（domains.gen.go 与 gen domain 共写，签名未动）：
 		// 这里只做一次显式转换，不把 Role 类型漏进去。
 		opts = append(opts, domainOptionsForRole(string(role))...)
@@ -416,6 +317,111 @@ func registerGateway(_ context.Context, conn *grpc.ClientConn) (http.Handler, er
 	_ = conn
 	return mux, nil
 }
+{{- end}}
+{{define "serverFaceOptions"}}
+{{- if .HasGRPC}}
+{{- if .MultiRole}}
+
+{{- else}}
+	// gRPC 能力声明：service 注册（业务 TODO；域 service 经 Domain.Services
+	// 并入注册回调——业务在前、域按声明序在后）。拦截器链与 TLS 不在这里：
+	// 链序是安全策略、归业务自持，写在 custom.go 的 newGRPCChain 里经
+	// api.WithGRPCOptionsContract 按契约 server.grpc.middleware 段构造
+	// （ErrorInterceptor 须挂最外层）；TLS 由框架从契约 server.grpc.tls 段出。
+{{- end}}
+	opts = append(opts, app.WithGRPC(registerGRPCService))
+{{- end}}
+{{- if .HasHTTP}}
+{{- if .MultiRole}}
+	// HTTP 面按契约钩子出（apiserver.NewRouter 读 server.http.middleware 段）。
+{{- else}}
+	// HTTP 能力声明：业务 handler 由 apiserver.NewRouter 提供（生成一次、归用户
+	// 维护的装配钩子，签名是契约钩子——按 server.http.middleware 段配链）；
+	// 域路由经 api.Domain.Routes 挂到同一 handler。
+{{- end}}
+	opts = append(opts, api.WithHTTPContract(apiserver.NewRouter))
+{{- end}}
+{{- if .HasGateway}}
+{{- if .MultiRole}}
+	// 该角色的 HTTP 端口由转码面承载（接管 server.http 段，声明在
+	// std.Standard() 之后 = 段归属末者胜）。
+{{- else}}
+	// 网关转码面（契约 server.http.driver=grpc-gateway）：REST → gRPC。
+	// 它是一个接管 server.http 段的 Provider（声明在 std.Standard() 之后 =
+	// 段归属末者胜，HTTP 面由转码承载）——同端口单面语义：与 WithHTTP 同时
+	// 声明且 driver 留空会在启动期 fail-fast，显式写 driver 才算声明了取舍。
+{{- end}}
+	opts = append(opts, gatewaycontract.HTTPProvider(registerGateway))
+{{- end}}
+{{- if .HasCron}}
+{{- if .MultiRole}}
+	// 该角色的定时任务面（契约 server.cron 段随角色投影进其 YAML）。
+{{- else}}
+	// 定时任务面（契约 server.cron 段）：cronJobs 在装配期（NewServer 后、
+	// Start 前）注册周期任务；面开没开由 server.cron 段声明驱动。
+{{- end}}
+	opts = append(opts, croncontract.AppProvider(croncontract.WithJobs(cronJobs)))
+{{- end}}
+{{- if .HasAsynq}}
+{{- if .MultiRole}}
+	// 该角色的异步任务面（契约 server.asynq 段随角色投影进其 YAML）。
+{{- else}}
+	// 异步任务面（契约 server.asynq 段）：asynqHandlers 在装配期注册处理器
+	// （asynq 硬约束 handler 须先于 Start）；redis 连接取 server.asynq 段。
+{{- end}}
+	opts = append(opts, asynqcontract.AppProvider(asynqcontract.WithHandlers(asynqHandlers)))
+{{- end}}
+{{- if .HasMcp}}
+{{- if .MultiRole}}
+	// 该角色的 MCP 服务面（契约 server.mcp 段随角色投影进其 YAML）。
+{{- else}}
+	// MCP 服务面（契约 server.mcp 段）：工具/资源注册经 WithAfterBuild 注入
+	// （业务按需改写本填充点）；服务器形态按契约段驱动。
+{{- end}}
+	opts = append(opts, mcpcontract.AppProvider())
+{{- end}}
+{{- if .HasSSE}}
+{{- if .MultiRole}}
+	// 该角色的 SSE 服务面（契约 server.sse 段随角色投影进其 YAML）。
+{{- else}}
+	// SSE 服务面（契约 server.sse 段）：段声明即装配；授权钩子等业务装饰
+	// 在业务自持文件里追加 ssecontract.WithServerOptions/WithAfterBuild。
+{{- end}}
+	opts = append(opts, ssecontract.AppProvider())
+{{- end}}
+{{- if .HasWebsocket}}
+{{- if .MultiRole}}
+	// 该角色的 WebSocket 服务面（契约 server.websocket 段随角色投影）。
+{{- else}}
+	// WebSocket 服务面（契约 server.websocket 段）：段声明即装配，装饰同 SSE。
+{{- end}}
+	opts = append(opts, wscontract.AppProvider())
+{{- end}}
+{{- if .HasKafka}}
+{{- if .MultiRole}}
+	// 该角色的 Kafka 消费面（契约 server.kafka 段随角色投影进其 YAML）。
+{{- else}}
+	// Kafka 消费面（契约 server.kafka 段，区别于 broker.kafka 客户端段）：
+	// 订阅注册按实现口径经 kafkacontract.WithAfterBuild 由业务侧完成。
+{{- end}}
+	opts = append(opts, kafkacontract.AppProvider())
+{{- end}}
+{{- if .HasRabbitmq}}
+{{- if .MultiRole}}
+	// 该角色的 RabbitMQ 消费面（契约 server.rabbitmq 段随角色投影）。
+{{- else}}
+	// RabbitMQ 消费面（契约 server.rabbitmq 段）：订阅注册口径同 Kafka。
+{{- end}}
+	opts = append(opts, rabbitmqcontract.AppProvider())
+{{- end}}
+{{- if .AnyFace}}
+{{- if .MultiRole}}
+
+{{- else}}
+	// 健康检查默认装配：HTTP 双探针 + gRPC health 状态对称联动。
+{{- end}}
+	opts = append(opts, app.WithHealth(healthChecker))
+{{- end}}
 {{- end}}
 `
 

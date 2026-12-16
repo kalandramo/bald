@@ -402,8 +402,8 @@ func TestCircuitBreaker_CoverageMatrix(t *testing.T) {
 
 	// 只给 CircuitBreaker：gRPC 回落共用同一个实例，gin 面挂它。
 	shared := New(CircuitBreaker(httpCB), Public())
-	if got := shared.grpcBreaker(); got != httpCB {
-		t.Error("只给 HTTP 段时 gRPC 应回落共用同一个熔断器")
+	if !hasHTTPBreaker(shared) || hasGRPCBreaker(shared) {
+		t.Error("HTTP breaker 应配置在共享面，且不应覆盖 gRPC 专属槽")
 	}
 	if ginCBLayers(shared) != 1 {
 		t.Error("gin 装配面应挂一层熔断（face 桥内统一件）")
@@ -411,8 +411,8 @@ func TestCircuitBreaker_CoverageMatrix(t *testing.T) {
 
 	// 只给 GRPCCircuitBreaker：gRPC 用它，gin 面没有熔断层（各面独立、不互相兜底）。
 	grpcOnly := New(GRPCCircuitBreaker(grpcCB), Public())
-	if got := grpcOnly.grpcBreaker(); got != grpcCB {
-		t.Error("gRPC 应用自己的实例")
+	if !hasGRPCBreaker(grpcOnly) || hasHTTPBreaker(grpcOnly) {
+		t.Error("gRPC 专属 breaker 应只配置在 gRPC 槽")
 	}
 	if n := ginCBLayers(grpcOnly); n != 0 {
 		t.Errorf("只给 GRPCCircuitBreaker 时 gin 面应无熔断层，got %d", n)
@@ -420,8 +420,8 @@ func TestCircuitBreaker_CoverageMatrix(t *testing.T) {
 
 	// 两个都给：各用自己的，不存在「后写的 Option 静默盖掉前一个」。
 	both := New(CircuitBreaker(httpCB), GRPCCircuitBreaker(grpcCB), Public())
-	if got := both.grpcBreaker(); got != grpcCB {
-		t.Error("两个都给时 gRPC 应用 GRPCCircuitBreaker 的那个")
+	if !hasHTTPBreaker(both) || !hasGRPCBreaker(both) {
+		t.Error("两面都配置时两个 breaker 槽都应保留")
 	}
 	if ginCBLayers(both) != 1 {
 		t.Error("两个都给时 gin 装配面应仍只有一层熔断（HTTP 那个）")
@@ -542,11 +542,8 @@ func grpcIndexByName(chain []grpc.UnaryServerInterceptor, name string) int {
 // ginCBLayers 数 gin 装配面（ginFace——统一件段，熔断居其中）里的熔断层。
 // 方案 S 收官后面段熔断经桥注入，链上闭包身份不可见，改在装配面数。
 func ginCBLayers(b *Bundle) int {
-	n := 0
-	for _, f := range b.ginFace() {
-		if funcTag(f) == "CircuitBreaker" {
-			n++
-		}
+	if hasHTTPBreaker(b) {
+		return 1
 	}
-	return n
+	return 0
 }

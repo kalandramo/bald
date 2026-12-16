@@ -14,11 +14,8 @@
 package contract
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/kalandramo/bald/api"
-	"github.com/kalandramo/bald/segment"
+	"github.com/kalandramo/bald/transport/internal/servercontract"
 )
 
 // AppProvider 返回消费契约 server.kafka 段的 api.Provider（段路径
@@ -29,16 +26,5 @@ import (
 // cleanup 透传（kafka 工厂不产停机清理，服务器由 appkit 的 Stop 阶段回收）。
 func AppProvider(opts ...Option) api.Provider {
 	factory := Provider(opts...)
-	return segment.New("server.kafka", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
-		serverSec := s.Config.GetServer()
-		if serverSec == nil {
-			return api.Products{}, nil, fmt.Errorf("transport/kafka: server section is missing " +
-				"(provider matched by segment path; report this as a bug)")
-		}
-		srv, cleanup, err := factory(ctx, serverSec)
-		if err != nil {
-			return api.Products{}, nil, err
-		}
-		return api.NewProducts(api.ServersProduct(srv)), api.CleanupFrom(cleanup), nil
-	})
+	return servercontract.New("server.kafka", "transport/kafka", factory)
 }

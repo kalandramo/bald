@@ -11,11 +11,8 @@
 package contract
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/kalandramo/bald/api"
-	"github.com/kalandramo/bald/segment"
+	"github.com/kalandramo/bald/transport/internal/servercontract"
 )
 
 // AppProvider 返回消费契约 server.websocket 段的 api.Provider（段路径
@@ -40,22 +37,7 @@ func scopeOptions(opts []Option, s api.ApplyScope) []Option {
 }
 
 func AppProvider(opts ...Option) api.Provider {
-	// factory 在 Build 期构造（而不是这里）：作用域 codec 表来自 s.App.Codecs()，
-	// 只有到 Build 期才存在。Provider(opts...) 只把 opts 写进 providerConfig（纯
-	// 数据、无副作用），推迟求值因此与既有行为等价。
-	return segment.New("server.websocket", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
-		// 作用域 codec（ADR-0004 一期）：把本 App 的表作为最低优先级接上——
-		// 业务显式给了 WithCodecs 时以业务为准（后者覆盖前者，与既有 Option 约定同向）。
-		factory := Provider(scopeOptions(opts, s)...)
-		serverSec := s.Config.GetServer()
-		if serverSec == nil {
-			return api.Products{}, nil, fmt.Errorf("transport/websocket: server section is missing " +
-				"(provider matched by segment path; report this as a bug)")
-		}
-		srv, cleanup, err := factory(ctx, serverSec)
-		if err != nil {
-			return api.Products{}, nil, err
-		}
-		return api.NewProducts(api.ServersProduct(srv)), api.CleanupFrom(cleanup), nil
+	return servercontract.NewScoped("server.websocket", "transport/websocket", func(s api.ApplyScope) servercontract.Factory {
+		return Provider(scopeOptions(opts, s)...)
 	})
 }

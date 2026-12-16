@@ -29,15 +29,15 @@ func TestImplementedServerFacesHaveTransportModules(t *testing.T) {
 	if !st.IsDir() {
 		t.Fatalf("transport dir %s is not a directory", transportDir)
 	}
-	for face := range implementedServerFaces {
-		dir := filepath.Join(transportDir, face)
+	for _, face := range implementedServerFaces {
+		dir := filepath.Join(transportDir, face.name)
 		st, err := os.Stat(dir)
 		if err != nil {
-			t.Errorf("implementedServerFaces[%q]: transport/%s missing: %v", face, face, err)
+			t.Errorf("implementedServerFaces[%q]: transport/%s missing: %v", face.name, face.name, err)
 			continue
 		}
 		if !st.IsDir() {
-			t.Errorf("implementedServerFaces[%q]: transport/%s is not a directory", face, face)
+			t.Errorf("implementedServerFaces[%q]: transport/%s is not a directory", face.name, face.name)
 		}
 	}
 }
@@ -48,48 +48,22 @@ func TestImplementedServerFacesHaveTransportModules(t *testing.T) {
 // 就把该面裁掉——「Gate2 放行、角色树却表达不了」正是评审 N-7 的病灶。
 func TestImplementedServerFacesProjectable(t *testing.T) {
 	fd := (&appspecv1.ServerSpec{}).ProtoReflect().Descriptor()
-	for face := range implementedServerFaces {
-		if fd.Fields().ByName(protoreflect.Name(face)) == nil {
-			t.Errorf("白名单面 %q 在 ServerSpec 无同名开关字段（不可按角色投影）", face)
+	for _, face := range implementedServerFaces {
+		if fd.Fields().ByName(protoreflect.Name(face.name)) == nil {
+			t.Errorf("白名单面 %q 在 ServerSpec 无同名开关字段（不可按角色投影）", face.name)
 		}
 	}
 }
 
-// serverFaceMarkers 是 server 面接线标记的单一事实表（R-6 双向守卫的事实源）。
-var serverFaceMarkers = map[string]string{
-	"http": "api.WithHTTPContract(",
-	// grpc 面用门面里的 app.WithGRPC 接线（P1-3 起生成树从 app 起步）；
-	// http 面的契约钩子 WithHTTPContract 不在门面导出面内，仍是 api.*。
-	"grpc":      "app.WithGRPC(",
-	"gateway":   "gatewaycontract.HTTPProvider(",
-	"cron":      "croncontract.AppProvider(",
-	"asynq":     "asynqcontract.AppProvider(",
-	"mcp":       "mcpcontract.AppProvider(",
-	"sse":       "ssecontract.AppProvider(",
-	"websocket": "wscontract.AppProvider(",
-	"kafka":     "kafkacontract.AppProvider(",
-	"rabbitmq":  "rabbitmqcontract.AppProvider(",
-}
-
-// serverFaceMarkerErrors 双向核对白名单与标记表：白名单 ⊆ 标记表（新增面漏
-// 登记即红）、标记表 ⊆ 白名单（多登记面即红），并要求每个白名单面在渲染
-// 产物里真的出现接线标记。R-6 前两个循环都只迭代 markers，白名单新增面
-// 不会报红；这里改为双向后，变异注入可见。
-func serverFaceMarkerErrors(markers map[string]string, rendered string) []error {
+// serverFaceMarkerErrors 核对注册表中的每个面都有接线标记，且标记确实出现在
+// 渲染产物里。注册表是唯一事实源，渲染测试独立验证模板接线。
+func serverFaceMarkerErrors(faces []serverFaceSpec, rendered string) []error {
 	var errs []error
-	for face := range implementedServerFaces {
-		want, ok := markers[face]
-		if !ok {
-			errs = append(errs, fmt.Errorf("白名单面 %q 无模板接线标记登记（新增面必须同时改白名单与标记表）", face))
-			continue
-		}
-		if !strings.Contains(rendered, want) {
-			errs = append(errs, fmt.Errorf("白名单面 %q 无模板接线（生成产物未出现 %q）", face, want))
-		}
-	}
-	for face := range markers {
-		if !implementedServerFaces[face] {
-			errs = append(errs, fmt.Errorf("标记表含白名单外的面 %q（表与白名单需同源维护）", face))
+	for _, face := range faces {
+		if face.marker == "" {
+			errs = append(errs, fmt.Errorf("白名单面 %q 无模板接线标记登记", face.name))
+		} else if !strings.Contains(rendered, face.marker) {
+			errs = append(errs, fmt.Errorf("白名单面 %q 无模板接线（生成产物未出现 %q）", face.name, face.marker))
 		}
 	}
 	return errs
@@ -125,7 +99,7 @@ func renderAllServerFaces(t *testing.T) string {
 // TestImplementedServerFacesWiredByTemplate 钉 N-7 守卫缺口第二条：白名单每一
 // 项都必须有生成接线（模板渲染实测，不是注释承诺）。
 func TestImplementedServerFacesWiredByTemplate(t *testing.T) {
-	for _, err := range serverFaceMarkerErrors(serverFaceMarkers, renderAllServerFaces(t)) {
+	for _, err := range serverFaceMarkerErrors(implementedServerFaces, renderAllServerFaces(t)) {
 		t.Error(err)
 	}
 }
@@ -136,29 +110,24 @@ func TestImplementedServerFacesWiredByTemplate(t *testing.T) {
 func TestServerFaceGuardRejectsUnwiredWhitelistEntry(t *testing.T) {
 	const ghost = "ghost_face"
 	rendered := renderAllServerFaces(t)
-	if errs := serverFaceMarkerErrors(serverFaceMarkers, rendered); len(errs) != 0 {
+	if errs := serverFaceMarkerErrors(implementedServerFaces, rendered); len(errs) != 0 {
 		t.Fatalf("基线守卫必须绿: %s", joinErrs(errs))
 	}
-	if implementedServerFaces[ghost] {
+	if implementedServerFace(ghost) {
 		t.Fatalf("%q 不能是既有白名单面（变异注入前提不成立）", ghost)
 	}
-	implementedServerFaces[ghost] = true
-	defer delete(implementedServerFaces, ghost)
-	msg := joinErrs(serverFaceMarkerErrors(serverFaceMarkers, rendered))
+	mutated := append(append([]serverFaceSpec(nil), implementedServerFaces...), serverFaceSpec{name: ghost})
+	msg := joinErrs(serverFaceMarkerErrors(mutated, rendered))
 	if !strings.Contains(msg, ghost) || !strings.Contains(msg, "无模板接线标记登记") {
 		t.Fatalf("白名单新增面漏登记必须点名报红，got: %s", msg)
 	}
 }
 
-// TestServerFaceGuardRejectsStrayMarker 证明反向判据仍在：标记表多出白名单
-// 外的面也必须报红（与新增面漏登记同属同源约束的两个方向）。
-func TestServerFaceGuardRejectsStrayMarker(t *testing.T) {
-	stray := map[string]string{"ghost_face": "ghostcontract.AppProvider("}
-	for k, v := range serverFaceMarkers {
-		stray[k] = v
-	}
-	msg := joinErrs(serverFaceMarkerErrors(stray, renderAllServerFaces(t)))
-	if !strings.Contains(msg, "ghost_face") || !strings.Contains(msg, "白名单外") {
-		t.Fatalf("标记表含白名单外的面必须点名报红，got: %s", msg)
+func TestServerFaceGuardRejectsWrongMarker(t *testing.T) {
+	mutated := append([]serverFaceSpec(nil), implementedServerFaces...)
+	mutated[0].marker = "missingcontract.AppProvider("
+	msg := joinErrs(serverFaceMarkerErrors(mutated, renderAllServerFaces(t)))
+	if !strings.Contains(msg, mutated[0].name) || !strings.Contains(msg, "无模板接线（") {
+		t.Fatalf("wrong marker must identify the unwired face, got: %s", msg)
 	}
 }

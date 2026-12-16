@@ -248,8 +248,8 @@ func TestGate2RejectsUnimplementedFaces(t *testing.T) {
 	}
 	// 已实现面 + 特判放行面都不受影响。
 	ok := make([]string, 0, len(implementedServerFaces)+1)
-	for f := range implementedServerFaces {
-		ok = append(ok, f)
+	for _, f := range implementedServerFaces {
+		ok = append(ok, f.name)
 	}
 	ok = append(ok, "unified_middleware")
 	if err := checkFacesImplemented(ok); err != nil {
@@ -297,7 +297,7 @@ func firstUnimplementedProtoFace(t *testing.T) string {
 			continue
 		}
 		name := fd.TextName()
-		if !implementedServerFaces[name] && name != "unified_middleware" {
+		if !implementedServerFace(name) && name != "unified_middleware" {
 			return name
 		}
 	}

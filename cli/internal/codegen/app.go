@@ -249,7 +249,7 @@ func runGenAppSpec(spec, out string, adopt, check, jsonOut bool, streams ioStrea
 	if err != nil {
 		return err
 	}
-	_, manifestRaw, err := buildManifest("bald gen app", spec, files)
+	_, manifestRaw, err := buildManifest("bald gen app", raw, files)
 	if err != nil {
 		return err
 	}

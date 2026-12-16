@@ -52,21 +52,25 @@ func TestWriteGuarded_WriteError(t *testing.T) {
 
 // --- buildManifest（manifest.go）---
 
-// TestBuildManifest_SpecReadError 声明文件缺失 ⇒ read spec 报错（manifest.go:78）。
-func TestBuildManifest_SpecReadError(t *testing.T) {
-	_, _, err := buildManifest("test", filepath.Join(t.TempDir(), "missing.json"), nil)
-	if err == nil || !strings.Contains(err.Error(), "read spec") {
-		t.Fatalf("missing spec must error, got %v", err)
+// TestBuildManifest_UsesInputSnapshot 钉住清单 hash 与生成器使用的 AppSpec 字节一致。
+func TestBuildManifest_UsesInputSnapshot(t *testing.T) {
+	first := []byte(`{"meta":{"name":"first"}}`)
+	second := []byte(`{"meta":{"name":"second"}}`)
+	m, _, err := buildManifest("test", first, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := m.Spec, sha256Hex(first); got != want {
+		t.Fatalf("manifest spec hash = %s, want hash of bytes parsed by generator %s", got, want)
+	}
+	if m.Spec == sha256Hex(second) {
+		t.Fatal("manifest unexpectedly reflects a later AppSpec snapshot")
 	}
 }
 
-// TestBuildManifest_UserFileSkipped 用户文件不进清单（manifest.go:83）。
+// TestBuildManifest_UserFileSkipped 用户文件不进清单。
 func TestBuildManifest_UserFileSkipped(t *testing.T) {
-	spec := filepath.Join(t.TempDir(), "spec.json")
-	if err := os.WriteFile(spec, []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	m, raw, err := buildManifest("test", spec, []genFile{{Path: "biz.go", Own: User, Raw: []byte("x")}})
+	m, raw, err := buildManifest("test", []byte("{}"), []genFile{{Path: "biz.go", Own: User, Raw: []byte("x")}})
 	if err != nil {
 		t.Fatalf("buildManifest: %v", err)
 	}
@@ -79,13 +83,9 @@ func TestBuildManifest_UserFileSkipped(t *testing.T) {
 }
 
 // TestBuildManifest_PrepareContentError owned .go 源非法 ⇒ prepareContent 的
-// gofmt 失败上抛（manifest.go:95）。
+// gofmt 失败上抛。
 func TestBuildManifest_PrepareContentError(t *testing.T) {
-	spec := filepath.Join(t.TempDir(), "spec.json")
-	if err := os.WriteFile(spec, []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, _, err := buildManifest("test", spec,
+	_, _, err := buildManifest("test", []byte("{}"),
 		[]genFile{{Path: "bad.go", Own: owned, GoSrc: true, Raw: []byte("func ( {not go")}})
 	if err == nil || !strings.Contains(err.Error(), "gofmt") {
 		t.Fatalf("invalid go source must fail prepareContent, got %v", err)

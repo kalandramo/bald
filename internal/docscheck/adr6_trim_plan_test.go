@@ -191,7 +191,7 @@ func TestADR6KeptFacesMatchCLIWhitelist(t *testing.T) {
 }
 
 // cliImplementedServerFaces 解析 cli/internal/codegen/appspec_contract.go 里
-// `implementedServerFaces` 的 map 字面量键。
+// `implementedServerFaces` 的 serverFaceSpec.name 字段。
 func cliImplementedServerFaces(t *testing.T, root string) map[string]bool {
 	t.Helper()
 	path := filepath.Join(root, "cli", "internal", "codegen", "appspec_contract.go")
@@ -214,16 +214,26 @@ func cliImplementedServerFaces(t *testing.T, root string) map[string]bool {
 				continue
 			}
 			for _, el := range lit.Elts {
-				kv, ok := el.(*ast.KeyValueExpr)
+				face, ok := el.(*ast.CompositeLit)
 				if !ok {
 					continue
 				}
-				bl, ok := kv.Key.(*ast.BasicLit)
-				if !ok || bl.Kind != token.STRING {
-					continue
-				}
-				if s, err := strconv.Unquote(bl.Value); err == nil {
-					out[s] = true
+				for _, field := range face.Elts {
+					kv, ok := field.(*ast.KeyValueExpr)
+					if !ok {
+						continue
+					}
+					key, ok := kv.Key.(*ast.Ident)
+					if !ok || key.Name != "name" {
+						continue
+					}
+					bl, ok := kv.Value.(*ast.BasicLit)
+					if !ok || bl.Kind != token.STRING {
+						continue
+					}
+					if s, err := strconv.Unquote(bl.Value); err == nil {
+						out[s] = true
+					}
 				}
 			}
 		}

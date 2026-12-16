@@ -188,6 +188,9 @@ type roleSlot struct {
 	AnyFace      bool
 }
 
+// MultiRole distinguishes role cases from the single application view in shared templates.
+func (roleSlot) MultiRole() bool { return true }
+
 // buildTreeView 由 AppSpec + 归一化契约段派生模板视图。
 func buildTreeView(as *appspecv1.AppSpec, bs *bootstrapv1.BootstrapConfig) *treeView {
 	apiDir := as.GetLayout().GetApiserverDir()

@@ -66,6 +66,7 @@
       "testkit",
       "validation",
       "middleware",
+      "middleware/internal/core",
       "middleware/response"
     ],
     "engine": [

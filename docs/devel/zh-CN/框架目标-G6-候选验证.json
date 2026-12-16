@@ -1,0 +1,68 @@
+{
+  "run_date": "2026-12-16",
+  "head": "49fad0e8e5bb3afa79782386924dd1c573141ac8",
+  "go_version": "go1.27.5",
+  "goos": "darwin",
+  "goarch": "arm64",
+  "go_flags": "-trimpath",
+  "consumer": "scripts/consumer-smoke.sh",
+  "consumer_gowork": "off",
+  "consumer_replace_directives": 0,
+  "versions": {
+    "baseline": "v0.0.0-g6.20261216134542.0",
+    "candidate": "v0.0.0-g6.20261216134542.1"
+  },
+  "baseline": {
+    "build_packages": 570,
+    "package_closure_modules": 51,
+    "mvs_modules": 471,
+    "binary_bytes": 43635042,
+    "symbols": {
+      "sentinel": {"count": 716, "bytes": 135521},
+      "prometheus_client_golang": {"count": 540, "bytes": 138481},
+      "viewer": {"count": 27, "bytes": 1328}
+    },
+    "consumer_checks": [
+      "healthz",
+      "readyz",
+      "quickstart_route",
+      "component_start_and_dispose",
+      "component_start_failure_rollback",
+      "sigterm_clean_shutdown"
+    ]
+  },
+  "candidate": {
+    "build_packages": 518,
+    "package_closure_modules": 40,
+    "mvs_modules": 341,
+    "binary_bytes": 40656578,
+    "symbols": {
+      "sentinel": {"count": 0, "bytes": 0},
+      "prometheus_client_golang": {"count": 0, "bytes": 0},
+      "viewer": {"count": 0, "bytes": 0}
+    },
+    "consumer_checks": [
+      "healthz",
+      "readyz",
+      "quickstart_route",
+      "component_start_and_dispose",
+      "component_start_failure_rollback",
+      "sigterm_clean_shutdown"
+    ]
+  },
+  "baseline_minus_candidate": {
+    "build_packages": 52,
+    "package_closure_modules": 11,
+    "mvs_modules": 130,
+    "binary_bytes": 2978464
+  },
+  "sha256": {
+    "consumer_harness": "45d875e1cda8b563010c743de0862e13ab364d324f23287faee55ff5d3e2027b",
+    "baseline_module_zip": "fad70a726efb7318edb6df516231cc1f5953c7d8b79ff77aa48020ea62eca0ba",
+    "candidate_module_zip": "39cd153583fa2b52bea27d75cf2ce7bd5bcdd9ae334a85b14141f34adec52571"
+  },
+  "notes": [
+    "Both versions were resolved through a temporary local Go module proxy; the generated consumer go.mod had GOWORK=off and no replace directive.",
+    "The candidate was a snapshot of the current worktree, not a published release. The measurements compare identical consumer harnesses and toolchain, and do not claim public proxy availability."
+  ]
+}

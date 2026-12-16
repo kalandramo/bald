@@ -18,11 +18,8 @@
 package contract
 
 import (
-	"context"
-	"fmt"
-
 	"github.com/kalandramo/bald/api"
-	"github.com/kalandramo/bald/segment"
+	"github.com/kalandramo/bald/transport/internal/servercontract"
 )
 
 // AppProvider 返回消费契约 server.asynq 段的 api.Provider（段路径
@@ -49,19 +46,7 @@ func scopeOptions(opts []Option, s api.ApplyScope) []Option {
 }
 
 func AppProvider(opts ...Option) api.Provider {
-	// factory 在 Build 期构造：作用域 codec 表来自 s.App.Codecs()，只有那时存在。
-	// Provider(opts...) 只写 providerConfig（纯数据），推迟求值与既有行为等价。
-	return segment.New("server.asynq", func(ctx context.Context, s api.ApplyScope, _ api.Node) (api.Products, api.Cleanup, error) {
-		factory := Provider(scopeOptions(opts, s)...)
-		serverSec := s.Config.GetServer()
-		if serverSec == nil {
-			return api.Products{}, nil, fmt.Errorf("transport/asynq: server section is missing " +
-				"(provider matched by segment path; report this as a bug)")
-		}
-		srv, cleanup, err := factory(ctx, serverSec)
-		if err != nil {
-			return api.Products{}, nil, err
-		}
-		return api.NewProducts(api.ServersProduct(srv)), api.CleanupFrom(cleanup), nil
+	return servercontract.NewScoped("server.asynq", "transport/asynq", func(s api.ApplyScope) servercontract.Factory {
+		return Provider(scopeOptions(opts, s)...)
 	})
 }

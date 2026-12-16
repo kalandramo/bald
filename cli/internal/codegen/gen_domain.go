@@ -208,7 +208,7 @@ func (o *domainOptions) Run() error {
 		}
 	}
 
-	_, genManifestRaw, err := buildManifest("bald gen domain", o.Spec, files)
+	_, genManifestRaw, err := buildManifest("bald gen domain", raw, files)
 	if err != nil {
 		return err
 	}

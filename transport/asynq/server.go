@@ -555,35 +555,9 @@ func (s *Server) Endpoint() string {
 // Deprecated: 处理器不接 context（日志与取消语义脱钩）；用 RegisterSubscriberWithCtx
 // （ctx 贯穿处理器与框架日志）。本方法仅为存量调用方保留，仓内已全部迁移。
 func (s *Server) RegisterSubscriber(taskType string, handler MessageHandler, creator Creator) error {
-	if s.started.Load() {
-		return errors.New("cannot register handler, server already started")
-	}
-
-	s.mux.HandleFunc(taskType, func(ctx context.Context, task *asynq.Task) error {
-		var payload MessagePayload
-
-		if creator != nil {
-			payload = creator()
-			if s.codec == nil {
-				return errors.New("codec is nil (nothing registered); register one via encoding.MustRegister, e.g. encoding.MustRegister(json.New())")
-			}
-			if err := s.codec.Unmarshal(task.Payload(), payload); err != nil {
-				log.Error(ctx, "asynq unmarshal payload failed", "error", err)
-				return err
-			}
-		} else {
-			payload = task.Payload()
-		}
-
-		if err := handler(task.Type(), payload); err != nil {
-			log.Error(ctx, "asynq handler failed", "error", err)
-			return err
-		}
-		return nil
-	})
-
-	s.typeNameMap.Store(taskType, true)
-	return nil
+	return s.RegisterSubscriberWithCtx(taskType, func(_ context.Context, taskType string, payload MessagePayload) error {
+		return handler(taskType, payload)
+	}, creator)
 }
 
 // RegisterSubscriber 是 RegisterSubscriber 的泛型便捷方法。
@@ -592,20 +566,9 @@ func (s *Server) RegisterSubscriber(taskType string, handler MessageHandler, cre
 // Deprecated: 处理器不接 context；用泛型 RegisterSubscriberWithCtx
 // （handler 签名 func(ctx, taskType, *T) error）。本函数仅为存量调用方保留，仓内已全部迁移。
 func RegisterSubscriber[T any](srv *Server, taskType string, handler func(string, *T) error) error {
-	return srv.RegisterSubscriber(taskType,
-		func(taskType string, payload MessagePayload) error {
-			switch t := payload.(type) {
-			case *T:
-				return handler(taskType, t)
-			default:
-				return fmt.Errorf("invalid payload struct type: %T", t)
-			}
-		},
-		func() any {
-			var t T
-			return &t
-		},
-	)
+	return RegisterSubscriberWithCtx[T](srv, taskType, func(_ context.Context, taskType string, payload *T) error {
+		return handler(taskType, payload)
+	})
 }
 
 // RegisterSubscriberWithCtx 注册带 context 的任务处理器。

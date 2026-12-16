@@ -11,7 +11,7 @@
 
 > Title: 中间件——横切关注点的双传输装配（gin/gRPC）与链序固化
 >
-> 适用包：`middleware`（含 `gin` / `grpc` / `bundle` / `shared` 四子包）
+> 适用包：`middleware`（含实现核心、`gin` / `gin/standard`、`grpc`、`bundle/standard`、兼容包 `bundle` 与 `shared`）
 >
 > Author(s): bald 团队
 >
@@ -21,7 +21,9 @@
 
 `middleware` 提供 HTTP（gin）与 gRPC 两条传输链的中间件/拦截器，并把**横切关注点的正确链序**从「文档里的纪律」固化成「代码里的构造」——这是 `bundle` 子包存在的理由。
 
-四个子包分工：
+轻量默认入口为 `middleware/bundle/standard` 与 `middleware/gin/standard`。跨传输实现位于 `middleware/internal/core`；原有 `middleware`、`middleware/gin`、`middleware/bundle` 导入路径继续提供兼容 API。需要认证后写入 `bald-crud/viewer` context 时，轻量 bundle 显式加入 `middleware/authnviewer.BundleOption()`；需要 Sentinel 熔断时使用 `middleware/bundle/sentinel` 提供的工厂。旧 bundle 门面仍保留历史 viewer 注入和 Sentinel 默认行为。
+
+四个原有实现区域的职责如下（兼容入口与轻量入口共享核心实现）：
 
 | 子包 | 行数 | 职责 |
 |---|---|---|

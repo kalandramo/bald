@@ -97,6 +97,32 @@ func (r domainReport) write(w io.Writer) {
 	printSegments(w, "legacy", r.legacy)
 }
 
+type doctorNodeSummary struct {
+	phases    map[string]int
+	opaque    []string
+	overrides []api.Node
+}
+
+func summarizeDoctorNodes(nodes []api.Node) doctorNodeSummary {
+	summary := doctorNodeSummary{
+		phases:    make(map[string]int),
+		opaque:    []string{},
+		overrides: []api.Node{},
+	}
+	for _, n := range nodes {
+		summary.phases[n.Phase.String()]++
+		if n.Opaque {
+			summary.opaque = append(summary.opaque, string(n.Key))
+		}
+		if n.Override {
+			summary.overrides = append(summary.overrides, n)
+		}
+	}
+	sort.Strings(summary.opaque)
+	sort.Slice(summary.overrides, func(i, j int) bool { return summary.overrides[i].Key < summary.overrides[j].Key })
+	return summary
+}
+
 // writeDoctor 渲染 doctor 报告。所有清单按字典序输出，保证同一计划字节稳定。
 func writeDoctor(w io.Writer, p *api.Plan, tags []string, cache *planCacheBaseline, domains domainReport) {
 	fmt.Fprintln(w, "bald doctor")
@@ -114,34 +140,21 @@ func writeDoctor(w io.Writer, p *api.Plan, tags []string, cache *planCacheBaseli
 
 	// 节点：阶段分布 + 逃逸舱清单（Opaque 节点逐个列名，I10 不隐身）。
 	fmt.Fprintf(w, "\nnodes: %d (opaque %d)\n", len(p.Nodes), p.OpaqueCount)
-	phases := map[string]int{}
-	var opaque []string
-	var overrides []api.Node
-	for _, n := range p.Nodes {
-		phases[n.Phase.String()]++
-		if n.Opaque {
-			opaque = append(opaque, string(n.Key))
-		}
-		if n.Override {
-			overrides = append(overrides, n)
-		}
-	}
+	nodeSummary := summarizeDoctorNodes(p.Nodes)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	names := make([]string, 0, len(phases))
-	for name := range phases {
+	names := make([]string, 0, len(nodeSummary.phases))
+	for name := range nodeSummary.phases {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		fmt.Fprintf(tw, "  phase %s\t%d\n", name, phases[name])
+		fmt.Fprintf(tw, "  phase %s\t%d\n", name, nodeSummary.phases[name])
 	}
 	_ = tw.Flush()
-	sort.Strings(opaque)
-	if len(opaque) > 0 {
-		fmt.Fprintf(w, "  opaque: %s\n", strings.Join(opaque, ", "))
+	if len(nodeSummary.opaque) > 0 {
+		fmt.Fprintf(w, "  opaque: %s\n", strings.Join(nodeSummary.opaque, ", "))
 	}
-	sort.Slice(overrides, func(i, j int) bool { return overrides[i].Key < overrides[j].Key })
-	for _, n := range overrides {
+	for _, n := range nodeSummary.overrides {
 		fmt.Fprintf(w, "  override: %s (%s)\n", n.Key, n.Reason)
 	}
 	if len(p.Imperative) > 0 {
@@ -561,17 +574,12 @@ func writeDoctorJSON(w io.Writer, p *api.Plan, tags []string, cache *planCacheBa
 		BuildTags:  []string{},
 		Warnings:   []api.Diagnostic{},
 	}
-	for _, n := range p.Nodes {
-		rep.Nodes.Phases[n.Phase.String()]++
-		if n.Opaque {
-			rep.Opaque = append(rep.Opaque, string(n.Key))
-		}
-		if n.Override {
-			rep.Overrides = append(rep.Overrides, doctorJSONOverride{Key: string(n.Key), Reason: n.Reason})
-		}
+	nodeSummary := summarizeDoctorNodes(p.Nodes)
+	rep.Nodes.Phases = nodeSummary.phases
+	rep.Opaque = nodeSummary.opaque
+	for _, n := range nodeSummary.overrides {
+		rep.Overrides = append(rep.Overrides, doctorJSONOverride{Key: string(n.Key), Reason: n.Reason})
 	}
-	sort.Strings(rep.Opaque)
-	sort.Slice(rep.Overrides, func(i, j int) bool { return rep.Overrides[i].Key < rep.Overrides[j].Key })
 	if len(p.Imperative) > 0 {
 		rep.Imperative = append(rep.Imperative, p.Imperative...)
 	}

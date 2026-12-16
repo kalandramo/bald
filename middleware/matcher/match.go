@@ -7,7 +7,7 @@ package matcher
 import (
 	"context"
 
-	"github.com/kalandramo/bald/middleware"
+	"github.com/kalandramo/bald/middleware/internal/core"
 )
 
 // Match 返回一个统一 Middleware：每请求按当前 transport operation（gRPC 完整

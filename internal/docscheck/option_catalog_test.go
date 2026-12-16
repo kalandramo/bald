@@ -56,6 +56,24 @@ func optionNamesIn(t *testing.T, dir string) []string {
 	return out
 }
 
+// optionNamesInDirs aggregates compatibility and lightweight implementation
+// packages so the semantic catalog covers the bundle API family after a split.
+func optionNamesInDirs(t *testing.T, dirs ...string) []string {
+	t.Helper()
+	set := make(map[string]bool)
+	for _, dir := range dirs {
+		for _, name := range optionNamesIn(t, dir) {
+			set[name] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for name := range set {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // catalogNames 解析文档围栏的第一列（`Option|分组|结论`）。
 func catalogNames(t *testing.T, doc, fence string) []string {
 	t.Helper()
@@ -114,8 +132,8 @@ func readChecklistDoc(t *testing.T, root string) string {
 func TestBundleOptionCatalogCoversCode(t *testing.T) {
 	root := repoRoot(t)
 	doc := readChecklistDoc(t, root)
-	dir := filepath.Join(root, "middleware", "bundle")
-	assertCatalogMatches(t, optionNamesIn(t, dir), catalogNames(t, doc, "bundle-option-catalog"), 20, dir)
+	dirs := []string{filepath.Join(root, "middleware", "bundle"), filepath.Join(root, "middleware", "bundle", "standard")}
+	assertCatalogMatches(t, optionNamesInDirs(t, dirs...), catalogNames(t, doc, "bundle-option-catalog"), 20, strings.Join(dirs, ", "))
 }
 
 // TestApiOptionCatalogCoversCode api 层：39 个声明面 Option 与清单一致。
