@@ -11,6 +11,7 @@ package bconf
 import (
 	"strings"
 	"testing"
+	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 )
@@ -39,6 +40,36 @@ func TestValidateAppBranches(t *testing.T) {
 func TestValidateLoggerNil(t *testing.T) {
 	if err := validateLogger(nil); err != nil {
 		t.Errorf("validateLogger(nil) 应放行: %v", err)
+	}
+}
+
+func TestValidateAsynqValues(t *testing.T) {
+	const maxDurationMillis = int64((1<<63 - 1) / int64(time.Millisecond))
+	cases := []struct {
+		name string
+		cfg  *bootstrapv1.Server_Asynq
+		want string
+	}{
+		{"blank queue", &bootstrapv1.Server_Asynq{Queues: []string{"critical", " "}}, "server.asynq.queues[1]"},
+		{"duplicate queue", &bootstrapv1.Server_Asynq{Queues: []string{"critical", "critical"}}, "server.asynq.queues[1]"},
+		{"negative redis db", &bootstrapv1.Server_Asynq{RedisDb: -1}, "server.asynq.redis_db"},
+		{"negative concurrency", &bootstrapv1.Server_Asynq{Concurrency: -1}, "server.asynq.concurrency"},
+		{"negative shutdown timeout", &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: -1}, "server.asynq.shutdown_timeout_ms"},
+		{"overflowing shutdown timeout", &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: maxDurationMillis + 1}, "exceeds maximum"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := Validate(&bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{Asynq: tc.cfg}})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Validate error = %v, want error containing %q", err, tc.want)
+			}
+		})
+	}
+
+	if err := Validate(&bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: maxDurationMillis},
+	}}); err != nil {
+		t.Fatalf("Validate(max timeout) error = %v", err)
 	}
 }
 

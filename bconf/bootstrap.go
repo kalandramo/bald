@@ -58,6 +58,7 @@ func NewBootstrap() *bootstrapv1.BootstrapConfig {
 // 校验范围（缺省字段视为未启用，跳过）：
 //   - app.id / app.name 非空；
 //   - server.http.addr / server.grpc.addr 为合法 :port 或 ip:port；
+//   - server.asynq 队列名与数值字段满足契约值域；
 //   - logger.backends 至少一项；逐项校验 type 非空与六种后端段的段级规则
 //     （值域、必填连接目标、数值非负，详见 validateLogger）。
 func Validate(cfg *bootstrapv1.BootstrapConfig) error {
@@ -78,9 +79,43 @@ func Validate(cfg *bootstrapv1.BootstrapConfig) error {
 				return fmt.Errorf("server.grpc.addr: %w", err)
 			}
 		}
+		if a := s.GetAsynq(); a != nil {
+			if err := validateAsynq(a); err != nil {
+				return err
+			}
+		}
 	}
 	if err := validateLogger(cfg.GetLogger()); err != nil {
 		return fmt.Errorf("logger: %w", err)
+	}
+	return nil
+}
+
+func validateAsynq(a *bootstrapv1.Server_Asynq) error {
+	seen := make(map[string]int, len(a.GetQueues()))
+	for i, name := range a.GetQueues() {
+		path := fmt.Sprintf("server.asynq.queues[%d]", i)
+		if strings.TrimSpace(name) == "" {
+			return fmt.Errorf("%s must contain a non-whitespace queue name", path)
+		}
+		if previous, ok := seen[name]; ok {
+			return fmt.Errorf("%s duplicates server.asynq.queues[%d] (%q)", path, previous, name)
+		}
+		seen[name] = i
+	}
+	if a.GetRedisDb() < 0 {
+		return fmt.Errorf("server.asynq.redis_db must be zero or greater")
+	}
+	if a.GetConcurrency() < 0 {
+		return fmt.Errorf("server.asynq.concurrency must be zero or greater")
+	}
+	ms := a.GetShutdownTimeoutMs()
+	if ms < 0 {
+		return fmt.Errorf("server.asynq.shutdown_timeout_ms must be zero or greater")
+	}
+	const maxDurationMillis = int64((1<<63 - 1) / int64(time.Millisecond))
+	if ms > maxDurationMillis {
+		return fmt.Errorf("server.asynq.shutdown_timeout_ms exceeds maximum %d milliseconds", maxDurationMillis)
 	}
 	return nil
 }

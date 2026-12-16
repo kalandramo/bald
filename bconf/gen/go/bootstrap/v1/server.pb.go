@@ -664,16 +664,17 @@ func (x *Server_Mcp) GetAddress() string {
 
 // Asynq 任务队列（基于 Redis）。
 //
-// 布尔字段用 optional 表达三态（同 message Cron 的理由）；concurrency /
-// shutdown_timeout_ms 用 0 表示「未设置 → 用实现默认」（有符号数域内 0
-// 非合法配置值，故可作哨兵）。
+// 布尔字段用 optional 表达三态（同 message Cron 的理由）；数值字段用 0
+// 表示「未设置 → 用实现默认」，负值无效。shutdown_timeout_ms 还必须在
+// time.Duration 可表达的毫秒范围内。
 type Server_Asynq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Redis 连接地址。
 	RedisAddress  string `protobuf:"bytes,1,opt,name=redis_address,json=redisAddress,proto3" json:"redis_address,omitempty"`
 	RedisPassword string `protobuf:"bytes,2,opt,name=redis_password,json=redisPassword,proto3" json:"redis_password,omitempty"`
-	RedisDb       int32  `protobuf:"varint,3,opt,name=redis_db,json=redisDb,proto3" json:"redis_db,omitempty"`
-	// 并发消费的 worker 数量。0 = 未设置（用 asynq 实现默认）。
+	// Redis 数据库编号。0 = 未设置（使用实现默认）；负值无效。
+	RedisDb int32 `protobuf:"varint,3,opt,name=redis_db,json=redisDb,proto3" json:"redis_db,omitempty"`
+	// 并发消费的 worker 数量。0 = 未设置（用 asynq 实现默认）；负值无效。
 	Concurrency int32 `protobuf:"varint,4,opt,name=concurrency,proto3" json:"concurrency,omitempty"`
 	// 消费队列名列表（按优先级从高到低）。为空使用 asynq 默认队列。
 	Queues []string `protobuf:"bytes,5,rep,name=queues,proto3" json:"queues,omitempty"`
@@ -681,7 +682,7 @@ type Server_Asynq struct {
 	Codec string `protobuf:"bytes,6,opt,name=codec,proto3" json:"codec,omitempty"`
 	// 是否对多队列启用严格优先级（否则加权轮询）。未设置 → 实现默认。
 	StrictPriority *bool `protobuf:"varint,7,opt,name=strict_priority,json=strictPriority,proto3,oneof" json:"strict_priority,omitempty"`
-	// 优雅关闭超时（毫秒）。0 = 未设置（用实现默认）。
+	// 优雅关闭超时（毫秒）。0 = 未设置（用实现默认）；负值或超出 time.Duration 范围无效。
 	ShutdownTimeoutMs int64 `protobuf:"varint,8,opt,name=shutdown_timeout_ms,json=shutdownTimeoutMs,proto3" json:"shutdown_timeout_ms,omitempty"`
 	// 是否启用优雅关闭。未设置 → 实现默认。
 	GracefullyShutdown *bool `protobuf:"varint,9,opt,name=gracefully_shutdown,json=gracefullyShutdown,proto3,oneof" json:"gracefully_shutdown,omitempty"`

@@ -18,9 +18,9 @@ package contract
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
+	"github.com/kalandramo/bald/bconf"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/encoding"
 
@@ -115,11 +115,13 @@ func Provider(opts ...Option) func(context.Context, *bootstrapv1.Server) (transp
 		o(c)
 	}
 	return func(ctx context.Context, cfg *bootstrapv1.Server) (transport.Server, func(), error) {
+		// bconf.Validate is the single owner of contract shape validation. Keep
+		// the standalone factory safe as well as the normal appkit build path.
 		sec := cfg.GetAsynq()
 		if sec == nil {
 			return nil, nil, nil // 未配置 asynq 段，跳过
 		}
-		if err := validateQueues(sec.GetQueues()); err != nil {
+		if err := bconf.Validate(&bootstrapv1.BootstrapConfig{Server: &bootstrapv1.Server{Asynq: sec}}); err != nil {
 			return nil, nil, err
 		}
 
@@ -207,23 +209,6 @@ func buildOpts(sec *bootstrapv1.Server_Asynq) []asynq.Option {
 		opts = append(opts, asynq.WithSchedulerEnabled(*v))
 	}
 	return opts
-}
-
-// validateQueues rejects declarations that cannot be represented faithfully by
-// the ordered-list to weight-map conversion or that Asynq silently ignores.
-func validateQueues(queues []string) error {
-	seen := make(map[string]int, len(queues))
-	for i, name := range queues {
-		path := fmt.Sprintf("server.asynq.queues[%d]", i)
-		if strings.TrimSpace(name) == "" {
-			return fmt.Errorf("asynq: %s must contain a non-whitespace queue name", path)
-		}
-		if previous, ok := seen[name]; ok {
-			return fmt.Errorf("asynq: %s duplicates server.asynq.queues[%d] (%q)", path, previous, name)
-		}
-		seen[name] = i
-	}
-	return nil
 }
 
 // queueWeights 把契约的「优先级从高到低队列名列表」映射为 asynq 的权重表。

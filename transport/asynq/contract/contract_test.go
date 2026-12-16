@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 
@@ -38,6 +39,30 @@ func TestProvider_SectionMissingSkips(t *testing.T) {
 	}
 	if cleanup != nil {
 		t.Fatal("cleanup != nil on skip, want nil")
+	}
+}
+
+func TestProvider_ValidationIsScopedToAsynqSection(t *testing.T) {
+	factory := Provider()
+	server, cleanup, err := factory(context.Background(), &bootstrapv1.Server{
+		Http: &bootstrapv1.Server_Http{Addr: "invalid"},
+	})
+	if err != nil {
+		t.Fatalf("Provider with missing Asynq section and invalid HTTP sibling returned error: %v", err)
+	}
+	if server != nil || cleanup != nil {
+		t.Fatalf("Provider returned products without Asynq section: server=%T cleanup nil=%t", server, cleanup == nil)
+	}
+
+	server, _, err = factory(context.Background(), &bootstrapv1.Server{
+		Http:  &bootstrapv1.Server_Http{Addr: "invalid"},
+		Asynq: &bootstrapv1.Server_Asynq{},
+	})
+	if err != nil {
+		t.Fatalf("Provider validated unrelated HTTP sibling: %v", err)
+	}
+	if server == nil {
+		t.Fatal("Provider returned nil server for present Asynq section")
 	}
 }
 
@@ -90,6 +115,46 @@ func TestProvider_InvalidQueueDeclarationsFailBeforeConstruction(t *testing.T) {
 				t.Fatalf("Provider returned products on invalid queue declaration: server=%T cleanup nil=%t", server, cleanup == nil)
 			}
 		})
+	}
+}
+
+func TestProvider_InvalidNumericConfigFailsBeforeConstruction(t *testing.T) {
+	const maxDurationMillis = int64((1<<63 - 1) / int64(time.Millisecond))
+	tests := []struct {
+		name string
+		sec  *bootstrapv1.Server_Asynq
+		want string
+	}{
+		{name: "negative redis db", sec: &bootstrapv1.Server_Asynq{RedisDb: -1}, want: "server.asynq.redis_db"},
+		{name: "negative concurrency", sec: &bootstrapv1.Server_Asynq{Concurrency: -1}, want: "server.asynq.concurrency"},
+		{name: "negative shutdown timeout", sec: &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: -1}, want: "server.asynq.shutdown_timeout_ms"},
+		{name: "overflowing shutdown timeout", sec: &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: maxDurationMillis + 1}, want: "exceeds maximum"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			factory := Provider(WithCodecRegistration(func() { t.Fatal("codec registration ran for invalid config") }))
+			server, cleanup, err := factory(context.Background(), &bootstrapv1.Server{Asynq: tt.sec})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("Provider error = %v, want error containing %q", err, tt.want)
+			}
+			if server != nil || cleanup != nil {
+				t.Fatalf("Provider returned products on invalid config: server=%T cleanup nil=%t", server, cleanup == nil)
+			}
+		})
+	}
+}
+
+func TestProvider_MaximumShutdownTimeoutIsRepresentable(t *testing.T) {
+	const maxDurationMillis = int64((1<<63 - 1) / int64(time.Millisecond))
+	server, _, err := Provider()(context.Background(), &bootstrapv1.Server{
+		Asynq: &bootstrapv1.Server_Asynq{ShutdownTimeoutMs: maxDurationMillis},
+	})
+	if err != nil {
+		t.Fatalf("Provider(max timeout) error = %v", err)
+	}
+	if server == nil {
+		t.Fatal("Provider returned nil server with maximum representable shutdown timeout")
 	}
 }
 
