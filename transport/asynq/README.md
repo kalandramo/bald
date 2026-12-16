@@ -119,14 +119,9 @@ srv := asynqServer.NewServer(
     asynqServer.WithRedisURI("redis://:password@127.0.0.1:6379/0"),
 )
 
-// 集群
-srv := asynqServer.NewServer(
-    asynqServer.WithRedisURI("redis+cluster://:password@node1:6379,node2:6379"),
-)
-
 // 哨兵
 srv := asynqServer.NewServer(
-    asynqServer.WithRedisURI("redis+sentinel://:password@sentinel1:26379/sentinel2:26379/mymaster/0"),
+    asynqServer.WithRedisURI("redis-sentinel://:password@sentinel1:26379,sentinel2:26379?master=mymaster"),
 )
 ```
 
@@ -138,6 +133,8 @@ srv := asynqServer.NewServer(
     asynqServer.WithRedisAddresses([]string{"node1:6379", "node2:6379", "node3:6379"}),
 )
 ```
+
+集群不能使用 `WithRedisURI`；它通过 `WithRedisType("cluster")` 和地址列表声明。
 
 ### 哨兵模式
 
@@ -246,7 +243,7 @@ srv.RemoveAllPeriodicTask()
 | 选项 | 说明 | 默认值 |
 |------|------|--------|
 | `WithRedisType(type)` | `single` / `cluster` / `sentinel` | `single` |
-| `WithRedisURI(uri)` | URI 连接字符串 | - |
+| `WithRedisURI(uri)` | 单节点、TLS 单节点、Unix socket 或哨兵 URI；不支持集群 URI | - |
 | `WithRedisAddress(addr)` | 单节点地址 | `127.0.0.1:6379` |
 | `WithRedisAddresses(addrs)` | 多节点地址列表 | - |
 | `WithRedisAuth(user, pass)` | 用户名 + 密码 | - |

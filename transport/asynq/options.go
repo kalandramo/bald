@@ -70,8 +70,12 @@ func WithRedisConnOpt(redisConnOpt asynq.RedisConnOpt) Option {
 // WithRedisURI 通过 URI 字符串设置 Redis 连接。
 // 支持格式：
 //   - 单节点: redis://[:password@]host:port[/db]
-//   - 集群:   redis+cluster://[:password@]host1:port1,host2:port2,...[/db]
-//   - 哨兵:   redis+sentinel://[:password@]host1:port1,.../mastername[/db]
+//   - TLS 单节点: rediss://[:password@]host:port[/db]
+//   - Unix socket: redis-socket://[:password@]path[?db=dbnumber]
+//   - 哨兵:   redis-sentinel://[:password@]host1:port1,...[?master=mastername]
+//
+// 集群没有 URI 解析入口；请用 WithRedisConnOpt(asynq.RedisClusterClientOpt)
+// 或 WithRedisType("cluster") 配合 WithRedisAddresses。
 func WithRedisURI(uri string) Option {
 	return func(s *Server) {
 		redisConnOpt, err := asynq.ParseRedisURI(uri)
