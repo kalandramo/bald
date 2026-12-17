@@ -21,6 +21,7 @@
 package appkit
 
 import (
+	"maps"
 	"strings"
 
 	"github.com/kalandramo/bald/api"
@@ -103,9 +104,5 @@ func (a *App) indexResourceLocked(key string, v any) {
 }
 
 func cloneResourceChildren(children map[string]any) map[string]any {
-	snap := make(map[string]any, len(children))
-	for key, v := range children {
-		snap[key] = v
-	}
-	return snap
+	return maps.Clone(children)
 }
