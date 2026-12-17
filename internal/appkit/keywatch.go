@@ -92,12 +92,13 @@ func (a *App) dispatchKeyWatch() {
 	a.keyWatch.dispatchMu.Lock()
 	defer a.keyWatch.dispatchMu.Unlock()
 	type keyFire struct {
-		key string
-		fn  func(old, new string)
-		old string
-		new string
+		index int
+		fn    func(old, new string)
+		old   string
+		new   string
 	}
 	a.keyWatch.mu.Lock()
+	var first keyFire
 	var fires []keyFire
 	for i := range a.keyWatch.watchers {
 		w := &a.keyWatch.watchers[i]
@@ -108,26 +109,31 @@ func (a *App) dispatchKeyWatch() {
 		if cur == w.last {
 			continue
 		}
-		fires = append(fires, keyFire{key: w.key, fn: w.fn, old: w.last, new: cur})
+		fire := keyFire{index: i, fn: w.fn, old: w.last, new: cur}
+		if first.fn == nil {
+			first = fire
+		} else {
+			fires = append(fires, fire)
+		}
 		w.last = cur
 	}
 	a.keyWatch.mu.Unlock()
 
+	if first.fn != nil {
+		a.dispatchKeyFire(first.index, first.fn, first.old, first.new)
+	}
 	for _, f := range fires {
-		// per-fire 复核：fire 间隙里若有 armKeyWatchers（重入回调）重置了
-		// 基线且当前值已离开 f.new，这条触发视为过期直接丢弃（防陈旧）。
-		a.keyWatch.mu.Lock()
-		skip := false
-		for i := range a.keyWatch.watchers {
-			if a.keyWatch.watchers[i].key == f.key && a.keyWatch.watchers[i].armed {
-				skip = a.keyWatch.watchers[i].last != f.new
-				break
-			}
-		}
-		a.keyWatch.mu.Unlock()
-		if skip {
-			continue
-		}
-		f.fn(f.old, f.new)
+		a.dispatchKeyFire(f.index, f.fn, f.old, f.new)
+	}
+}
+
+// dispatchKeyFire 在回调前复核基线，丢弃重入 armKeyWatchers 造成的陈旧事件。
+func (a *App) dispatchKeyFire(index int, fn func(old, new string), old, new string) {
+	a.keyWatch.mu.Lock()
+	skip := index >= len(a.keyWatch.watchers) ||
+		!a.keyWatch.watchers[index].armed || a.keyWatch.watchers[index].last != new
+	a.keyWatch.mu.Unlock()
+	if !skip {
+		fn(old, new)
 	}
 }
