@@ -251,20 +251,20 @@ func TestToolingExemptionDeclared(t *testing.T) {
 }
 
 // ignoreHookErrors 是 Ignore 钩子的使用约束：若 .arch.json 填入 ignore 条目，
-// 每条必须在 current-architecture.md 逐条登记，否则整体豁免会静默吞掉违规。
+// 每条必须在框架契约总览.md 逐条登记，否则整体豁免会静默吞掉违规。
 // J1 判据下不删除未调用的钩子，改为给未来使用加闸。
 func ignoreHookErrors(cfg archConfig, doc string) []string {
 	var errs []string
 	for _, p := range cfg.Ignore {
 		if !strings.Contains(doc, p) {
-			errs = append(errs, "ignore 条目 "+p+" 未在 current-architecture.md 登记")
+			errs = append(errs, "ignore 条目 "+p+" 未在框架契约总览.md 登记")
 		}
 	}
 	return errs
 }
 
 // TestIgnoreHookRequiresDocumentation 钉住 `.arch.json` 的 ignore 钩子不得静默：
-// 每个被 ignore 掉的路径都必须在 current-architecture.md 里写明为什么豁免——
+// 每个被 ignore 掉的路径都必须在框架契约总览.md 里写明为什么豁免——
 // 没有理由的豁免是「门禁悄悄放行一处」，比报错更难发现。
 func TestIgnoreHookRequiresDocumentation(t *testing.T) {
 	// 判据验活：空夹具必须报红，否则后面的实仓断言是空转。

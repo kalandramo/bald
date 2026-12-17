@@ -312,7 +312,7 @@ func repoRoot(t *testing.T) string {
 }
 
 // moduleListRe 抓取 Markdown 里以 ```module-list 开栏的代码块——文档中的
-// module 清单与派生结果的接缝（见 current-architecture.md §2）。
+// module 清单与派生结果的接缝（清单由 scripts/list-modules.sh 派生）。
 var moduleListRe = regexp.MustCompile("(?ms)^```module-list\n(.*?)\n```")
 
 // derivedModules 复刻 scripts/list-modules.sh 的谓词：仓库内含 go.mod 的目录，
@@ -578,7 +578,7 @@ func TestModulePackageSets(t *testing.T) {
 		}
 		extra, missing := diffPkgs(pkgs[mod], want)
 		if len(extra) > 0 {
-			t.Errorf("module %s 里出现了预期外的包 %v：应归属哪个 module？（risk-review.md §3.1/§3.4）", mod, extra)
+			t.Errorf("module %s 里出现了预期外的包 %v：请核对 module 归属并更新本清单", mod, extra)
 		}
 		if len(missing) > 0 {
 			t.Errorf("module %s 里预期的包不见了 %v：判据已过期，请核对 §3.1/§3.4 后更新本清单", mod, missing)
@@ -705,7 +705,7 @@ func TestAggregateRootRequiresAreIntentional(t *testing.T) {
 		}
 		checked++
 		if requiresModulePathDirectly(raw, rootModulePath) && !allowed[m] {
-			t.Errorf("module %s 直接 require 了聚合根 %s：S2 目标拓扑里对根的合法入边只有 cobramcp（risk-review.md §3.1 四单元口径）；// indirect 记账行不算入边",
+			t.Errorf("module %s 直接 require 了聚合根 %s：对根的合法入边只有 cobramcp；// indirect 记账行不算入边",
 				m, rootModulePath)
 		}
 	}
@@ -753,7 +753,7 @@ func goModReplaceCount(raw []byte) int {
 // go.mod 含 replace」的 `go install <path>@<ver>` 行。Go 安装命名包时会抓取目标
 // module 的**已发布** go.mod，只要有任何 replace 指令就直接拒绝（本机 Go 1.27.1 的
 // cmd/go/internal/load/pkg.go：`if len(f.Replace) > 0`），因此这种命令永远装不上。
-// 根模块因 19 条同仓 replace 中招的实况见 risk-review.md §3.4。
+// 根模块自身含 replace，不能作为 go install 的发布目标。
 func installViolations(root string) ([]string, error) {
 	mods := derivedModules(root)
 	counts := make(map[string]int, len(mods))
@@ -809,7 +809,7 @@ func installViolations(root string) ([]string, error) {
 				counts[dir] = goModReplaceCount(raw)
 			}
 			if counts[dir] > 0 {
-				out = append(out, fmt.Sprintf("%s:%d: go install %s → 本仓 module %s（其 go.mod 有 %d 条 replace，Go 拒绝为它安装命名包，见 risk-review.md §3.4）",
+				out = append(out, fmt.Sprintf("%s:%d: go install %s → 本仓 module %s（其 go.mod 有 %d 条 replace，Go 拒绝为它安装命名包）",
 					rel, i+1, m[1], dir, counts[dir]))
 			}
 		}
@@ -882,7 +882,7 @@ func TestInstallGateJudgesReplacesNotPaths(t *testing.T) {
 func TestCliModuleIsReplaceFree(t *testing.T) {
 	root := repoRoot(t)
 	if !slices.Contains(derivedModules(root), "cli") {
-		t.Fatal("派生清单里没有 cli/：CLI 还没独立成 module（risk-review.md §3.4 走 B）")
+		t.Fatal("派生清单里没有 cli/：CLI 必须保持为独立 module")
 	}
 	raw, err := readText(filepath.Join(root, "cli", "go.mod"))
 	if err != nil {
@@ -1820,12 +1820,11 @@ func TestChangelogHasNoRealDuplication(t *testing.T) {
 	}
 }
 
-// TestDevFilesDeclareTrackedStatus 钉：.dev 的交接与诊断文件已入库，文首必须声明
-// 入库事实并给出可复跑的验活命令；且不得残留「不入库」这类已被事实推翻的陈述
-// （保留「当时计划」式注解同样是误导，直接清理即可）。
+// TestDevFilesDeclareTrackedStatus 钉：.dev 的诊断文件已入库，文首必须声明入库
+// 事实并给出可复跑的验活命令；且不得残留「不入库」这类已被事实推翻的陈述。
 func TestDevFilesDeclareTrackedStatus(t *testing.T) {
 	root := repoRoot(t)
-	for _, name := range []string{"HANDOVER.md", "smell.md"} {
+	for _, name := range []string{"smell.md"} {
 		b, err := os.ReadFile(filepath.Join(root, ".dev", name))
 		if err != nil {
 			t.Fatalf("读 .dev/%s: %v", name, err)
@@ -1869,48 +1868,6 @@ func devTrackedStatusProblems(text string) []string {
 	return probs
 }
 
-// TestOpenItemsClosedVocabulary 钉 R-9 的开放项清单：状态只能取闭集四值，
-// 每行必须有来源与关闭判据；空表则必须在正文显式声明「当前无开放项」。
-//
-// 为什么下限从「非空」再退一步到「空表可但须声明」（2026-12-12）：债真的清空时，
-// 逼着往表里凑数是造假；而静默空表又和「入口失效（表格被删/解析失效）」在文档上
-// 同形。区分两者的唯一办法是要求一句显式声明——空表 + 声明 = 债清空，空表 + 无声明
-// = 判红。这与 ADR-6 待裁表的「空表即到位」是同一条原则。
-
-// riskStatusCellsBold 统计风险册「严重度概览」表里状态格不以 ** 开头的数据行。
-// R-9 的历史状态列有 55 种自由文本，按「只追加不改写」不能逐条归一化；改为
-// 结构闭集：每个状态必须以 ** 粗体标签开头（已修 / 口径已定 / 部分收口 /
-// 登记为量化事实 …），自由文本只作标签后的备注。新增条目忘记加标签即报红。
-
-// splitMarkdownRow 按未转义的 | 切一行 Markdown 表格。
-
-// TestRiskStatusHasClosedLabel 钉住风险册「严重度概览」表的状态格必须**以粗体标签
-// 开头**（`**已修**` / `**口径已定**` …）。历史状态列有 55 种自由文本，按「只追加
-// 不改写」不能逐条归一化，于是改判结构：标签是闭集，自由文本只能作标签后的备注。
-// 新增条目忘了加标签即判红。
-
-// TestCitesStrictExemptBoundary 钉 R-9：check_cites.py 的 STRICT_EXEMPT 只能含
-// 历史账目，现役制品（现状/流/图/门禁清单）进入豁免集合即判红，防止把失效
-// 引用挪进豁免文件绕过门禁。豁免集合从脚本源码派生，不写第二份名单。
-
-// phantomHistorical 是必须逐字保留问题陈述的历史账目：评审原文记录「当时
-// 引用了什么」，排期账本记录「要修什么」。两者出现幻影符号名是记录事实，
-// 不是失效引用——这与 check_cites.py 的 STRICT_EXEMPT 同一纪律：只豁免
-// 历史账目，现役制品一律不豁免。
-//
-// 豁免不是整文件放行：只有同一行里还带 phantomStatementMarkers 措辞的才算
-// 问题陈述，往这些文件新增「现役引用」式的句子仍会判红（见 TestNoPhantom…）。
-// 若陈述被清理干净，下方断言会报错要求同步删除豁免，不留空壳。
-var phantomHistorical = []string{
-	"docs/历史/评审/architecture-review-20261130.md",
-	"docs/历史/评审/architecture-review-20261130-remediation.md",
-}
-
-// phantomStatementMarkers 是「记录问题」而非「引用 API」的措辞标记。历史账目
-// 中的幻影符号必须与其中之一同行，才认定为陈述；这条约束把文件级豁免收窄
-// 成事实上的行级豁免。
-var phantomStatementMarkers = []string{"幻影", "不存在", "误引", "修正"}
-
 // phantomTextExts 是可能承载注释/文档的文本载体。只扫 .go/.md 会漏掉 CI 配置、
 // 脚本与契约文件里的同类误引（符号名是 Go 形状，写在哪都同样误导读者）。
 var phantomTextExts = []string{".go", ".md", ".yml", ".yaml", ".sh", ".json", ".proto"}
@@ -1920,7 +1877,7 @@ var phantomTextExts = []string{".go", ".md", ".yml", ".yaml", ".sh", ".json", ".
 // circuitbreaker/failure.go 统一为 IsFailureCode/IsFailureError，注释与文档
 // 若再指回幻影符号，读者会照着找不存在的 API。
 //
-// 作用面是现行语料：本判据自身的符号表与 phantomHistorical 的陈述行以外。
+// 作用面是仓库现存语料，本判据自身的符号表除外。
 func TestNoPhantomFailureSymbolRefs(t *testing.T) {
 	root := repoRoot(t)
 	phantoms := []string{"grpcmw.IsFailureStatus", "pkg/middleware/grpc.failureCodes"}
@@ -1929,32 +1886,6 @@ func TestNoPhantomFailureSymbolRefs(t *testing.T) {
 	self := ""
 	if _, file, _, ok := runtime.Caller(0); ok {
 		self = filepath.Clean(file)
-	}
-
-	// 历史账目先自校验：豁免语句必须仍在，且每条命中都带陈述措辞。
-	exempt := make(map[string]bool, len(phantomHistorical))
-	exemptStatements := 0
-	for _, rel := range phantomHistorical {
-		abs := filepath.Join(root, filepath.FromSlash(rel))
-		b, err := os.ReadFile(abs)
-		if err != nil {
-			t.Fatalf("历史账目 %s 不可读，豁免项失效: %v", rel, err)
-		}
-		for i, line := range strings.Split(string(b), "\n") {
-			if !containsAnyPhantom(line, phantoms) {
-				continue
-			}
-			if !containsAnyMarker(line, phantomStatementMarkers) {
-				t.Errorf("%s:%d 在豁免文件里引用幻影符号却无陈述措辞——豁免只覆盖问题陈述，不覆盖现役引用", rel, i+1)
-				continue
-			}
-			exemptStatements++
-		}
-		exempt[filepath.Clean(abs)] = true
-	}
-	// 验活：豁免项若一条陈述都不剩，说明账目被改写，豁免应删除。
-	if exemptStatements == 0 {
-		t.Fatal("历史账目里没有任何幻影符号陈述，phantomHistorical 应清空")
 	}
 
 	var hits []string
@@ -1977,7 +1908,7 @@ func TestNoPhantomFailureSymbolRefs(t *testing.T) {
 			return nil
 		}
 		clean := filepath.Clean(path)
-		if clean == self || exempt[clean] {
+		if clean == self {
 			return nil
 		}
 		b, err := os.ReadFile(path)
@@ -2011,41 +1942,18 @@ func TestNoPhantomFailureSymbolRefs(t *testing.T) {
 	}
 }
 
-// containsAnyPhantom 报告文本是否含任一幻影符号。
-func containsAnyPhantom(text string, phantoms []string) bool {
-	for _, p := range phantoms {
-		if strings.Contains(text, p) {
-			return true
-		}
-	}
-	return false
-}
-
-// containsAnyMarker 报告文本是否含任一措辞标记。
-func containsAnyMarker(text string, markers []string) bool {
-	for _, m := range markers {
-		if strings.Contains(text, m) {
-			return true
-		}
-	}
-	return false
-}
-
-// historyNarrativeMarkers 是「演进叙述」词——它们只在描述「为什么会变成现在
-// 这样」时出现，而现状视图（current-architecture.md）只回答「现在是什么样」。
-// 这类叙述属于 docs/历史/迁移/，混进现状文档会让读者无法判断哪句还成立。
+// historyNarrativeMarkers 是「演进叙述」词。这类叙述属于 docs/历史/迁移/，
+// 混进概念页会让读者无法判断哪些内容描述当前语义。
 var historyNarrativeMarkers = []string{
 	"曾经", "迁移前", "上一轮", "扁平化前", "S2 扁平化", "SEG9", "dx-flatten", "archive/pre-flatten",
 }
 
 // batchIdRe 匹配内部批次/评审代号（N-1、R-8、AR-12）。它们是维护者的账目编号，
-// 对读者没有信息量；要引用就引用落地结果或 open-items 条目。
+// 对读者没有信息量；要引用就引用落地结果或 ADR。
 var batchIdRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9_])(?:N|R|AR)-\d+`)
 
-// TestCurrentArchitectureHasNoHistoryNarrative 钉 P0-5：现状视图只写当前状态。
-// 豁免只给「指向历史层」的链接行——那些行必须同时出现 `](../历史/` 或
-// `历史-分层前全文快照`，靠一个泛泛的「历史」二字不算，否则这条判据会被
-// 一句「这不是历史」绕过去。
+// TestConceptPagesHaveNoHistoryNarrative 钉住概念页只写稳定语义。
+// 豁免只给明确指向历史层的相对链接行，靠一个泛泛的「历史」二字不算。
 
 // historyNarrativeOf 返回该行命中的演进叙述词与批次代号。只用于判据与夹具
 // 共用同一份逻辑，避免判据本身和验活夹具各写一套标准。
@@ -2061,9 +1969,6 @@ func historyNarrativeOf(line string) []string {
 	}
 	return hits
 }
-
-// exemptHistoryLink 认定「指向历史层」的行：必须带明确的相对路径，不给
-// 「本行不是历史」这类自证留口子。
 
 // userDocBatchIdRe 匹配维护者内部的批次/评审/设计编号：S1、S3、Q5、I12、
 // N-1、R-8、AR-3、SEG9-A3、ADR-6。这些编号在一份账目里自洽，但出现在用户
@@ -2082,8 +1987,8 @@ func s3ProtocolContext(line string) bool {
 }
 
 // TestUserDocsHaveNoBatchIds 钉 P0-6：用户文档不出现内部批次/评审编号。
-// 范围是 README 与 docs/guide/ 全部 markdown——docs/devel/ 与 docs/architecture/
-// 是维护者面，编号在那里是合法坐标。
+// 范围是 README 与 docs/guide/ 全部 markdown；docs/devel/ 是维护者设计说明，
+// 内部编号在那里作为追溯坐标使用。
 //
 // 判据有意不判 L1–L5 与 Gate1/2/3：前者是对外能力等级，后者是 `bald gen app`
 // 报错里真实印出的前缀（`Gate1 (spec schema): ...`），删掉会让用户对不上报错。

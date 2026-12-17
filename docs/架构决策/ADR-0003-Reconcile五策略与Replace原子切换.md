@@ -2,7 +2,7 @@
 
 > 状态：**已发布**（v0.68.0，2026-12-08）
 > 日期：2026-12-07
-> 相关：[审查报告 §3.6](../../tasks/Bald-Go.md)、`api/plan.go`、`internal/appkit/reconcile.go`、`internal/appkit/drift.go`、`internal/appkit/hotreload.go`、[稳定性分级](../参考/稳定性分级.md)（`mech.Reconcile` 已标 Experimental，理由栏预留本草案）
+> 相关：`api/plan.go`、`internal/appkit/reconcile.go`、`internal/appkit/drift.go`、`internal/appkit/hotreload.go`、[稳定性分级](../参考/稳定性分级.md)（`mech.Reconcile` 已标 Experimental，理由栏预留本草案）
 > 估算：8–12 人日；Q2 候补里最大的一块——唯一会碰运行时正确性的改动，ADR 先行
 
 ## 背景

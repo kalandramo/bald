@@ -2,7 +2,7 @@
 
 > 状态：**一期完成、二期落地**（两期均已完成，见「实现记录」；二期经核实范围比原文更窄，收口说明见该节）
 > 日期：2026-12-07
-> 相关：[审查报告 §3.7](../../tasks/Bald-Go.md)、[J1 判据](../../docs/devel/zh-CN/设计判据.md)、`api/provider.go`（`Runtime` 接口）、`internal/appkit/effect.go`、`log/global.go`、`encoding/encoding.go`、`internal/appkit/mount.go`（`resolveAuditor`）
+> 相关：[J1 判据](../../docs/devel/zh-CN/设计判据.md)、`api/provider.go`（`Runtime` 接口）、`internal/appkit/effect.go`、`log/global.go`、`encoding/encoding.go`、`internal/appkit/mount.go`（`resolveAuditor`）
 > 估算：10–20 人日；Q2 候补最大一块，**强制分期**（一期：容器 + 日志/编码注入；二期：Effect 账本降级）
 
 ## 背景
@@ -154,7 +154,7 @@ type RuntimeDeps struct {
 
 7. logger/audit 段的 restore Effect 从账本迁容器生命周期，停机行为逐字节等价（既有停机序列测试原样绿）；
 8. Effect 账本仅剩第三方全局写入（`globalMeterSegments` 各段 + 用户显式 `mech.Effect`），文档口径同步；
-9. `open-items.md` 回填二期收尾状态。
+9. 当时在开放项清单回填二期收尾状态；该清单已归档移除，见[历史资料说明](../历史/README.md)。
 
 ## 回滚
 

@@ -2,13 +2,13 @@
 
 > 状态：**已发布**（v0.79.0，2026-12-12；5 批提交 `daa43e41` / `8aeadeb1` / `6a1d6e3c` / `3a886a4e` / `7a3c527f`）
 > 日期：2026-12-12
-> 相关：[ADR-0008](ADR-0008-pkg能力包归位顶层转发壳.md)（转发壳，本 ADR 的**前置**）、ADR-PKG（`open-items.md` 原挂账，本 ADR 取代它）、`.arch.json`、`docs/参考/公开门面.md`、`docs/参考/稳定性分级.md`
+> 相关：[ADR-0008](ADR-0008-pkg能力包归位顶层转发壳.md)（转发壳，本 ADR 的**前置**）、ADR-PKG（旧开放项清单中的挂账，本 ADR 取代它）、`.arch.json`、`docs/参考/公开门面.md`、`docs/参考/稳定性分级.md`
 > 关系：**取代** ADR-PKG「永久挂账不修」的裁决。
 >
 > **现状注记**：本文描述的是**迁移完成后的目标布局**。文中出现的 `bald/api`、
 > `bald/requestmetrics`、`internal/appkit` 等路径在本文写成时**尚不存在**——它们由
 > 「迁移」一节的步骤产生。阅读时请把它们当作「规划中的路径」，不要当作现役能力；
-> 现役布局以 `docs/architecture/current-architecture.md` 为准。
+> 现役分层以仓库根目录 `.arch.json` 为准；包与公开契约索引见[框架契约总览](../devel/zh-CN/框架契约总览.md)。
 
 ## 背景
 

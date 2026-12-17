@@ -2,7 +2,7 @@
 
 > 状态：**已裁决——不做**（2026-12-08；候选 4 关闭，从排期候补表移除）
 > 日期：2026-12-08
-> 相关：[排期 §6 候补 4](../../tasks/Bald-Go-排期.md)、`docs/architecture/open-items.md`（`ADAPTER-ROOT-FACADE`）、`.arch.json`（`allow.spi`）、`broker/kafka/contract/provider.go`、`docs/参考/公开门面.md`
+> 相关：[审查结项记录](../../tasks/Bald-Go-排期.md)、当时开放项 `ADAPTER-ROOT-FACADE`、`.arch.json`（`allow.spi`）、`broker/kafka/contract/provider.go`、`docs/参考/公开门面.md`
 > 关系：**否掉一个看起来更简单的方案**——按 ADR 准入规则，这类否决必须成文，否则会被反复提起。
 
 ## 背景
@@ -69,16 +69,16 @@ package github.com/kalandramo/bald/broker/kafka
 
 需要动的是三处账目：
 
-1. `docs/architecture/open-items.md` 移除 `ADAPTER-ROOT-FACADE` 行（关闭纪律：关闭项从表移除，不留在表里改状态）。
-2. `tasks/Bald-Go-排期.md` §6 候补 4 行标「已裁决：不做」并指向本 ADR。
+1. 按当时的关闭纪律，从开放项清单移除 `ADAPTER-ROOT-FACADE` 行。
+2. 本 ADR 记录了该候补项「不做」的裁决。
 3. `docs/参考/公开门面.md` 新增「可用适配器清单」表（本 ADR 决定第 1 条的真解）。
 
 ## 关闭判据
 
 | 判据 | 验收方式 |
 |---|---|
-| 候补 4 在排期表里不再是「未动」状态 | 人工核对 §6 该行 |
-| `open-items.md` 不再含 `ADAPTER-ROOT-FACADE` | `TestOpenItemsClosedVocabulary` 与人工共核 |
+| 候补 4 在排期表里不再是「未动」状态 | 人工核对本 ADR 的裁决状态 |
+| `ADAPTER-ROOT-FACADE` 已从当时的开放项清单移除 | 当时人工核对；清单后随旧架构目录移除 |
 | 公开门面文档有适配器清单，且表里每个入口符号在仓库中真实导出 | `docscheck` 的 `TestStabilityTierSymbolsExist` 覆盖「包.符号」形条目；清单内条目按同形书写即可被核 |
 | 结论可被复现 | 本文的三条实测命令写死在「备选」里，任何人可重跑 |
 
@@ -89,4 +89,4 @@ package github.com/kalandramo/bald/broker/kafka
 - 触发条件：出现「同一进程必须按 App 作用域选适配器族」的真实需求（届时入口形状与作用域语义一起变，不是单纯加门面）。
 - 或在根模块拆分发布单元之后（`dependency-budget.md` §5 的三条触发线之一被越过）——那时根包挪层的代价会随模块边界重新分摊，需按新预算重算。
 
-撤回要动的地方：重写本 ADR（新写一份并在此标「已被 ADR-XXXX 取代」）、恢复排期候补行、复测依赖面。
+撤回要动的地方：重写本 ADR（新写一份并在此标「已被 ADR-XXXX 取代」）、恢复审查候补项、复测依赖面。

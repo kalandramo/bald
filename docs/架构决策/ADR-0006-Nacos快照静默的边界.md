@@ -1,8 +1,8 @@
 # ADR-0006：Nacos 快照静默的边界——保留离线能力，把「未知」缩到最小
 
-> 状态：**已裁决**（2026-12-08；`NACOS-SNAPSHOT` 从 `open-items.md` 移除）
+> 状态：**已裁决**（2026-12-08；`NACOS-SNAPSHOT` 从当时的开放项清单移除）
 > 日期：2026-12-08
-> 相关：`risk-review.md` §7.13 第二面、`bconfig/nacos/config.go`、`bconfig/nacos/options.go`、`docs/guide/zh-CN/Bald 配置系统.md`
+> 相关：旧风险登记册 §7.13（随旧架构目录移除）、`bconfig/nacos/config.go`、`bconfig/nacos/options.go`、`docs/guide/zh-CN/Bald 配置系统.md`
 > 关系：**否掉两个看起来更省事的方案**（开 `DisableUseSnapShot` / 接管 SDK 全局 logger），按 ADR 准入规则成文。
 
 ## 背景
@@ -89,10 +89,10 @@ nacos-sdk-go v2 的 `GetConfig` 有**两层**「本地兜底」，行为不同�
 2. `TestLoadFailureMentionsSnapshotRisk`：`loadFailed` 的错误文案必须提到「可能读到旧快照」
    这一候选原因与查证方向（不让报错只说「失败 N 次」）；
 3. 用户文档有「怎么判断读到旧快照」一节，且列出的判据与本节两张表一致；
-4. `open-items.md` 的 `NACOS-SNAPSHOT` 行移除（已裁决项不入开放清单）。
+4. 从当时的开放项清单移除 `NACOS-SNAPSHOT`（已裁决项不入开放清单）。
 
 ## 回滚
 
 若第②层的不可观测性在真实运维里成为反复踩的坑：按备选 C 执行，而不是临时打开
 `DisableUseSnapShot`（那会把「难排查」换成「起不来」，且是能力删除）。回滚点记在
-`risk-review.md` §7.13，不重开本节。
+旧风险登记册 §7.13 已随旧架构目录移除；新证据应补充为新的 ADR 或任务记录，不重写本决策。

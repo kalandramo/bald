@@ -60,8 +60,7 @@ func main() {
 
 // mcpSelectors 是 MCP 工具面的唯一真相源（装配与测试共用，不出现第二份口径）。
 //
-// MCP 面：只读动作进，写动作挡（渐进式放行见 docs/architecture/
-// onexai-gap-review.md §6.2 与 developer-experience-review.md DX-16）。
+// MCP 面：只读动作进，写动作挡。
 //   - convention：查规范，天然只读；
 //   - gen verify：**从构造上只读**（内部两条腿都是各自的 --check 分支），
 //     覆盖 app 树 + 域产物；标注 readOnly/idempotent，客户端无需确认框。

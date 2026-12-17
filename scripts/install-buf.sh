@@ -1,8 +1,8 @@
 #!/bin/sh
 # 按仓里的两把 pin 装 buf：版本读 bconf/buf.version，字节读 bconf/buf.sha256。
 #
-# 谁在用：CI 的 proto-contract 与 example 两个作业（本机不需要它——本机用 Homebrew、
-# 源码构建或已装的 buf 都行，字节判据本身不校验二进制来源，见 risk-review.md §7.9 未闭合③）。
+# 谁在用：CI 的 proto-contract 与 example 两个作业。本机可使用 Homebrew、源码构建
+# 或已安装的 buf；本脚本只校验下载产物的摘要，不验证二进制来源。
 # 抽成一个文件而不是在每个作业里内联，是因为两处装的 buf 必须同源同摘要：内联两份
 # 时「一处改了摘要另一处没改」不会报错，只会让某一个作业在错误的二进制上跑绿。
 #

@@ -1,4 +1,4 @@
-// Package archgate 是仓库原生的分层依赖门禁（S3，architecture-review-20261128 N-1）。
+// Package archgate 是仓库原生的分层依赖门禁。
 //
 // 为什么在 check-arch.py 之外还要一份 Go 判定：go-gate 技能脚本住在开发者目录，
 // CI 与 `go test ./...` 都够不着它；没有原生判据时，分层墙只对「装了技能的人」

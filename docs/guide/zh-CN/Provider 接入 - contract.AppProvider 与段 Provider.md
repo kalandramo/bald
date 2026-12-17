@@ -54,7 +54,7 @@ type Provider interface {
 > `oss/minio`（已退役）、`metrics/datadog`（已退役）、`registry/{consul,kubernetes}`（已退役）。
 > 从 v0.69.0 起，这些面的**契约段字段也已从 proto 删除并 `reserved`**（21 个面，字段号不复用）——
 > 所以 YAML 里写 `server.tcp:` / `server.http3:` 这些段，现在是**未知键**：装载期直接报错，
-> 把对应配置段删掉即可启动。升级清单见 `docs/architecture/adr6-proto-trim-plan.md`。
+> 把对应配置段删掉即可启动。裁剪背景与影响面见[历史迁移记录](../../历史/迁移/architecture-debt-remediation.md)。
 
 接入三步（以 redis 缓存为例，与 [Bald 缓存设计](../../devel/zh-CN/Bald%20%E7%BC%93%E5%AD%98%E8%AE%BE%E8%AE%A1.md) 同构）：引依赖 → `app.MustRun` 变参接一行 → yaml 声明段：
 

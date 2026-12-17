@@ -691,10 +691,10 @@ P0 两项合计不改任何产品面（只加 checker 与一行输出），却�
 
 ## 附：证据索引
 
-- bald 侧结论来自 2026-11-07 对仓库的实盘清点（cli/internal/codegen、pkg/appkit、cobramcp、ai/、Taskfile.yml、.github/workflows、docs 三层、_example/bald），关键路径均在上文出现；架构与质量门禁的细节见 [risk-review.md](../../architecture/risk-review.md) 与 [current-architecture.md](../../architecture/current-architecture.md)。
+- bald 侧结论来自 2026-11-07 对仓库的实盘清点（cli/internal/codegen、pkg/appkit、cobramcp、ai/、Taskfile.yml、.github/workflows、docs 三层、_example/bald），关键路径均在上文出现；架构与质量门禁的细节见 [框架契约总览](../../devel/zh-CN/框架契约总览.md) 与 [开发手册索引](../../devel/zh-CN/README.md)。
 - §5–§6 设计所依赖的具体事实，均经代码回读核实：
   - `cobramcp/annotations.go` 提供 `AnnotationReadOnly / AnnotationDestructive / AnnotationIdempotent / AnnotationOutputJSON`（后者把 JSON stdout 直出 `structuredContent.data`）；`cobramcp/README.md` 明确移除了 `mcp claude` 子命令（Claude Desktop 不支持），提供 `mcp start/stream/tools` 与 `vscode|cursor enable|disable|list`、`Config.Selectors`（`AllowCmdsContaining` / flag 过滤 / middleware）、`Config.CommandName` 防撞名；
-  - `cli/cmd/bald/main.go`：根命令只挂 `codegen.NewCommand()` 与 `release.NewCommand()`，加 `convention` 即第三节；CLI 是独立 module（零 replace，README §仓库结构 与 risk-review §3.4），决定蒸馏卡只能 embed 在 `cli/` 内；
+  - `cli/cmd/bald/main.go`：根命令只挂 `codegen.NewCommand()` 与 `release.NewCommand()`，加 `convention` 即第三节；CLI 是独立 module（零 replace，当时的 README 仓库结构与模块说明），决定蒸馏卡只能 embed 在 `cli/` 内；
   - `docs/devel/zh-CN/设计判据.md`（J1–J9 判据 + 判据总表）与 `docs/devel/zh-CN/框架契约总览.md`（64KB，按模块分节的 API surface）即 §5.3 中 `judgments` 与 `catalog` 两张卡的母文档；`上下文契约设计.md` 仅 3KB，近乎零蒸馏；
   - 仓库提交历史已实践 Conventional Commits（`feat(bconf,pkg/appkit): …` 等），`commit` 卡只是成文。
 - onexai 侧结论来自课程 PDF 第 01–06 章原文（含 46 规范清单、20 create 命令清单、onexstack.yaml 示例、JobServer/MQServer 生成物目录树、PRD 工作流）；其中被 PDF 文本解析截断、经人工补抄的逐字原文存档于 onex-ai 逐字存档（已随文档收敛删除，取回见文首「档案说明」）（46 规范描述、overview 完整输出、20 命令清单、prompt.md/prd.md 输入样例全文），§2.1 / §2.6 / §5.4 / §6.2 / §6.3 的细节均以其为准。口径说明：课程中的 miniblog/onex 一致性评分（96/100 等）是作者让 AI 对代码仓库做的评测，非 onexai 工具输出，本文 §2.2 仅作参考实现引用、不作为工具能力。
