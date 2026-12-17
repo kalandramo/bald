@@ -91,15 +91,21 @@ func (a *App) indexResourceLocked(key string, v any) {
 	if a.resourceIndex == nil {
 		return
 	}
-	dot := strings.IndexByte(key, '.')
-	if dot <= 0 {
-		return
+	for start := 0; start < len(key); {
+		rel := strings.IndexByte(key[start:], '.')
+		if rel < 0 {
+			return
+		}
+		dot := start + rel
+		if dot > 0 {
+			top, child := key[:dot], key[dot+1:]
+			children := a.resourceIndex[top]
+			if children == nil {
+				children = make(map[string]any)
+				a.resourceIndex[top] = children
+			}
+			children[child] = v
+		}
+		start = dot + 1
 	}
-	top, child := key[:dot], key[dot+1:]
-	children := a.resourceIndex[top]
-	if children == nil {
-		children = make(map[string]any)
-		a.resourceIndex[top] = children
-	}
-	children[child] = v
 }

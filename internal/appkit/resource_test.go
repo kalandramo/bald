@@ -3,6 +3,8 @@ package appkit
 import (
 	"context"
 	"testing"
+
+	"github.com/kalandramo/bald/api"
 )
 
 // resourceMap 拆包 lookup 的两返回值为 map 视图（测试辅助：段缺集合或形状
@@ -70,7 +72,26 @@ func TestResource_SnapshotIsCopy(t *testing.T) {
 	}
 }
 
-// TestResource_NilAndEmpty 产物 nil 跳过、空 map 展开为零键（顶层读取缺失）。
+func TestResource_NestedSegmentSnapshot(t *testing.T) {
+	a := &App{resources: map[string]any{
+		"client.http.primary":   "PRIMARY",
+		"client.http.secondary": "SECONDARY",
+		"client.grpc":           "GRPC",
+	}}
+
+	snap := resourceMap(t, a, "client.http")
+	if len(snap) != 2 || snap["primary"] != "PRIMARY" || snap["secondary"] != "SECONDARY" {
+		t.Fatalf("nested snapshot = %v, want http children", snap)
+	}
+
+	// 写入索引已建立的资源面后，嵌套前缀快照应立即看到新值。
+	a.setResourceAt(api.ResourceKey("client.http.primary"), "UPDATED")
+	updated := resourceMap(t, a, "client.http")
+	if updated["primary"] != "UPDATED" {
+		t.Fatalf("nested snapshot after write = %v, want updated primary", updated)
+	}
+}
+
 func TestResource_NilAndEmpty(t *testing.T) {
 	a := NewApp(effectOpt("noop", func(context.Context) error { return nil }))
 	a.setResources("cache", map[string]any(nil))
