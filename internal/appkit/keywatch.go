@@ -115,8 +115,8 @@ func (a *App) dispatchKeyWatch() {
 		if !firstSet {
 			first = fire
 			firstSet = true
-
 		} else {
+
 			fires = append(fires, fire)
 		}
 		w.last = cur
@@ -124,7 +124,6 @@ func (a *App) dispatchKeyWatch() {
 	a.keyWatch.mu.Unlock()
 
 	if firstSet && first.fn != nil {
-
 		a.dispatchKeyFire(first.index, first.fn, first.old, first.new)
 	}
 	for _, f := range fires {
@@ -134,6 +133,9 @@ func (a *App) dispatchKeyWatch() {
 
 // dispatchKeyFire 在回调前复核基线，丢弃重入 armKeyWatchers 造成的陈旧事件。
 func (a *App) dispatchKeyFire(index int, fn func(old, new string), old, new string) {
+	if fn == nil {
+		return
+	}
 	a.keyWatch.mu.Lock()
 	skip := index >= len(a.keyWatch.watchers) ||
 		!a.keyWatch.watchers[index].armed || a.keyWatch.watchers[index].last != new

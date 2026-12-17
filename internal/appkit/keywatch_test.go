@@ -254,7 +254,48 @@ func TestKeyWatchDispatch_ReArmMidDispatch_NoDupNoMiss(t *testing.T) {
 	}
 }
 
-// TestDispatchKeyWatch_SerializedInLayer 钉 A-9：分发串行性由 appkit 层
+func TestKeyWatchDispatch_NilAndDuplicateCallbacks(t *testing.T) {
+	doc, err := json.Marshal(map[string]any{"k": "1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := config.Load(config.Options{
+		Name:   "kw-nil-duplicate",
+		Layers: []config.Layer{{Name: "fixture", Reader: benchConfigReader{data: doc}, Format: "json"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	var callbacks atomic.Int32
+	a := &App{cfg: appConfig{store: st}}
+	a.keyWatch.watchers = []keyWatcher{
+		{key: "k", armed: true, last: "0", fn: func(old, new string) {
+			if old != "0" || new != "1" {
+				t.Errorf("first callback = (%q, %q), want (0, 1)", old, new)
+			}
+			callbacks.Add(1)
+		}},
+		{key: "k", armed: true, last: "0"}, // nil callback must not panic or steal the duplicate event
+		{key: "k", armed: true, last: "0", fn: func(old, new string) {
+			if old != "0" || new != "1" {
+				t.Errorf("duplicate callback = (%q, %q), want (0, 1)", old, new)
+			}
+			callbacks.Add(1)
+		}},
+	}
+	a.dispatchKeyWatch()
+	if got := callbacks.Load(); got != 2 {
+		t.Fatalf("callbacks = %d, want 2", got)
+	}
+	for i, w := range a.keyWatch.watchers {
+		if w.last != "1" {
+			t.Errorf("watcher %d last = %q, want 1", i, w.last)
+		}
+	}
+}
+
 // dispatchMu 显式保证——直接并发调 dispatchKeyWatch（模拟上游不再持
 // notifyMu 跨回调的场景），回调绝不交错。
 func TestDispatchKeyWatch_SerializedInLayer(t *testing.T) {

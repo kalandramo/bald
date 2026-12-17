@@ -666,6 +666,43 @@ func TestDeepMerge_Semantics(t *testing.T) {
 	}
 }
 
+func TestStoreRemerge_CopyOnWriteNestedLayers(t *testing.T) {
+	base := map[string]any{
+		"server": map[string]any{
+			"http": map[string]any{"addr": ":8080", "timeout": 10},
+			"grpc": map[string]any{"addr": ":9090"},
+		},
+	}
+	overlay := map[string]any{
+		"server": map[string]any{
+			"http": map[string]any{"addr": ":8081"},
+		},
+	}
+	s := &Store{layerM: []layerState{
+		{m: base},
+		{m: overlay},
+	}}
+	merged := s.remerge()
+	if got := getStr(merged, "server.http.addr"); got != ":8081" {
+		t.Fatalf("merged server.http.addr = %q, want :8081", got)
+	}
+	if got := getStr(merged, "server.grpc.addr"); got != ":9090" {
+		t.Fatalf("merged server.grpc.addr = %q, want :9090", got)
+	}
+
+	mergedHTTP := merged["server"].(map[string]any)["http"].(map[string]any)
+	mergedHTTP["addr"] = ":9999"
+	baseHTTP := base["server"].(map[string]any)["http"].(map[string]any)
+	if baseHTTP["addr"] != ":8080" {
+		t.Fatalf("mutating merged result changed base: %v", baseHTTP["addr"])
+	}
+	overlayHTTP := overlay["server"].(map[string]any)["http"].(map[string]any)
+	overlayHTTP["addr"] = ":8082"
+	if got := mergedHTTP["addr"]; got != ":9999" {
+		t.Fatalf("mutating source changed prior result: %v", got)
+	}
+}
+
 func TestDeepMerge_NonMapOverridesMap(t *testing.T) {
 	base := map[string]any{"a": map[string]any{"b": 1}}
 	over := map[string]any{"a": "scalar"}
