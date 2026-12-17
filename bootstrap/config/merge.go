@@ -38,6 +38,22 @@ func deepMerge(dst, src map[string]any) map[string]any {
 	return out
 }
 
+// mergeInto 把 src 合并进调用方独占的 dst。dst 的嵌套 map 可以原地更新，
+// src 的嵌套 map 在需要新建时递归复制，供 remerge 避免重复复制中间结果。
+func mergeInto(dst, src map[string]any) {
+	for k, v := range src {
+		if sub, ok := v.(map[string]any); ok {
+			if base, ok := dst[k].(map[string]any); ok {
+				mergeInto(base, sub)
+				continue
+			}
+			dst[k] = deepCopyMap(sub)
+			continue
+		}
+		dst[k] = v
+	}
+}
+
 // setPath 把值写入点路径（"server.http.addr" → {"server":{"http":{"addr":...}}}）。
 // 路径与 bconf.BindFlags 的 flag 名、契约键路径一致。
 func setPath(m map[string]any, path string, value any) {

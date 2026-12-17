@@ -328,12 +328,12 @@ func layerFormat(l *layerState) string {
 // remerge 按优先级重合并（低 → 高：层序叠加 → env → flag）。
 // 调用方须已持有写锁。
 func (s *Store) remerge() map[string]any {
-	var m map[string]any
+	m := make(map[string]any)
 	for i := range s.layerM {
-		m = deepMerge(m, s.layerM[i].m)
+		mergeInto(m, s.layerM[i].m)
 	}
-	m = deepMerge(m, s.envM)
-	m = deepMerge(m, s.flagM)
+	mergeInto(m, s.envM)
+	mergeInto(m, s.flagM)
 	return m
 }
 
