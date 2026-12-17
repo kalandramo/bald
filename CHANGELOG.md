@@ -4,6 +4,30 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-17
+
+### bald v0.83.0
+
+- `7f8e4bde` fix(release): 正确识别兼容别名 API
+- `651b7bd4` refactor: 收敛框架依赖与装配边界
+- `59fd0b10` fix(mcp): 隔离监听器关闭标记并修复并发停机误报
+- `9c63e6a1` docs: 记录消费者运行期验证结果
+- `7a50bc40` docs: 同步消费者最新发布单元证据
+- `fe37052f` docs: 回填存量消费者升级证据
+- `d92ac71b` docs: 记录 v0.82.4 存量消费者验证
+- `ccefa04e` docs: 补充 Cron 消费者设计复核
+- `23822845` docs: 补充 Asynq 消费者设计复核
+- `a4714084` docs: 记录 bald 0.82.4 发布证据
+- 新增导出声明：circuitbreaker/sentinel.Config, circuitbreaker/sentinel.Config.Validate, circuitbreaker/sentinel.NewConfigured, middleware/authnviewer.BundleOption, middleware/bundle.WithAuthClaimsEnricher, middleware/bundle/sentinel.Factory, middleware/bundle/sentinel.FromGRPCMiddleware, middleware/bundle/sentinel.FromMiddleware, middleware/bundle/standard.Audit, middleware/bundle/standard.Authn, middleware/bundle/standard.AuthnExternal, middleware/bundle/standard.AuthnWithOptions, middleware/bundle/standard.Authz, middleware/bundle/standard.AuthzExternal, middleware/bundle/standard.Bundle, middleware/bundle/standard.Bundle.Close, middleware/bundle/standard.Bundle.GRPCChain, middleware/bundle/standard.Bundle.GRPCInterceptors, middleware/bundle/standard.Bundle.GRPCStreamInterceptors, middleware/bundle/standard.Bundle.Gin, middleware/bundle/standard.Bundle.Verify, middleware/bundle/standard.CORS, middleware/bundle/standard.CircuitBreaker, middleware/bundle/standard.CircuitBreakerFactory, middleware/bundle/standard.CircuitBreakerSettings, middleware/bundle/standard.CircuitBreakerSettings.Validate, middleware/bundle/standard.CircuitBreakerSettingsFromMiddleware, middleware/bundle/standard.FromGRPCMiddleware, middleware/bundle/standard.FromGRPCMiddlewareWithCircuitBreakerFactory, middleware/bundle/standard.FromMiddleware, middleware/bundle/standard.FromMiddlewareWithCircuitBreakerFactory, middleware/bundle/standard.GRPCCircuitBreaker, middleware/bundle/standard.GRPCCircuitBreakerSettingsFromMiddleware, middleware/bundle/standard.GRPCRateLimit, middleware/bundle/standard.GRPCRateLimitFromMiddleware, middleware/bundle/standard.GRPCTimeout, middleware/bundle/standard.Logging, middleware/bundle/standard.Metrics, middleware/bundle/standard.New, middleware/bundle/standard.NoLogging, middleware/bundle/standard.Option, middleware/bundle/standard.Public, middleware/bundle/standard.RateLimit, middleware/bundle/standard.RateLimitFromMiddleware, middleware/bundle/standard.Raw, middleware/bundle/standard.Recovery, middleware/bundle/standard.RequestID, middleware/bundle/standard.Secure, middleware/bundle/standard.Timeout, middleware/bundle/standard.Tracing, middleware/bundle/standard.WithAuthClaimsEnricher, middleware/bundle/standard.WithCircuitBreakerFactory, middleware/bundle/standard.WithUnifiedMiddleware, middleware/bundle/standard.WithUnifiedValidator
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.83.0` | `bconf` → `v0.36.1` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-16
 
 ### bald v0.82.4
