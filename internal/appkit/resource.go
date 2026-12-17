@@ -66,6 +66,10 @@ func (a *App) lookup(segment string) (any, bool) {
 	a.resourcesMu.RUnlock()
 
 	a.resourcesMu.Lock()
+	if v, ok := a.resources[segment]; ok {
+		a.resourcesMu.Unlock()
+		return v, true
+	}
 	if a.resourceIndex == nil {
 		a.rebuildResourceIndexLocked()
 	}

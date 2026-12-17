@@ -90,6 +90,13 @@ func TestResource_NestedSegmentSnapshot(t *testing.T) {
 	if updated["primary"] != "UPDATED" {
 		t.Fatalf("nested snapshot after write = %v, want updated primary", updated)
 	}
+
+	// 点路径作为整段产物写入时，也必须更新其父级前缀索引。
+	a.setResources("client.http", "HTTP")
+	parent := resourceMap(t, a, "client")
+	if parent["http"] != "HTTP" {
+		t.Fatalf("parent snapshot after dotted write = %v, want http=HTTP", parent)
+	}
 }
 
 func TestResource_NilAndEmpty(t *testing.T) {

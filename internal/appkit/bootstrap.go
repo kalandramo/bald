@@ -486,6 +486,7 @@ func (a *App) setResources(top string, product any) {
 		return
 	}
 	a.resources[top] = product
+	a.indexResourceLocked(top, product)
 }
 
 // storeServerProduct 落迟后阶段（server 段）产物：Products 条目里的

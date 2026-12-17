@@ -99,7 +99,9 @@ func (a *App) dispatchKeyWatch() {
 	}
 	a.keyWatch.mu.Lock()
 	var first keyFire
+	var firstSet bool
 	var fires []keyFire
+
 	for i := range a.keyWatch.watchers {
 		w := &a.keyWatch.watchers[i]
 		if !w.armed {
@@ -110,8 +112,10 @@ func (a *App) dispatchKeyWatch() {
 			continue
 		}
 		fire := keyFire{index: i, fn: w.fn, old: w.last, new: cur}
-		if first.fn == nil {
+		if !firstSet {
 			first = fire
+			firstSet = true
+
 		} else {
 			fires = append(fires, fire)
 		}
@@ -119,7 +123,8 @@ func (a *App) dispatchKeyWatch() {
 	}
 	a.keyWatch.mu.Unlock()
 
-	if first.fn != nil {
+	if firstSet && first.fn != nil {
+
 		a.dispatchKeyFire(first.index, first.fn, first.old, first.new)
 	}
 	for _, f := range fires {
