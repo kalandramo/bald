@@ -23,11 +23,11 @@
 | [门面 API 快照.txt](门面%20API%20快照.txt) | `TestFacadeAPISnapshot`（`sh scripts/api-diff.sh`） | `go/ast` + `go/printer` 渲染的门面签名 |
 | [错误码.md](错误码.md) | `TestErrorCodes` / `TestGenCheckJSONSchema` | `errcode` 包注册表 |
 
-两份都是快照：改了源头不改文档，`go test` 即红。体量数字（`go.sum` 行数、构建时长、二进制大小）不在这里，归 `docs/architecture/dependency-budget.md`（P0-10）。
+这些都是快照：改了源头不改文档，`go test` 即红。体量预算没有当前维护的参考页；不要从旧架构材料复制历史数字。
 
 ## 判据本身在哪里查
 
 上表列的是「参考文档 → 圈住它的判据」。反过来「判据 → 圈住什么」的全量索引在
 [docs/devel/zh-CN/判据索引.md](../devel/zh-CN/判据索引.md)：由 `scripts/judgments.py`
-从 `internal/docscheck` 与 `cli/cmd/bald` 的判据源码注释派生（`task judgments -- --write`
+从 `internal/docscheck` 与 `cli/cmd/bald` 的判据源码注释派生（`python3 scripts/judgments.py --write`
 重生成，`TestJudgmentsIndexMatchesCode` 对账）。`--- FAIL: TestXxx` 出来时从那里查。

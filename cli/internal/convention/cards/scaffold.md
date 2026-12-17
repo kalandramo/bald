@@ -14,6 +14,6 @@ checks: []
 
 - [scaffold-r01] [强制] gen app 后先 `bald gen app --check` 验证零差异，再进入业务实现；`--adopt` 只在确认声明无误时收敛差异，禁止用 adopt 掩盖手改生成树的事实。
 - [scaffold-r02] [强制] 新项目接线 AI 会话引导物：`bald ide init --ide=<你的工具>`——没有引导物，AI 不知道规范去哪里查（「先查规范」的接缝依赖 AGENTS.md 与 MCP 配置）。
-- [scaffold-r03] [强制] 提交前跑完整门禁：`bald convention check --fail-on-findings` + 各 module `task lint`/测试 + 消费者模块的 acceptance（`task acceptance`）。门禁表见仓库根 AGENTS.md；check 通过不代表代码符合规范——它只是机械化底线，评审不可替代。
+- [scaffold-r03] [强制] 提交前跑完整门禁：`bald convention check --fail-on-findings`、各 module 的测试与 lint，以及 `bash scripts/acceptance-gate.sh all`。门禁表见仓库根 AGENTS.md；check 通过不代表代码符合规范——它只是机械化底线，评审不可替代。
 - [scaffold-r04] [强制] 声明字段必须有消费者：appspec 新增的契约字段要么被生成模板消费、要么有显式注释落点（机器守卫 fieldConsumers 会红）——声明了却不生效是最坏结果（J7 同形）。
 - [scaffold-r05] [建议] gen app 产出的 configs 示例按需裁剪后随项目提交；`docs/prd/` 的 PRD 工作流产物（prompt/prd/translate-prompt）与代码一起提交——新人拉下代码即看到需求基准。

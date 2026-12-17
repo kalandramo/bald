@@ -1,12 +1,12 @@
 #!/bin/sh
 # 仓库 Go module 清单的唯一派生。CI（.github/workflows/ci.yml）与本地
-# （Taskfile.yml 的 lint/vuln/race/verify）都消费这一条，不再各自内联 find，
+# （本地 race 与逐 module 的 lint/vuln 检查）都消费这一条，不再各自内联 find，
 # 因此「本地绿」与「CI 覆盖范围」不可能再漂移。
 #
 # 输出：每行一个 module 目录，相对仓库根、带 ./ 前缀、按字典序；根模块为 "."。
 # 谓词：
 #   -not -path "./.git/*"     —— .git 里可能有 worktree/stash 残留的 go.mod
-#   -not -path "./_example*"  —— 验证用独立 module，由 Taskfile 的 example-* 任务单独覆盖
+#   -not -path "./_example*"  —— 验证用独立 module，由 CI 的 example 作业单独覆盖
 #
 # 清单为空 = 闸门静默失效（谓词被改坏或在错误目录下执行），必须响而不是返回空。
 set -e

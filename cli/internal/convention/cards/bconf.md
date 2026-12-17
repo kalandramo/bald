@@ -11,7 +11,7 @@ checks: []
 
 bconf = 配置形状的单一真相源（proto 契约层）：只依赖 protobuf+pflag，不读配置（bconfig 的事）、不装配（bootstrap 的事）。
 
-- [bconf-r01] [强制] 配置形状单一真相源是 bconf 的 proto（bootstrap/v1）；改 proto 后跑 task proto-contract 重新生成入库，禁止手改 .pb.go（rawDesc 内嵌描述符带长度前缀，改字符串运行期 panic）。
+- [bconf-r01] [强制] 配置形状单一真相源是 bconf 的 proto（bootstrap/v1）；改 proto 后在 `bconf/` 运行 `buf generate --template buf.gen.local.yaml` 并执行 `go test ./...` 校验，禁止手改 .pb.go（rawDesc 内嵌描述符带长度前缀，改字符串运行期 panic）。
 - [bconf-r02] [强制] 契约演进：删除字段号一律 reserved 不复用；新增纯增量；契约只为已实现的后端承诺形状，未实现的段删掉而非注释掉（判据 J8）。
 - [bconf-r03] [强制] 默认值只在 bconf.NewBootstrap() 一处维护；形状校验只在 bconf.Validate 一处。
 - [bconf-r04] [强制] 合并必须走 bconf.UnmarshalMap（合并语义）；直接 protojson.Unmarshal 是替换语义，会清掉 NewBootstrap 填的默认值。

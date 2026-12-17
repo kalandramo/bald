@@ -13,7 +13,7 @@ bald convention get <卡id>      # 卡全文；项目自定义卡放 .bald/conve
 - **4 module 仓**（根 + `bconf`/`cli`/`cobramcp`，2026-11 扁平化后）：库面全部住根模块
   （`go get github.com/kalandramo/bald@vX.Y.Z` 单一依赖面），`go test ./...` 仍须在每个 `go.mod` 目录内跑。
 - **CLI 是零 replace 独立 module**（`cli/`）：`go install github.com/kalandramo/bald/cli/cmd/bald@latest` 可装；
-  同仓库只能以已发布 tag 依赖（如 `bconf v0.23.0`），**禁止给 cli 加 replace**（那是它存在的意义）。
+  同仓库只能以已发布 tag 依赖（如 `bconf v0.36.1`），**禁止给 cli 加 replace**（那是它存在的意义）。
 - **生成树是声明的函数**：`_example/bald` 的 owned 产物（`appspec.manifest.json` 清单内 DO NOT EDIT 文件）
   禁止手改，改 `appspec.json` 后 `bald gen app --adopt` 重新生成，`--check` 必须零差异。
 - **加业务域的入口是 `bald gen resource --domain <d> --kind <k>`**（契约 + 实体 + 域声明 + 重派生一条命令）；
@@ -24,20 +24,20 @@ bald convention get <卡id>      # 卡全文；项目自定义卡放 .bald/conve
 
 | 闸门 | 命令 | 什么时候 |
 |---|---|---|
-| lint | `task lint`（golangci 五类：errcheck/govet/ineffassign/staticcheck/unused） | 每次提交 |
-| race | `task race`（模块清单 `scripts/list-modules.sh` 派生） | 每次提交 |
-| 漏洞 | `task vuln`（govulncheck，只拦代码可达） | 每次提交 |
+| lint | 按 `scripts/list-modules.sh` 列出的每个 module 执行 `golangci-lint run ./...`（配置在根 `.golangci.yml`） | 每次提交 |
+| race | `sh scripts/race.sh`（模块清单由 `scripts/list-modules.sh` 派生） | 每次提交 |
+| 漏洞 | 按 `scripts/list-modules.sh` 列出的每个 module 执行 `govulncheck ./...`（只拦代码可达） | 每次提交 |
 | 文档 | `go test ./internal/docscheck/` | 改了 docs/ 或架构制品 |
-| API 快照 | `task api-diff`（app / assembly / transport 的导出签名逐行比对；有意改动用 `-- --write` 重生成并进评审） | 改了门面或 transport 契约 |
-| workflow | `task ci-workflow-lint` | 改了 `.github/workflows/*.yml` |
-| 生成物 | `task example-bald-vet` / `task acceptance` | 改了生成器或 AppSpec |
+| API 快照 | `sh scripts/api-diff.sh`（app / assembly / transport 的导出签名逐行比对；有意改动用 `sh scripts/api-diff.sh --write` 重生成并进评审） | 改了门面或 transport 契约 |
+| workflow | `actionlint .github/workflows/ci.yml`（workflow 文件自身由独立 workflow-lint 作业校验） | 改了 `.github/workflows/*.yml` |
+| 生成物 | `(cd _example/bald && go vet ./...)` / `bash scripts/acceptance-gate.sh all` | 改了生成器或 AppSpec |
 | 生成树自证 | `bald check`（= `gen verify`，只读：app 树 + 域产物是否与声明一致） | 改完 appspec.json 后、提交前 |
-| 存量消费者 | `task consumer-verify`（bald-admin 作靶子：升版本 → build + vet；缺省目标=最新 tag） | 改了公开面（api/门面/生成物）后、发版后 |
-| 消费者运行期 | `task consumer-runtime-verify`（真起 bald-admin：探针/认证/并发零 5xx/热更换芯可逆/热更被拒可见/停机干净） | 改了协调、热更、停机或认证链路后；发版前 |
-| 规范卡 | `task convention` | 改了 `cli/internal/convention/` |
+| 存量消费者 | `sh scripts/consumer-verify.sh [版本]`（bald-admin 作靶子：升版本 → build + vet；缺省目标=最新 root tag） | 改了公开面（api/门面/生成物）后、发版后 |
+| 消费者运行期 | `sh scripts/consumer-runtime-verify.sh`（真起 bald-admin：探针/认证/并发零 5xx/热更可逆/热更被拒可见/停机干净） | 改了协调、热更、停机或认证链路后；发版前 |
+| 规范卡 | `cd cli && go run ./cmd/bald convention check --fail-on-findings` | 改了 `cli/internal/convention/` |
 
 被判红时查哪里：`go test` 打出 `--- FAIL: TestXxx`，去 [判据索引](docs/devel/zh-CN/判据索引.md)
-查这条盯住什么（该表由判据源码的紧邻注释派生，`task judgments -- --write` 重生成）。
+查这条盯住什么（该表由判据源码的紧邻注释派生；更新时运行 `python3 scripts/judgments.py --write`）。
 
 ## 设计判据（J1–J9）
 

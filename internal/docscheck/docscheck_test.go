@@ -422,7 +422,7 @@ func TestModuleListMatchesDerivation(t *testing.T) {
 }
 
 // TestModuleDerivationMatchesScript 用真实脚本给上面的复刻背书：Go 侧谓词必须
-// 与 scripts/list-modules.sh（CI 与 Taskfile 唯一的清单来源）逐行一致。
+// 与 scripts/list-modules.sh（CI 与本地门禁共同使用的清单来源）逐行一致。
 // Windows 无 POSIX sh，跳过。
 func TestModuleDerivationMatchesScript(t *testing.T) {
 	if runtime.GOOS == "windows" {
