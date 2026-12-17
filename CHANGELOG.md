@@ -6,6 +6,18 @@
 
 ## 2026-12-17
 
+### cobramcp v0.7.1
+
+- `b76b825c` fix(cobramcp): 检查进程内错误写入
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cobramcp` | `v0.7.1` | `bald` → `v0.84.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.84.0
 
 - `2f7e028e` fix: 修复 cobramcp 工具执行与清单问题
