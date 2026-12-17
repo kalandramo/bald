@@ -427,7 +427,9 @@ func (s *MCPServer) runInProcess(ctx context.Context, req mcp.CallToolRequest, i
 		exitCode = 1
 		// Write the error message to stderr so the MCP client can see it.
 		if stderr.Len() == 0 {
-			stderr.WriteString(execErr.Error())
+			if _, writeErr := stderr.WriteString(execErr.Error()); writeErr != nil {
+				baldlog.Warn(ctx, "failed to capture in-process command error", "tool", name, "error", writeErr)
+			}
 		}
 	}
 
