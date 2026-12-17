@@ -8,6 +8,8 @@
 
 ### bald v0.83.0
 
+- `f37a6d73` fix(ci): 修复示例装配并移除失效引用门禁
+- `70ebdc30` chore(release): 刷新 v0.83.0 变更记录
 - `b64770e6` chore(release): 准备 bald v0.83.0 发布
 - `7f8e4bde` fix(release): 正确识别兼容别名 API
 - `651b7bd4` refactor: 收敛框架依赖与装配边界
