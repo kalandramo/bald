@@ -17,7 +17,6 @@ package config
 import (
 	"context"
 	"fmt"
-	"github.com/kalandramo/bald/errcode"
 	"io"
 	"os"
 	"path/filepath"
@@ -28,6 +27,7 @@ import (
 	"github.com/kalandramo/bald/bconf"
 	"github.com/kalandramo/bald/bconfig"
 	"github.com/kalandramo/bald/bconfig/file"
+	"github.com/kalandramo/bald/errcode"
 	"github.com/spf13/pflag"
 	"google.golang.org/protobuf/proto"
 )

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -248,13 +249,14 @@ func FormatOf(path string) string {
 
 // deepCopyMap 递归拷贝嵌套 map，产出与源结构完全隔离的副本。
 func deepCopyMap(m map[string]any) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
+	if m == nil {
+		return make(map[string]any)
+	}
+	out := maps.Clone(m)
+	for k, v := range out {
 		if sub, ok := v.(map[string]any); ok {
 			out[k] = deepCopyMap(sub)
-			continue
 		}
-		out[k] = v
 	}
 	return out
 }
