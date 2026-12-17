@@ -6,6 +6,34 @@
 
 ## 2026-12-17
 
+### bald v0.84.0
+
+- `2f7e028e` fix: 修复 cobramcp 工具执行与清单问题
+- `be09c2ad` docs: 清理并精简框架文档
+- `f2f98fda` docs: 对齐当前仓库门禁与发布命令
+- `38291314` chore(release): 刷新 CLI v0.27.1 变更记录
+- `ac39bf9b` chore(release): 准备 CLI v0.27.1 发布
+- 新增导出声明：transport/mcp.Server.RegisterResourceTemplate
+
+### cobramcp v0.7.0
+
+- `2f7e028e` fix: 修复 cobramcp 工具执行与清单问题
+- `b64770e6` chore(release): 准备 bald v0.83.0 发布
+- `469ef382` chore(release): 准备 bald 0.82.4
+- `fbdd3302` chore(release): 发布 bald v0.82.3
+- `8171277f` chore(release): 发布 bald v0.82.2
+- `309d3aec` chore(release): 发布 bald v0.82.1
+- 新增导出声明：cobramcp.ManifestSearchTemplateURI
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.84.0` | `bconf` → `v0.36.1` |
+| `cobramcp` | `v0.7.0` | `bald` → `v0.84.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### cli v0.27.1
 
 - `aff7630b` fix(cli): 对齐生成模板所需框架版本
