@@ -32,12 +32,12 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/kalandramo/bald/api"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/log"
-	"github.com/kalandramo/bald/requestmetrics"
-	"github.com/kalandramo/bald/api"
 	"github.com/kalandramo/bald/registry"
+	"github.com/kalandramo/bald/requestmetrics"
 	"github.com/kalandramo/bald/transport"
 )
 
@@ -64,8 +64,9 @@ type App struct {
 	httpHandler http.Handler // WithHTTP 声明的业务 handler（声明期值，运行期只读）
 
 	// resources 是段驱动 Provider 的统一资源面（键=段路径），由 resourcesMu 同步。
-	resources   map[string]any
-	resourcesMu sync.RWMutex
+	resources     map[string]any
+	resourceIndex map[string]map[string]any // 顶层段 → 子段资源，按写入失效
+	resourcesMu   sync.RWMutex
 
 	// 生命周期钩子（可选）。
 	beforeStart []func(context.Context) error

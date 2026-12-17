@@ -48,24 +48,64 @@ func (a *App) lookup(segment string) (any, bool) {
 		return nil, false
 	}
 	a.resourcesMu.RLock()
-	defer a.resourcesMu.RUnlock()
 	if v, ok := a.resources[segment]; ok {
+		a.resourcesMu.RUnlock()
 		return v, true
 	}
-	// 顶层段读取：从 "<segment>.*" 子段键聚合出副本快照（拷贝内部 map，
-	// 沿用原 Xs() 访问器的副本取舍）。
-	var snap map[string]any
-	for key, v := range a.resources {
-		if len(key) > len(segment) && strings.HasPrefix(key, segment) && key[len(segment)] == '.' {
-			if snap == nil {
-				snap = make(map[string]any)
-			}
-			snap[key[len(segment)+1:]] = v
+	if a.resourceIndex != nil {
+		children := a.resourceIndex[segment]
+		if len(children) == 0 {
+			a.resourcesMu.RUnlock()
+			return nil, false
 		}
+		snap := cloneResourceChildren(children)
+		a.resourcesMu.RUnlock()
+		return snap, true
 	}
+	a.resourcesMu.RUnlock()
 
-	if snap == nil {
+	a.resourcesMu.Lock()
+	if a.resourceIndex == nil {
+		a.rebuildResourceIndexLocked()
+	}
+	children := a.resourceIndex[segment]
+	if len(children) == 0 {
+		a.resourcesMu.Unlock()
 		return nil, false
 	}
+	snap := cloneResourceChildren(children)
+	a.resourcesMu.Unlock()
 	return snap, true
+}
+
+func (a *App) rebuildResourceIndexLocked() {
+	a.resourceIndex = make(map[string]map[string]any)
+	for key, v := range a.resources {
+		a.indexResourceLocked(key, v)
+	}
+}
+
+func (a *App) indexResourceLocked(key string, v any) {
+	if a.resourceIndex == nil {
+		return
+	}
+	dot := strings.IndexByte(key, '.')
+	if dot <= 0 {
+		return
+	}
+	top, child := key[:dot], key[dot+1:]
+	children := a.resourceIndex[top]
+	if children == nil {
+		children = make(map[string]any)
+		a.resourceIndex[top] = children
+	}
+	children[child] = v
+}
+
+func cloneResourceChildren(children map[string]any) map[string]any {
+	snap := make(map[string]any, len(children))
+	for key, v := range children {
+		snap[key] = v
+	}
+	return snap
 }

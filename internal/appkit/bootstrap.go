@@ -461,6 +461,7 @@ func (a *App) setResourceAt(key api.ResourceKey, v any) {
 	a.resourcesMu.Lock()
 	defer a.resourcesMu.Unlock()
 	a.resources[string(key)] = v
+	a.indexResourceLocked(string(key), v)
 }
 
 // setResources 把段产物落进统一资源面：map[string]any 产物按
@@ -478,7 +479,9 @@ func (a *App) setResources(top string, product any) {
 			if v == nil {
 				continue
 			}
-			a.resources[top+"."+child] = v
+			key := top + "." + child
+			a.resources[key] = v
+			a.indexResourceLocked(key, v)
 		}
 		return
 	}
