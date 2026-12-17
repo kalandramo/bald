@@ -8,6 +8,7 @@
 
 ### bald v0.83.0
 
+- `b64770e6` chore(release): 准备 bald v0.83.0 发布
 - `7f8e4bde` fix(release): 正确识别兼容别名 API
 - `651b7bd4` refactor: 收敛框架依赖与装配边界
 - `59fd0b10` fix(mcp): 隔离监听器关闭标记并修复并发停机误报
