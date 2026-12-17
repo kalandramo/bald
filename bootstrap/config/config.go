@@ -596,20 +596,18 @@ func getAtParts(m map[string]any, parts []string) (any, bool) {
 		return nil, false
 	}
 	cur := m
-	for i, part := range parts {
+	for _, part := range parts[:len(parts)-1] {
 		v, ok := cur[part]
 		if !ok {
 			return nil, false
-		}
-		if i == len(parts)-1 {
-			return v, true
 		}
 		cur, ok = v.(map[string]any)
 		if !ok {
 			return nil, false
 		}
 	}
-	return nil, false
+	v, ok := cur[parts[len(parts)-1]]
+	return v, ok
 }
 
 // toString 标量转字符串（对齐旧 viper cast.ToString 的常见分支）。
