@@ -54,16 +54,16 @@ func (a *App) lookup(segment string) (any, bool) {
 	}
 	// 顶层段读取：从 "<segment>.*" 子段键聚合出副本快照（拷贝内部 map，
 	// 沿用原 Xs() 访问器的副本取舍）。
-	prefix := segment + "."
 	var snap map[string]any
 	for key, v := range a.resources {
-		if strings.HasPrefix(key, prefix) {
+		if len(key) > len(segment) && strings.HasPrefix(key, segment) && key[len(segment)] == '.' {
 			if snap == nil {
 				snap = make(map[string]any)
 			}
-			snap[key[len(prefix):]] = v
+			snap[key[len(segment)+1:]] = v
 		}
 	}
+
 	if snap == nil {
 		return nil, false
 	}
