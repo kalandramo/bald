@@ -101,7 +101,7 @@ func TestRESTToolHandler_FlagsOnly(t *testing.T) {
 	assert.Contains(t, args, "prod")
 	assert.Contains(t, args, "--output")
 	assert.Contains(t, args, "json")
-	assert.Contains(t, args, "--verbose")
+	assert.Contains(t, args, "--verbose=true")
 }
 
 func TestRESTToolHandler_FlagsAndPositionalArgs(t *testing.T) {
@@ -219,7 +219,7 @@ func TestRESTToolHandler_NotFound(t *testing.T) {
 	assert.Contains(t, errResp["error"], "not found")
 }
 
-func TestRESTToolHandler_BoolFlagFalseOmitted(t *testing.T) {
+func TestRESTToolHandler_BoolFlagExplicitValues(t *testing.T) {
 	meta := toolMeta{
 		cmdPath: []string{"deploy"},
 		flagNames: map[string]struct{}{
@@ -232,7 +232,7 @@ func TestRESTToolHandler_BoolFlagFalseOmitted(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	// verbose=false should be omitted; dry-run=true should appear as --dry-run.
+	// Explicit false and true values must both reach pflag.
 	body := `{"verbose":false,"dry-run":true}`
 	resp, err := http.Post(srv.URL+"/myapp_deploy", "application/json", bytes.NewBufferString(body))
 	require.NoError(t, err)
@@ -242,8 +242,8 @@ func TestRESTToolHandler_BoolFlagFalseOmitted(t *testing.T) {
 	require.Len(t, *captured, 1)
 	args := (*captured)[0]
 
-	assert.NotContains(t, args, "--verbose", "false bool flag must be omitted")
-	assert.Contains(t, args, "--dry-run")
+	assert.Contains(t, args, "--verbose=false")
+	assert.Contains(t, args, "--dry-run=true")
 }
 
 func TestRESTToolHandler_ArrayFlag(t *testing.T) {

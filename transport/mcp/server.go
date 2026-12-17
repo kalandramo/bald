@@ -427,6 +427,15 @@ func (s *Server) RegisterResource(resource mcp.Resource, handler server.Resource
 	return nil
 }
 
+// RegisterResourceTemplate adds a parameterized MCP resource.
+func (s *Server) RegisterResourceTemplate(template mcp.ResourceTemplate, handler server.ResourceTemplateHandlerFunc) error {
+	if s.mcpServer == nil {
+		return errors.New("mcp server is nil")
+	}
+	s.mcpServer.AddResourceTemplate(template, handler)
+	return nil
+}
+
 // endpointFromListener 由真实 listener 推导 endpoint，":0" 动态端口取系统分配端口。
 //
 // 通配 host（"" / "0.0.0.0"）必须经 transport.Extract 换成可达 IP——回落

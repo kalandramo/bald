@@ -67,15 +67,25 @@ type toolStructuredContent struct {
 func toolOutputToResult(output ToolOutput, meta toolMeta) *mcp.CallToolResult {
 	structured := toolStructuredContent{ToolOutput: output}
 	if meta.outputJSON {
-		structured.Data, structured.Warning = parseJSONStdout(output.StdOut, meta)
+		if output.StdOutTruncated {
+			structured.Warning = warningPrefix + "stdout was truncated; JSON data omitted"
+		} else {
+			structured.Data, structured.Warning = parseJSONStdout(output.StdOut, meta)
+		}
 	}
 
 	combined := output.StdOut
+	if output.StdOutTruncated {
+		combined += "\n[stdout truncated; increase OutputLimitBytes to capture more]"
+	}
 	if output.StdErr != "" {
 		if combined != "" {
 			combined += "\n"
 		}
 		combined += output.StdErr
+	}
+	if output.StdErrTruncated {
+		combined += "\n[stderr truncated; increase OutputLimitBytes to capture more]"
 	}
 
 	if output.ExitCode != 0 {

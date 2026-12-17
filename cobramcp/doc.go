@@ -123,7 +123,8 @@
 //
 // # 自描述：工具清单 Resource
 //
-// 工具元数据有两个载体，内容同源：
+// 工具元数据由 tools/list 与清单 Resource 提供；大目录可再用搜索 ResourceTemplate，
+// 所有载体都复用同一份注册工具定义：
 //
 //   - MCP 原生的 tools/list（按需协商，可分页）；
 //   - 固定 Resource tools://manifest（application/json），一次读取即拿到全部
@@ -136,9 +137,11 @@
 //
 // 清单从工具注册数据派生（manifest.go 的 toolManifest 直接序列化注册用的
 // []*mcp.Tool），不另建真相源，因此不会与 tools/list 漂移。两个执行模型
-// （[Config] 与 [NewMCPServer]）注册的是同一个 Resource。逐工具 Resource
-// （tools://manifest/<name>）与 ResourceTemplate 暂不提供——单份清单已满足
-// "一次拉全"。
+// （[Config] 与 [NewMCPServer]）从相同注册数据提供清单与搜索模板。大型目录可读
+// tools://manifest/search{?q,path,offset,limit}，每页最多 100 项；搜索结果与
+// tools/list 同源。子进程 stdout/stderr 默认各限 1 MiB，可用 OutputLimitBytes
+// 调整，截断状态会返回给客户端；超出部分不保存在本次结果中。Unix 取消时先向进程组发送 SIGTERM，500ms 后
+// 仍存活则 SIGKILL；其他平台保证终止直接子进程。
 //
 // # Logging
 //

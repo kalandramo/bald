@@ -83,13 +83,15 @@ type toolMeta struct {
 	// recorded path rather than splitting the tool name back apart.
 	cmdPath []string
 	// flagNames is the set of flag property names included in the tool schema.
-	flagNames map[string]struct{}
+	flagNames     map[string]struct{}
+	jsonFlagNames map[string]struct{}
 	// argSpecs is the ordered list of positional argument specs.
 	argSpecs []ArgSpec
 	// outputJSON records whether the command declared [AnnotationOutputJSON],
 	// i.e. whether its stdout is a JSON contract whose parsed value should be
 	// surfaced as structuredContent.data at call time.
-	outputJSON bool
+	outputJSON       bool
+	outputLimitBytes int64
 }
 
 // buildFlatSchema constructs a flat JSON Schema for a cobra command.
@@ -110,8 +112,9 @@ func (s Selector) buildFlatSchema(cmd *cobra.Command) (*jsonschema.Schema, toolM
 	}
 
 	meta := toolMeta{
-		cmdPath:   cmdSubPath(cmd),
-		flagNames: make(map[string]struct{}),
+		cmdPath:       cmdSubPath(cmd),
+		flagNames:     make(map[string]struct{}),
+		jsonFlagNames: make(map[string]struct{}),
 	}
 
 	// basic filters: skip hidden, deprecated, and the built-in help flag.
@@ -130,6 +133,9 @@ func (s Selector) buildFlatSchema(cmd *cobra.Command) (*jsonschema.Schema, toolM
 		}
 		flags.AddFlagToSchema(schema, flag)
 		meta.flagNames[flag.Name] = struct{}{}
+		if flag.Value.Type() == "string" && (schema.Properties[flag.Name].Type == "object" || schema.Properties[flag.Name].Type == "array") {
+			meta.jsonFlagNames[flag.Name] = struct{}{}
+		}
 	})
 
 	// Process inherited flags — add directly to the top-level schema.
@@ -146,6 +152,9 @@ func (s Selector) buildFlatSchema(cmd *cobra.Command) (*jsonschema.Schema, toolM
 		}
 		flags.AddFlagToSchema(schema, flag)
 		meta.flagNames[flag.Name] = struct{}{}
+		if flag.Value.Type() == "string" && (schema.Properties[flag.Name].Type == "object" || schema.Properties[flag.Name].Type == "array") {
+			meta.jsonFlagNames[flag.Name] = struct{}{}
+		}
 	})
 
 	// Add positional argument properties directly to the top-level schema.

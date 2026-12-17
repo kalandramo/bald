@@ -308,20 +308,20 @@ type ToolInput struct {
 
 `execute.go` 的 `splitFlatInput` 把 `FlatInput` 拆成 flag map 与有序位置参数切片，`buildCommandArgs` 拼成 CLI 参数：
 
-- **flag 转换**（`buildFlagArgs`）：bool `true` → `--flag`；标量 → `--flag value`；`[]any` → 每个元素一个 `--flag`；`map` → `--flag key=value`。flag 名按**字典序**迭代，保证参数序列确定（便于日志与复现）。
+- **flag 转换**（`buildFlagArgs`）：布尔值编码为 `--flag=true|false`，缺少属性时保留 CLI 默认值；标量 → `--flag value`；原生 slice/map 仍按重复 flag 与 `key=value` 编码。声明为 `object/array` 的字符串 flag 编码为单个 JSON 参数值。
 - **位置参数**：按 `ArgNames` 顺序追加；变参展开为多个值。
 
 ### 6.4 执行
 
-- **子进程模型**（`execute.go` 的 `execute`）：`execSubprocess` 重新执行自身二进制，捕获 stdout/stderr。非零退出码放进 `ToolOutput.ExitCode`，不作为 Go error；只有子进程**无法启动**才返回 error。
-- **进程内模型**（`server.go` 的 `runInProcess`）：调用 `cmdFactory()` 造新树，`root.ExecuteContext(...)` 执行。执行用 `context.WithoutCancel(ctx)` 保留 ctx 值（trace、租户等）但屏蔽取消——避免上游「拿到结果就 cancel」把已在途的工作打断。未知工具名 fail-closed（返回错误，不执行根命令）。
+- **子进程模型**（`execute.go` 的 `execute`）：重新执行自身二进制，stdout/stderr 各有 1 MiB 默认上限，可用 `OutputLimitBytes` 配置。截断状态会出现在 `ToolOutput` 和 MCP 结果中，且不改变退出码。Unix 取消向进程组发送 SIGTERM，500 ms 后仍存活则 SIGKILL；其他平台终止直接子进程。
+- **进程内模型**（`server.go` 的 `runInProcess`）：调用 `cmdFactory()` 造新树，`root.ExecuteContext(...)` 执行。执行用 `context.WithoutCancel(ctx)` 保留 ctx 值（trace、租户等）但屏蔽取消——避免上游「拿到结果就 cancel」把已在途的工作打断；因此子进程模型的进程清理保证不适用于进程内执行。未知工具名 fail-closed（返回错误，不执行根命令）。
 
 ### 6.5 输出转换
 
 `toolOutputToResult`（`structured.go`）把 `ToolOutput` 转成 `mcp.CallToolResult`，输出双轨：
 
-- **文本轨道**（`Content`）：stdout + stderr 合并；`ExitCode != 0` 时作为工具错误结果返回（MCP 协议层不视为传输错误）。这一轨与引入结构化输出之前逐字节一致。
-- **结构化轨道**（`StructuredContent`）：`{stdout, stderr, exitCode}`（空值缺省、`exitCode` 恒出现），字段名与 `ToolOutput` 一致；`isError` 与结构化内容可并存。命中 `outputJSONHint` 注解（`AnnotationOutputJSON`）的命令额外把 stdout 解析进 `data`，解析不了则只给 `warning`，绝不影响文本轨道、也不伪造工具错误。
+- **文本轨道**（`Content`）：stdout + stderr 合并，并为被截断的流附加明确标记；`ExitCode != 0` 时作为工具错误结果返回（MCP 协议层不视为传输错误）。超过配置上限的字节不保存在本次结果中，需提高 `OutputLimitBytes` 后重新执行。
+- **结构化轨道**（`StructuredContent`）：包含 stdout/stderr、exitCode 和可选截断标志；`isError` 与结构化内容可并存。命中 `outputJSONHint` 注解的命令额外把 stdout 解析进 `data`。
 
 REST 形态不走这两个轨道：它直接把 `ToolOutput` 序列化成响应体。
 
@@ -367,7 +367,7 @@ REST 复用与 MCP 相同的参数还原与子进程执行路径（`restToolHand
 
 **确定性**：按 `name` 升序后紧凑编码，同一工具集必得同一串字节，客户端可据此缓存或按字节比对（与 `determinism_test.go` 钉的是同一条纪律）。注册顺序是命令树深度优先遍历顺序，属于实现细节，不作为契约暴露。
 
-**兼容面**：Resource 能力是纯增量——不注册时不声明 `resources`，注册后 `initialize` 响应才多出该能力。「只认 Tools」的客户端行为完全不变。逐工具 Resource、`ResourceTemplate`、`resources/subscribe` 均未实现（单份清单已满足"一次拉全"，其余等真实需求）。
+**兼容面**：固定清单与搜索 ResourceTemplate 都是增量能力；既有 `tools/list` 定义与调用保持不变。搜索 URI 接收 `q`（名称/描述）、`path`（命令路径包含匹配）、`offset` 与 `limit`；默认每页 50 项、最多 100 项。每条结果直接序列化同一个注册 `mcp.Tool`，避免第二份元数据来源。
 
 ### 7.3 停机
 

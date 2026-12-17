@@ -18,6 +18,8 @@ const shutdownTimeout = 5 * time.Second
 
 // Config customizes MCP server behavior and command-to-tool conversion.
 type Config struct {
+	// OutputLimitBytes caps captured stdout and stderr independently. Zero uses the 1 MiB default.
+	OutputLimitBytes int64
 	// CommandName is the Use name for the top-level command returned by Command().
 	// It is also used by GetCmdPath to locate the cobramcp command in the Cobra tree
 	// and by cmdFilter to exclude cobramcp subcommands from tool exposure.
@@ -227,6 +229,9 @@ func (c *Config) newTransportServer(cmd *cobra.Command, serverType mcptransport.
 	if err := registerManifestResource(srv.RegisterResource, registered); err != nil {
 		return nil, err //cov:excl 仅当 toolManifest 编码或 RegisterResource 失败，二者对 cobra 生成工具与构造期服务端恒成功
 	}
+	if err := registerManifestSearchTemplate(srv.RegisterResourceTemplate, registered, c.toolMetas); err != nil {
+		return nil, err
+	}
 
 	return srv, nil
 }
@@ -283,6 +288,7 @@ func (c *Config) registerToolsRecursive(cmd *cobra.Command) error {
 		if err != nil {
 			return false, err
 		}
+		meta.outputLimitBytes = c.OutputLimitBytes
 		baldlog.Debug(nil, "created tool", "tool_name", tool.Name, "selector_index", i)
 
 		// add tool to manager's tool list (for `tools` command)
@@ -327,9 +333,11 @@ func decodeToolInput(req mcp.CallToolRequest, meta toolMeta) ToolInput {
 	}
 
 	return ToolInput{
-		CmdPath:   meta.cmdPath,
-		FlatInput: flat,
-		FlagNames: meta.flagNames,
-		ArgNames:  argNames,
+		CmdPath:          meta.cmdPath,
+		FlatInput:        flat,
+		FlagNames:        meta.flagNames,
+		JSONFlagNames:    meta.jsonFlagNames,
+		OutputLimitBytes: meta.outputLimitBytes,
+		ArgNames:         argNames,
 	}
 }

@@ -1,7 +1,6 @@
 package cobramcp
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"net/http"
@@ -19,6 +18,8 @@ import (
 // It is used with NewMCPServer to control how the server advertises itself and
 // which network address it listens on.
 type MCPOptions struct {
+	// OutputLimitBytes caps captured stdout and stderr independently. Zero uses the 1 MiB default.
+	OutputLimitBytes int64 `json:"outputLimitBytes,omitempty" mapstructure:"outputLimitBytes"`
 	// Enabled controls whether the MCP server is started.
 	// When false, Start returns immediately without binding any port.
 	Enabled bool `json:"enabled" mapstructure:"enabled"`
@@ -202,6 +203,9 @@ func NewMCPServer(opts MCPOptions, cmdFactory func() *cobra.Command, serverOpts 
 	if err := registerManifestResource(srv.transport.RegisterResource, srv.tools); err != nil {
 		return nil, err //cov:excl toolManifest 编码恒成功（manifest.go:59 同判），RegisterResource 仅 mcpServer 为 nil 报错而构造期恒非 nil
 	}
+	if err := registerManifestSearchTemplate(srv.transport.RegisterResourceTemplate, srv.tools, srv.toolMetas); err != nil {
+		return nil, err
+	}
 
 	return srv, nil
 }
@@ -287,6 +291,7 @@ func (s *MCPServer) registerToolsRecursive(cmd *cobra.Command) error {
 		if err != nil {
 			return false, err
 		}
+		meta.outputLimitBytes = s.opts.OutputLimitBytes
 
 		// Store the metadata keyed by tool name for use at call time.
 		s.toolMetas[tool.Name] = meta
@@ -389,6 +394,7 @@ func (s *MCPServer) runInProcess(ctx context.Context, req mcp.CallToolRequest, i
 	if !ok {
 		return nil, ToolOutput{}, fmt.Errorf("unknown tool %q: no registered command path", name)
 	}
+	meta := s.toolMetas[name]
 
 	// Build CLI args from the stored command path and the flat tool input.
 	args := buildInProcessArgsFromPath(cmdPath, input)
@@ -399,9 +405,10 @@ func (s *MCPServer) runInProcess(ctx context.Context, req mcp.CallToolRequest, i
 	// eliminating all shared-state hazards.
 	root := s.cmdFactory()
 
-	var stdout, stderr bytes.Buffer
-	root.SetOut(&stdout)
-	root.SetErr(&stderr)
+	stdout := &limitedBuffer{limit: outputLimitFor(meta)}
+	stderr := &limitedBuffer{limit: outputLimitFor(meta)}
+	root.SetOut(stdout)
+	root.SetErr(stderr)
 	root.SetArgs(args)
 
 	// Detach the tool's execution context from the caller's cancellation
@@ -425,9 +432,8 @@ func (s *MCPServer) runInProcess(ctx context.Context, req mcp.CallToolRequest, i
 	}
 
 	return nil, ToolOutput{
-		StdOut:   stdout.String(),
-		StdErr:   stderr.String(),
-		ExitCode: exitCode,
+		StdOut: stdout.String(), StdErr: stderr.String(), ExitCode: exitCode,
+		StdOutTruncated: stdout.truncated, StdErrTruncated: stderr.truncated,
 	}, nil
 }
 
@@ -463,7 +469,7 @@ func buildInProcessArgsFromPath(cmdPath []string, input ToolInput) []string {
 
 	// Split the flat input into flag args and positional args, then append.
 	flagMap, posArgs := splitFlatInput(input)
-	parts = append(parts, buildFlagArgs(flagMap)...)
+	parts = append(parts, buildFlagArgs(flagMap, input.JSONFlagNames)...)
 	parts = append(parts, posArgs...)
 
 	return parts

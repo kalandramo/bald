@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	mcpserver "github.com/mark3labs/mcp-go/server"
@@ -17,7 +20,8 @@ const (
 	// ListResources 就能看到它，一次 ReadResource 即可拿到全部对外暴露工具的
 	// 元数据，不必逐轮 tools/list 分页拉取。URI 是确定性的常量：同一份工具集
 	// 在任何进程、任何执行模型下都是这一个地址。
-	ManifestResourceURI = "tools://manifest"
+	ManifestResourceURI       = "tools://manifest"
+	ManifestSearchTemplateURI = "tools://manifest/search{?q,path,offset,limit}"
 
 	// ManifestMIMEType 是清单内容的 MIME 类型。清单是一个 JSON 数组，
 	// 每个元素就是 tools/list 里的一个工具对象。
@@ -65,6 +69,93 @@ func toolManifest(tools []*mcp.Tool) ([]byte, error) {
 // resourceRegistrar 是注册一个 Resource 及其读取处理器的能力。
 // transport/mcp 与 mcp-go 的 AddResource 同形，两个执行模型各自传入自己的入口。
 type resourceRegistrar func(mcp.Resource, mcpserver.ResourceHandlerFunc) error
+
+type manifestSearchPage struct {
+	Tools      []json.RawMessage `json:"tools"`
+	Total      int               `json:"total"`
+	Offset     int               `json:"offset"`
+	Limit      int               `json:"limit"`
+	NextOffset *int              `json:"nextOffset,omitempty"`
+}
+
+func manifestSearch(tools []*mcp.Tool, metas map[string]toolMeta, rawURI string) ([]byte, error) {
+	u, err := url.Parse(rawURI)
+	if err != nil {
+		return nil, fmt.Errorf("cobramcp: invalid search URI: %w", err)
+	}
+	if u.Scheme != "tools" || u.Host != "manifest" || u.Path != "/search" {
+		return nil, fmt.Errorf("cobramcp: unknown search resource %q", rawURI)
+	}
+	q := u.Query()
+	term := strings.ToLower(q.Get("q"))
+	path := strings.ToLower(q.Get("path"))
+	matched := make([]*mcp.Tool, 0)
+	for _, tool := range tools {
+		if tool == nil {
+			continue
+		}
+		if term != "" && !strings.Contains(strings.ToLower(tool.Name+" "+tool.Description), term) {
+			continue
+		}
+		if path != "" && !strings.Contains(strings.ToLower(strings.Join(metas[tool.Name].cmdPath, "/")), path) {
+			continue
+		}
+		matched = append(matched, tool)
+	}
+	sort.Slice(matched, func(i, j int) bool { return matched[i].Name < matched[j].Name })
+	offset := queryInt(q.Get("offset"), 0)
+	limit := queryInt(q.Get("limit"), 50)
+	if offset < 0 {
+		offset = 0
+	}
+	if limit < 1 {
+		limit = 50
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	page := manifestSearchPage{Total: len(matched), Offset: offset, Limit: limit, Tools: []json.RawMessage{}}
+	if offset < len(matched) {
+		end := offset + limit
+		if end > len(matched) {
+			end = len(matched)
+		}
+		for _, tool := range matched[offset:end] {
+			data, marshalErr := json.Marshal(tool)
+			if marshalErr != nil {
+				return nil, marshalErr
+			}
+			page.Tools = append(page.Tools, data)
+		}
+		if end < len(matched) {
+			next := end
+			page.NextOffset = &next
+		}
+	}
+	return json.Marshal(page)
+}
+
+func queryInt(value string, fallback int) int {
+	if value == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return n
+}
+
+func registerManifestSearchTemplate(register func(mcp.ResourceTemplate, mcpserver.ResourceTemplateHandlerFunc) error, tools []*mcp.Tool, metas map[string]toolMeta) error {
+	template := mcp.NewResourceTemplate(ManifestSearchTemplateURI, "tool_manifest_search", mcp.WithTemplateDescription("Search tool definitions by name or description and filter by command path. Query parameters: q, path, offset, limit (max 100)."))
+	return register(template, func(_ context.Context, request mcp.ReadResourceRequest) ([]mcp.ResourceContents, error) {
+		data, err := manifestSearch(tools, metas, request.Params.URI)
+		if err != nil {
+			return nil, err
+		}
+		return []mcp.ResourceContents{mcp.TextResourceContents{URI: request.Params.URI, MIMEType: ManifestMIMEType, Text: string(data)}}, nil
+	})
+}
 
 // registerManifestResource 把 [ManifestResourceURI] 注册到服务端。
 //

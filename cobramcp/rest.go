@@ -167,17 +167,15 @@ func restToolHandler(toolName string, meta toolMeta) http.HandlerFunc {
 		}
 
 		input := ToolInput{
-			CmdPath:   meta.cmdPath,
-			FlatInput: flat,
-			FlagNames: meta.flagNames,
-			ArgNames:  argNames,
+			CmdPath: meta.cmdPath, FlatInput: flat, FlagNames: meta.flagNames,
+			JSONFlagNames: meta.jsonFlagNames, OutputLimitBytes: meta.outputLimitBytes, ArgNames: argNames,
 		}
 
 		// Reconstruct the cobra CLI argument slice (same path as MCP subprocess).
 		args := buildCommandArgs(input)
 		baldlog.Debug(r.Context(), "REST subprocess args", "tool", toolName, "args", args)
 
-		output, err := execSubprocess(r.Context(), args)
+		output, err := execSubprocessWithLimit(r.Context(), args, meta.outputLimitBytes)
 		if err != nil {
 			restWriteError(w, http.StatusInternalServerError, err.Error())
 			return

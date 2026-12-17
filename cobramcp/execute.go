@@ -1,8 +1,8 @@
 package cobramcp
 
 import (
-	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -37,13 +37,57 @@ func initExecPath() string {
 // errors. A Go error is only returned if the subprocess cannot be launched at
 // all (e.g. the binary is not found or lacks execute permission).
 func execSubprocess(ctx context.Context, args []string) (ToolOutput, error) {
-	var stdout, stderr bytes.Buffer
+	return execSubprocessWithLimit(ctx, args, defaultOutputLimitBytes)
+}
+
+const defaultOutputLimitBytes int64 = 1 << 20
+
+func outputLimitFor(meta toolMeta) int64 {
+	if meta.outputLimitBytes <= 0 {
+		return defaultOutputLimitBytes
+	}
+	return meta.outputLimitBytes
+}
+
+type limitedBuffer struct {
+	data      []byte
+	limit     int64
+	truncated bool
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	n := len(p)
+	remaining := b.limit - int64(len(b.data))
+	if remaining <= 0 {
+		b.truncated = b.truncated || n > 0
+		return n, nil
+	}
+	if int64(n) > remaining {
+		p = p[:remaining]
+		b.truncated = true
+	}
+	b.data = append(b.data, p...)
+	return n, nil
+}
+
+func (b *limitedBuffer) String() string                    { return string(b.data) }
+func (b *limitedBuffer) Len() int                          { return len(b.data) }
+func (b *limitedBuffer) WriteString(s string) (int, error) { return b.Write([]byte(s)) }
+
+func execSubprocessWithLimit(ctx context.Context, args []string, limit int64) (ToolOutput, error) {
+	limit = outputLimitValue(limit)
+	stdout, stderr := &limitedBuffer{limit: limit}, &limitedBuffer{limit: limit}
 	cmd := exec.CommandContext(ctx, executablePath, args...)
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
 	exitCode := 0
 
-	err := cmd.Run()
+	err := runContextCommand(ctx, cmd)
+	if ctx.Err() != nil {
+		// A child may handle SIGTERM and exit with status 0. Treat an explicit
+		// cancellation as cancellation so callers never mistake it for success.
+		return ToolOutput{}, ctx.Err()
+	}
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok {
 			// The process ran but exited with a non-zero status; surface the
@@ -56,10 +100,16 @@ func execSubprocess(ctx context.Context, args []string) (ToolOutput, error) {
 	}
 
 	return ToolOutput{
-		StdOut:   stdout.String(),
-		StdErr:   stderr.String(),
-		ExitCode: exitCode,
+		StdOut: stdout.String(), StdErr: stderr.String(), ExitCode: exitCode,
+		StdOutTruncated: stdout.truncated, StdErrTruncated: stderr.truncated,
 	}, nil
+}
+
+func outputLimitValue(limit int64) int64 {
+	if limit <= 0 {
+		return defaultOutputLimitBytes
+	}
+	return limit
 }
 
 // execute runs the CLI tool by re-invoking the current binary as a subprocess.
@@ -74,7 +124,7 @@ func execute(ctx context.Context, request mcp.CallToolRequest, input ToolInput) 
 	args := buildCommandArgs(input)
 	baldlog.Debug(ctx, "executing subprocess command", "tool", name, "input", input, "args", args)
 
-	output, err := execSubprocess(ctx, args)
+	output, err := execSubprocessWithLimit(ctx, args, input.OutputLimitBytes)
 	if err != nil {
 		baldlog.Error(ctx, "subprocess failed to launch", "tool", name, "error", err)
 		return nil, ToolOutput{}, err
@@ -103,7 +153,7 @@ func buildCommandArgs(input ToolInput) []string {
 	flagMap, posArgs := splitFlatInput(input)
 
 	// Add flags.
-	args = append(args, buildFlagArgs(flagMap)...)
+	args = append(args, buildFlagArgs(flagMap, input.JSONFlagNames)...)
 
 	// Add positional arguments in spec order.
 	return append(args, posArgs...)
@@ -149,12 +199,16 @@ func splitFlatInput(input ToolInput) (flagMap map[string]any, posArgs []string) 
 // understood by cobra/pflag.
 //
 // Conversion rules:
-//   - bool true  → "--flag"       (false is omitted)
+//   - bool       → "--flag=true|false"
 //   - scalar     → "--flag value"
 //   - []any      → "--flag a" "--flag b" (repeated, one per element)
 //   - map[string]any → "--flag key=value" (stringToString style)
-func buildFlagArgs(flagMap map[string]any) []string {
+func buildFlagArgs(flagMap map[string]any, jsonFlagSets ...map[string]struct{}) []string {
 	var args []string
+	jsonFlags := map[string]struct{}{}
+	if len(jsonFlagSets) > 0 {
+		jsonFlags = jsonFlagSets[0]
+	}
 
 	// Iterate flag names in sorted order so the generated argument slice is
 	// deterministic. Map iteration order is randomized in Go; without this,
@@ -175,6 +229,10 @@ func buildFlagArgs(flagMap map[string]any) []string {
 
 		// Slice: emit one --flag per element (pflag slice / repeated flags).
 		if items, ok := value.([]any); ok {
+			if _, jsonFlag := jsonFlags[name]; jsonFlag {
+				args = append(args, jsonFlagArg(name, items)...)
+				continue
+			}
 			for _, item := range items {
 				args = append(args, parseFlagArgValue(name, item)...)
 			}
@@ -184,6 +242,10 @@ func buildFlagArgs(flagMap map[string]any) []string {
 
 		// Map: emit --flag key=value entries (pflag stringToString).
 		if mapVal, ok := value.(map[string]any); ok {
+			if _, jsonFlag := jsonFlags[name]; jsonFlag {
+				args = append(args, jsonFlagArg(name, mapVal)...)
+				continue
+			}
 			for k, v := range mapVal {
 				args = append(args, fmt.Sprintf("--%s", name), fmt.Sprintf("%s=%v", k, v))
 			}
@@ -197,16 +259,21 @@ func buildFlagArgs(flagMap map[string]any) []string {
 	return args
 }
 
+func jsonFlagArg(name string, value any) []string {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil
+	}
+	return []string{fmt.Sprintf("--%s", name), string(data)}
+}
+
 // parseFlagArgValue converts a single flag value to CLI argument tokens.
-// A bool true yields ["--name"]; any other type yields ["--name", "value"].
-// A bool false or nil value yields an empty slice (flag is omitted).
+// Bool values are explicit key=value arguments. Nil values are omitted.
 func parseFlagArgValue(name string, value any) (retVal []string) {
 	if value != nil {
 		switch v := value.(type) {
 		case bool:
-			if v {
-				retVal = append(retVal, fmt.Sprintf("--%s", name))
-			}
+			retVal = append(retVal, fmt.Sprintf("--%s=%t", name, v))
 		default:
 			retVal = append(retVal, fmt.Sprintf("--%s", name), fmt.Sprintf("%v", value))
 		}

@@ -364,6 +364,16 @@ func TestMCPServer_ManifestResourceOverTransport(t *testing.T) {
 	mcpClient, ctx := startStreamableClient(t, srv.Start, srv.Endpoint)
 
 	manifest := readManifest(t, ctx, mcpClient)
+	templates, err := mcpClient.ListResourceTemplates(ctx, mcp.ListResourceTemplatesRequest{})
+	require.NoError(t, err)
+	require.NotEmpty(t, templates.ResourceTemplates)
+	require.Contains(t, templates.ResourceTemplates[0].URITemplate.Raw(), "tools://manifest/search")
+	search, err := mcpClient.ReadResource(ctx, mcp.ReadResourceRequest{Params: mcp.ReadResourceParams{URI: "tools://manifest/search?q=list&limit=1"}})
+	require.NoError(t, err)
+	require.Len(t, search.Contents, 1)
+	searchText := search.Contents[0].(mcp.TextResourceContents).Text
+	require.Contains(t, searchText, `"name":"list"`)
+	require.Contains(t, searchText, `"total":1`)
 
 	// 进程内模型的工具名不带根命令前缀（registerToolsRecursive 的
 	// toolNamePrefix := ""），清单里就是这些名字本身。
@@ -381,6 +391,13 @@ func TestConfig_ManifestResourceOverTransport(t *testing.T) {
 	mcpClient, ctx := startStreamableClient(t, transportSrv.Start, transportSrv.Endpoint)
 
 	manifest := readManifest(t, ctx, mcpClient)
+	templates, err := mcpClient.ListResourceTemplates(ctx, mcp.ListResourceTemplatesRequest{})
+	require.NoError(t, err)
+	require.NotEmpty(t, templates.ResourceTemplates)
+	search, err := mcpClient.ReadResource(ctx, mcp.ReadResourceRequest{Params: mcp.ReadResourceParams{URI: "tools://manifest/search?q=list&limit=1"}})
+	require.NoError(t, err)
+	require.Len(t, search.Contents, 1)
+	require.Contains(t, search.Contents[0].(mcp.TextResourceContents).Text, `"name":"demo_list"`)
 
 	// 子进程模型的工具名带根命令前缀（config.go 解析出的 toolNamePrefix）。
 	require.Contains(t, manifest, "\"name\":\"demo_get\"")

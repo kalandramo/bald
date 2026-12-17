@@ -18,13 +18,13 @@ func TestBuildFlagArgs(t *testing.T) {
 			expected: []string{},
 		},
 		{
-			name: "Boolean flags",
+			name: "Boolean flags preserve explicit false",
 			flags: map[string]any{
 				"verbose": true,
 				"quiet":   false,
 				"debug":   true,
 			},
-			expected: []string{"--verbose", "--debug"},
+			expected: []string{"--verbose=true", "--quiet=false", "--debug=true"},
 		},
 		{
 			name: "String flags",
@@ -66,7 +66,7 @@ func TestBuildFlagArgs(t *testing.T) {
 				"count":   5,
 				"tags":    []any{"test", "debug"},
 			},
-			expected: []string{"--verbose", "--output", "result.txt", "--count", "5", "--tags", "test", "--tags", "debug"},
+			expected: []string{"--verbose=true", "--output", "result.txt", "--count", "5", "--tags", "test", "--tags", "debug"},
 		},
 		{
 			name: "Map flags (stringToString)",
@@ -178,7 +178,7 @@ func TestBuildCommandArgs(t *testing.T) {
 				[]string{"verbose", "output"},
 				nil,
 			),
-			expectedArgs: []string{"test", "--verbose", "--output", "result.txt"},
+			expectedArgs: []string{"test", "--verbose=true", "--output", "result.txt"},
 		},
 		{
 			name:    "Command with arguments",
@@ -207,7 +207,7 @@ func TestBuildCommandArgs(t *testing.T) {
 				[]string{"namespace", "replicas", "wait"},
 				[]string{"app", "version"},
 			),
-			expectedArgs: []string{"deploy", "--namespace", "production", "--replicas", "3", "--wait", "my-app", "v1.2.3"},
+			expectedArgs: []string{"deploy", "--namespace", "production", "--replicas", "3", "--wait=true", "my-app", "v1.2.3"},
 		},
 		{
 			name:    "Complex nested command",
@@ -239,7 +239,7 @@ func TestBuildCommandArgs(t *testing.T) {
 				[]string{"labels", "wait"},
 				[]string{"app"},
 			),
-			expectedArgs: []string{"deploy", "--labels", "env=production", "--labels", "version=v1.2.3", "--wait", "my-app"},
+			expectedArgs: []string{"deploy", "--labels", "env=production", "--labels", "version=v1.2.3", "--wait=true", "my-app"},
 		},
 		{
 			name:    "Command with quoted arguments",

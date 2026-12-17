@@ -144,6 +144,19 @@ cobramcp bridges Cobra commands and the Model Context Protocol:
 
 See docs/design.md for the full design.
 
+Large catalogs can use the `tools://manifest/search{?q,path,offset,limit}`
+resource template, then read a URI such as
+`tools://manifest/search?q=deploy&path=cluster&offset=0&limit=20`. Results
+reuse registered tool definitions and include pagination metadata; `limit` is
+capped at 100. Subprocess stdout and stderr are each limited to 1 MiB by default.
+Set `Config.OutputLimitBytes` or `MCPOptions.OutputLimitBytes` to adjust
+the per-stream limit; truncated results are marked and the omitted bytes are not
+available from that response. These cancellation guarantees apply to subprocess
+execution: Unix sends SIGTERM to the process group, then SIGKILL after 500 ms;
+other platforms stop the direct child. The in-process NewMCPServer execution
+keeps command context values but deliberately ignores cancellation while a
+command is running.
+
 ## 与 bald 生态的关系
 
 cobramcp 只回答"工具从哪来"，其余交给 bald：

@@ -28,12 +28,16 @@ type ToolInput struct {
 
 	// ArgNames is the ordered list of positional argument names, in the order
 	// they appear in cmd.Use.  Ordering matters for positional args.
-	ArgNames []string
+	ArgNames         []string
+	OutputLimitBytes int64
+	JSONFlagNames    map[string]struct{}
 }
 
 // ToolOutput represents the output structure for command tools.
 type ToolOutput struct {
-	StdOut   string `json:"stdout,omitempty" jsonschema:"Standard output"`
-	StdErr   string `json:"stderr,omitempty" jsonschema:"Standard error"`
-	ExitCode int    `json:"exitCode" jsonschema:"Exit code"`
+	StdOut          string `json:"stdout,omitempty" jsonschema:"Standard output"`
+	StdErr          string `json:"stderr,omitempty" jsonschema:"Standard error"`
+	ExitCode        int    `json:"exitCode" jsonschema:"Exit code"`
+	StdOutTruncated bool   `json:"stdoutTruncated,omitempty"`
+	StdErrTruncated bool   `json:"stderrTruncated,omitempty"`
 }
