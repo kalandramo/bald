@@ -59,7 +59,7 @@ func (a *App) lookup(segment string) (any, bool) {
 			a.resourcesMu.RUnlock()
 			return nil, false
 		}
-		snap := cloneResourceChildren(children)
+		snap := maps.Clone(children)
 		a.resourcesMu.RUnlock()
 		return snap, true
 	}
@@ -74,7 +74,8 @@ func (a *App) lookup(segment string) (any, bool) {
 		a.resourcesMu.Unlock()
 		return nil, false
 	}
-	snap := cloneResourceChildren(children)
+	snap := maps.Clone(children)
+
 	a.resourcesMu.Unlock()
 	return snap, true
 }
@@ -101,8 +102,4 @@ func (a *App) indexResourceLocked(key string, v any) {
 		a.resourceIndex[top] = children
 	}
 	children[child] = v
-}
-
-func cloneResourceChildren(children map[string]any) map[string]any {
-	return maps.Clone(children)
 }
