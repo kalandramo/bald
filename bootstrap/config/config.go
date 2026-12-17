@@ -550,22 +550,29 @@ func getAtPath(m map[string]any, key string) (any, bool) {
 	if m == nil || key == "" {
 		return nil, false
 	}
-	parts := strings.Split(key, ".")
 	cur := m
-	for i, p := range parts {
-		v, ok := cur[p]
+	for start := 0; ; {
+		end := strings.IndexByte(key[start:], '.')
+		if end >= 0 {
+			end += start
+		}
+		part := key[start:]
+		if end >= 0 {
+			part = key[start:end]
+		}
+		v, ok := cur[part]
 		if !ok {
 			return nil, false
 		}
-		if i == len(parts)-1 {
+		if end < 0 {
 			return v, true
 		}
 		cur, ok = v.(map[string]any)
 		if !ok {
 			return nil, false
 		}
+		start = end + 1
 	}
-	return nil, false
 }
 
 // toString 标量转字符串（对齐旧 viper cast.ToString 的常见分支）。
