@@ -30,6 +30,7 @@ package appkit
 
 import (
 	"context"
+	"strings"
 	"sync"
 )
 
@@ -49,9 +50,21 @@ type keyWatchState struct {
 // 已建立基线（首次加载后置位，未武装前只建快照不触发）。
 type keyWatcher struct {
 	key   string
+	parts []string
 	fn    func(old, new string)
 	last  string
 	armed bool
+}
+
+func newKeyWatcher(key string, fn func(old, new string)) keyWatcher {
+	return keyWatcher{key: key, parts: strings.Split(key, "."), fn: fn}
+}
+
+func (w *keyWatcher) pathParts() []string {
+	if len(w.parts) != 0 {
+		return w.parts
+	}
+	return strings.Split(w.key, ".")
 }
 
 // armKeyWatchers 在配置首次加载完成后为全部订阅建立基线快照。
@@ -60,7 +73,7 @@ func (a *App) armKeyWatchers() {
 	defer a.keyWatch.mu.Unlock()
 	for i := range a.keyWatch.watchers {
 		w := &a.keyWatch.watchers[i]
-		w.last = a.cfg.store.GetString(w.key)
+		w.last = a.cfg.store.GetStringParts(w.pathParts())
 		w.armed = true
 	}
 }

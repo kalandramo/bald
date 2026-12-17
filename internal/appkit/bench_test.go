@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kalandramo/bald/api"
 	bootstrapv1 "github.com/kalandramo/bald/bconf/gen/go/bootstrap/v1"
 	"github.com/kalandramo/bald/bootstrap/config"
-	"github.com/kalandramo/bald/api"
 )
 
 // bench_test.go 为 appkit 装配引擎/运行期编排的基准套件。本组全部
@@ -177,10 +177,7 @@ func benchWatchApp(b *testing.B) (*App, func()) {
 	}
 	a := &App{cfg: appConfig{store: st}}
 	for i := 0; i < 64; i++ {
-		a.keyWatch.watchers = append(a.keyWatch.watchers, keyWatcher{
-			key: fmt.Sprintf("k.%03d", i),
-			fn:  func(string, string) {},
-		})
+		a.keyWatch.watchers = append(a.keyWatch.watchers, newKeyWatcher(fmt.Sprintf("k.%03d", i), func(string, string) {}))
 	}
 	return a, func() { _ = st.Close() }
 }

@@ -499,6 +499,18 @@ func (s *Store) GetString(key string) string {
 	return toString(v)
 }
 
+// GetStringParts 读取预分段点路径的字符串值。调用方在重复读取同一路径时可缓存
+// parts，避免每次读取重新扫描路径字符串。
+func (s *Store) GetStringParts(parts []string) string {
+	s.mu.RLock()
+	v, ok := getAtParts(s.merged, parts)
+	s.mu.RUnlock()
+	if !ok {
+		return ""
+	}
+	return toString(v)
+}
+
 // GetStringSlice 读取点路径的字符串列表：支持 []string、[]any（yaml 列表）
 // 与逗号分隔的字符串（"log,store,stream"）；缺失/空值返回 nil。
 func (s *Store) GetStringSlice(key string) []string {
@@ -577,6 +589,27 @@ func getAtPath(m map[string]any, key string) (any, bool) {
 		}
 		start = end + 1
 	}
+}
+
+func getAtParts(m map[string]any, parts []string) (any, bool) {
+	if m == nil || len(parts) == 0 {
+		return nil, false
+	}
+	cur := m
+	for i, part := range parts {
+		v, ok := cur[part]
+		if !ok {
+			return nil, false
+		}
+		if i == len(parts)-1 {
+			return v, true
+		}
+		cur, ok = v.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+	}
+	return nil, false
 }
 
 // toString 标量转字符串（对齐旧 viper cast.ToString 的常见分支）。

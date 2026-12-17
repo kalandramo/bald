@@ -101,7 +101,7 @@ func newFromDecl(d api.Decl) *App {
 	if len(d.KeyWatches) > 0 {
 		a.keyWatch.watchers = make([]keyWatcher, len(d.KeyWatches))
 		for i, w := range d.KeyWatches {
-			a.keyWatch.watchers[i] = keyWatcher{key: w.Key, fn: w.Fn}
+			a.keyWatch.watchers[i] = newKeyWatcher(w.Key, w.Fn)
 		}
 	}
 	if len(d.Reconciles) > 0 {
