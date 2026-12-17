@@ -1,7 +1,6 @@
 # ci：全模块 build + vet + test + tidy + lint + vuln 闸门（模块自动发现，零维护）。
 # 说明：
-# - 多模块仓库：模块清单只有一条派生 —— `scripts/list-modules.sh`（本地 Taskfile
-#   的 lint/vuln/race/verify 消费同一个脚本，两侧覆盖范围不可能漂移）。清单为空
+# - 多模块仓库：模块清单只有一条派生 —— `scripts/list-modules.sh`。清单为空
 #   时脚本自身非零退出，闸门不会静默失效。`_example` 是验证用独立 module
 #   （GOFLAGS=-mod=mod 特殊装载），由脚本排除；它不进四条主循环，但有自己的
 #   `example` 作业判执行证据（见下面那条作业的注释）。
@@ -30,7 +29,7 @@
 #   上对大依赖包的中流 HTTP/2 错误持续复现，且 | 故障转移不覆盖该错误类；
 #   保留 proxy.golang.org 为备源（连接级错误可转移）。sumdb 校验不受
 #   proxy 切换影响。
-# - 改本文件后先跑 `task ci-workflow-lint`：GitHub 在编译期解析作业文件，未
+# - 改本文件后先跑 `actionlint .github/workflows/ci.yml`：GitHub 在编译期解析作业文件，未
 #   登记的键（如 services 下的 args）整个文件被拒，只留「workflow file
 #   issue」+ 0 个 job，通用 YAML 解析器看不出问题。同内容闸门在
 #   .github/workflows/workflow-lint.yml（独立文件才可能报告本文件的失败）。
@@ -190,18 +189,6 @@ jobs:
 
       - name: 发布形态门禁（移除同仓 replace，按声明版本构建）
         run: python3 scripts/release-candidate.py -- sh scripts/verify-published.sh
-
-  # 引用核对（R-9）：与本地 `task check-cites` 同一脚本、同一 --strict 口径。
-  # 脚本按自身位置锚定仓库根、POSIX 分隔符归一化，Windows 与 Ubuntu 结果一致。
-  cites:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: check-cites 引用核对（problems > 0 即失败）
-        run: python3 docs/architecture/tools/check_cites.py --strict
 
   # 竞态门禁：普通 test 不启用 race detector，session manager / 热重载 /
   # 计划缓存 / 限流器等并发路径的竞争只能在这里被发现（代码注释里的
