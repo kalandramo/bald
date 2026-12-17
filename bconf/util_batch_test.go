@@ -15,13 +15,13 @@ import (
 )
 
 func TestValidateAddress(t *testing.T) {
-	ok := []string{":8080", "127.0.0.1:8080", "[::1]:9000", ":0", "0.0.0.0:1"}
+	ok := []string{":8080", ":00080", "127.0.0.1:8080", "[::1]:9000", ":0", "0.0.0.0:1"}
 	for _, a := range ok {
 		if err := validateAddress(a); err != nil {
 			t.Errorf("validateAddress(%q) = %v, want nil", a, err)
 		}
 	}
-	bad := []string{"", "no-port", "not-an-ip:80", ":99999", ":abc", ":0x10", "1.2.3.4"}
+	bad := []string{"", "no-port", "not-an-ip:80", ":99999", ":00", ":abc", ":0x10", "1.2.3.4"}
 	for _, a := range bad {
 		if err := validateAddress(a); err == nil {
 			t.Errorf("validateAddress(%q) = nil, want error", a)

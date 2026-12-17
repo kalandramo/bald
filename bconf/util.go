@@ -14,6 +14,17 @@ import (
 
 // validateAddress 校验地址是否为合法的 :port 或 ip:port 格式。
 func validateAddress(addr string) error {
+	// 默认 server 地址常为 ":port"。先识别这条无主机名的常见形式，
+	// 避免进入通用 SplitHostPort 与 LookupPort 路径。
+	if len(addr) > 1 && addr[0] == ':' {
+		port := addr[1:]
+		if port == "0" {
+			return nil
+		}
+		if numericPortInRange(port) {
+			return nil
+		}
+	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return fmt.Errorf("%q is not in a valid format (:port or ip:port): %w", addr, err)
@@ -34,6 +45,24 @@ func validateAddress(addr string) error {
 		return fmt.Errorf("%q is not a valid port number", port) //cov:excl LookupPort 成功即 p∈[0,65535]，端口 "0" 已由上方 port=="0" 放行，err==nil 且越界不可达
 	}
 	return nil
+}
+
+func numericPortInRange(port string) bool {
+	if port == "" {
+		return false
+	}
+	n := 0
+	for i := 0; i < len(port); i++ {
+		digit := port[i] - '0'
+		if digit > 9 {
+			return false
+		}
+		n = n*10 + int(digit)
+		if n > 65535 {
+			return false
+		}
+	}
+	return n > 0
 }
 
 // durationToString 把 *durationpb.Duration 格式化为 viper/protojson 兼容的 "Ns" 形式。

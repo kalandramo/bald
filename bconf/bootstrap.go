@@ -156,39 +156,47 @@ func validateLogger(l *bootstrapv1.Logger) error {
 		return fmt.Errorf("backends must not be empty")
 	}
 	for i, b := range bs {
-		if b.GetType() == "" {
-			return fmt.Errorf("backends[%d].type must not be empty", i)
+		if err := validateLoggerBackend(b); err != nil {
+			return fmt.Errorf("backends[%d].%w", i, err)
 		}
-		prefix := fmt.Sprintf("backends[%d]", i)
-		if s := b.GetSlog(); s != nil {
-			if err := validateSlogSection(s, prefix+".slog"); err != nil {
-				return err
-			}
+	}
+	return nil
+}
+
+// validateLoggerBackend 使用固定段名校验，仅在失败时由调用方补全列表索引，
+// 避免合法配置为错误路径分配字符串。
+func validateLoggerBackend(b *bootstrapv1.Logger_Backend) error {
+	if b.GetType() == "" {
+		return fmt.Errorf("type must not be empty")
+	}
+	if s := b.GetSlog(); s != nil {
+		if err := validateSlogSection(s, "slog"); err != nil {
+			return err
 		}
-		if s := b.GetCharm(); s != nil {
-			if err := validateCharmSection(s, prefix+".charm"); err != nil {
-				return err
-			}
+	}
+	if s := b.GetCharm(); s != nil {
+		if err := validateCharmSection(s, "charm"); err != nil {
+			return err
 		}
-		if s := b.GetLoki(); s != nil {
-			if err := validateLokiSection(s, prefix+".loki"); err != nil {
-				return err
-			}
+	}
+	if s := b.GetLoki(); s != nil {
+		if err := validateLokiSection(s, "loki"); err != nil {
+			return err
 		}
-		if s := b.GetSentry(); s != nil {
-			if err := validateSentrySection(s, prefix+".sentry"); err != nil {
-				return err
-			}
+	}
+	if s := b.GetSentry(); s != nil {
+		if err := validateSentrySection(s, "sentry"); err != nil {
+			return err
 		}
-		if s := b.GetAliyun(); s != nil {
-			if err := validateAliyunSection(s, prefix+".aliyun"); err != nil {
-				return err
-			}
+	}
+	if s := b.GetAliyun(); s != nil {
+		if err := validateAliyunSection(s, "aliyun"); err != nil {
+			return err
 		}
-		if s := b.GetTencent(); s != nil {
-			if err := validateTencentSection(s, prefix+".tencent"); err != nil {
-				return err
-			}
+	}
+	if s := b.GetTencent(); s != nil {
+		if err := validateTencentSection(s, "tencent"); err != nil {
+			return err
 		}
 	}
 	return nil
