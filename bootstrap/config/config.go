@@ -508,6 +508,9 @@ func (s *Store) GetStringParts(parts []string) string {
 	if !ok {
 		return ""
 	}
+	if value, ok := v.(string); ok {
+		return value
+	}
 	return toString(v)
 }
 
