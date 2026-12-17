@@ -14,6 +14,24 @@ import (
 
 type legacyViewerAuthenticator struct{}
 
+// Keep the original bundle surface checked through its compatibility facade.
+func TestLegacyBundleAPISurface(t *testing.T) {
+	b := legacy.New(legacy.Public())
+	_ = b.Gin()
+	_ = b.GRPCChain()
+	_ = b.GRPCInterceptors()
+	_ = b.GRPCStreamInterceptors()
+	if err := b.Verify(); err != nil {
+		t.Fatalf("legacy Bundle.Verify: %v", err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatalf("legacy Bundle.Close: %v", err)
+	}
+	if err := (legacy.CircuitBreakerConfig{}).Validate(); err != nil {
+		t.Fatalf("legacy CircuitBreakerConfig.Validate: %v", err)
+	}
+}
+
 func (legacyViewerAuthenticator) Authenticate(context.Context) (*authn.AuthClaims, error) {
 	return &authn.AuthClaims{Subject: "user-1", TenantID: "tenant-1"}, nil
 }

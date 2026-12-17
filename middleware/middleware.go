@@ -27,6 +27,9 @@ import (
 
 const (
 	TraceParentHeaderKey = mwcore.TraceParentHeaderKey
+	TraceIDHeaderKey     = mwcore.TraceIDHeaderKey
+	RequestIDHeaderKey   = mwcore.RequestIDHeaderKey
+	TraceStateHeaderKey  = mwcore.TraceStateHeaderKey
 	ReasonRateLimited    = mwcore.ReasonRateLimited
 )
 

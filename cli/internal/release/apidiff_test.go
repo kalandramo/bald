@@ -63,6 +63,19 @@ type Numbered interface{ Num() int }
 	}
 }
 
+func TestPublicTypeAliasesResolveInternalTargets(t *testing.T) {
+	repo := &Repo{Modules: []*Module{{Dir: ".", Path: "example.com/project"}}}
+	src := "package middleware\n\nimport mwcore \"example.com/project/middleware/internal/core\"\n\ntype Kind = mwcore.Kind\n"
+	got, err := repo.publicTypeAliases(src, "middleware")
+	if err != nil {
+		t.Fatalf("publicTypeAliases: %v", err)
+	}
+	want := aliasTarget{dir: "middleware/internal/core", typeName: "Kind"}
+	if got["middleware.Kind"] != want {
+		t.Fatalf("alias target = %+v, want %+v", got["middleware.Kind"], want)
+	}
+}
+
 func TestAPIBump(t *testing.T) {
 	cases := []struct {
 		name   string

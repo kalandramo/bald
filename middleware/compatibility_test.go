@@ -37,3 +37,12 @@ func TestLegacyAuthnStillInjectsCRUDViewer(t *testing.T) {
 		t.Fatal("legacy middleware.Authn stopped injecting CRUD viewer")
 	}
 }
+
+func TestLegacyTraceAPIStillAvailable(t *testing.T) {
+	if KindGRPC.String() != "gRPC" || KindHTTP.String() != "HTTP" {
+		t.Fatalf("legacy Kind.String API changed: %q / %q", KindGRPC.String(), KindHTTP.String())
+	}
+	if TraceIDHeaderKey != "X-Trace-Id" || RequestIDHeaderKey != "X-Request-Id" || TraceStateHeaderKey != "tracestate" {
+		t.Fatalf("legacy trace header API changed: %q / %q / %q", TraceIDHeaderKey, RequestIDHeaderKey, TraceStateHeaderKey)
+	}
+}

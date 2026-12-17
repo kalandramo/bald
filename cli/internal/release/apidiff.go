@@ -13,6 +13,7 @@ import (
 	"go/token"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -47,6 +48,7 @@ func (r *Repo) apiDelta(m *Module) (*ApiDelta, error) {
 	}
 	tagNames := map[string]bool{}
 	headNames := map[string]bool{}
+	headAliases := map[string]aliasTarget{}
 	for _, file := range strings.Split(out, "\n") {
 		if !r.publicGoFile(m, file) {
 			continue
@@ -77,16 +79,163 @@ func (r *Repo) apiDelta(m *Module) (*ApiDelta, error) {
 			for n := range names {
 				headNames[n] = true
 			}
+			aliases, err := r.publicTypeAliases(headSrc, dir)
+			if err != nil {
+				return nil, err
+			}
+			for alias, target := range aliases {
+				headAliases[alias] = target
+			}
 		}
+	}
+	removed := missingNames(tagNames, headNames)
+	removed, err = r.dropRetainedAliasMethods(removed, headAliases)
+	if err != nil {
+		return nil, err
 	}
 	delta := &ApiDelta{
 		Added:   missingNames(headNames, tagNames),
-		Removed: missingNames(tagNames, headNames),
+		Removed: removed,
 	}
 	if delta.empty() {
 		return nil, nil
 	}
 	return delta, nil
+}
+
+type aliasTarget struct {
+	dir      string
+	typeName string
+}
+
+// publicTypeAliases resolves exported aliases to their package and target type.
+// This lets release planning retain methods that are still promoted through an
+// alias, while still reporting a method removed from the target type.
+func (r *Repo) publicTypeAliases(src, dir string) (map[string]aliasTarget, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), path.Join(dir, "decl.go"), src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	imports := map[string]string{}
+	for _, spec := range file.Imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			return nil, err
+		}
+		name := path.Base(importPath)
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		imports[name] = importPath
+	}
+	out := map[string]aliasTarget{}
+	for _, decl := range file.Decls {
+		group, ok := decl.(*ast.GenDecl)
+		if !ok || group.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range group.Specs {
+			typeSpec, ok := spec.(*ast.TypeSpec)
+			if !ok || !typeSpec.Name.IsExported() || !typeSpec.Assign.IsValid() {
+				continue
+			}
+			target := aliasTarget{dir: dir}
+			switch value := ast.Unparen(typeSpec.Type).(type) {
+			case *ast.Ident:
+				target.typeName = value.Name
+			case *ast.SelectorExpr:
+				qualifier, ok := ast.Unparen(value.X).(*ast.Ident)
+				if !ok {
+					continue
+				}
+				importPath, ok := imports[qualifier.Name]
+				if !ok {
+					continue
+				}
+				target.dir, ok = r.packageDirForImport(importPath)
+				if !ok {
+					continue
+				}
+				target.typeName = value.Sel.Name
+			default:
+				continue
+			}
+			out[declKey(dir, typeSpec.Name.Name)] = target
+		}
+	}
+	return out, nil
+}
+
+func (r *Repo) packageDirForImport(importPath string) (string, bool) {
+	for _, module := range r.Modules {
+		if importPath == module.Path {
+			return module.Dir, true
+		}
+		prefix := module.Path + "/"
+		if strings.HasPrefix(importPath, prefix) {
+			rel := strings.TrimPrefix(importPath, prefix)
+			if module.Dir != "." {
+				rel = path.Join(module.Dir, rel)
+			}
+			return rel, true
+		}
+	}
+	return "", false
+}
+
+func (r *Repo) dropRetainedAliasMethods(removed []string, aliases map[string]aliasTarget) ([]string, error) {
+	if len(aliases) == 0 || len(removed) == 0 {
+		return removed, nil
+	}
+	methodSets := map[aliasTarget]map[string]bool{}
+	for _, target := range aliases {
+		if _, ok := methodSets[target]; ok {
+			continue
+		}
+		files, err := r.git("ls-tree", "-r", "--name-only", "HEAD", "--", target.dir)
+		if err != nil {
+			return nil, err
+		}
+		methods := map[string]bool{}
+		for _, file := range strings.Split(files, "\n") {
+			if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			src, ok, err := r.fileAt("HEAD", file)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				continue
+			}
+			names, err := publicDecls(src, path.Dir(file))
+			if err != nil {
+				return nil, err
+			}
+			prefix := declKey(target.dir, target.typeName) + "."
+			for name := range names {
+				if strings.HasPrefix(name, prefix) {
+					methods[strings.TrimPrefix(name, prefix)] = true
+				}
+			}
+		}
+		methodSets[target] = methods
+	}
+	out := make([]string, 0, len(removed))
+	for _, name := range removed {
+		retained := false
+		for alias, target := range aliases {
+			prefix := alias + "."
+			if strings.HasPrefix(name, prefix) && methodSets[target][strings.TrimPrefix(name, prefix)] {
+				retained = true
+				break
+			}
+		}
+		if !retained {
+			out = append(out, name)
+		}
+	}
+	return out, nil
 }
 
 // missingNames 返回在 a 里而不在 b 里的名字（升序，供计划文件稳定可比）。
