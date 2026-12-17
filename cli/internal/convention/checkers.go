@@ -62,9 +62,13 @@ func checkAST(dir string, w astWalk, r astRule, fn func(*goSource, func(token.Po
 	if !tree.hasGoMod {
 		return nil, "no go.mod in " + dir, nil
 	}
-	files := tree.selectFiles(w.includeTests)
 	var findings []Finding
-	for _, s := range files {
+	var scanned int
+	for _, s := range tree.files {
+		if s.file == nil || (!w.includeTests && strings.HasSuffix(s.rel, "_test.go")) {
+			continue
+		}
+		scanned++
 		if hasPrefixAny(s.rel, w.exempt) {
 			continue // 豁免命中不交回调；文件已计入 scanned（len(files) 口径）
 		}
@@ -79,7 +83,7 @@ func checkAST(dir string, w astWalk, r astRule, fn func(*goSource, func(token.Po
 			})
 		})
 	}
-	if len(files) == 0 {
+	if scanned == 0 {
 		return nil, "no go source files in " + dir, nil
 	}
 	return findings, "", nil
@@ -117,18 +121,20 @@ var layerNames = map[string]bool{"biz": true, "store": true, "model": true, "han
 // internal 的直接子段（缺应用名，如 internal/biz/x.go）则整个文件不判，避免
 // 误伤非生成树的自由布局。
 func isInternalLayer(rel, layer string) bool {
-	segs := strings.Split(rel, "/")
 	inInternal := false
-	for i, s := range segs {
+	for i := 0; rel != ""; i++ {
+		s, rest, found := strings.Cut(rel, "/")
+		if !found {
+			rest = ""
+		}
 		if !inInternal {
 			if s == "internal" {
 				inInternal = true
 			}
-			continue
-		}
-		if layerNames[s] {
+		} else if layerNames[s] {
 			return i > 1 && s == layer
 		}
+		rel = rest
 	}
 	return false
 }

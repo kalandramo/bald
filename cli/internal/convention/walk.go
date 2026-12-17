@@ -136,7 +136,8 @@ func buildTree(dir, abs string) (*goTree, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		s := &goSource{rel: rel, raw: string(raw), fset: fset}
-		if f, perr := parser.ParseFile(fset, path, raw, 0); perr == nil {
+		// 检查器只读语法，不依赖 Ident.Obj / File.Scope，省去符号解析。
+		if f, perr := parser.ParseFile(fset, path, raw, parser.SkipObjectResolution); perr == nil {
 			s.file = f
 		}
 		t.files = append(t.files, s)

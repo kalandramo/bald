@@ -214,7 +214,12 @@ func checkLoggingStdlib(dir string) ([]Finding, string, error) {
 func importsOf(src, pkg string) bool {
 	quoted := `"` + pkg + `"`
 	inBlock := false
-	for _, line := range strings.Split(src, "\n") {
+	for src != "" {
+		line, rest, found := strings.Cut(src, "\n")
+		if !found {
+			rest = ""
+		}
+		src = rest
 		t := strings.TrimSpace(line)
 		if strings.HasPrefix(t, "import (") {
 			inBlock = true
