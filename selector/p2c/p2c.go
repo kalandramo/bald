@@ -40,8 +40,9 @@ func New() selector.Selector {
 
 // p2cSelector 按 EWMA 负载做两次随机选择。
 type p2cSelector struct {
-	mu    sync.RWMutex
-	state map[string]*node
+	mu         sync.RWMutex
+	state      map[string]*node
+	stateCount atomic.Int64 // map 长度快照；增删时在 mu 下更新
 }
 
 // node 保存每地址的自适应状态。
@@ -135,18 +136,15 @@ func (s *p2cSelector) node(addr string) *node {
 	n.success.Store(initSuccess)
 	n.last.Store(time.Now().UnixNano())
 	s.state[addr] = n
+	s.stateCount.Store(int64(len(s.state)))
 	return n
 }
 
 // prune 清理不再出现在候选集中的地址状态，防止实例churn时 map 无界增长。
-// 稳态下是廉价空操作。空操作快检走读锁：Select 每 pick 都调一次本函数，
-// 无条件写锁会把所有并发选取互相串行化；写锁只在确认 map 超编后才拿，
-// 锁内双检兜住快检与加锁之间的并发插入。
+// 稳态下通过原子 map 长度快检直接返回；只有可能超编时才拿写锁，锁内按真实 map
+// 长度复核并完成清理。
 func (s *p2cSelector) prune(nodes []selector.Node) {
-	s.mu.RLock()
-	steady := len(s.state) <= len(nodes)
-	s.mu.RUnlock()
-	if steady {
+	if s.stateCount.Load() <= int64(len(nodes)) {
 		return
 	}
 
@@ -165,6 +163,7 @@ func (s *p2cSelector) prune(nodes []selector.Node) {
 			delete(s.state, addr)
 		}
 	}
+	s.stateCount.Store(int64(len(s.state)))
 }
 
 // done 从观测结果更新节点的 EWMA 延迟与成功计数。
