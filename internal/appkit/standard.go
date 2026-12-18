@@ -85,6 +85,10 @@ func (p stdLoggerProvider) Build(_ context.Context, s api.ApplyScope, _ api.Node
 	if len(bs) == 0 {
 		return api.Products{}, nil, fmt.Errorf("appkit: logger.backends is empty (declare at least one backend, e.g. type \"slog\")")
 	}
+	if len(bs) == 1 && bs[0].GetType() == "slog" {
+		lg, cleanup := bslog.NewWithCleanup(baldbootstrap.LogOptions(bs[0]), p.deco...)
+		return api.NewProducts(api.Put(loggerHandle, log.NewFilterLogger(lg, l.GetFilterKeys()...))), api.CleanupFrom(cleanup), nil
+	}
 	loggers := make([]log.Logger, 0, len(bs))
 	var cleanups []func()
 	for i, b := range bs {
