@@ -113,7 +113,8 @@ func (a *App) dispatchKeyWatch() {
 	a.keyWatch.mu.Lock()
 	var first keyFire
 	var firstSet bool
-	var fires []keyFire
+	var fireBuf [8]keyFire
+	fires := fireBuf[:0]
 
 	for i := range a.keyWatch.watchers {
 		w := &a.keyWatch.watchers[i]
