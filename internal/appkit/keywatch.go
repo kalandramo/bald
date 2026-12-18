@@ -32,6 +32,7 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // keyWatchState 封装 key 级配置订阅的状态与互斥锁。
@@ -44,6 +45,7 @@ type keyWatchState struct {
 	// 改成「先放锁再回调」，本层静默失去串行保证；现在不变量由本层自持，
 	// 与上游持锁策略无关。
 	dispatchMu sync.Mutex
+	generation atomic.Uint64
 }
 
 // keyWatcher 记录一个 key 级订阅：fn 是回调，last 是上次观测值，armed 表示
@@ -76,6 +78,7 @@ func (a *App) armKeyWatchers() {
 		w.last = a.cfg.store.GetStringParts(w.pathParts())
 		w.armed = true
 	}
+	a.keyWatch.generation.Add(1)
 }
 
 // wrapKeyWatch 包装用户全量回调：先跑全量（保留既有行为），再分发 key 订阅，
@@ -105,12 +108,13 @@ func (a *App) dispatchKeyWatch() {
 	a.keyWatch.dispatchMu.Lock()
 	defer a.keyWatch.dispatchMu.Unlock()
 	type keyFire struct {
-		index int
-		fn    func(old, new string)
-		old   string
-		new   string
+		fn         func(old, new string)
+		old        string
+		new        string
+		generation uint64
 	}
 	a.keyWatch.mu.Lock()
+	generation := a.keyWatch.generation.Load()
 	var first keyFire
 	var firstSet bool
 	var fireBuf [8]keyFire
@@ -125,7 +129,7 @@ func (a *App) dispatchKeyWatch() {
 		if cur == w.last {
 			continue
 		}
-		fire := keyFire{index: i, fn: w.fn, old: w.last, new: cur}
+		fire := keyFire{fn: w.fn, old: w.last, new: cur, generation: generation}
 		if !firstSet {
 			first = fire
 			firstSet = true
@@ -138,23 +142,17 @@ func (a *App) dispatchKeyWatch() {
 	a.keyWatch.mu.Unlock()
 
 	if firstSet && first.fn != nil {
-		a.dispatchKeyFire(first.index, first.fn, first.old, first.new)
+		a.dispatchKeyFire(first.fn, first.old, first.new, first.generation)
 	}
 	for _, f := range fires {
-		a.dispatchKeyFire(f.index, f.fn, f.old, f.new)
+		a.dispatchKeyFire(f.fn, f.old, f.new, f.generation)
 	}
 }
 
 // dispatchKeyFire 在回调前复核基线，丢弃重入 armKeyWatchers 造成的陈旧事件。
-func (a *App) dispatchKeyFire(index int, fn func(old, new string), old, new string) {
-	if fn == nil {
+func (a *App) dispatchKeyFire(fn func(old, new string), old, new string, generation uint64) {
+	if fn == nil || a.keyWatch.generation.Load() != generation {
 		return
 	}
-	a.keyWatch.mu.Lock()
-	skip := index >= len(a.keyWatch.watchers) ||
-		!a.keyWatch.watchers[index].armed || a.keyWatch.watchers[index].last != new
-	a.keyWatch.mu.Unlock()
-	if !skip {
-		fn(old, new)
-	}
+	fn(old, new)
 }
