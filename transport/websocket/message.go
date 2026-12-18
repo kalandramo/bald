@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"io"
 )
 
 // NetMessageType 标识 WebSocket 消息的业务类型。
@@ -31,15 +32,14 @@ func (m *BinaryNetPacket) Marshal() ([]byte, error) {
 
 // Unmarshal 从二进制数据反序列化 BinaryNetPacket。
 func (m *BinaryNetPacket) Unmarshal(buf []byte) error {
-	network := new(bytes.Buffer)
-	network.Write(buf)
-
-	if err := binary.Read(network, binary.LittleEndian, &m.Type); err != nil {
-		return err
+	if len(buf) == 0 {
+		return io.EOF
 	}
-
-	m.Payload = network.Bytes()
-
+	if len(buf) < 4 {
+		return io.ErrUnexpectedEOF
+	}
+	m.Type = NetMessageType(binary.LittleEndian.Uint32(buf[:4]))
+	m.Payload = buf[4:]
 	return nil
 }
 
