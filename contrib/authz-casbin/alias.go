@@ -83,12 +83,16 @@ func (a *AliasAuthorizer) Authorize(ctx context.Context, subject, object, action
 		// 放行，或引擎出错——都不进入别名重试。
 		return allowed, err
 	}
-	cands := make([]string, 0, 2)
-	if v, ok := a.aliases[object]; ok {
-		cands = append(cands, v)
+	if alias, ok := a.aliases[object]; ok && alias != object {
+		ok2, err2 := a.inner.Authorize(ctx, subject, alias, action)
+		if err2 != nil {
+			return false, err2
+		}
+		if ok2 {
+			return true, nil
+		}
 	}
-	cands = append(cands, a.reverse[object]...)
-	for _, alias := range cands {
+	for _, alias := range a.reverse[object] {
 		if alias == object {
 			continue
 		}
