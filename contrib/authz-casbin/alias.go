@@ -3,7 +3,6 @@ package authzcasbin
 import (
 	"context"
 	"sort"
-	"sync"
 
 	"github.com/kalandramo/bald/authz"
 )
@@ -35,11 +34,8 @@ import (
 type AliasAuthorizer struct {
 	inner authz.Authorizer
 
-	// mu 保护 aliases/reverse 的快照读取（构造后只读；保留字段位以支持
-	// 将来可变别名表，当前无写入者）。
-	mu sync.RWMutex
 	// aliases 正向表（object → 等价名）；reverse 反向索引（等价名 → 键集，
-	// 键序确定性）。
+	// 键序确定性）。构造完成后只读。
 	aliases map[string]string
 	reverse map[string][]string
 }
@@ -87,8 +83,6 @@ func (a *AliasAuthorizer) Authorize(ctx context.Context, subject, object, action
 		// 放行，或引擎出错——都不进入别名重试。
 		return allowed, err
 	}
-	a.mu.RLock()
-	defer a.mu.RUnlock()
 	cands := make([]string, 0, 2)
 	if v, ok := a.aliases[object]; ok {
 		cands = append(cands, v)
@@ -116,10 +110,8 @@ func (a *AliasAuthorizer) Authorize(ctx context.Context, subject, object, action
 // 包一层别名装饰器不应让 Reload 静默失效。内层不支持重载时为合法无操作
 // （与 authz.Reload 对不可重载实现的 (false, nil) 语义一致）。
 func (a *AliasAuthorizer) Reload() error {
-	a.mu.RLock()
-	inner := a.inner
-	a.mu.RUnlock()
-	if rl, ok := inner.(authz.ReloadableAuthorizer); ok {
+	rl, ok := a.inner.(authz.ReloadableAuthorizer)
+	if ok {
 		return rl.Reload()
 	}
 	return nil
