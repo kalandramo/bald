@@ -48,9 +48,12 @@ func FindUnknownKeys(m map[string]any, msg proto.Message, allowTop ...string) []
 	if m == nil || msg == nil {
 		return nil
 	}
-	allowed := make(map[string]bool, len(allowTop))
-	for _, s := range allowTop {
-		allowed[strings.ToLower(s)] = true
+	var allowed map[string]bool
+	if len(allowTop) > 0 {
+		allowed = make(map[string]bool, len(allowTop))
+		for _, s := range allowTop {
+			allowed[strings.ToLower(s)] = true
+		}
 	}
 	var out []string
 	// 组件栈容量按常见契约嵌套深度预分配：findUnknown 内的栈延长是
