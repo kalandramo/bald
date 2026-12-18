@@ -336,8 +336,12 @@ func (s *Store) remerge() map[string]any {
 	for i := range s.layerM {
 		mergeInto(m, s.layerM[i].m)
 	}
-	mergeInto(m, s.envM)
-	mergeInto(m, s.flagM)
+	if len(s.envM) > 0 {
+		mergeInto(m, s.envM)
+	}
+	if len(s.flagM) > 0 {
+		mergeInto(m, s.flagM)
+	}
 	return m
 }
 
