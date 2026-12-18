@@ -23,7 +23,10 @@ const (
 )
 
 // jsonBufPool 复用 UnmarshalMap 的 marshal 缓冲：契约体量固定，池化后稳态零增长。
-var jsonBufPool = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+var (
+	jsonBufPool      = sync.Pool{New: func() any { return new(bytes.Buffer) }}
+	unmarshalOptions = protojson.UnmarshalOptions{DiscardUnknown: true}
+)
 
 // FindUnknownKeys 找出配置树中「契约未声明」的键，返回按路径排序的列表。
 //
@@ -245,8 +248,7 @@ func UnmarshalMap(m map[string]any, msg proto.Message) error {
 
 	// DiscardUnknown：配置文件里允许出现 proto 未声明的业务配置段，
 	// 不影响框架级配置的解析（proto 只约束框架级配置，见设计文档）。
-	opts := protojson.UnmarshalOptions{DiscardUnknown: true}
-	if err := opts.Unmarshal(data, parsed); err != nil {
+	if err := unmarshalOptions.Unmarshal(data, parsed); err != nil {
 		jsonBufPool.Put(buf)
 		return fmt.Errorf("bconf: unmarshal into %s: %w", msg.ProtoReflect().Descriptor().FullName(), err)
 	}
