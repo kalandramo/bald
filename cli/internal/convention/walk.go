@@ -25,6 +25,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -110,7 +111,6 @@ func buildTree(dir, abs string) (*goTree, error) {
 	if !hasGoMod {
 		return t, nil
 	}
-	fset := token.NewFileSet()
 	walkErr := filepath.WalkDir(abs, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -135,16 +135,44 @@ func buildTree(dir, abs string) (*goTree, error) {
 			rel = path
 		}
 		rel = filepath.ToSlash(rel)
-		s := &goSource{rel: rel, raw: string(raw), fset: fset}
-		// 检查器只读语法，不依赖 Ident.Obj / File.Scope，省去符号解析。
-		if f, perr := parser.ParseFile(fset, path, raw, parser.SkipObjectResolution); perr == nil {
-			s.file = f
-		}
+		s := &goSource{rel: rel, raw: string(raw)}
+		// 先按 WalkDir 顺序收集源文件，解析阶段再并行；保留 files 顺序
+		// 使 checker 输出和 finding 顺序稳定。
 		t.files = append(t.files, s)
 		return nil
 	})
 	if walkErr != nil {
 		return nil, fmt.Errorf("walk %s: %w", dir, walkErr)
 	}
+
+	workers := runtime.GOMAXPROCS(0)
+	if workers > len(t.files) {
+		workers = len(t.files)
+	}
+	if workers == 0 {
+		return t, nil
+	}
+	jobs := make(chan *goSource)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for s := range jobs {
+				fset := token.NewFileSet()
+				path := filepath.Join(abs, filepath.FromSlash(s.rel))
+				// 检查器只读语法，不依赖 Ident.Obj / File.Scope，省去符号解析。
+				if f, perr := parser.ParseFile(fset, path, s.raw, parser.SkipObjectResolution); perr == nil {
+					s.file = f
+				}
+				s.fset = fset
+			}
+		}()
+	}
+	for _, s := range t.files {
+		jobs <- s
+	}
+	close(jobs)
+	wg.Wait()
 	return t, nil
 }
