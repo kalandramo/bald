@@ -59,7 +59,8 @@ func FindUnknownKeys(m map[string]any, msg proto.Message, allowTop ...string) []
 	// 组件栈容量按常见契约嵌套深度预分配：findUnknown 内的栈延长是
 	// append 线程式写法，容量内延长纯切片操作零分配；超深树的延长退化为
 	// 该处一次扩容（正确性不受影响），不为 pathological 深度做特判。
-	stack := make([]string, 0, 16)
+	var stackBuf [16]string
+	stack := stackBuf[:0]
 	findUnknown(msg.ProtoReflect().Descriptor(), m, allowed, true, &out, stack)
 	sort.Strings(out)
 	return out
