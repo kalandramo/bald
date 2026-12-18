@@ -35,15 +35,21 @@ const (
 
 // New 构造 p2c 策略实例（装配期显式 selector.MustRegister("p2c", New())）。
 func New() selector.Selector {
-	return &p2cSelector{state: make(map[string]*node)}
+	state := make(map[string]*node)
+	snapshot := nodeState(state)
+	s := &p2cSelector{state: state}
+	s.snapshot.Store(&snapshot)
+	return s
 }
 
 // p2cSelector 按 EWMA 负载做两次随机选择。
 type p2cSelector struct {
-	mu         sync.RWMutex
-	state      map[string]*node
-	stateCount atomic.Int64 // map 长度快照；增删时在 mu 下更新
+	mu       sync.RWMutex
+	state    map[string]*node
+	snapshot atomic.Pointer[nodeState] // 不可变快照；写入时复制并发布
 }
+
+type nodeState map[string]*node
 
 // node 保存每地址的自适应状态。
 type node struct {
@@ -115,36 +121,42 @@ func (s *p2cSelector) load(n selector.Node) int64 {
 	return lag * (st.inflight.Load() + 1)
 }
 
-// node 返回每地址状态，首次使用时创建。热路径走读锁；只有 map miss 才拿写
-// 锁，并发 Select 不会被串行化。初始完成时间在此打点——节点的首次失败不会
-// 把乐观成功计数衰减到零。
+// node 返回每地址状态。稳态读取从不可变快照无锁命中；首次使用时在 mu 下
+// 创建新节点并复制发布快照。初始完成时间在此打点——节点的首次失败不会把乐观
+// 成功计数衰减到零。
 func (s *p2cSelector) node(addr string) *node {
-	s.mu.RLock()
-	if n, ok := s.state[addr]; ok {
-		s.mu.RUnlock()
-		return n
+	if snapshot := s.snapshot.Load(); snapshot != nil {
+		if n, ok := (*snapshot)[addr]; ok {
+			return n
+		}
 	}
-	s.mu.RUnlock()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if n, ok := s.state[addr]; ok {
 		return n
 	}
+
 	n := &node{}
 	n.lag.Store(int64(10 * time.Millisecond))
 	n.success.Store(initSuccess)
 	n.last.Store(time.Now().UnixNano())
-	s.state[addr] = n
-	s.stateCount.Store(int64(len(s.state)))
+
+	next := make(nodeState, len(s.state)+1)
+	for key, existing := range s.state {
+		next[key] = existing
+	}
+	next[addr] = n
+	s.state = map[string]*node(next)
+	s.snapshot.Store(&next)
 	return n
 }
 
 // prune 清理不再出现在候选集中的地址状态，防止实例churn时 map 无界增长。
-// 稳态下通过原子 map 长度快检直接返回；只有可能超编时才拿写锁，锁内按真实 map
-// 长度复核并完成清理。
+// 快照长度未超过候选数时直接返回；溢出时在 mu 下复核并发布剔除陈旧节点的新快照。
 func (s *p2cSelector) prune(nodes []selector.Node) {
-	if s.stateCount.Load() <= int64(len(nodes)) {
+	snapshot := s.snapshot.Load()
+	if snapshot == nil || len(*snapshot) <= len(nodes) {
 		return
 	}
 
@@ -158,12 +170,14 @@ func (s *p2cSelector) prune(nodes []selector.Node) {
 	for _, n := range nodes {
 		active[n.Address()] = struct{}{}
 	}
-	for addr := range s.state {
-		if _, ok := active[addr]; !ok {
-			delete(s.state, addr)
+	next := make(nodeState, len(nodes))
+	for addr, n := range s.state {
+		if _, ok := active[addr]; ok {
+			next[addr] = n
 		}
 	}
-	s.stateCount.Store(int64(len(s.state)))
+	s.state = map[string]*node(next)
+	s.snapshot.Store(&next)
 }
 
 // done 从观测结果更新节点的 EWMA 延迟与成功计数。
