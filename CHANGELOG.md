@@ -4,6 +4,53 @@
 条目取自该版本区间内的提交标题（Conventional Commits），不要手工调整顺序。
 发布流程见 [多模块发布与变更日志](docs/devel/zh-CN/多模块发布与变更日志.md)。
 
+## 2026-12-18
+
+### bald v0.85.0
+
+- `fb55cd01` experiment: skip empty config overlay merges
+- `970cbd06` experiment: use p2c immutable state snapshots
+- `6efe4cd5` experiment: skip p2c steady prune read lock
+- `ee15eed5` experiment: fast path single slog backend
+- `ad3a64a7` experiment: remove alias fallback candidate slice
+- `8b8c6b22` experiment: remove redundant read lock from immutable authz alias snapshots
+- `475b7c4d` experiment: decode websocket binary frame header directly without buffer allocation
+- `1f263cb2` experiment: replace per-fire keywatch mutex recheck with atomic generation validation
+- `7a4533a5` experiment: use cached keywatch path lookup in dispatch hot path
+- `51fa263e` experiment: use a small stack buffer for keywatch fire events
+- `983f8c38` experiment: add string fast path to cached keywatch reads
+- `a0bd447b` experiment: split cached path traversal loop and retain measured 1314.00 ns/op gain
+- `446a8d78` experiment: cache keywatch path segments and traverse them directly
+- `297903af` fix: 防止空配置回调触发 panic
+- `d0b2f73e` fix: 收口资源索引并发边界
+- `a0674f65` fix: 补齐嵌套资源前缀索引
+- `6b1c4beb` experiment: use maps.Clone for recursive configuration subtree copies
+- `7c4f1dc7` experiment: pre-size the remerge top-level map from layer key counts
+- `bff39055` experiment: merge configuration layers into one private result tree
+- `85b25158` experiment: inline maps.Clone in resource lookup
+- `46a4a6f7` experiment: use optimized maps.Clone for resource snapshot copies
+- `a876aaa8` experiment: cache resource top-level child index and invalidate it on resource writes
+- `216663d8` experiment: avoid temporary resource prefix string during top-level snapshot lookup
+- `f9de08a1` experiment: avoid changed-key dispatch slice and repeated watcher scan
+- `775a028b` experiment: 消除配置路径查询分配
+- `22dfd9ce` chore(release): 准备 cobramcp v0.7.1
+- 新增导出声明：bootstrap/config.Store.GetStringParts
+
+### bconf v0.36.2
+
+- `f820c0bf` experiment: use fixed unknown path stack
+- `1b8f6b18` experiment: skip empty bconf whitelist map
+- `b9595e73` experiment: reuse package-level protojson unmarshal options
+- `4209541d` perf(bconf): 优化配置校验热点
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `bald` | `v0.85.0` | `bconf` → `v0.36.2` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ## 2026-12-17
 
 ### cobramcp v0.7.1
