@@ -121,7 +121,7 @@ func (a *App) dispatchKeyWatch() {
 		if !w.armed {
 			continue // 未武装（loadConfig 未完成）不触发
 		}
-		cur := a.cfg.store.GetString(w.key)
+		cur := a.cfg.store.GetStringParts(w.pathParts())
 		if cur == w.last {
 			continue
 		}
