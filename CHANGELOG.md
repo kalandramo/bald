@@ -6,6 +6,21 @@
 
 ## 2026-12-18
 
+### cli v0.27.2
+
+- `42bc2265` experiment: parallelize full-repository Go AST parsing with bounded worker pool
+- `16621d1a` perf(cli): 优化规范检查性能
+- `be09c2ad` docs: 清理并精简框架文档
+- `f2f98fda` docs: 对齐当前仓库门禁与发布命令
+
+#### 本批版本配套（cli ↔ bconf / pkg 等内部依赖）
+
+| 模块 | 本批版本 | 内部依赖 require 现值 |
+|---|---|---|
+| `cli` | `v0.27.2` | `bald` → `v0.83.0`, `bconf` → `v0.36.1`, `cobramcp` → `v0.6.0` |
+
+本表取自各发布模块 `go.mod` 的内部 require 现值（同仓联调走 `replace`，外部按 tag 解析时这一行就是生效组合）；未列模块表示它不依赖仓内其它 module，或未在本批发版。业务项目升级时用 `go mod tidy` 从各 module tag 解析，按此表核对版本组合。
+
 ### bald v0.85.0
 
 - `fb55cd01` experiment: skip empty config overlay merges
