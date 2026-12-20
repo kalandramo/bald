@@ -35,33 +35,29 @@ var (
 //
 // 只读：不改 m，也不改 UnmarshalMap 的行为——是否据此报错由调用方决定。
 //
-// allowTop 是「业务自持顶层段」白名单（如 bald-admin 的 file/login）：
-//   - 命中白名单的顶层段**整棵子树跳过**（业务段形状框架无权约束）；
+// allowTop 是业务自持配置路径白名单（如 bald-admin 的 file/login）。
+// 兼容原有的顶层段写法，也支持点路径：
+//   - file 命中后整棵顶层子树跳过；
+//   - workflow.engine 只放行契约段 workflow 下的 engine 子树；
 //   - 白名单之外，逐层比对字段描述符，任何一层出现未知键即计入。
 //
 // 为什么必须给白名单：框架无法区分「用户把 server.http 写成 server.htpp」
 // 与「业务在 audit 段下写自持键 audit.fallback_tenant」——两者的父段都是契约段。
 // 实测 bald-admin 生产配置即在 audit 段下使用 fallback_tenant（由业务
 // ServerOptions 的 mapstructure 消费），故无白名单的 fail-fast 会误伤合法配置。
-// 白名单的粒度是**段级**（顶层名）；契约段内部的业务键仍需调用方按需放行。
+// 契约段内部的业务键可以用点路径精确放行，避免把整个契约段的拼写检查一起关闭。
 func FindUnknownKeys(m map[string]any, msg proto.Message, allowTop ...string) []string {
 	if m == nil || msg == nil {
 		return nil
 	}
-	var allowed map[string]bool
-	if len(allowTop) > 0 {
-		allowed = make(map[string]bool, len(allowTop))
-		for _, s := range allowTop {
-			allowed[strings.ToLower(s)] = true
-		}
-	}
+	allowed := buildAllowPathTrie(allowTop)
 	var out []string
 	// 组件栈容量按常见契约嵌套深度预分配：findUnknown 内的栈延长是
 	// append 线程式写法，容量内延长纯切片操作零分配；超深树的延长退化为
 	// 该处一次扩容（正确性不受影响），不为 pathological 深度做特判。
 	var stackBuf [16]string
 	stack := stackBuf[:0]
-	findUnknown(msg.ProtoReflect().Descriptor(), m, allowed, true, &out, stack)
+	findUnknown(msg.ProtoReflect().Descriptor(), m, allowed, &out, stack)
 	sort.Strings(out)
 	return out
 }
@@ -82,6 +78,47 @@ type fieldLookup struct {
 	// protoIdx 记录 proto 原名（精确形态，非折叠）→ 字段下标，供 canonicalize
 	// 的未知键回拷判定「该键是已匹配字段的平级 proto 名」使用。
 	protoIdx map[string]int32
+}
+
+// allowPathNode 是 StrictContract 业务白名单的前缀树。
+// 用树而不是在每个节点拼接完整路径，避免严格扫描的默认路径增加分配。
+type allowPathNode struct {
+	terminal bool
+	children map[string]*allowPathNode
+}
+
+func buildAllowPathTrie(paths []string) *allowPathNode {
+	if len(paths) == 0 {
+		return nil
+	}
+	root := &allowPathNode{}
+	for _, raw := range paths {
+		raw = strings.Trim(strings.TrimSpace(raw), ".")
+		if raw == "" {
+			continue
+		}
+		node := root
+		for _, part := range strings.Split(raw, ".") {
+			part = strings.ToLower(strings.TrimSpace(part))
+			if part == "" {
+				continue
+			}
+			if node.children == nil {
+				node.children = make(map[string]*allowPathNode)
+			}
+			child := node.children[part]
+			if child == nil {
+				child = &allowPathNode{}
+				node.children[part] = child
+			}
+			node = child
+		}
+		node.terminal = true
+	}
+	if root.children == nil {
+		return nil
+	}
+	return root
 }
 
 // lookupFields 返回 md 的查找表，首次访问时构建。遍历顺序与键覆盖规则：
@@ -115,7 +152,6 @@ func lookupFields(md protoreflect.MessageDescriptor) *fieldLookup {
 
 // findUnknown 递归比对一层 map 与 message 的字段描述符。
 //
-// isTop 为 true 时，未知键先查白名单——命中则整棵子树跳过（业务段）。
 // 参数是描述符而非消息实例：扫描只需要字段元信息，传 MessageDescriptor
 // 免去每层递归构造 dynamicpb 消息只为取 Descriptor 的分配。
 //
@@ -126,11 +162,16 @@ func lookupFields(md protoreflect.MessageDescriptor) *fieldLookup {
 // 同一底层数组，DFS 顺序下无别名读取；容量由调用方按常见深度预分配
 // （见 FindUnknownKeys），容量内延长零分配。
 func findUnknown(md protoreflect.MessageDescriptor, m map[string]any,
-	allowed map[string]bool, isTop bool, out *[]string, stack []string) {
+	allowed *allowPathNode, out *[]string, stack []string) {
 
 	byName := lookupFields(md).byName
 
 	for k, v := range m {
+		var allowedChild *allowPathNode
+		if allowed != nil {
+			allowedChild = allowed.children[strings.ToLower(k)]
+		}
+
 		// 精确命中快路径：规范形键（JSON name / proto 原名原样，文件层主形态）
 		// 直取描述符，免 ToLower 的扫描与分配；非规范键（大小写随意的 env/用户
 		// 键）落小写形兜底，语义与逐键 ToLower 完全一致。
@@ -139,8 +180,8 @@ func findUnknown(md protoreflect.MessageDescriptor, m map[string]any,
 			lk := strings.ToLower(k)
 			fd, ok = byName[lk]
 			if !ok {
-				if isTop && allowed[lk] {
-					continue // 业务自持段，整棵子树放行
+				if allowedChild != nil && allowedChild.terminal {
+					continue // 显式业务路径，整棵子树放行
 				}
 				*out = append(*out, joinPath(append(stack, k)))
 				continue
@@ -154,7 +195,7 @@ func findUnknown(md protoreflect.MessageDescriptor, m map[string]any,
 				if items, ok := v.([]any); ok {
 					for i, it := range items {
 						if im, ok := it.(map[string]any); ok {
-							findUnknown(child, im, allowed, false, out,
+							findUnknown(child, im, allowedChild, out,
 								append(stack, k+"["+strconv.Itoa(i)+"]"))
 						}
 					}
@@ -164,7 +205,7 @@ func findUnknown(md protoreflect.MessageDescriptor, m map[string]any,
 			// map 的值形状由用户自定义，不递归。
 		case fd.Kind() == protoreflect.MessageKind:
 			if sub, ok := v.(map[string]any); ok {
-				findUnknown(fd.Message(), sub, allowed, false, out, append(stack, k))
+				findUnknown(fd.Message(), sub, allowedChild, out, append(stack, k))
 			}
 		}
 	}

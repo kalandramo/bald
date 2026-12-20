@@ -25,10 +25,10 @@ import (
 	"github.com/spf13/pflag"
 	"google.golang.org/grpc"
 
+	"github.com/kalandramo/bald/audit"
 	"github.com/kalandramo/bald/bootstrap/config"
 	"github.com/kalandramo/bald/encoding"
 	"github.com/kalandramo/bald/health"
-	"github.com/kalandramo/bald/audit"
 	"github.com/kalandramo/bald/registry"
 	"github.com/kalandramo/bald/transport"
 )
@@ -73,8 +73,8 @@ type Decl struct {
 	// ConfigLayers 契约源层（ConfigLayers Option；约定装配由 config 段
 	// Provider 产出后追加）。
 	ConfigLayers []config.Layer
-	// StrictContract 与 BusinessSections 成对：开关 + 应用自持顶层段白名单
-	// （StrictContract 可多次调用追加白名单）。
+	// StrictContract 与 BusinessSections 成对：开关 + 应用自持配置路径白名单
+	// （支持未声明顶层段与契约段内点路径；StrictContract 可多次调用追加白名单）。
 	StrictContract   bool
 	BusinessSections []string
 	// OnConfigChange 热更新全量回调（单槽，后写覆盖——与原写入路径一致）。

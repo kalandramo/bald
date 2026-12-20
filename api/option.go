@@ -94,8 +94,9 @@ func WatchConfigFile(watch bool) Option {
 	return optionFunc(func(d *Decl) { d.WatchConfigFile = watch })
 }
 
-// StrictContract 启用契约段未知键校验（opt-in）。businessSections 是应用自持的
-// 顶层段名，命中者整棵子树放行；其余顶层段内出现契约未声明的键即 fail-fast。
+// StrictContract 启用契约段未知键校验（opt-in）。businessSections 接受未被契约声明的
+// 顶层段名或契约段内的点路径（例如 "biz"、"workflow.engine"）；命中的业务子树
+// 整棵放行，其余键即 fail-fast。
 // Serve 路径与 NewApp 路径共用本 Option（双入口同一写入面）。
 func StrictContract(businessSections ...string) Option {
 	return optionFunc(func(d *Decl) {

@@ -119,3 +119,34 @@ func TestFindUnknownKeys_Semantics(t *testing.T) {
 		t.Fatalf("nil msg: got %q, want nil", got)
 	}
 }
+
+func TestFindUnknownKeys_AllowsNestedBusinessPath(t *testing.T) {
+	tree := map[string]any{
+		"workflow": map[string]any{
+			"engine": map[string]any{
+				"backend":         "mixed",
+				"default_backend": "postgres",
+			},
+		},
+	}
+
+	if got := FindUnknownKeys(tree, NewBootstrap()); !reflect.DeepEqual(got, []string{".workflow.engine"}) {
+		t.Fatalf("unknown keys = %q, want [.workflow.engine]", got)
+	}
+	if got := FindUnknownKeys(tree, NewBootstrap(), "workflow.engine"); len(got) != 0 {
+		t.Fatalf("nested business path was not allowed: %q", got)
+	}
+	// A contract section name alone must not disable validation for that section.
+	if got := FindUnknownKeys(tree, NewBootstrap(), "workflow"); !reflect.DeepEqual(got, []string{".workflow.engine"}) {
+		t.Fatalf("known contract section was over-allowed: %q", got)
+	}
+	strictTree := map[string]any{
+		"workflow": map[string]any{
+			"engine": map[string]any{"backend": "mixed"},
+			"typo":   map[string]any{"value": true},
+		},
+	}
+	if got := FindUnknownKeys(strictTree, NewBootstrap(), "workflow.engine"); !reflect.DeepEqual(got, []string{".workflow.typo"}) {
+		t.Fatalf("nested allow path disabled unrelated contract checks: %q", got)
+	}
+}

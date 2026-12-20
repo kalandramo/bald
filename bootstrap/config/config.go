@@ -93,8 +93,9 @@ type Options struct {
 	// [DefaultLoadTimeout]，负值禁用（信任源自身超时控制）。
 	// 远端配置中心不可达时快速失败，避免启动无限阻塞。
 	LoadTimeout time.Duration
-	// AllowBusinessSections 声明**业务自持的顶层段**（契约未声明、由业务
-	// 自行解析，如 bald-admin 的 file / login）。严格校验时整棵子树放行。
+	// AllowBusinessSections 声明业务自持的配置路径（如未被契约声明的 file / login，
+	// 或契约段下的 workflow.engine）。未声明的顶层路径命中时整棵子树放行；点路径
+	// 只放行指定子树。严格校验时其余路径继续按契约检查。
 	//
 	// 只在 StrictContract 开启时有意义。
 	AllowBusinessSections []string
@@ -142,7 +143,8 @@ type Store struct {
 	envM   map[string]any // env 层缓存
 	flagM  map[string]any // flag 层缓存（flag 层静态：进程运行期不变）
 
-	onChange func(map[string]any)
+	onChange              func(map[string]any)
+	allowBusinessSections []string
 	// notifyMu 串行化「重合并 → 快照 → OnChange」：多个层的 watch goroutine
 	// 并发触发时，回调里的状态修改（契约、Logger、计划）必须一次只发生一个，
 	// 且发布顺序与合并顺序一致。
@@ -251,8 +253,9 @@ func Load(opts Options) (*Store, error) {
 
 	// 4) env 与 flag 层（进程运行期静态）。DeferEnv 时 env 层缺位，由调用方
 	// 派生配置名后经 MountEnv 挂载（两遍合并第二遍）。
+	s.allowBusinessSections = append([]string(nil), opts.AllowBusinessSections...)
 	if !opts.DeferEnv {
-		s.envM = envLayer(opts.Name)
+		s.envM = envLayer(opts.Name, opts.AllowBusinessSections...)
 	}
 	s.flagM = flattenFlags(opts.Flags)
 
@@ -352,7 +355,7 @@ func (s *Store) remerge() map[string]any {
 func (s *Store) MountEnv(name string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.envM = envLayer(name)
+	s.envM = envLayer(name, s.allowBusinessSections...)
 	s.merged = s.remerge()
 }
 

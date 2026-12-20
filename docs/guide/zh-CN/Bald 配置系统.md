@@ -561,8 +561,14 @@ proto 契约只约束**框架级**配置，业务自定义段允许自由键，�
 跑 `bconf.FindUnknownKeys`，契约未声明的键启动即报——只查文件会漏掉 env 的笔误，
 所以校验点刻意放在合并之后。
 
-- `businessSections` 是应用自持的**顶层段名白名单**（如业务自己的 `biz`/`mybiz` 段），
-  命中者整棵子树放行；可多次调用追加。
+- `businessSections` 是应用自持的配置路径白名单。顶层段（如业务自己的 `biz`/`mybiz`）
+  命中后整棵子树放行；契约段内的业务子树使用点路径，例如
+  `api.StrictContract("workflow.engine")` 放行 `workflow.engine.*`，而不会关闭
+  `workflow` 其余字段的拼写检查。契约段名本身（如 `workflow`）不会关闭该段的
+  校验。可多次调用追加。
+- 对 legacy 环境变量也沿用该点路径：配置命名空间为 `bald` 时，
+  `BALD_WORKFLOW_ENGINE_DEFAULT_BACKEND=postgres` 会落成
+  `workflow.engine.default_backend`；应用需声明 `api.StrictContract("workflow.engine")`。
 - **代码生成脚手架的产物默认开启**（appspec 未显式关闭即 emit `StrictContract()`）；
   **手写应用建议显式加一行** `api.StrictContract()`——「键写错静默失效」正是
   批 1 复盘的直接教训：校验的门造好了，没接线等于没有。

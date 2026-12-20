@@ -154,6 +154,37 @@ file:
 	}
 }
 
+func TestStrict_NestedBusinessPathAllowed(t *testing.T) {
+	t.Setenv("BALD_WORKFLOW_ENGINE_BACKEND", "mixed")
+	t.Setenv("BALD_WORKFLOW_ENGINE_DEFAULT_BACKEND", "postgres")
+
+	if _, err := Load(Options{Name: "bald", StrictContract: true}); err == nil {
+		t.Fatal("workflow.engine 业务子树未声明时应判红")
+	}
+
+	s, err := Load(Options{
+		Name:                  "bald",
+		StrictContract:        true,
+		AllowBusinessSections: []string{"workflow.engine"},
+	})
+	if err != nil {
+		t.Fatalf("workflow.engine 点路径白名单应放行: %v", err)
+	}
+	defer s.Close()
+
+	workflow, ok := s.Settings()["workflow"].(map[string]any)
+	if !ok {
+		t.Fatalf("workflow env namespace missing: %#v", s.Settings())
+	}
+	engine, ok := workflow["engine"].(map[string]any)
+	if !ok || engine["backend"] != "mixed" {
+		t.Fatalf("workflow.engine env values not preserved: %#v", workflow)
+	}
+	if got := engine["default_backend"]; got != "postgres" {
+		t.Fatalf("workflow.engine.default_backend = %#v, want postgres", got)
+	}
+}
+
 // TestStrict_NestedUnknownKeyFails 锁住嵌套层级的未知键。
 func TestStrict_NestedUnknownKeyFails(t *testing.T) {
 	dir := t.TempDir()

@@ -62,3 +62,22 @@ func TestPreloadContract_StrictAllowsDeclaredBusinessSections(t *testing.T) {
 		t.Fatal("未声明业务段时应判红（否则白名单断言无意义）")
 	}
 }
+
+func TestPreloadContract_StrictAllowsNestedBusinessEnvPath(t *testing.T) {
+	cfgFile := writeCfg(t, "app:\n  name: bald-test\n")
+	t.Setenv("BALD_TEST_WORKFLOW_ENGINE_BACKEND", "mixed")
+	t.Setenv("BALD_TEST_WORKFLOW_ENGINE_DEFAULT_BACKEND", "postgres")
+
+	_, _, settings, err := preloadContract(bconf.NewBootstrap(), "", cfgFile, true, []string{"workflow.engine"})
+	if err != nil {
+		t.Fatalf("nested workflow.engine env path should pass preload: %v", err)
+	}
+	workflow, ok := settings["workflow"].(map[string]any)
+	if !ok {
+		t.Fatalf("workflow settings missing: %#v", settings)
+	}
+	engine, ok := workflow["engine"].(map[string]any)
+	if !ok || engine["backend"] != "mixed" || engine["default_backend"] != "postgres" {
+		t.Fatalf("workflow.engine settings = %#v", workflow)
+	}
+}

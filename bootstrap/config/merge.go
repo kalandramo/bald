@@ -124,9 +124,10 @@ func flattenFlags(fs *pflag.FlagSet) map[string]any {
 // 「下划线即分隔符」的规则直接冲突——SERVER_ADDRS 会被切成 {server:{addrs}},
 // 而契约字段是 server_addrs。弥合方式是落树后立刻按契约把嵌套链折回规范键
 // （[envLayer] → [bconf.FoldEnvKeys]），因此本函数本身无须感知契约。
-// **业务自持键**没有契约描述符可折，含下划线仍会被误切，业务键请用点路径
-// （yaml/flag 覆盖）或避免下划线命名。
-func environMap(name string) map[string]any {
+// **业务自持键**没有契约描述符可折；显式放入 AllowBusinessSections 的路径会保留
+// 叶键中的下划线（例如 workflow.engine.default_backend），其余业务路径仍按点路径
+// 语义处理。
+func environMap(name string, businessSections ...string) map[string]any {
 	// 前缀规范化：连字符转下划线（name "bald-demo" → 前缀 "BALD_DEMO_"），
 	// 与 K8s/etcd 环境变量命名习惯一致；负载内的 "_"/"-" 均视为路径分隔。
 	prefix := strings.ToUpper(strings.NewReplacer("-", "_").Replace(name)) + "_"
@@ -137,7 +138,11 @@ func environMap(name string) map[string]any {
 			continue
 		}
 		path := strings.ToLower(strings.TrimPrefix(k, prefix))
-		path = strings.NewReplacer("_", ".", "-", ".").Replace(path)
+		if businessPath, ok := businessEnvPath(path, businessSections); ok {
+			path = businessPath
+		} else {
+			path = strings.NewReplacer("_", ".", "-", ".").Replace(path)
+		}
 		if path == "" {
 			continue
 		}
@@ -149,6 +154,33 @@ func environMap(name string) map[string]any {
 	return m
 }
 
+// businessEnvPath preserves underscores in the leaf keys of an explicitly
+// allowed business path. Framework contract fields are folded by
+// bconf.FoldEnvKeys; business fields have no descriptor, so an env name such as
+// BALD_WORKFLOW_ENGINE_DEFAULT_BACKEND must retain default_backend.
+func businessEnvPath(raw string, sections []string) (string, bool) {
+	raw = strings.NewReplacer("-", "_").Replace(strings.ToLower(raw))
+	var best string
+	var bestPrefix string
+	for _, section := range sections {
+		section = strings.Trim(strings.ToLower(strings.TrimSpace(section)), ".")
+		if section == "" {
+			continue
+		}
+		envPrefix := strings.NewReplacer(".", "_", "-", "_").Replace(section)
+		if (raw == envPrefix || strings.HasPrefix(raw, envPrefix+"_")) && len(envPrefix) > len(bestPrefix) {
+			best, bestPrefix = section, envPrefix
+		}
+	}
+	if best == "" {
+		return "", false
+	}
+	if raw == bestPrefix {
+		return best, true
+	}
+	return best + "." + strings.TrimPrefix(raw, bestPrefix+"_"), true
+}
+
 // envLayer 构造 env 层：[environMap] 落树之后立刻按框架契约把「下划线被当分隔符」
 // 切出的嵌套链折回规范字段名（[bconf.FoldEnvKeys]）。
 //
@@ -156,8 +188,8 @@ func environMap(name string) map[string]any {
 // 「平级匹配优先」让 env 永远输给它——env > file 的分层承诺静默失效；而严格门禁
 // 的未知键扫描没有折叠兜底，会把这条合法的注入姿势判成笔误并拒绝启动。折在任何
 // 一层落树之前，两个后果一起消失。
-func envLayer(name string) map[string]any {
-	m := environMap(name)
+func envLayer(name string, businessSections ...string) map[string]any {
+	m := environMap(name, businessSections...)
 	if m == nil {
 		return nil
 	}
