@@ -185,6 +185,29 @@ func TestStrict_NestedBusinessPathAllowed(t *testing.T) {
 	}
 }
 
+func TestStrict_TopLevelBusinessPathKeepsEnvSegments(t *testing.T) {
+	t.Setenv("BALD_BIZ_GREET_DELAY", "2s")
+
+	s, err := Load(Options{
+		Name:                  "bald",
+		StrictContract:        true,
+		AllowBusinessSections: []string{"biz"},
+	})
+	if err != nil {
+		t.Fatalf("top-level biz env path should be allowed: %v", err)
+	}
+	defer s.Close()
+
+	biz, ok := s.Settings()["biz"].(map[string]any)
+	if !ok {
+		t.Fatalf("biz env namespace missing: %#v", s.Settings())
+	}
+	greet, ok := biz["greet"].(map[string]any)
+	if !ok || greet["delay"] != "2s" {
+		t.Fatalf("biz.greet.delay = %#v, want 2s: %#v", greet["delay"], biz)
+	}
+}
+
 // TestStrict_NestedUnknownKeyFails 锁住嵌套层级的未知键。
 func TestStrict_NestedUnknownKeyFails(t *testing.T) {
 	dir := t.TempDir()

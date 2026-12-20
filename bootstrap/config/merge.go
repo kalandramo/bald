@@ -175,6 +175,12 @@ func businessEnvPath(raw string, sections []string) (string, bool) {
 	if best == "" {
 		return "", false
 	}
+	// 顶层业务段保持既有「下划线即路径分隔符」语义；只有显式点路径
+	// 才需要保留叶键下划线。否则 BALD_BIZ_GREET_DELAY 会被误落成
+	// biz.greet_delay，破坏原有业务段环境变量（应为 biz.greet.delay）。
+	if !strings.Contains(best, ".") {
+		return "", false
+	}
 	if raw == bestPrefix {
 		return best, true
 	}
