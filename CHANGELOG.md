@@ -8,6 +8,7 @@
 
 ### bald v0.85.1
 
+- `adea4cdf` fix(config): 保持顶层业务环境变量路径语义
 - `18a729b6` fix(appkit): 修复严格契约业务路径环境变量
 - `8b2433c0` chore: 发布 CLI v0.27.2
 
